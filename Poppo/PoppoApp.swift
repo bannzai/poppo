@@ -1,4 +1,3 @@
-import FoundationModels
 import SwiftUI
 
 /// 本体アプリの入口。ホーム画面から開いた時の最初の画面を出す
@@ -20,7 +19,7 @@ struct PoppoApp: App {
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 端末内で動く本物を使う。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所
+/// 本物を使う (返信案は、選ばれているモデルで作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所
 func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnosticsFileURL: URL?) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
@@ -28,11 +27,12 @@ func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnostics
         diagnosticsFileURL: diagnosticsFileURL,
         now: { Date() },
         recognizeTextLines: { try await recognizeTextLines(image: $0) },
-        translateTexts: {
-            try await translateOnDevice(texts: $0, targetLanguage: userLanguage(preferredLanguages: Locale.preferredLanguages))
-        },
-        canGenerateReplies: { SystemLanguageModel.default.isAvailable },
-        generateReplyTexts: { try await generateReplyTexts(messages: $0) },
+        // 訳す先の言語と相手との関係は、スクリーンショットからの読み取りの画面で選んで保存したものを使う
+        // (取り込みの間は本体アプリが背面にいて、選ぶ画面を出せないため)
+        translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
+        selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
+        canGenerateReplies: { canGenerateReplies(replyModel: $0) },
+        generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
         wait: { try? await Task.sleep(for: .seconds($0)) }
     )
 }

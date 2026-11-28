@@ -13,7 +13,7 @@
 スクリーンショットから読む:
 
 1. チャットの画面のスクリーンショットを撮る
-2. 本体アプリを開き、直近に撮ったスクリーンショットを選ぶ
+2. 本体アプリを開き、直近に撮ったスクリーンショットを選ぶ (一覧の絞り込みで写真や画面収録などの動画も並べられる。動画は読み取る場面を選ぶ)
 3. 発言の翻訳と返信案が出る。返信案をコピーしてチャットアプリに貼り付ける
 
 取り込みで読む (アプリを切り替えない):
@@ -23,7 +23,7 @@
 3. 入力欄でキーボードを Poppo に切り替えると、直前の翻訳と返信案が出る
 4. 返信案をタップすると、その文が入力欄に入る
 
-翻訳と返信案の生成は端末内で行う構成で作り始める。返信案を作る場所 (端末内だけか、端末の外のモデルも使うか) は owner の返答待ちで、決まるまでの進め方は [documents/DIRECTION.md](documents/DIRECTION.md) の「bannzai の返答を待っていること」に書いてある。
+翻訳と返信案の生成は端末内で行う構成で作り始める。端末の外のモデル (Private Cloud Compute・Claude・Gemini など) も使えるようにすると決まったが、利用者に配るビルドは今も端末内だけで作る。開発者メニューのあるビルドだけ、返信案を作るモデルを「端末内」「Private Cloud Compute」「OpenAI」「Gemini」「Claude」から選べる (質を比べるため。「端末内」のほかを選ぶと、画面から読んだ発言がそのモデルの提供元 (Apple・OpenAI・Google・Anthropic) のサーバーへ送られる。Private Cloud Compute は、Apple から entitlement の割り当てを 2026-11-25 に受け、本体アプリの entitlements に入れてある。OpenAI と Gemini は、開発者メニューで入力して端末の Keychain に保存した API キーで使う。Claude は API キーを持たず、App Attest で認証するため実機でだけ使える。どれも実機では確かめていない)。費用の許容など owner の返答待ちの点と、決まるまでの進め方は [documents/DIRECTION.md](documents/DIRECTION.md) の「bannzai の返答を待っていること」に書いてある。
 
 ## 使う技術
 
@@ -40,6 +40,9 @@
 
 - 方向性 (仮説・判定基準・必要な機能・決めたこと・用語): [documents/DIRECTION.md](documents/DIRECTION.md)
 - 評価の記録: [documents/evaluation/2026-11-17-report.md](documents/evaluation/2026-11-17-report.md)
+- 返信案を作るモデルの候補の測定と提案: [documents/evaluation/2026-11-22-reply-model-benchmark.md](documents/evaluation/2026-11-22-reply-model-benchmark.md)
+- 知らないことを聞かれた会話で、作り物の答えを返信案に出さない指示の文の測定: [documents/evaluation/2026-11-28-reply-instructions-unknown-facts.md](documents/evaluation/2026-11-28-reply-instructions-unknown-facts.md)
 - 開発の手順と検証方法: [AGENTS.md](AGENTS.md)
+- 端末の外のモデルで返信の文を作るサーバーの処理 (デプロイしていない。手元での起動とテスト): [server/README.md](server/README.md)。置き場所・費用・呼び方の案: [documents/adr/0003-serve-off-device-reply-models-through-genkit-server.md](documents/adr/0003-serve-off-device-reply-models-through-genkit-server.md)
 - TestFlight の内部テストへの配布: [documents/ios-testflight-distribution.md](documents/ios-testflight-distribution.md)
 - 利用規約: [docs/Terms-ja.md](docs/Terms-ja.md)、プライバシーポリシー: [docs/PrivacyPolicy-ja.md](docs/PrivacyPolicy-ja.md)

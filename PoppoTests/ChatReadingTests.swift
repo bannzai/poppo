@@ -1,22 +1,8 @@
 import CoreGraphics
 import Foundation
 import Testing
-@testable import Poppo
 
-/// テストで readChat に渡す 1 ピクセルの画像。文字の読み取りは偽物に差し替えるため、中身は使われない
-private func makeTestImage() throws -> CGImage {
-    try #require(
-        CGContext(
-            data: nil,
-            width: 1,
-            height: 1,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )?.makeImage()
-    )
-}
+@testable import Poppo
 
 /// 文字の読み取りの偽物が返す、相手の発言 1 つと利用者の発言 1 つが写った画面の行
 private let recognizedChatLines = [
@@ -27,11 +13,11 @@ private let recognizedChatLines = [
 /// 画像 1 枚から、発言ごとの原文と訳文を画面の上から下の順に返し、返信案には返信の文と、その文を訳した意味を入れること
 @Test func readChatReturnsTranslatedMessagesAndReplySuggestions() async throws {
     let reading = try await readChat(
-        image: makeTestImage(),
-        recognizeTextLines: { _ in recognizedChatLines },
+        lines: recognizedChatLines,
         translateTexts: { texts in texts.map { "訳: " + $0 } },
-        canGenerateReplies: true,
-        generateReplyTexts: { _ in ["Sounds good", "Maybe tomorrow"] }
+        replyModel: .onDevice,
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in ["Sounds good", "Maybe tomorrow"] }
     )
 
     #expect(reading.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
@@ -44,11 +30,11 @@ private let recognizedChatLines = [
 @Test func readChatPassesEveryMessageWithItsSpeakerToReplyGeneration() async throws {
     var receivedMessages: [ExtractedMessage] = []
     _ = try await readChat(
-        image: makeTestImage(),
-        recognizeTextLines: { _ in recognizedChatLines },
+        lines: recognizedChatLines,
         translateTexts: { $0 },
-        canGenerateReplies: true,
-        generateReplyTexts: { messages in
+        replyModel: .onDevice,
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { messages, _ in
             receivedMessages = messages
             return []
         }
@@ -58,15 +44,16 @@ private let recognizedChatLines = [
     #expect(receivedMessages.map(\.isFromUser) == [false, true])
 }
 
-/// 端末内のモデルが使えない時は、返信の文の生成を呼ばず、返信案を空にして翻訳だけを返すこと
-@Test func readChatReturnsOnlyTranslationWhenModelIsUnavailable() async throws {
+/// 選ばれているモデルが使えない時は、ほかのモデルが使えても、どのモデルでも返信の文の生成を呼ばず、返信案を空にして翻訳だけを返すこと
+/// (使えるモデルへ黙って切り替えると、どのモデルが作った返信案かが分からなくなるため)。選べるモデルのそれぞれで確かめる
+@Test(arguments: ReplyModel.allCases) func readChatReturnsOnlyTranslationWhenSelectedModelIsUnavailable(replyModel: ReplyModel) async throws {
     var replyGenerationCallCount = 0
     let reading = try await readChat(
-        image: makeTestImage(),
-        recognizeTextLines: { _ in recognizedChatLines },
+        lines: recognizedChatLines,
         translateTexts: { texts in texts.map { "訳: " + $0 } },
-        canGenerateReplies: false,
-        generateReplyTexts: { _ in
+        replyModel: replyModel,
+        canGenerateReplies: { $0 != replyModel },
+        generateReplyTexts: { _, _ in
             replyGenerationCallCount += 1
             return ["Sounds good"]
         }
@@ -77,14 +64,38 @@ private let recognizedChatLines = [
     #expect(reading.messages.map(\.translatedText) == ["訳: Are you free today?", "訳: Yes, after lunch"])
 }
 
+/// 使えるかの判定と返信の文の生成の両方に、選ばれているモデルを渡し、そのモデルが作った文を返信案にすること。
+/// 選べるモデルのそれぞれで確かめる
+@Test(arguments: ReplyModel.allCases) func readChatUsesSelectedModelForAvailabilityAndReplyGeneration(replyModel: ReplyModel) async throws {
+    var availabilityCheckedModels: [ReplyModel] = []
+    var replyGeneratedModels: [ReplyModel] = []
+    let reading = try await readChat(
+        lines: recognizedChatLines,
+        translateTexts: { $0 },
+        replyModel: replyModel,
+        canGenerateReplies: {
+            availabilityCheckedModels.append($0)
+            return true
+        },
+        generateReplyTexts: { _, generatingReplyModel in
+            replyGeneratedModels.append(generatingReplyModel)
+            return ["reply by \(generatingReplyModel.rawValue)"]
+        }
+    )
+
+    #expect(availabilityCheckedModels == [replyModel])
+    #expect(replyGeneratedModels == [replyModel])
+    #expect(reading.replySuggestions.map(\.text) == ["reply by \(replyModel.rawValue)"])
+}
+
 /// 返信の文の生成が失敗した時は、翻訳を失わず、返信案を空にして返すこと
 @Test func readChatReturnsOnlyTranslationWhenReplyGenerationFails() async throws {
     let reading = try await readChat(
-        image: makeTestImage(),
-        recognizeTextLines: { _ in recognizedChatLines },
+        lines: recognizedChatLines,
         translateTexts: { texts in texts.map { "訳: " + $0 } },
-        canGenerateReplies: true,
-        generateReplyTexts: { _ in throw CocoaError(.featureUnsupported) }
+        replyModel: .onDevice,
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     #expect(reading.replySuggestions.isEmpty)
@@ -95,8 +106,7 @@ private let recognizedChatLines = [
 @Test func readChatReturnsOnlyTranslationWhenReplyMeaningTranslationFails() async throws {
     var translationCallCount = 0
     let reading = try await readChat(
-        image: makeTestImage(),
-        recognizeTextLines: { _ in recognizedChatLines },
+        lines: recognizedChatLines,
         translateTexts: { texts in
             translationCallCount += 1
             guard translationCallCount == 1 else {
@@ -104,8 +114,9 @@ private let recognizedChatLines = [
             }
             return texts.map { "訳: " + $0 }
         },
-        canGenerateReplies: true,
-        generateReplyTexts: { _ in ["Sounds good"] }
+        replyModel: .onDevice,
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in ["Sounds good"] }
     )
 
     #expect(reading.replySuggestions.isEmpty)
@@ -116,14 +127,14 @@ private let recognizedChatLines = [
 @Test func readChatReturnsNoReplySuggestionsWhenReplyMeaningsAreIncomplete() async throws {
     var translationCallCount = 0
     let reading = try await readChat(
-        image: makeTestImage(),
-        recognizeTextLines: { _ in recognizedChatLines },
+        lines: recognizedChatLines,
         translateTexts: { texts in
             translationCallCount += 1
             return translationCallCount == 1 ? texts.map { "訳: " + $0 } : ["訳: Sounds good"]
         },
-        canGenerateReplies: true,
-        generateReplyTexts: { _ in ["Sounds good", "Maybe tomorrow"] }
+        replyModel: .onDevice,
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in ["Sounds good", "Maybe tomorrow"] }
     )
 
     #expect(reading.replySuggestions.isEmpty)
@@ -132,35 +143,32 @@ private let recognizedChatLines = [
 
 /// 画像から文字を 1 行も読み取れなかった時は、発言が無いことを表すエラーを投げること
 @Test func readChatThrowsNoMessagesWhenNoTextIsRecognized() async throws {
-    let image = try makeTestImage()
     await #expect(throws: ChatReadingError.noMessages) {
         _ = try await readChat(
-            image: image,
-            recognizeTextLines: { _ in [] },
+            lines: [],
             translateTexts: { $0 },
-            canGenerateReplies: true,
-            generateReplyTexts: { _ in [] }
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateReplyTexts: { _, _ in [] }
         )
     }
 }
 
 /// 訳文が発言の数より少なく返った時は、発言の一部だけを出さず、訳文が足りないことを表すエラーを投げること
 @Test func readChatThrowsIncompleteTranslationWhenTranslationsAreMissing() async throws {
-    let image = try makeTestImage()
     await #expect(throws: ChatReadingError.incompleteTranslation) {
         _ = try await readChat(
-            image: image,
-            recognizeTextLines: { _ in recognizedChatLines },
+            lines: recognizedChatLines,
             translateTexts: { _ in ["訳: Are you free today?"] },
-            canGenerateReplies: true,
-            generateReplyTexts: { _ in [] }
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateReplyTexts: { _, _ in [] }
         )
     }
 }
 
 /// 訳す言語が端末に入っていない失敗は、言語の組を保ったまま呼び出し元へ伝えること (画面が言語のダウンロードを促すために使う)
 @Test func readChatRethrowsLanguageNotInstalled() async throws {
-    let image = try makeTestImage()
     await #expect(
         throws: ChatReadingError.languageNotInstalled(
             source: Locale.Language(identifier: "en"),
@@ -168,16 +176,16 @@ private let recognizedChatLines = [
         )
     ) {
         _ = try await readChat(
-            image: image,
-            recognizeTextLines: { _ in recognizedChatLines },
+            lines: recognizedChatLines,
             translateTexts: { _ in
                 throw ChatReadingError.languageNotInstalled(
                     source: Locale.Language(identifier: "en"),
                     target: Locale.Language(identifier: "ja")
                 )
             },
-            canGenerateReplies: true,
-            generateReplyTexts: { _ in [] }
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateReplyTexts: { _, _ in [] }
         )
     }
 }
@@ -236,6 +244,47 @@ private func phaseName(phase: ChatReadingPhase) -> String {
     case .failed:
         "failed"
     }
+}
+
+/// 読み取りの途中で取りやめられなかった時は、読み取りの結果の状態を返すこと (読み取りに失敗した時も、失敗の状態を返すこと)
+@Test func chatReadingPhaseUnlessCancelledReturnsPhaseWhenNotCancelled() async throws {
+    #expect(
+        try phaseName(
+            phase: #require(
+                await chatReadingPhaseUnlessCancelled(read: {
+                    (messages: [TranslatedMessage(originalText: "Hi", translatedText: "やあ")], replySuggestions: [])
+                })
+            )
+        ) == "loaded"
+    )
+    #expect(
+        try phaseName(phase: #require(await chatReadingPhaseUnlessCancelled(read: { throw ChatReadingError.noMessages })))
+            == "noMessages"
+    )
+}
+
+/// 読み取りの途中でタスクが取りやめられた時は、読み取りが結果を返しても、その結果を返さない (nil) こと
+/// (言語か関係を選び直した後の読み取りの結果を、前の読み取りの結果で上書きしないため)
+@Test func chatReadingPhaseUnlessCancelledReturnsNilWhenCancelledDuringReading() async {
+    let (readStarted, readStartedContinuation) = AsyncStream<Void>.makeStream()
+    let (cancelled, cancelledContinuation) = AsyncStream<Void>.makeStream()
+    let readingTask = Task { @MainActor in
+        await chatReadingPhaseUnlessCancelled(read: {
+            readStartedContinuation.yield()
+            // 取りやめられるまで待ってから結果を返す (Task.sleep は取りやめで throw するため使わず、取りやめても結果を返す読み取りにする)
+            for await _ in cancelled {
+                break
+            }
+            return (messages: [TranslatedMessage(originalText: "Hi", translatedText: "やあ")], replySuggestions: [])
+        })
+    }
+    for await _ in readStarted {
+        break
+    }
+    readingTask.cancel()
+    cancelledContinuation.yield()
+
+    #expect(await readingTask.value == nil)
 }
 
 /// 画像から発言を読み取れなかった時は、画面の状態が、チャットの文字が見つからなかったことを出す状態になること

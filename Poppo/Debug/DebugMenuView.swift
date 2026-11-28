@@ -1,11 +1,12 @@
 #if DEBUG
-import ImageIO
 import Photos
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// 開発者メニュー。simulator では動かない処理 (翻訳・返信案の生成・言語のダウンロード・画面の取り込み) を通さずに、その先の画面を確かめるための入口。
-/// DEBUG ビルドにだけ入る。書き換えるデータは、キーボードに渡す読み取り結果 (見本の保存と削除) だけ
+/// DEBUG ビルドにだけ入る。書き換えるデータは、キーボードに渡す読み取り結果 (見本の保存と削除)、返信案を作るモデルの選択、
+/// 返信案を作るモデルの API キー (端末の Keychain)、写真ライブラリ (見本のスクリーンショットを足す。消さない)、
+/// 見本の読み取りの画面で選び直した訳す先の言語と相手との関係 (本物の読み取りと取り込みでも使う選択)、
+/// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所) だけ
 struct DebugMenuView: View {
     /// 取り込みの状態。診断の記録を出すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -13,13 +14,258 @@ struct DebugMenuView: View {
     @State private var savedLatestReading: LatestReading?
     /// 直前の読み取り結果の保存・削除が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
     @State private var latestReadingOperationError: String?
-    /// 写真ライブラリの中で、スクリーンショットとして並ぶ写真の数 (30 枚まで数える)。見本を保存する操作をするまでは nil
-    @State private var recentScreenshotCount: Int?
-    /// 直前の見本のスクリーンショットの保存が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
-    @State private var sampleScreenshotOperationError: String?
+
+    /// 返信案を作るモデルとして選ばれているもの。この画面で選んだ後と、画面を開いた時に読み直す
+    @State private var replyModel = selectedReplyModel(userDefaults: .standard)
+    /// 発言を端末の外へ送るモデルのうち、選ぶ操作をして、送ることの確認の返事を待っているもの。確認を出していない時は nil
+    @State private var replyModelWaitingForSendingConfirmation: ReplyModel?
+
+    /// API キーの入力欄に入力している文。モデルごとに持ち、保存か削除をしたモデルの分は空に戻す。保存するまで端末には残らない
+    @State private var enteredAPIKeys: [ReplyModel: String] = [:]
+    /// API キーを Keychain に保存してあるモデル。この画面の操作の後と、画面を開いた時に読み直す
+    @State private var replyModelsWithSavedAPIKey: Set<ReplyModel> = []
+    /// 直前の API キーの保存か削除が失敗した時のエラーの説明 (API キーの値は入らない)。次の保存か削除が成功するまで残す。
+    /// 直前の保存か削除が成功した時と、まだ操作していない時は nil
+    @State private var apiKeyOperationError: String?
+    /// 直前の、保存してある API キーの読み直しが失敗した時のエラーの説明 (API キーの値は入らない)。すべてのモデルを読めた時は nil
+    @State private var apiKeyReloadError: String?
+
+    /// 写真ライブラリに残っている見本のスクリーンショットの数。この画面の操作の後と、画面を開いた時に読み直す
+    @State private var sampleScreenshotCount = 0
+    /// 見本のスクリーンショットのうち、写真アプリがスクリーンショットの種別を付けたものの数。sampleScreenshotCount と同じ時に読み直す
+    @State private var sampleScreenshotMarkedCount = 0
+    /// 直前の見本のスクリーンショットの追加が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
+    @State private var sampleScreenshotError: String?
+    /// 見本のスクリーンショットを足している間は true。足し終わるまで次の追加を始めず、見本が 2 組入らないようにする
+    @State private var isAddingSampleScreenshots = false
+    /// 写真ライブラリに見本のチャットの動画が残っているか。この画面の操作の後と、画面を開いた時に読み直す
+    @State private var hasSampleChatVideo = false
+    /// 見本のチャットの動画に、写真アプリが画面収録の種別を付けたか。hasSampleChatVideo と同じ時に読み直す
+    @State private var sampleChatVideoIsScreenRecording = false
+    /// 直前の見本のチャットの動画の追加が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
+    @State private var sampleChatVideoError: String?
+    /// 見本のチャットの動画を足している間は true。足し終わるまで次の追加を始めず、動画が 2 本入らないようにする
+    @State private var isAddingSampleChatVideo = false
+
+    /// 残っているスクリーンショットからの読み取りの記録の数。この画面の操作の後と、画面を開いた時に読み直す
+    @State private var screenshotReadingChoiceCount = 0
+    /// 直前のスクリーンショットからの読み取りの記録の削除が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
+    @State private var screenshotReadingChoicesError: String?
+
+    /// スクリーンショットからの読み取りの記録をすべて消す。記録が無い時に実行しても何も起きない。
+    /// 消せなかった時は、エラーの説明を screenshotReadingChoicesError に入れる
+    private func deleteScreenshotReadingChoices() {
+        guard let fileURL = screenshotReadingChoicesFileURL() else {
+            screenshotReadingChoicesError = "Application Support の場所を作れない"
+            return
+        }
+        do {
+            try save(screenshotReadingChoices: [], fileURL: fileURL)
+            screenshotReadingChoicesError = nil
+        } catch {
+            screenshotReadingChoicesError = error.localizedDescription
+        }
+        reloadScreenshotReadingChoiceCount()
+    }
+
+    /// 残っているスクリーンショットからの読み取りの記録の数を読み直す
+    private func reloadScreenshotReadingChoiceCount() {
+        // 0: 記録の場所を作れない時は、読み取りの画面も記録を残せず (addScreenshotReadingChoice を呼べない) 記録が 1 件も無いのと同じため
+        screenshotReadingChoiceCount = screenshotReadingChoicesFileURL().map { loadScreenshotReadingChoices(fileURL: $0, now: Date()).count } ?? 0
+    }
+
+    /// 写真ライブラリへのアクセスの許可を (まだ選んでいなければ) 求めてから、見本のスクリーンショットを足す。
+    /// 足せなかった時は、エラーの説明を sampleScreenshotError に入れる。足している途中に呼ばれた時は何もしない
+    private func addSampleScreenshots() async {
+        guard !isAddingSampleScreenshots else {
+            return
+        }
+        isAddingSampleScreenshots = true
+        defer {
+            isAddingSampleScreenshots = false
+        }
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        }
+        do {
+            try await addDebugSampleScreenshots()
+            sampleScreenshotError = nil
+        } catch {
+            sampleScreenshotError = error.localizedDescription
+        }
+        reloadSampleStates()
+    }
+
+    /// 写真ライブラリに残っている見本のスクリーンショットの数と、見本のチャットの動画が残っているかを読み直す
+    private func reloadSampleStates() {
+        sampleScreenshotCount = debugSampleScreenshots().count
+        sampleScreenshotMarkedCount = debugSampleScreenshotsMarkedAsScreenshotCount()
+        hasSampleChatVideo = debugSampleChatVideo() != nil
+        sampleChatVideoIsScreenRecording = debugSampleChatVideo()?.mediaSubtypes.contains(.videoScreenRecording) == true
+    }
+
+    /// 写真ライブラリへのアクセスの許可を (まだ選んでいなければ) 求めてから、見本のチャットの動画を足す。
+    /// 足せなかった時は、エラーの説明を sampleChatVideoError に入れる。足している途中に呼ばれた時は何もしない
+    private func addSampleChatVideo() async {
+        guard !isAddingSampleChatVideo else {
+            return
+        }
+        isAddingSampleChatVideo = true
+        defer {
+            isAddingSampleChatVideo = false
+        }
+        if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        }
+        do {
+            try await addDebugSampleChatVideo()
+            sampleChatVideoError = nil
+        } catch {
+            sampleChatVideoError = error.localizedDescription
+        }
+        reloadSampleStates()
+    }
+
+    /// 返信案を作るモデルとして selectingReplyModel を選んだことを保存し、この画面の表示を保存した後の値にする
+    private func select(replyModel selectingReplyModel: ReplyModel) {
+        save(selectedReplyModel: selectingReplyModel, userDefaults: .standard)
+        replyModel = selectedReplyModel(userDefaults: .standard)
+    }
+
+    /// 入力欄の文を、apiKeyReplyModel のモデルの API キーとして Keychain に保存する。前に保存したキーは上書きされる。
+    /// 貼り付けた文の前後の空白と改行は取り除く。保存できた時は入力欄を空に戻す。
+    /// 保存できなかった時は、エラーの説明を apiKeyOperationError に入れる (画面を開き直しても、次の保存か削除が成功するまで残る)
+    private func saveEnteredAPIKey(apiKeyReplyModel: ReplyModel) {
+        do {
+            try save(
+                apiKey: apiKey(enteredText: enteredAPIKeys[apiKeyReplyModel, default: ""]),
+                replyModel: apiKeyReplyModel,
+                keychainService: replyModelAPIKeyKeychainService
+            )
+            enteredAPIKeys[apiKeyReplyModel] = nil
+            apiKeyOperationError = nil
+        } catch {
+            apiKeyOperationError = error.localizedDescription
+        }
+        reloadReplyModelsWithSavedAPIKey()
+    }
+
+    /// apiKeyReplyModel のモデルの API キーを Keychain から削除し、入力欄を空に戻す。保存していない時に実行しても何も起きない。
+    /// 削除できなかった時は、エラーの説明を apiKeyOperationError に入れる (画面を開き直しても、次の保存か削除が成功するまで残る)
+    private func deleteSavedAPIKey(apiKeyReplyModel: ReplyModel) {
+        do {
+            try deleteAPIKey(replyModel: apiKeyReplyModel, keychainService: replyModelAPIKeyKeychainService)
+            enteredAPIKeys[apiKeyReplyModel] = nil
+            apiKeyOperationError = nil
+        } catch {
+            apiKeyOperationError = error.localizedDescription
+        }
+        reloadReplyModelsWithSavedAPIKey()
+    }
+
+    /// API キーを保存してあるモデルを Keychain から読み直して replyModelsWithSavedAPIKey に入れる。
+    /// 読めなかったモデルは保存していない扱いにし、エラーの説明を apiKeyReloadError に入れる。
+    /// すべてのモデルを読めた時は apiKeyReloadError を nil にする。保存と削除の失敗の説明 (apiKeyOperationError) は変えない
+    private func reloadReplyModelsWithSavedAPIKey() {
+        apiKeyReloadError = nil
+        replyModelsWithSavedAPIKey = Set(
+            ReplyModel.allCases.filter { usesAPIKey(replyModel: $0) }.filter { apiKeyReplyModel in
+                do {
+                    return try loadAPIKey(replyModel: apiKeyReplyModel, keychainService: replyModelAPIKeyKeychainService) != nil
+                } catch {
+                    apiKeyReloadError = error.localizedDescription
+                    return false
+                }
+            }
+        )
+    }
 
     var body: some View {
         List {
+            Section {
+                ForEach(ReplyModel.allCases, id: \.self) { selectableReplyModel in
+                    Button {
+                        if needsSendingConfirmation(selectingReplyModel: selectableReplyModel, currentReplyModel: replyModel) {
+                            replyModelWaitingForSendingConfirmation = selectableReplyModel
+                        } else {
+                            select(replyModel: selectableReplyModel)
+                        }
+                    } label: {
+                        HStack {
+                            Text(verbatim: debugMenuText(replyModel: selectableReplyModel))
+                            Spacer()
+                            if selectableReplyModel == replyModel {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("debug_select_reply_model_\(selectableReplyModel.rawValue)")
+                }
+                LabeledContent {
+                    Text(verbatim: debugMenuText(replyModel: replyModel))
+                } label: {
+                    Text(verbatim: "選ばれているモデル")
+                }
+                .accessibilityIdentifier("debug_selected_reply_model")
+                LabeledContent {
+                    Text(verbatim: canGenerateReplies(replyModel: replyModel) ? "使える" : "使えない")
+                } label: {
+                    Text(verbatim: "選ばれているモデルが今使えるか")
+                }
+                .accessibilityIdentifier("debug_selected_reply_model_availability")
+            } header: {
+                Text(verbatim: "返信案を作るモデル")
+            } footer: {
+                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の返信案を、選んだモデルが作る。アプリを起動し直しても選んだままになる。選んだモデルが使えない時 (OpenAI と Gemini は API キーを保存していない時。Claude は simulator など App Attest を使えない端末の時) は、ほかのモデルに切り替えず、返信案なしで翻訳だけを出す。「端末内」のほかを選ぶと、画面から読んだ発言がそのモデルの提供元のサーバーへ送られるため、選ぶ時に確認が出る (取り消すと選択は変わらない)")
+            }
+            Section {
+                ForEach(ReplyModel.allCases.filter { usesAPIKey(replyModel: $0) }, id: \.self) { apiKeyReplyModel in
+                    SecureField(
+                        text: Binding(
+                            get: { enteredAPIKeys[apiKeyReplyModel, default: ""] },
+                            set: { enteredAPIKeys[apiKeyReplyModel] = $0 }
+                        )
+                    ) {
+                        Text(verbatim: "\(debugMenuText(replyModel: apiKeyReplyModel)) の API キー")
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("debug_reply_model_api_key_field_\(apiKeyReplyModel.rawValue)")
+                    Button {
+                        saveEnteredAPIKey(apiKeyReplyModel: apiKeyReplyModel)
+                    } label: {
+                        Text(verbatim: "\(debugMenuText(replyModel: apiKeyReplyModel)) の API キーを保存する")
+                    }
+                    .disabled(apiKey(enteredText: enteredAPIKeys[apiKeyReplyModel, default: ""]).isEmpty)
+                    .accessibilityIdentifier("debug_save_reply_model_api_key_\(apiKeyReplyModel.rawValue)")
+                    Button(role: .destructive) {
+                        deleteSavedAPIKey(apiKeyReplyModel: apiKeyReplyModel)
+                    } label: {
+                        Text(verbatim: "\(debugMenuText(replyModel: apiKeyReplyModel)) の API キーを消す")
+                    }
+                    .accessibilityIdentifier("debug_delete_reply_model_api_key_\(apiKeyReplyModel.rawValue)")
+                    LabeledContent {
+                        Text(verbatim: replyModelsWithSavedAPIKey.contains(apiKeyReplyModel) ? "保存済み" : "なし")
+                    } label: {
+                        Text(verbatim: "保存してある \(debugMenuText(replyModel: apiKeyReplyModel)) の API キー")
+                    }
+                    .accessibilityIdentifier("debug_reply_model_api_key_state_\(apiKeyReplyModel.rawValue)")
+                }
+                if let apiKeyOperationError {
+                    Text(verbatim: apiKeyOperationError)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_reply_model_api_key_error")
+                }
+                if let apiKeyReloadError {
+                    Text(verbatim: apiKeyReloadError)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_reply_model_api_key_reload_error")
+                }
+            } header: {
+                Text(verbatim: "返信案を作るモデルの API キー")
+            } footer: {
+                Text(verbatim: "保存した API キーは、この端末の Keychain にだけ置く (ほかの端末へは移さない)。保存したキーの値はこの画面に出さない。費用の上限は、各社の画面でキーに付ける")
+            }
             Section {
                 NavigationLink {
                     ChatReadingResultView(messages: debugSampleMessages, replySuggestions: debugSampleReplySuggestions)
@@ -33,6 +279,45 @@ struct DebugMenuView: View {
                     Text(verbatim: "見本の読み取り結果を開く (返信案なし)")
                 }
                 .accessibilityIdentifier("debug_open_sample_result_without_replies")
+                NavigationLink {
+                    // 訳す先の言語と相手との関係を選ぶ欄を、simulator (翻訳が動かない) で確かめるため、読み取りの処理の代わりに見本の読み取り結果を返す。
+                    // 文字を読まない (行が無い) ため、前に読んだ相手の選択は既定にならない
+                    ChatReadingView(screenshot: nil, recognizeTextLines: { [] }, readChatContent: { _ in debugSampleChatReadingContent() })
+                } label: {
+                    Text(verbatim: "見本の読み取り結果で読み取りの画面を開く (言語と相手との関係を選ぶ欄つき)")
+                }
+                .accessibilityIdentifier("debug_open_sample_chat_reading")
+                ForEach(Array(DebugSampleChat.allCases.enumerated()), id: \.offset) { index, sampleChat in
+                    NavigationLink {
+                        // 前に読んだ同じ相手の選択が既定になるかを simulator で確かめるため、見本のチャットの画面を描いた画像を文字の読み取り (Vision) で読む。
+                        // 翻訳は simulator で動かないため、翻訳と返信案は見本の読み取り結果を返す
+                        ChatReadingView(
+                            screenshot: nil,
+                            recognizeTextLines: { try await recognizeTextLines(image: try debugSampleChatScreenImage(sampleChat: sampleChat)) },
+                            readChatContent: { _ in debugSampleChatReadingContent() }
+                        )
+                    } label: {
+                        Text(verbatim: "見本のチャット「\(sampleChat.title)」の画面を読んで読み取りの画面を開く")
+                    }
+                    .accessibilityIdentifier("debug_open_sample_chat_screen_\(index + 1)")
+                }
+                Button(role: .destructive) {
+                    deleteScreenshotReadingChoices()
+                } label: {
+                    Text(verbatim: "スクリーンショットからの読み取りの記録を消す")
+                }
+                .accessibilityIdentifier("debug_delete_screenshot_reading_choices")
+                LabeledContent {
+                    Text(verbatim: "\(screenshotReadingChoiceCount) 件")
+                } label: {
+                    Text(verbatim: "スクリーンショットからの読み取りの記録")
+                }
+                .accessibilityIdentifier("debug_screenshot_reading_choices_state")
+                if let screenshotReadingChoicesError {
+                    Text(verbatim: screenshotReadingChoicesError)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_screenshot_reading_choices_error")
+                }
                 NavigationLink {
                     ChatReadingPhaseView(
                         phase: .needsLanguageDownload(
@@ -48,37 +333,113 @@ struct DebugMenuView: View {
                 .accessibilityIdentifier("debug_open_language_download")
             } header: {
                 Text(verbatim: "スクリーンショットからの読み取り")
+            } footer: {
+                Text(verbatim: "見本のチャットを読むと、読み取りの記録 (画面の上部のチャットの名前・発言した人の名前・選ばれていた言語と関係) が 1 件増える。同じチャットを読み直すと、前に読んだ時の言語と関係が最初から選ばれる。記録の件数はこの画面を開き直した時に読み直す")
             }
             Section {
                 Button {
                     Task {
-                        await saveSampleScreenshot()
+                        await addSampleScreenshots()
                     }
                 } label: {
-                    Text(verbatim: "見本のスクリーンショットを写真に保存")
+                    Text(verbatim: "見本のスクリーンショット (\(recentScreenshotsLimit) 枚) を写真に足す")
                 }
-                .accessibilityIdentifier("debug_save_sample_screenshot")
+                .disabled(isAddingSampleScreenshots)
+                .accessibilityIdentifier("debug_add_sample_screenshots")
                 LabeledContent {
-                    Text(verbatim: recentScreenshotCount.map { String($0) } ?? "未取得")
+                    Text(verbatim: "\(sampleScreenshotCount) 枚 (スクリーンショットの種別: \(sampleScreenshotMarkedCount) 枚)")
                 } label: {
-                    Text(verbatim: "スクリーンショットとして並ぶ写真の数")
+                    Text(verbatim: "写真にある見本")
                 }
-                .accessibilityIdentifier("debug_screenshot_count")
-                if let sampleScreenshotOperationError {
-                    Text(verbatim: sampleScreenshotOperationError)
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("debug_screenshot_error")
-                }
+                .accessibilityIdentifier("debug_sample_screenshots_state")
                 NavigationLink {
-                    DebugRecentPhotosGridView()
+                    ScreenshotGrid(
+                        title: recentScreenshotsTitle(mediaKinds: .screenshots),
+                        screenshots: debugSampleScreenshots(),
+                        loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
+                            await loadScreenshotThumbnailImage(
+                                asset: asset,
+                                isNetworkAccessAllowed: isNetworkAccessAllowed,
+                                progressHandler: progressHandler
+                            )
+                        }
+                    )
                 } label: {
-                    Text(verbatim: "写真全体を一覧の形で開く")
+                    Text(verbatim: "見本だけの一覧を開く")
                 }
-                .accessibilityIdentifier("debug_open_photos_grid")
+                .accessibilityIdentifier("debug_open_sample_screenshot_grid")
+                NavigationLink {
+                    ScreenshotGrid(
+                        title: recentScreenshotsTitle(mediaKinds: .screenshots),
+                        screenshots: debugSampleScreenshots(),
+                        loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
+                            await debugSampleScreenshotThumbnailImage(
+                                asset: asset,
+                                isNetworkAccessAllowed: isNetworkAccessAllowed,
+                                progressHandler: progressHandler
+                            )
+                        }
+                    )
+                } label: {
+                    Text(verbatim: "見本の一覧を、iCloud にだけある見本と読み出せない見本を混ぜて開く")
+                }
+                .accessibilityIdentifier("debug_open_sample_screenshot_grid_with_icloud")
+                NavigationLink {
+                    ScrollView {
+                        LazyVGrid(columns: screenshotGridColumns, spacing: screenshotGridSpacing) {
+                            ScreenshotThumbnailFrame(thumbnailState: .needsDownload, download: {})
+                            // 0.4: 進み具合の棒が途中まで伸びた見た目を確かめるため
+                            ScreenshotThumbnailFrame(thumbnailState: .downloading(fractionCompleted: 0.4), download: {})
+                            ForEach(
+                                [
+                                    ScreenshotImageUnavailableReason.inCloudOnly,
+                                    .cancelled,
+                                    .failed(errorDescription: "PHPhotosErrorDomain 3164: 見本のエラーの内容"),
+                                    .unknown,
+                                ],
+                                id: \.self
+                            ) { reason in
+                                ScreenshotThumbnailFrame(thumbnailState: .downloadFailed(reason: reason), download: {})
+                            }
+                        }
+                        .padding()
+                    }
+                } label: {
+                    Text(verbatim: "iCloud から取る縮小画像の見本を開く")
+                }
+                .accessibilityIdentifier("debug_open_download_thumbnails")
+                if let sampleScreenshotError {
+                    Text(verbatim: sampleScreenshotError)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_sample_screenshots_error")
+                }
+                Button {
+                    Task {
+                        await addSampleChatVideo()
+                    }
+                } label: {
+                    Text(verbatim: "見本のチャットの動画を写真に足す")
+                }
+                .disabled(isAddingSampleChatVideo)
+                .accessibilityIdentifier("debug_add_sample_chat_video")
+                LabeledContent {
+                    Text(verbatim: hasSampleChatVideo ? "あり (種別: \(sampleChatVideoIsScreenRecording ? "画面収録" : "ほかの動画"))" : "なし")
+                } label: {
+                    Text(verbatim: "写真にある見本の動画")
+                }
+                .accessibilityIdentifier("debug_sample_chat_video_state")
+                if let sampleChatVideoError {
+                    Text(verbatim: sampleChatVideoError)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_sample_chat_video_error")
+                }
             } header: {
                 Text(verbatim: "スクリーンショットの一覧")
             } footer: {
-                Text(verbatim: "simulator ではスクリーンショットを撮って写真に入れられないため、見本の画像を保存して一覧の表示を確かめる。スクリーンショットとして並ぶ写真が 1 枚以上ある時は足さない。保存した画像がスクリーンショットとして扱われない時は、写真全体を一覧の形で開いて表示を確かめる")
+                Text(
+                    verbatim:
+                        "simulator の写真にはスクリーンショットが無いため、番号を書いた見本を足して一覧とタップを確かめる。1 番が最も新しく、2 番は横長、5 番は正方形、ほかは縦長。足した見本は写真アプリで消す (すべて残っていれば足し直さない。一部を消した時は 1 組を足し直すので、残りも写真アプリで消す)。スクリーンショットの種別が付かなかった時は「見本だけの一覧を開く」で、同じ一覧の画面に見本を並べる。iCloud にだけある見本と読み出せない見本を混ぜた一覧では、3 番と 4 番を iCloud にだけある画像として扱い (3 番はダウンロードのボタンを押すと 2 秒かけて取れ、4 番は取れない)、7 番は読み出せない画像として一覧から外す。見本のチャットの動画は、\(DebugSampleChat.allCases.map { "「\($0.title)」" }.joined(separator: "・")) の画面を \(debugSampleChatVideoSecondsPerChat) 秒ずつ順に映し、一覧の絞り込みで動画を選ぶと並ぶ (画面収録の種別が付くかは状態の行の「種別」で見る)。すでに残っていれば足し直さない"
+                )
             }
             Section {
                 Button {
@@ -174,7 +535,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "画面の取り込みの診断の記録")
             } footer: {
-                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、取り込み中に画面が変わるたびに 1 回進む")
+                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、取り込み中に画面が変わるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
             }
             Section {
                 NavigationLink {
@@ -194,6 +555,36 @@ struct DebugMenuView: View {
         .navigationTitle(Text(verbatim: "開発者メニュー"))
         .onAppear {
             reloadSavedLatestReading()
+            replyModel = selectedReplyModel(userDefaults: .standard)
+            reloadReplyModelsWithSavedAPIKey()
+            reloadSampleStates()
+            reloadScreenshotReadingChoiceCount()
+        }
+        .alert(
+            Text(verbatim: "発言を端末の外へ送る"),
+            isPresented: Binding(
+                get: { replyModelWaitingForSendingConfirmation != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        replyModelWaitingForSendingConfirmation = nil
+                    }
+                }
+            ),
+            presenting: replyModelWaitingForSendingConfirmation
+        ) { confirmingReplyModel in
+            Button {
+                select(replyModel: confirmingReplyModel)
+            } label: {
+                Text(verbatim: "送ることを確かめて選ぶ")
+            }
+            .accessibilityIdentifier("debug_confirm_sending_messages_outside_device")
+            Button(role: .cancel) {
+            } label: {
+                Text(verbatim: "取り消す")
+            }
+            .accessibilityIdentifier("debug_cancel_sending_messages_outside_device")
+        } message: { confirmingReplyModel in
+            Text(verbatim: "\(debugMenuText(replyModel: confirmingReplyModel)) を選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、返信案を作るために \(debugMenuSendingDestinationText(replyModel: confirmingReplyModel)) へ送る。ほかのモデルを選び直すまで送り続ける")
         }
     }
 
@@ -235,87 +626,6 @@ struct DebugMenuView: View {
     private func reloadSavedLatestReading() {
         savedLatestReading = latestReadingFileURL().flatMap { loadLatestReading(fileURL: $0) }
     }
-
-    /// 見本のチャットの画像を、写真ライブラリに保存する。写真へのアクセスの許可が無い時は許可を求める。
-    /// スクリーンショットとして並ぶ写真が既に 1 枚以上ある時は足さないため、何度実行しても見本は 1 枚しか増えない
-    private func saveSampleScreenshot() async {
-        guard await PHPhotoLibrary.requestAuthorization(for: .readWrite) == .authorized else {
-            sampleScreenshotOperationError = "写真へのアクセスがすべての写真に許可されていない"
-            return
-        }
-        guard fetchRecentScreenshots(limit: 1).isEmpty else {
-            sampleScreenshotOperationError = nil
-            recentScreenshotCount = fetchRecentScreenshots(limit: 30).count
-            return
-        }
-        guard let sampleScreenshotData = debugSampleScreenshotData() else {
-            sampleScreenshotOperationError = "見本の画像を作れなかった"
-            return
-        }
-        do {
-            // @Sendable: このブロックは写真ライブラリの側のキューで呼ばれる。付けないと MainActor に属するブロックと見なされ、
-            // MainActor の外で呼ばれた時に止まる (simulator で、この操作の直後にアプリが落ちた。原因がこれであることは落ちた記録では確かめていない)
-            try await PHPhotoLibrary.shared().performChanges { @Sendable in
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: sampleScreenshotData, options: nil)
-            }
-            sampleScreenshotOperationError = nil
-        } catch {
-            sampleScreenshotOperationError = error.localizedDescription
-        }
-        recentScreenshotCount = fetchRecentScreenshots(limit: 30).count
-    }
-}
-
-/// 写真ライブラリの直近の写真 (スクリーンショットに限らない) を、スクリーンショットの一覧と同じ形で並べる画面。
-/// simulator で、保存した見本の画像がスクリーンショットとして扱われない時に、一覧の表示を確かめるために使う
-struct DebugRecentPhotosGridView: View {
-    /// 並べる写真。新しい順。画面を開いた時に読む
-    @State private var photos: [PHAsset] = []
-
-    var body: some View {
-        ScreenshotGridView(screenshots: photos)
-            .onAppear {
-                let options = PHFetchOptions()
-                options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-                // 30: スクリーンショットの一覧 (RecentScreenshotsView) が並べる枚数と同じにして、同じ見え方を確かめるため
-                options.fetchLimit = 30
-                let fetchResult = PHAsset.fetchAssets(with: .image, options: options)
-                photos = fetchResult.objects(at: IndexSet(integersIn: 0..<fetchResult.count))
-            }
-    }
-}
-
-/// 見本のチャットの画面の絵を、iOS のスクリーンショットと同じ印 (Exif の UserComment が「Screenshot」) を付けた PNG にして返す。
-/// 作れない時は nil を返す。この印で写真ライブラリがスクリーンショットとして扱うかは、simulator で確かめる
-private func debugSampleScreenshotData() -> Data? {
-    // 393 × 852: iPhone 17 の画面のポイント数。一覧の枠 (9:19.5) とほぼ同じ縦横比にするため
-    let data = NSMutableData()
-    guard
-        let cgImage = UIGraphicsImageRenderer(size: CGSize(width: 393, height: 852)).image(actions: { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(x: 0, y: 0, width: 393, height: 852))
-            for (index, message) in debugSampleMessages.enumerated() {
-                UIColor(white: 0.92, alpha: 1).setFill()
-                UIBezierPath(roundedRect: CGRect(x: 16, y: 120 + index * 110, width: 300, height: 90), cornerRadius: 18).fill()
-                (message.originalText as NSString).draw(
-                    in: CGRect(x: 30, y: 134 + index * 110, width: 272, height: 62),
-                    withAttributes: [.font: UIFont.systemFont(ofSize: 17), .foregroundColor: UIColor.black]
-                )
-            }
-        }).cgImage,
-        let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
-    else {
-        return nil
-    }
-    CGImageDestinationAddImage(
-        destination,
-        cgImage,
-        [kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "Screenshot"]] as CFDictionary
-    )
-    guard CGImageDestinationFinalize(destination) else {
-        return nil
-    }
-    return data as Data
 }
 
 /// 診断の記録 1 つの中身を、開発者メニューの行として並べる。List か Section の中に置く
@@ -360,6 +670,12 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             .accessibilityIdentifier("debug_reading_translation")
         DebugScreenReadingStageRow(title: "返信案の生成", stage: diagnostics.reading.replyGeneration)
             .accessibilityIdentifier("debug_reading_reply_generation")
+        LabeledContent {
+            Text(verbatim: diagnostics.reading.replyGenerationModel.map { debugMenuText(replyModel: $0) } ?? "なし")
+        } label: {
+            Text(verbatim: "最後に返信案の生成を試したモデル")
+        }
+        .accessibilityIdentifier("debug_reading_reply_generation_model")
         DebugScreenReadingStageRow(title: "保存", stage: diagnostics.reading.saving)
             .accessibilityIdentifier("debug_reading_saving")
         LabeledContent {
@@ -433,6 +749,7 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
             lastFailedAt: Date(timeIntervalSinceReferenceDate: 800_000_089),
             lastFailureDescription: "com.example.model 4: 見本のエラーの内容"
         ),
+        replyGenerationModel: .onDevice,
         saving: ScreenReadingStageDiagnostics(successCount: 3, lastSucceededAt: Date(timeIntervalSinceReferenceDate: 800_000_089)),
         noMessagesCount: 4,
         unchangedMessagesCount: 3,
@@ -440,6 +757,39 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         shownLatestReadingCount: 1
     )
 )
+
+/// 返信案を作るモデルを、開発者メニューに出す名前にして返す
+private func debugMenuText(replyModel: ReplyModel) -> String {
+    switch replyModel {
+    case .onDevice:
+        "端末内"
+    case .privateCloudCompute:
+        "Private Cloud Compute"
+    case .openAI:
+        "OpenAI"
+    case .gemini:
+        "Gemini"
+    case .claude:
+        "Claude"
+    }
+}
+
+/// replyModel のモデルで返信案を作る時に、画面から読んだ発言を送る先を、開発者メニューに出す名前にして返す。
+/// 選ぶ時の確認に出す (sendsMessagesOutsideDevice(replyModel:) が true のモデル)
+private func debugMenuSendingDestinationText(replyModel: ReplyModel) -> String {
+    switch replyModel {
+    case .onDevice:
+        "端末内 (端末の外へは送らない)"
+    case .privateCloudCompute:
+        "Apple のサーバー (Private Cloud Compute)"
+    case .openAI:
+        "OpenAI のサーバー"
+    case .gemini:
+        "Google のサーバー"
+    case .claude:
+        "Anthropic のサーバー"
+    }
+}
 
 /// 診断の記録の時刻を、開発者メニューに出す文にして返す。date が nil の時は「なし」を返す
 private func debugDiagnosticsText(date: Date?) -> String {
@@ -474,6 +824,23 @@ private let debugSampleMessages = [
         translatedText: "金曜日までにリリースの計画を確認しておきたいです。"
     ),
 ]
+
+/// 開発者メニューの読み取りの画面で、読み取りの処理の代わりに返す見本の読み取り結果。
+/// 選び直した時と、前に読んだ相手の選択が既定になった時に、その選択で読み直したことを画面で確かめるため、
+/// 読み取った時に保存してあった言語と関係を返信案の先頭の行に出す
+@MainActor private func debugSampleChatReadingContent() -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+    (
+        messages: debugSampleMessages,
+        replySuggestions: [
+            ReplySuggestion(
+                text: "読み取った時の選択: "
+                    + selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages).maximalIdentifier
+                    + " / " + (selectedChatPartnerRelationship(userDefaults: .standard)?.rawValue ?? "未選択"),
+                meaning: ""
+            )
+        ] + debugSampleReplySuggestions
+    )
+}
 
 /// 開発者メニューで結果の画面を開く時と、見本の読み取り結果を保存する時に使う、見本の返信案
 private let debugSampleReplySuggestions = [

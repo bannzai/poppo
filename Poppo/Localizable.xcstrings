@@ -11,6 +11,16 @@
         }
       }
     },
+    "Allow access to all photos in Settings to see new photos and videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しく保存した写真と動画を並べるには設定ですべての写真へのアクセスを許可してください"
+          }
+        }
+      }
+    },
     "Allow access to all photos in Settings to see new screenshots" : {
       "localizations" : {
         "ja" : {
@@ -61,6 +71,16 @@
         }
       }
     },
+    "Change the filter or save a chat image or video to Photos and open this app again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絞り込みで種類を変えるかチャットの画像か動画を写真に保存してからこのアプリを開き直してください"
+          }
+        }
+      }
+    },
     "Choose your entire screen on the next system screen" : {
       "localizations" : {
         "ja" : {
@@ -101,6 +121,46 @@
         }
       }
     },
+    "Couldn't download" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードできませんでした"
+          }
+        }
+      }
+    },
+    "Couldn't get it from iCloud" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud から取れませんでした"
+          }
+        }
+      }
+    },
+    "Couldn't load this video" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この動画を読み込めませんでした"
+          }
+        }
+      }
+    },
+    "Couldn't make an image of this frame" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この場面を画像にできませんでした"
+          }
+        }
+      }
+    },
     "Couldn't read this screenshot" : {
       "localizations" : {
         "ja" : {
@@ -117,6 +177,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面の取り込みを止められませんでした"
+          }
+        }
+      }
+    },
+    "Coworker" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仕事の仲間"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完了"
+          }
+        }
+      }
+    },
+    "Download from iCloud" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud からダウンロード"
           }
         }
       }
@@ -141,6 +231,86 @@
         }
       }
     },
+    "Download was canceled" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロードが取り消されました"
+          }
+        }
+      }
+    },
+    "Downloading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダウンロード中"
+          }
+        }
+      }
+    },
+    "Filter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絞り込み"
+          }
+        }
+      }
+    },
+    "For a video you pick one frame to read" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画は選んだ 1 つの場面を読み取ります"
+          }
+        }
+      }
+    },
+    "Frame to read" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取る場面"
+          }
+        }
+      }
+    },
+    "Friend or family" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "友人・家族"
+          }
+        }
+      }
+    },
+    "If the video is in iCloud try again when you're online" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud にある動画は通信できる時にもう一度読み込んでください"
+          }
+        }
+      }
+    },
+    "Loading the video" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画を読み込んでいます"
+          }
+        }
+      }
+    },
     "No chat text found" : {
       "localizations" : {
         "ja" : {
@@ -151,12 +321,32 @@
         }
       }
     },
+    "No photos or videos of the selected kinds yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選んだ種類の写真と動画がまだありません"
+          }
+        }
+      }
+    },
     "No screenshots yet" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "スクリーンショットがまだありません"
+          }
+        }
+      }
+    },
+    "Not selected" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未選択"
           }
         }
       }
@@ -181,12 +371,52 @@
         }
       }
     },
+    "Other photos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの写真"
+          }
+        }
+      }
+    },
+    "Other videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの動画"
+          }
+        }
+      }
+    },
     "Photo access is turned off" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真へのアクセスがオフになっています"
+          }
+        }
+      }
+    },
+    "Photos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "写真"
+          }
+        }
+      }
+    },
+    "Pick a frame" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "場面を選ぶ"
           }
         }
       }
@@ -201,6 +431,26 @@
         }
       }
     },
+    "Pick another time" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ほかの時刻を選んでください"
+          }
+        }
+      }
+    },
+    "Read this frame" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この場面を読み取る"
+          }
+        }
+      }
+    },
     "Reading the screenshot" : {
       "localizations" : {
         "ja" : {
@@ -211,12 +461,52 @@
         }
       }
     },
+    "Recent photos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直近の写真"
+          }
+        }
+      }
+    },
+    "Recent photos and videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直近の写真と動画"
+          }
+        }
+      }
+    },
     "Recent screenshots" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "直近のスクリーンショット"
+          }
+        }
+      }
+    },
+    "Recent videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "直近の動画"
+          }
+        }
+      }
+    },
+    "Relationship" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手との関係"
           }
         }
       }
@@ -261,12 +551,42 @@
         }
       }
     },
+    "Screen recordings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面収録"
+          }
+        }
+      }
+    },
     "Screenshot" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "スクリーンショット"
+          }
+        }
+      }
+    },
+    "Screenshots" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショット"
+          }
+        }
+      }
+    },
+    "Someone new" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初めての相手"
           }
         }
       }
@@ -287,6 +607,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "停止"
+          }
+        }
+      }
+    },
+    "Superior or client" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目上・取引先"
           }
         }
       }
@@ -331,6 +661,16 @@
         }
       }
     },
+    "Translate into" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訳す言語"
+          }
+        }
+      }
+    },
     "Translation" : {
       "localizations" : {
         "ja" : {
@@ -367,6 +707,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定で写真へのアクセスをオンにすると直近のスクリーンショットがここに並びます"
+          }
+        }
+      }
+    },
+    "Videos" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動画"
           }
         }
       }

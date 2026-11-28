@@ -91,6 +91,23 @@ struct PoppoFilledButtonStyle: ButtonStyle {
 
     /// ボタンの中身 (configuration.label) を、塗った丸い端の帯の上に置いた見た目にして返す。押している間は薄くする
     func makeBody(configuration: Configuration) -> some View {
+        PoppoFilledButtonBody(configuration: configuration, fill: fill, label: label)
+    }
+}
+
+/// PoppoFilledButtonStyle のボタンの見た目。押せない間 (disabled) を薄く見せるために、押せるかを環境から読む
+/// (ButtonStyle の makeBody は環境を読めないため、View に分けている)
+struct PoppoFilledButtonBody: View {
+    /// ボタンの中身と、押しているかを持つ
+    let configuration: ButtonStyleConfiguration
+    /// ボタンを塗る色
+    let fill: Color
+    /// ボタンの上の文字の色
+    let label: Color
+    /// ボタンが押せるか
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(label)
@@ -98,8 +115,8 @@ struct PoppoFilledButtonStyle: ButtonStyle {
             // 13: 文字の高さ (約 22pt) と合わせてボタンの高さが 48pt 前後になり、指で押す最小の大きさ (44pt) を下回らない
             .padding(.vertical, 13)
             .background(fill, in: .capsule)
-            // 0.7: 押している間だけ薄くして、押せたことを伝える
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            // 0.7: 押している間だけ薄くして、押せたことを伝える。0.4: 押せない間は、押している間より薄くして見分けられるようにする
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
     }
 }
 
