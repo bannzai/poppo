@@ -37,7 +37,7 @@ struct RecentScreenshotsView: View {
                         // ja: 写真へのアクセスを許可
                         Text("Allow photo access")
                     }
-                    .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+                    .buttonStyle(.poppoAccentFilled)
                     .accessibilityIdentifier("photo_access_request_button")
                 }
             case .denied:
@@ -175,7 +175,7 @@ struct RecentScreenshotsView: View {
                 // ja: 設定を開く
                 Text("Open Settings")
             }
-            .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+            .buttonStyle(.poppoAccentFilled)
             .accessibilityIdentifier("photo_access_open_settings_button")
         }
     }
@@ -271,6 +271,7 @@ struct PhotoLibraryMediaKindsFilterView: View {
                     ForEach(photoMediaKindsInFilterOrder, id: \.rawValue) {
                         mediaKindToggle(mediaKind: $0)
                     }
+                    .listRowBackground(Color.poppoSurface)
                 } header: {
                     // ja: 写真
                     Text("Photos")
@@ -279,6 +280,7 @@ struct PhotoLibraryMediaKindsFilterView: View {
                     ForEach(videoMediaKindsInFilterOrder, id: \.rawValue) {
                         mediaKindToggle(mediaKind: $0)
                     }
+                    .listRowBackground(Color.poppoSurface)
                 } header: {
                     // ja: 動画
                     Text("Videos")
@@ -287,6 +289,7 @@ struct PhotoLibraryMediaKindsFilterView: View {
                     Text("For a video you pick one frame to read")
                 }
             }
+            .poppoScreenBackground()
             // ja: 絞り込み
             .navigationTitle("Filter")
             .navigationBarTitleDisplayMode(.inline)

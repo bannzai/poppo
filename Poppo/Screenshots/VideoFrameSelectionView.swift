@@ -154,7 +154,7 @@ struct VideoFrameSelectionView: View {
                         // ja: もう一度試す
                         Text("Try again")
                     }
-                    .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+                    .buttonStyle(.poppoAccentFilled)
                     .accessibilityIdentifier("video_load_retry_button")
                 }
             case .loaded(let asset, let durationSeconds):
@@ -204,7 +204,7 @@ struct VideoFrameSelectionView: View {
                         Text("Read this frame")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+                    .buttonStyle(.poppoAccentFilled)
                     // 出している場面が選んだ時刻と違う間 (Slider を動かして、新しい場面の画像を作っている間) は押せなくする。見ている場面と読む場面を同じにするため
                     .disabled(!canReadVideoFrame(previewSeconds: preview?.seconds, previewHasImage: preview?.image != nil, selectedSeconds: selectedSeconds))
                     #if DEBUG

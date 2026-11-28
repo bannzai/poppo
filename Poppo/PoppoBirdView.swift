@@ -16,6 +16,18 @@ struct PoppoBirdView: View {
     }
 }
 
+/// 画面の中央に出す案内 (PoppoEmptyStateView と、読み取りの結果が無い時の文) の周りの余白。
+/// 24: 画面の端から文までの余白を、一覧の行の文の位置 (端から約 20〜36pt) とそろえる
+let poppoGuidePadding: CGFloat = 24
+
+extension View {
+    /// 画面の中央に出す案内の見出しの見た目 (太い title3・中央寄せ) にする
+    func poppoGuideTitle() -> some View {
+        font(.title3.bold())
+            .multilineTextAlignment(.center)
+    }
+}
+
 /// 中身がまだ無い場面の案内。鳥の絵・見出し・説明・操作を縦に並べて、画面の中央に出す
 struct PoppoEmptyStateView<Actions: View>: View {
     /// 見出し
@@ -26,11 +38,13 @@ struct PoppoEmptyStateView<Actions: View>: View {
     @ViewBuilder let actions: () -> Actions
 
     var body: some View {
+        // 16: 絵・文・操作の 3 つのかたまりを、かたまりの中の間隔 (8) の 2 倍で分ける
         VStack(spacing: 16) {
             PoppoBirdView()
+            // 8: 見出しと説明が 1 つのかたまりに見える間隔
             VStack(spacing: 8) {
                 title
-                    .font(.title3.bold())
+                    .poppoGuideTitle()
                 description
                     .font(.subheadline)
                     .foregroundStyle(.poppoSecondaryText)
@@ -38,7 +52,7 @@ struct PoppoEmptyStateView<Actions: View>: View {
             .multilineTextAlignment(.center)
             actions()
         }
-        .padding(24)
+        .padding(poppoGuidePadding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

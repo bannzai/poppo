@@ -62,7 +62,7 @@ struct ScreenCaptureConsentView: View {
                     Text("Agree and start")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+                .buttonStyle(.poppoAccentFilled)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
                 .accessibilityIdentifier("screen_capture_consent_button")
@@ -113,7 +113,7 @@ struct ScreenCaptureCapturingBar: View {
                     // ja: 停止
                     Text("Stop")
                 }
-                .buttonStyle(PoppoFilledButtonStyle(fill: .poppoError, label: .poppoOnError))
+                .buttonStyle(.poppoErrorFilled)
                 .accessibilityIdentifier("screen_capture_stop_button")
             }
         }

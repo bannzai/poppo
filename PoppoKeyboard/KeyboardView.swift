@@ -30,11 +30,15 @@ struct KeyboardView: View {
         .poppoThemed()
         // 地は角を丸めた板にして、左右を少し空ける。システムが敷くキーボードの地は上の角が丸く、
         // 四角い地を端まで敷くと角からはみ出して帯に見えた (simulator の画面で確かめた)。
-        // 24: 中のカードの角 (poppoCardCornerRadius) に、カードまでの余白のぶんを足して、内と外の丸みをそろえる
-        .background(.poppoBackground, in: .rect(cornerRadius: 24))
+        // 中のカードの角に、カードまでの余白のぶんを足して、内と外の丸みをそろえる
+        .background(.poppoBackground, in: .rect(cornerRadius: poppoCardCornerRadius + keyboardContentVerticalPadding))
         .padding(.horizontal, 4)
     }
 }
+
+/// キーボードの地の上下の端から中身までの余白。
+/// 8: 中身どうしの間隔 (8) と同じにして、限られた高さ (340) を余白で使いすぎない
+let keyboardContentVerticalPadding: CGFloat = 8
 
 /// キーボードの中身。読み取り結果がある時はその翻訳と返信案を、無い時は本体アプリで読み取りを始めるよう促す文を出す
 struct KeyboardContentView: View {
@@ -143,6 +147,6 @@ struct KeyboardContentView: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, keyboardContentVerticalPadding)
     }
 }

@@ -470,37 +470,34 @@ struct ChatReadingPhaseView: View {
                         // ja: 言語をダウンロード
                         Text("Download language")
                     }
-                    .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+                    .buttonStyle(.poppoAccentFilled)
                     .accessibilityIdentifier("language_download_button")
                 }
             case .noMessages:
                 // ja: チャットの文字が見つかりませんでした
                 Text("No chat text found")
-                    .font(.title3.bold())
-                    .multilineTextAlignment(.center)
-                    .padding(24)
+                    .poppoGuideTitle()
+                    .padding(poppoGuidePadding)
             case .untranslatableLanguage:
                 // ja: この言語はあなたの言語に翻訳できません
                 Text("This language can't be translated into your language")
-                    .font(.title3.bold())
-                    .multilineTextAlignment(.center)
-                    .padding(24)
+                    .poppoGuideTitle()
+                    .padding(poppoGuidePadding)
             case .failed:
                 VStack(spacing: 16) {
                     // ja: このスクリーンショットを読み取れませんでした
                     Text("Couldn't read this screenshot")
-                        .font(.title3.bold())
-                        .multilineTextAlignment(.center)
+                        .poppoGuideTitle()
                     Button {
                         retry()
                     } label: {
                         // ja: もう一度試す
                         Text("Try again")
                     }
-                    .buttonStyle(PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent))
+                    .buttonStyle(.poppoAccentFilled)
                     .accessibilityIdentifier("chat_reading_retry_button")
                 }
-                .padding(24)
+                .padding(poppoGuidePadding)
             }
         }
         .poppoScreenBackground()

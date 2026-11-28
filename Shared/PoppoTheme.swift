@@ -42,7 +42,7 @@ extension UIColor {
     static let poppoOnError = poppoDynamicColor(lightHex: 0xFFFFFF, darkHex: 0x3A0A06)
     /// 読んでから時間が経った読み取り結果の印の色。意味を持つ色で、飾りには使わない
     static let poppoStale = poppoDynamicColor(lightHex: 0x8A4700, darkHex: 0xFFB35C)
-    /// 鳥の絵の後ろに置く丸い地の色。アイコンの地 (scripts/render-app-icon.sh) と同じ値で、ライトとダークで変えない
+    /// 鳥の絵の後ろに置く丸い地の色。アイコンの地にも使う (scripts/render-app-icon.sh がこの行から値を読む)。ライトとダークで変えない
     /// (鳥の体が白いため、明るい地の上にそのまま置くと形が見えない)
     static let poppoBirdBackground = poppoOpaqueColor(hex: 0x2BB5A0)
 }
@@ -111,6 +111,7 @@ struct PoppoFilledButtonBody: View {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(label)
+            // 20: 丸い端 (半径は高さの半分の約 24pt) の曲がりに文字の端がかからない余白
             .padding(.horizontal, 20)
             // 13: 文字の高さ (約 22pt) と合わせてボタンの高さが 48pt 前後になり、指で押す最小の大きさ (44pt) を下回らない
             .padding(.vertical, 13)
@@ -120,6 +121,13 @@ struct PoppoFilledButtonBody: View {
     }
 }
 
+extension ButtonStyle where Self == PoppoFilledButtonStyle {
+    /// 画面で最も勧める操作のボタンの形 (poppoAccent で塗り、文字を poppoOnAccent で出す)
+    static var poppoAccentFilled: PoppoFilledButtonStyle { PoppoFilledButtonStyle(fill: .poppoAccent, label: .poppoOnAccent) }
+    /// 止める操作のボタンの形 (poppoError で塗り、文字を poppoOnError で出す)
+    static var poppoErrorFilled: PoppoFilledButtonStyle { PoppoFilledButtonStyle(fill: .poppoError, label: .poppoOnError) }
+}
+
 /// 勧める操作の次に置く操作のボタンの形。丸い端の帯を poppoAccent の薄い色で塗り、文字を poppoAccent で出す
 struct PoppoTintedButtonStyle: ButtonStyle {
     /// ボタンの中身 (configuration.label) を、薄く塗った丸い端の帯の上に置いた見た目にして返す。押している間は薄くする
@@ -127,6 +135,7 @@ struct PoppoTintedButtonStyle: ButtonStyle {
         configuration.label
             .font(.body.weight(.semibold))
             .foregroundStyle(.poppoAccent)
+            // 20: PoppoFilledButtonStyle と同じ余白にそろえる
             .padding(.horizontal, 20)
             // 13: PoppoFilledButtonStyle と同じ高さにそろえる
             .padding(.vertical, 13)
