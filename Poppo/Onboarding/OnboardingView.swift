@@ -19,6 +19,8 @@ struct OnboardingView: View {
                         Text("Skip")
                             .font(.body.weight(.semibold))
                     }
+                    // 主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
+                    .foregroundStyle(.poppoAccent)
                     .accessibilityIdentifier("onboarding_skip_button")
                 }
             }
@@ -65,7 +67,7 @@ struct OnboardingView: View {
             .padding(.bottom, 16)
         }
         .poppoScreenBackground()
-        // 全画面で重ねて出す (fullScreenCover) と、アプリの根で当てた見た目が届かないため、ここで当てる
+        // 初回の起動と開発者メニューの 2 つの出し口で、全画面で重ねて出す時に根の見た目が届くかに頼らず同じ見た目にするため、ここでも当てる
         .poppoThemed()
     }
 }
