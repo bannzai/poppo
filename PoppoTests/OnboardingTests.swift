@@ -63,6 +63,7 @@ nonisolated private let onboardingJapaneseTranslations: [(english: String, japan
     ("See you at 3?", "3時に会える？"),
     ("Sounds good", "いいですね"),
     ("See you then", "ではその時に"),
+    ("Poppo", "Poppo"),
 ]
 
 /// 案内の各文言の日本語訳が、ビルドしたアプリの ja の文言の表に入っていること (issue #76 の完了条件「日本語と英語がある」)。

@@ -182,14 +182,14 @@ private struct OnboardingPageView: View {
             // 一般 › キーボード › キーボード
             //
             // › 新しいキーボードを追加 › 「Poppo」
-            Text("Open the Settings app and go to\nGeneral › Keyboard › Keyboards\n› Add New Keyboard › '\(Text(verbatim: "Poppo"))'")
+            Text("Open the Settings app and go to\nGeneral › Keyboard › Keyboards\n› Add New Keyboard › '\(Text("Poppo"))'")
         case .screenCapture:
             // ja: このアプリで取り込みを始めて
             //
             // チャットの入力欄でキーボードを「Poppo」にすると
             //
             // 翻訳と返信案が出ます
-            Text("Start screen capture in this app\nthen switch to the '\(Text(verbatim: "Poppo"))' keyboard in a chat\nto see translations and replies")
+            Text("Start screen capture in this app\nthen switch to the '\(Text("Poppo"))' keyboard in a chat\nto see translations and replies")
         }
     }
 }

@@ -511,6 +511,16 @@
         }
       }
     },
+    "Poppo" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poppo"
+          }
+        }
+      }
+    },
     "Read from a screenshot" : {
       "localizations" : {
         "ja" : {
