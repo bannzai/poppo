@@ -113,6 +113,9 @@ private struct OnboardingPageView: View {
                             OnboardingScreenCaptureIllustration()
                         }
                     }
+                    // 絵の中の文字は飾りで読み上げの対象でもないため、文字を大きくする設定でも既定の大きさ (.large) までにして、
+                    // 絵が下の 260 の高さからはみ出して見出しに重ならないようにする。見出しと説明は設定どおり大きくする
+                    .dynamicTypeSize(...DynamicTypeSize.large)
                     // 260: 4 つの絵のうち最も高いもの (キーボードの絵) が収まり、iPhone SE の高さでも見出しと説明が画面に入る高さ
                     .frame(height: 260)
                     .accessibilityHidden(true)
