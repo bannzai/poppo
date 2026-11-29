@@ -95,38 +95,44 @@ private struct OnboardingPageView: View {
     let page: OnboardingPage
 
     var body: some View {
-        // 32: 絵と文の 2 つのかたまりを、PoppoEmptyStateView のかたまりの間隔 (16) の 2 倍で分ける (絵が大きいため)
-        VStack(spacing: 32) {
-            Spacer(minLength: 0)
-            Group {
-                switch page {
-                case .introduction:
-                    OnboardingIntroductionIllustration()
-                case .screenshot:
-                    OnboardingScreenshotIllustration()
-                case .keyboard:
-                    OnboardingKeyboardIllustration()
-                case .screenCapture:
-                    OnboardingScreenCaptureIllustration()
-                }
-            }
-            // 260: 4 つの絵のうち最も高いもの (キーボードの絵) が収まり、iPhone SE の高さでも見出しと説明が画面に入る高さ
-            .frame(height: 260)
-            .accessibilityHidden(true)
+        // 文字を大きくする設定 (Dynamic Type) で絵と文が画面の高さに収まらない時も全文を読めるよう、縦に送れるようにする。
+        // 収まる時は送れず、絵と文を画面の上下の中央に置く
+        GeometryReader { proxy in
+            ScrollView {
+                // 32: 絵と文の 2 つのかたまりを、PoppoEmptyStateView のかたまりの間隔 (16) の 2 倍で分ける (絵が大きいため)
+                VStack(spacing: 32) {
+                    Group {
+                        switch page {
+                        case .introduction:
+                            OnboardingIntroductionIllustration()
+                        case .screenshot:
+                            OnboardingScreenshotIllustration()
+                        case .keyboard:
+                            OnboardingKeyboardIllustration()
+                        case .screenCapture:
+                            OnboardingScreenCaptureIllustration()
+                        }
+                    }
+                    // 260: 4 つの絵のうち最も高いもの (キーボードの絵) が収まり、iPhone SE の高さでも見出しと説明が画面に入る高さ
+                    .frame(height: 260)
+                    .accessibilityHidden(true)
 
-            // 12: 見出しと説明が 1 つのかたまりに見え、見出しが大きい分だけ PoppoEmptyStateView (8) より広げる
-            VStack(spacing: 12) {
-                title
-                    .font(.title2.bold())
-                description
-                    .font(.body)
-                    .foregroundStyle(.poppoSecondaryText)
+                    // 12: 見出しと説明が 1 つのかたまりに見え、見出しが大きい分だけ PoppoEmptyStateView (8) より広げる
+                    VStack(spacing: 12) {
+                        title
+                            .font(.title2.bold())
+                        description
+                            .font(.body)
+                            .foregroundStyle(.poppoSecondaryText)
+                    }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, poppoGuidePadding)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, poppoGuidePadding)
     }
 
     /// 画面の見出し
