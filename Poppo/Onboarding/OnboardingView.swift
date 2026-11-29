@@ -192,9 +192,12 @@ private struct OnboardingLoopingAnimation<Phase: Equatable, Content: View>: View
         if reduceMotion {
             content(restingPhase)
         } else {
-            PhaseAnimator(phases, content: content) { _ in
-                // 0.9: 鳥の動きと物の移り変わりを目で追えて、1 周 (3〜4 段階) が 4 秒前後に収まる速さ
-                .spring(duration: 0.9, bounce: 0.25)
+            PhaseAnimator(phases, content: content) { phase in
+                // 0.9: 鳥の動きと物の移り変わりを目で追える速さ
+                let animation = Animation.spring(duration: 0.9, bounce: 0.25)
+                // 1.6: 最初の段階へ戻る前に、最後の段階 (訳した文・返信案が出た所) を読める時間だけ止める。
+                // 1 周 (2〜3 段階) が 4 秒前後に収まる
+                return phase == phases.first ? animation.delay(1.6) : animation
             }
         }
     }
@@ -276,24 +279,25 @@ private enum OnboardingScreenshotPhase: CaseIterable {
 private struct OnboardingScreenshotIllustration: View {
     var body: some View {
         OnboardingLoopingAnimation(phases: OnboardingScreenshotPhase.allCases, restingPhase: .read) { phase in
-            HStack(alignment: .bottom, spacing: 16) {
-                // 14・12: スクリーンショットを運ぶ時に、運ぶ先へ体を傾けて飛び上がる
-                OnboardingBird(tilt: phase == .carried ? 14 : 0, lift: phase == .carried ? 12 : 0)
-                ZStack(alignment: .bottom) {
+            // 12: 運んだスクリーンショットと、読み取った結果が 1 つの流れに見える間隔
+            VStack(spacing: 12) {
+                HStack(alignment: .bottom, spacing: 16) {
+                    // 14・12: スクリーンショットを運ぶ時に、運ぶ先へ体を傾けて飛び上がる
+                    OnboardingBird(tilt: phase == .carried ? 14 : 0, lift: phase == .carried ? 12 : 0)
                     OnboardingScreenshotCard()
                         // 運ぶ前はスクリーンショットを鳥の手元 (左下) に小さく置き、運ぶと読み取りの位置 (右) に移す
                         .scaleEffect(phase == .holding ? 0.6 : 1, anchor: .bottomLeading)
                         .offset(x: phase == .holding ? -70 : 0, y: phase == .holding ? -10 : 0)
-                    VStack(spacing: 6) {
-                        // ja: 3時に会える？
-                        OnboardingChatBubble(text: Text("See you at 3?"), isTranslation: true)
-                        // ja: いいですね
-                        OnboardingReplyChip(text: Text("Sounds good"), isHighlighted: true)
-                    }
-                    .offset(y: 20)
-                    .opacity(phase == .read ? 1 : 0)
-                    .scaleEffect(phase == .read ? 1 : 0.8)
                 }
+                // 6: 訳した文と返信案が 1 組に見える間隔
+                VStack(spacing: 6) {
+                    // ja: 3時に会える？
+                    OnboardingChatBubble(text: Text("See you at 3?"), isTranslation: true)
+                    // ja: いいですね
+                    OnboardingReplyChip(text: Text("Sounds good"), isHighlighted: true)
+                }
+                .opacity(phase == .read ? 1 : 0)
+                .scaleEffect(phase == .read ? 1 : 0.8)
             }
         }
     }
@@ -304,16 +308,16 @@ private struct OnboardingScreenshotCard: View {
     var body: some View {
         // 8: 発言の帯どうしが別の発言に見える間隔
         VStack(alignment: .leading, spacing: 8) {
-            // 70・50・60: 発言ごとに長さを変えて、チャットの画面に見せる (カードの中の幅は約 100)。右寄せの帯は自分の発言
-            Capsule().frame(width: 70, height: 12)
-            Capsule().frame(width: 50, height: 12)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            // 60・40・50: 発言ごとに長さを変えて、チャットの画面に見せる (カードの中の幅は約 80)。右寄せの帯は自分の発言
             Capsule().frame(width: 60, height: 12)
+            Capsule().frame(width: 40, height: 12)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            Capsule().frame(width: 50, height: 12)
         }
         .foregroundStyle(Color.poppoSecondaryText.opacity(0.35))
         .padding(14)
-        // 130・170: 縦長の画面の比率 (iPhone の画面の縦横の比に近い) で、横に鳥と並べて画面の幅に収まる大きさ
-        .frame(width: 130, height: 170, alignment: .top)
+        // 110・140: 縦長の画面の比率 (iPhone の画面の縦横の比に近い) で、下に読み取った結果を並べても絵の高さ (260) に収まる大きさ
+        .frame(width: 110, height: 140, alignment: .top)
         .poppoCard()
         .overlay {
             RoundedRectangle(cornerRadius: poppoCardCornerRadius)
