@@ -13,7 +13,7 @@ struct OnboardingView: View {
             HStack {
                 Spacer()
                 // 最後の画面には「はじめる」があるため、飛ばす操作を出さない
-                if nextOnboardingPage(after: page) != nil {
+                if nextOnboardingPage(currentPage: page) != nil {
                     Button(action: finish) {
                         // ja: スキップ
                         Text("Skip")
@@ -35,10 +35,11 @@ struct OnboardingView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
 
             OnboardingPageIndicator(page: page)
+                // 16: 点の並びとボタンの間を、ボタンと画面の下端の間 (16) と同じにして、下の 2 つが 1 つのかたまりに見えるようにする
                 .padding(.bottom, 16)
 
             Button {
-                if let nextPage = nextOnboardingPage(after: page) {
+                if let nextPage = nextOnboardingPage(currentPage: page) {
                     withAnimation {
                         page = nextPage
                     }
@@ -47,7 +48,7 @@ struct OnboardingView: View {
                 }
             } label: {
                 Group {
-                    if nextOnboardingPage(after: page) != nil {
+                    if nextOnboardingPage(currentPage: page) != nil {
                         // ja: 次へ
                         Text("Next")
                     } else {
@@ -58,8 +59,9 @@ struct OnboardingView: View {
                 .frame(maxWidth: .infinity)
             }
             .buttonStyle(.poppoAccentFilled)
-            .accessibilityIdentifier(nextOnboardingPage(after: page) != nil ? "onboarding_next_button" : "onboarding_start_button")
+            .accessibilityIdentifier(nextOnboardingPage(currentPage: page) != nil ? "onboarding_next_button" : "onboarding_start_button")
             .padding(.horizontal, poppoGuidePadding)
+            // 16: 画面の下端の安全領域の上に、ボタンが端に貼り付いて見えない余白
             .padding(.bottom, 16)
         }
         .poppoScreenBackground()
@@ -76,6 +78,7 @@ private struct OnboardingPageIndicator: View {
         HStack(spacing: 8) {
             ForEach(OnboardingPage.allCases, id: \.self) { onboardingPage in
                 Capsule()
+                    // 0.35: 補助の文の色を薄めて、今の画面の点 (押せるものの色) より目立たず、地の上で点が見える濃さ
                     .fill(onboardingPage == page ? Color.poppoAccent : Color.poppoSecondaryText.opacity(0.35))
                     // 22: 今の画面の点だけ横に伸ばし、色に頼らず形でも見分けられるようにする。8: 小さすぎず、中身より目立たない点の大きさ
                     .frame(width: onboardingPage == page ? 22 : 8, height: 8)
@@ -249,14 +252,17 @@ private enum OnboardingIntroductionPhase: CaseIterable {
 private struct OnboardingIntroductionIllustration: View {
     var body: some View {
         OnboardingLoopingAnimation(phases: OnboardingIntroductionPhase.allCases, restingPhase: .translated) { phase in
+            // 12: 外国語の発言・訳した文・鳥が、上から順に 1 つの流れに見える間隔
             VStack(spacing: 12) {
                 // 見本の発言は、訳す前の文として外国語 (スペイン語) のまま出す
                 OnboardingChatBubble(text: Text(verbatim: "¿Nos vemos a las 3?"), isTranslation: false)
                     .opacity(phase == .waiting ? 0 : 1)
+                    // -40: 発言が左から届いたように見える距離 (吹き出しの幅の 3 分の 1 ほど)
                     .offset(x: phase == .waiting ? -40 : 0)
                 // ja: 3時に会える？
                 OnboardingChatBubble(text: Text("See you at 3?"), isTranslation: true)
                     .opacity(phase == .translated ? 1 : 0)
+                    // 0.6: 訳した文が鳥の上に小さく現れてから元の大きさに広がり、鳥が出したように見える大きさ
                     .scaleEffect(phase == .translated ? 1 : 0.6)
                 // -10・8: 届いた発言を見て首をかしげ、訳せたら小さく跳ねる
                 OnboardingBird(tilt: phase == .message ? -10 : 0, lift: phase == .translated ? 8 : 0)
@@ -285,7 +291,8 @@ private struct OnboardingScreenshotIllustration: View {
                     // 14・12: スクリーンショットを運ぶ時に、運ぶ先へ体を傾けて飛び上がる
                     OnboardingBird(tilt: phase == .carried ? 14 : 0, lift: phase == .carried ? 12 : 0)
                     OnboardingScreenshotCard()
-                        // 運ぶ前はスクリーンショットを鳥の手元 (左下) に小さく置き、運ぶと読み取りの位置 (右) に移す
+                        // 運ぶ前はスクリーンショットを鳥の手元 (左下) に小さく置き、運ぶと読み取りの位置 (右) に移す。
+                        // 0.6・-70・-10: 鳥の体 (104) に重なる手元の位置に、鳥より小さく置く
                         .scaleEffect(phase == .holding ? 0.6 : 1, anchor: .bottomLeading)
                         .offset(x: phase == .holding ? -70 : 0, y: phase == .holding ? -10 : 0)
                 }
@@ -297,6 +304,7 @@ private struct OnboardingScreenshotIllustration: View {
                     OnboardingReplyChip(text: Text("Sounds good"), isHighlighted: true)
                 }
                 .opacity(phase == .read ? 1 : 0)
+                // 0.8: 読み取った結果が、見本の下から少し広がって現れたように見える大きさ
                 .scaleEffect(phase == .read ? 1 : 0.8)
             }
         }
@@ -314,13 +322,16 @@ private struct OnboardingScreenshotCard: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
             Capsule().frame(width: 50, height: 12)
         }
+        // 0.35: 文字の代わりの帯を、カードの地の上で発言の形が分かり、文字に見えない薄さにする
         .foregroundStyle(Color.poppoSecondaryText.opacity(0.35))
+        // 14: カードの角の丸み (16) に帯がかからない余白
         .padding(14)
         // 110・140: 縦長の画面の比率 (iPhone の画面の縦横の比に近い) で、下に読み取った結果を並べても絵の高さ (260) に収まる大きさ
         .frame(width: 110, height: 140, alignment: .top)
         .poppoCard()
         .overlay {
             RoundedRectangle(cornerRadius: poppoCardCornerRadius)
+                // 0.3: カードの縁を、地とカードの色が近いライトの時もカードの形が分かる濃さにする
                 .stroke(Color.poppoSecondaryText.opacity(0.3), lineWidth: 1)
         }
     }
@@ -359,7 +370,9 @@ private struct OnboardingKeyboardIllustration: View {
             VStack(spacing: 12) {
                 // 10: 指す返信案の方へ首を傾ける
                 OnboardingBird(tilt: phase == .firstReply ? -10 : 10, lift: 0)
+                    // -50・50: 返信案の帯 1 つ分ほど左右に動いて、指している返信案の上に来る
                     .offset(x: phase == .firstReply ? -50 : 50)
+                // 10: 返信案の段とキーの段を別の段に見せる間隔
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
                         // ja: いいですね
@@ -367,7 +380,8 @@ private struct OnboardingKeyboardIllustration: View {
                         // ja: ではその時に
                         OnboardingReplyChip(text: Text("See you then"), isHighlighted: phase == .secondReply)
                     }
-                    // キーボードのキーの並びの見本。文字は出さない
+                    // キーボードのキーの並びの見本。文字は出さない。
+                    // 6: キーの段どうしの間隔を、標準のキーボードのキーの段の間隔に近づける
                     VStack(spacing: 6) {
                         // 10・9・7: 標準のキーボードの 1 段目から 3 段目のキーの数
                         OnboardingKeyRow(keyCount: 10)
@@ -375,6 +389,7 @@ private struct OnboardingKeyboardIllustration: View {
                         OnboardingKeyRow(keyCount: 7)
                     }
                 }
+                // 12: カードの角の丸み (16) にキーと返信案がかからない余白
                 .padding(12)
                 .poppoCard()
             }
@@ -391,7 +406,9 @@ private struct OnboardingKeyRow: View {
         // 4: 標準のキーボードのキーの間隔に近い間隔
         HStack(spacing: 4) {
             ForEach(0..<keyCount, id: \.self) { _ in
+                // 4: 標準のキーボードのキーの角の丸みに近い値
                 RoundedRectangle(cornerRadius: 4)
+                    // 0.25: キーを地の上で形が分かり、返信案より目立たない薄さにする
                     .fill(Color.poppoSecondaryText.opacity(0.25))
                     // 22・26: 10 個並べた段がカードの中で画面の幅に収まる、キーの縦長の比率
                     .frame(width: 22, height: 26)
@@ -412,12 +429,15 @@ private enum OnboardingScreenCapturePhase: CaseIterable {
 private struct OnboardingScreenCaptureIllustration: View {
     var body: some View {
         OnboardingLoopingAnimation(phases: OnboardingScreenCapturePhase.allCases, restingPhase: .large) { phase in
+            // 24: 鳥と取り込みの印を、別の物として並べて見せる間隔
             HStack(spacing: 24) {
+                // 14: 取り込みの印が大きくなるのに合わせて跳ねる高さ
                 OnboardingBird(tilt: 0, lift: phase == .large ? 14 : 0)
                 Image(systemName: "record.circle")
                     // 72: 鳥の絵 (104) と並べて、鳥より目立ちすぎない大きさ
                     .font(.system(size: 72))
                     .foregroundStyle(Color.poppoAccent)
+                    // 1.1・0.9: 取り込みの印が脈打って見える、元の大きさから 1 割の伸び縮み
                     .scaleEffect(phase == .large ? 1.1 : 0.9)
             }
         }

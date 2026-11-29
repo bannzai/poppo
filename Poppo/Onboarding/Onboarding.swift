@@ -15,9 +15,9 @@ enum OnboardingPage: Int, CaseIterable {
     case screenCapture
 }
 
-/// page の次に出す画面を返す。page が最後の画面の時は nil を返す (案内を終える)
-func nextOnboardingPage(after page: OnboardingPage) -> OnboardingPage? {
-    OnboardingPage(rawValue: page.rawValue + 1)
+/// currentPage の次に出す画面を返す。currentPage が最後の画面の時は nil を返す (案内を終える)
+func nextOnboardingPage(currentPage: OnboardingPage) -> OnboardingPage? {
+    OnboardingPage(rawValue: currentPage.rawValue + 1)
 }
 
 /// 初回の案内を出すかを返す。最後まで見たか飛ばした (finishOnboarding を呼んだ) 後は false を返す
