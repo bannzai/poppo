@@ -50,35 +50,31 @@ struct RecentScreenshotsView: View {
                     openSettingsButton
                 }
             case .allowed:
-                // 0: 絞り込みの行の上下の余白は絞り込みの行自身が持つため、絞り込みの行と一覧の間に余白を足さない (選んだ写真だけの時の VStack と同じ)
-                VStack(spacing: 0) {
-                    mediaKindsFilterRow
-                    if screenshots.isEmpty {
-                        if mediaKinds == .screenshots {
-                            PoppoEmptyStateView(
-                                // ja: スクリーンショットがまだありません
-                                title: Text("No screenshots yet"),
-                                // ja: チャットのスクリーンショットを撮ってからこのアプリを開き直してください
-                                description: Text("Take a screenshot of a chat and open this app again")
-                            ) {
-                                EmptyView()
-                            }
-                        } else {
-                            PoppoEmptyStateView(
-                                // ja: 選んだ種類の写真と動画がまだありません
-                                title: Text("No photos or videos of the selected kinds yet"),
-                                // ja: 絞り込みで種類を変えるかチャットの画像か動画を写真に保存してからこのアプリを開き直してください
-                                description: Text("Change the filter or save a chat image or video to Photos and open this app again")
-                            ) {
-                                EmptyView()
-                            }
+                screenshotList {
+                    EmptyView()
+                } emptyContent: {
+                    if mediaKinds == .screenshots {
+                        PoppoEmptyStateView(
+                            // ja: スクリーンショットがまだありません
+                            title: Text("No screenshots yet"),
+                            // ja: チャットのスクリーンショットを撮ってからこのアプリを開き直してください
+                            description: Text("Take a screenshot of a chat and open this app again")
+                        ) {
+                            EmptyView()
                         }
                     } else {
-                        screenshotGrid
+                        PoppoEmptyStateView(
+                            // ja: 選んだ種類の写真と動画がまだありません
+                            title: Text("No photos or videos of the selected kinds yet"),
+                            // ja: 絞り込みで種類を変えるかチャットの画像か動画を写真に保存してからこのアプリを開き直してください
+                            description: Text("Change the filter or save a chat image or video to Photos and open this app again")
+                        ) {
+                            EmptyView()
+                        }
                     }
                 }
             case .limited:
-                VStack(spacing: 0) {
+                screenshotList {
                     VStack(spacing: 8) {
                         // ja: 選んだ写真だけを表示しています
                         Text("Only the photos you selected are shown")
@@ -100,13 +96,8 @@ struct RecentScreenshotsView: View {
                     .padding()
                     .frame(maxWidth: .infinity)
                     .poppoCard()
-                    .padding([.horizontal, .top])
-                    mediaKindsFilterRow
-                    if screenshots.isEmpty {
-                        Spacer()
-                    } else {
-                        screenshotGrid
-                    }
+                } emptyContent: {
+                    EmptyView()
                 }
             }
         }
@@ -128,44 +119,54 @@ struct RecentScreenshotsView: View {
         }
     }
 
-    /// screenshots を並べた一覧。縮小画像は写真ライブラリから読み出す
-    private var screenshotGrid: some View {
-        ScreenshotGrid(
-            title: recentScreenshotsTitle(mediaKinds: mediaKinds),
-            screenshots: screenshots,
-            loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
-                await loadScreenshotThumbnailImage(
-                    asset: asset,
-                    isNetworkAccessAllowed: isNetworkAccessAllowed,
-                    progressHandler: progressHandler
-                )
+    /// 写真へのアクセスが許可されている時の、スクロールする中身。上から notice、一覧の見出しと絞り込みのボタンの行、
+    /// screenshots を並べた一覧 (screenshots が空の時は emptyContent) を並べる。
+    /// 絞り込みの操作と案内を大きな題名・一覧と一緒に動かすため、すべてをスクロールする中身に入れる
+    /// (一覧の外の上に置くと、下に引っ張った時にその行だけが題名より上に残る。https://github.com/bannzai/poppo/issues/79 )
+    private func screenshotList<Notice: View, EmptyContent: View>(
+        @ViewBuilder notice: () -> Notice,
+        @ViewBuilder emptyContent: () -> EmptyContent
+    ) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                notice()
+                HStack(alignment: .firstTextBaseline) {
+                    Text(recentScreenshotsTitle(mediaKinds: mediaKinds))
+                        .font(.headline)
+                    Spacer()
+                    mediaKindsFilterButton
+                }
+                if screenshots.isEmpty {
+                    emptyContent()
+                } else {
+                    ScreenshotGrid(
+                        screenshots: screenshots,
+                        loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
+                            await loadScreenshotThumbnailImage(
+                                asset: asset,
+                                isNetworkAccessAllowed: isNetworkAccessAllowed,
+                                progressHandler: progressHandler
+                            )
+                        }
+                    )
+                }
             }
-        )
+            .padding()
+        }
     }
 
-    /// 一覧の上に置く、並べている種類と、絞り込みの画面を開くボタンの行。一覧が空の時も出す (並ぶものが無くても種類を変えられるように)
-    private var mediaKindsFilterRow: some View {
-        HStack {
-            Text(verbatim: photoLibraryMediaKindsSummary(mediaKinds: mediaKinds))
-                .font(.subheadline)
-                .foregroundStyle(.poppoSecondaryText)
-                // 1 行: 4 つの種類を選んで要約が長くなっても、絞り込みのボタンを同じ行に残し、一覧の位置を種類の数で動かさないため (全文は絞り込みの画面で見られる)
-                .lineLimit(1)
-                .accessibilityIdentifier("media_kinds_summary")
-            Spacer()
-            Button {
-                isMediaKindsFilterPresented = true
-            } label: {
-                // ja: 絞り込み
-                Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
-            }
-            // 根で主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
-            .foregroundStyle(.poppoAccent)
-            .accessibilityIdentifier("media_kinds_filter_button")
+    /// 一覧の見出しの右に置く、絞り込みの画面を開くボタン。一覧が空の時も出す (並ぶものが無くても種類を変えられるように)。
+    /// 並べている種類は見出し (recentScreenshotsTitle) が表すため、種類の名前を並べた文は置かない
+    private var mediaKindsFilterButton: some View {
+        Button {
+            isMediaKindsFilterPresented = true
+        } label: {
+            // ja: 絞り込み
+            Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
         }
-        .padding(.horizontal)
-        // 8pt: 行の上下を、下の一覧の見出しとの間より詰めて、絞り込みを一覧の上の操作として近くに置くため
-        .padding(.vertical, 8)
+        // 根で主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
+        .foregroundStyle(.poppoAccent)
+        .accessibilityIdentifier("media_kinds_filter_button")
     }
 
     /// 設定アプリの、本体アプリの画面を開くボタン。利用者が写真へのアクセスの許可を変えられるように出す
@@ -233,7 +234,7 @@ let photoMediaKindsInFilterOrder: [PhotoLibraryMediaKinds] = [.screenshots, .oth
 /// 絞り込みの画面の「動画」の見出しの下に並べる種類の、上からの順
 let videoMediaKindsInFilterOrder: [PhotoLibraryMediaKinds] = [.screenRecordings, .otherVideos]
 
-/// 種類 (mediaKind。1 つの種類) の、絞り込みの画面と一覧の上の行に出す名前
+/// 種類 (mediaKind。1 つの種類) の、絞り込みの画面に出す名前
 func photoLibraryMediaKindName(mediaKind: PhotoLibraryMediaKinds) -> LocalizedStringResource {
     switch mediaKind {
     case .screenshots:
@@ -249,14 +250,6 @@ func photoLibraryMediaKindName(mediaKind: PhotoLibraryMediaKinds) -> LocalizedSt
         // ja: ほかの動画
         "Other videos"
     }
-}
-
-/// 一覧の上の行に出す、並べている種類の組 (mediaKinds) の名前を、絞り込みの画面の順に並べてつないだ文
-func photoLibraryMediaKindsSummary(mediaKinds: PhotoLibraryMediaKinds) -> String {
-    (photoMediaKindsInFilterOrder + videoMediaKindsInFilterOrder)
-        .filter { mediaKinds.contains($0) }
-        .map { String(localized: photoLibraryMediaKindName(mediaKind: $0)) }
-        .formatted(.list(type: .and))
 }
 
 /// 一覧に並べる種類を選ぶ画面。種類ごとに切り替えを置き、選んだ組を mediaKinds に書く。最後に残った 1 つは外せない (何も並ばない一覧にしないため)
@@ -328,9 +321,8 @@ struct PhotoLibraryMediaKindsFilterView: View {
 
 /// 写真と動画 (利用者が絞り込みで選んだ種類のもの) を 3 列に並べた一覧。1 枚を選ぶと、その読み取りの画面 (動画は場面を選ぶ画面) へ進む。
 /// iCloud にだけあること以外の理由で縮小画像を読み出せなかった写真は並べない
+/// スクロールと見出しは持たない (見出しと絞り込みの操作を一覧と一緒に動かすため、置く側のスクロールする中身に入れる)
 struct ScreenshotGrid: View {
-    /// 一覧の見出し
-    let title: LocalizedStringResource
     /// 並べる写真と動画。渡した順に左上から並べる
     let screenshots: [PHAsset]
     /// 一覧の 1 枚を縮小画像の大きさで読み出す処理。asset は読み出す 1 枚、isNetworkAccessAllowed は iCloud から取ってよいか、
@@ -351,34 +343,27 @@ struct ScreenshotGrid: View {
     @State private var downloadRequestedScreenshotIdentifiers: Set<String> = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title)
-                    .font(.headline)
-                LazyVGrid(columns: screenshotGridColumns, spacing: screenshotGridSpacing) {
-                    ForEach(
-                        listedScreenshots(
-                            screenshots: screenshots,
-                            localIdentifier: \.localIdentifier,
-                            unavailableScreenshotIdentifiers: unavailableScreenshotIdentifiers
-                        ),
-                        id: \.localIdentifier
-                    ) { screenshot in
-                        ScreenshotGridCell(
-                            screenshot: screenshot,
-                            isDownloadRequested: downloadRequestedScreenshotIdentifiers.contains(screenshot.localIdentifier),
-                            loadThumbnailImage: loadThumbnailImage,
-                            markUnavailable: {
-                                unavailableScreenshotIdentifiers.insert(screenshot.localIdentifier)
-                            },
-                            markDownloadRequested: {
-                                downloadRequestedScreenshotIdentifiers.insert(screenshot.localIdentifier)
-                            }
-                        )
+        LazyVGrid(columns: screenshotGridColumns, spacing: screenshotGridSpacing) {
+            ForEach(
+                listedScreenshots(
+                    screenshots: screenshots,
+                    localIdentifier: \.localIdentifier,
+                    unavailableScreenshotIdentifiers: unavailableScreenshotIdentifiers
+                ),
+                id: \.localIdentifier
+            ) { screenshot in
+                ScreenshotGridCell(
+                    screenshot: screenshot,
+                    isDownloadRequested: downloadRequestedScreenshotIdentifiers.contains(screenshot.localIdentifier),
+                    loadThumbnailImage: loadThumbnailImage,
+                    markUnavailable: {
+                        unavailableScreenshotIdentifiers.insert(screenshot.localIdentifier)
+                    },
+                    markDownloadRequested: {
+                        downloadRequestedScreenshotIdentifiers.insert(screenshot.localIdentifier)
                     }
-                }
+                )
             }
-            .padding()
         }
         // 読み出せなかった理由が後で無くなるかは確かめていないため、本体アプリが前面に戻るたびに一覧から外した写真の控えを空にして読み出し直す
         // (RecentScreenshotsView が写真を取り直すのと同じ時点)

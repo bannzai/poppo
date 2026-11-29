@@ -185,17 +185,6 @@ func recentScreenshotFetchOptionsLimitsScanWhenPredicateIsBroader(mediaKinds: Ph
     #expect(recentScreenshotsTitle(mediaKinds: [.screenshots, .screenRecordings]).key == "Recent photos and videos")
 }
 
-/// 一覧の上の行が、選んでいる種類の名前だけを、絞り込みの画面と同じ順に並べること
-@Test func photoLibraryMediaKindsSummaryListsSelectedKindsInFilterOrder() throws {
-    let summary = photoLibraryMediaKindsSummary(mediaKinds: [.otherVideos, .screenshots])
-
-    #expect(summary.contains("Screenshots"))
-    #expect(summary.contains("Other videos"))
-    #expect(!summary.contains("Other photos"))
-    #expect(!summary.contains("Screen recordings"))
-    #expect(try #require(summary.range(of: "Screenshots")).lowerBound < (try #require(summary.range(of: "Other videos")).lowerBound))
-}
-
 /// 写真ライブラリの読み出しの代わりに result を返す処理を screenshotThumbnailState へ渡して呼ぶ。
 /// 返す値は、決まった縮小画像の状態 (state) と、読み出しに渡された isNetworkAccessAllowed (requestedNetworkAccess。渡された順)
 private func screenshotThumbnailStateWithStubbedImage(

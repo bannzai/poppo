@@ -356,33 +356,37 @@ struct DebugMenuView: View {
                 }
                 .accessibilityIdentifier("debug_sample_screenshots_state")
                 NavigationLink {
-                    ScreenshotGrid(
-                        title: recentScreenshotsTitle(mediaKinds: .screenshots),
-                        screenshots: debugSampleScreenshots(),
-                        loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
-                            await loadScreenshotThumbnailImage(
-                                asset: asset,
-                                isNetworkAccessAllowed: isNetworkAccessAllowed,
-                                progressHandler: progressHandler
-                            )
-                        }
-                    )
+                    ScrollView {
+                        ScreenshotGrid(
+                            screenshots: debugSampleScreenshots(),
+                            loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
+                                await loadScreenshotThumbnailImage(
+                                    asset: asset,
+                                    isNetworkAccessAllowed: isNetworkAccessAllowed,
+                                    progressHandler: progressHandler
+                                )
+                            }
+                        )
+                        .padding()
+                    }
                 } label: {
                     Text(verbatim: "見本だけの一覧を開く")
                 }
                 .accessibilityIdentifier("debug_open_sample_screenshot_grid")
                 NavigationLink {
-                    ScreenshotGrid(
-                        title: recentScreenshotsTitle(mediaKinds: .screenshots),
-                        screenshots: debugSampleScreenshots(),
-                        loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
-                            await debugSampleScreenshotThumbnailImage(
-                                asset: asset,
-                                isNetworkAccessAllowed: isNetworkAccessAllowed,
-                                progressHandler: progressHandler
-                            )
-                        }
-                    )
+                    ScrollView {
+                        ScreenshotGrid(
+                            screenshots: debugSampleScreenshots(),
+                            loadThumbnailImage: { asset, isNetworkAccessAllowed, progressHandler in
+                                await debugSampleScreenshotThumbnailImage(
+                                    asset: asset,
+                                    isNetworkAccessAllowed: isNetworkAccessAllowed,
+                                    progressHandler: progressHandler
+                                )
+                            }
+                        )
+                        .padding()
+                    }
                 } label: {
                     Text(verbatim: "見本の一覧を、iCloud にだけある見本と読み出せない見本を混ぜて開く")
                 }
