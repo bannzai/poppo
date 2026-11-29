@@ -342,7 +342,7 @@ private struct OnboardingScreenshotCard: View {
         .foregroundStyle(Color.poppoSecondaryText.opacity(0.35))
         // 14: カードの角の丸み (16) に帯がかからない余白
         .padding(14)
-        // 110・140: 縦長の画面の比率 (iPhone の画面の縦横の比に近い) で、下に読み取った結果を並べても絵の高さ (260) に収まる大きさ
+        // 110・140: 縦長の画面の比率 (iPhone の画面の縦横の比に近い) で、下に読み取った結果を並べても絵の枠の高さに収まる大きさ
         .frame(width: 110, height: 140, alignment: .top)
         .poppoCard()
         .overlay {
