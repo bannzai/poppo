@@ -196,7 +196,7 @@ private struct OnboardingLoopingAnimation<Phase: Equatable, Content: View>: View
             content(restingPhase)
         } else {
             PhaseAnimator(phases, content: content) { phase in
-                // 0.9: 鳥の動きと物の移り変わりを目で追える速さ
+                // 0.9: 鳥の動きと物の移り変わりを目で追える速さ。0.25: 鳥が跳ねて止まる時に少しだけ弾み、跳ね続けて見えない弾み
                 let animation = Animation.spring(duration: 0.9, bounce: 0.25)
                 // 1.6: 最初の段階へ戻る前に、最後の段階 (訳した文・返信案が出た所) を読める時間だけ止める。
                 // 1 周 (2〜3 段階) が 4 秒前後に収まる
@@ -287,6 +287,7 @@ private struct OnboardingScreenshotIllustration: View {
         OnboardingLoopingAnimation(phases: OnboardingScreenshotPhase.allCases, restingPhase: .read) { phase in
             // 12: 運んだスクリーンショットと、読み取った結果が 1 つの流れに見える間隔
             VStack(spacing: 12) {
+                // 16: 鳥とスクリーンショットの見本を、別の物として並べて見せる間隔
                 HStack(alignment: .bottom, spacing: 16) {
                     // 14・12: スクリーンショットを運ぶ時に、運ぶ先へ体を傾けて飛び上がる
                     OnboardingBird(tilt: phase == .carried ? 14 : 0, lift: phase == .carried ? 12 : 0)
@@ -317,6 +318,7 @@ private struct OnboardingScreenshotCard: View {
         // 8: 発言の帯どうしが別の発言に見える間隔
         VStack(alignment: .leading, spacing: 8) {
             // 60・40・50: 発言ごとに長さを変えて、チャットの画面に見せる (カードの中の幅は約 80)。右寄せの帯は自分の発言
+            // 12: callout の文字の高さに近い帯の高さにして、1 行の発言に見せる
             Capsule().frame(width: 60, height: 12)
             Capsule().frame(width: 40, height: 12)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -367,6 +369,7 @@ private enum OnboardingKeyboardPhase: CaseIterable {
 private struct OnboardingKeyboardIllustration: View {
     var body: some View {
         OnboardingLoopingAnimation(phases: OnboardingKeyboardPhase.allCases, restingPhase: .firstReply) { phase in
+            // 12: 鳥とキーボードの見本が、上下で 1 つの絵に見える間隔
             VStack(spacing: 12) {
                 // 10: 指す返信案の方へ首を傾ける
                 OnboardingBird(tilt: phase == .firstReply ? -10 : 10, lift: 0)
@@ -374,6 +377,7 @@ private struct OnboardingKeyboardIllustration: View {
                     .offset(x: phase == .firstReply ? -50 : 50)
                 // 10: 返信案の段とキーの段を別の段に見せる間隔
                 VStack(spacing: 10) {
+                    // 8: 返信案の帯どうしが別の返信案に見え、2 つがカードの幅に収まる間隔
                     HStack(spacing: 8) {
                         // ja: いいですね
                         OnboardingReplyChip(text: Text("Sounds good"), isHighlighted: phase == .firstReply)

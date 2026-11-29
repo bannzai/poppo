@@ -46,8 +46,9 @@ private func makeUserDefaults() throws -> UserDefaults {
     #expect(Array(OnboardingPage.allCases.prefix(3)) == [.introduction, .screenshot, .keyboard])
 }
 
-/// 案内の英語の文言 (キー) と、要件の日本語訳の組。OnboardingView.swift の `// ja:` コメントと同じ訳
-private let onboardingJapaneseTranslations: [(english: String, japanese: String)] = [
+/// 案内の英語の文言 (キー) と、要件の日本語訳の組。OnboardingView.swift の `// ja:` コメントと同じ訳。
+/// @Test の arguments から読むため、既定の main actor から外す
+nonisolated private let onboardingJapaneseTranslations: [(english: String, japanese: String)] = [
     ("Skip", "スキップ"),
     ("Next", "次へ"),
     ("Get started", "はじめる"),
