@@ -22,13 +22,12 @@ struct RecentScreenshotsView: View {
         Group {
             switch screenshotAccess(authorizationStatus: authorizationStatus) {
             case .notRequested:
-                ContentUnavailableView {
+                PoppoEmptyStateView(
                     // ja: スクリーンショットを選んで翻訳
-                    Label("Pick a screenshot to translate", systemImage: "photo.on.rectangle")
-                } description: {
+                    title: Text("Pick a screenshot to translate"),
                     // ja: 写真へのアクセスを許可すると直近のスクリーンショットがここに並びます
-                    Text("Allow photo access to see your recent screenshots here")
-                } actions: {
+                    description: Text("Allow photo access to see your recent screenshots here")
+                ) {
                     Button {
                         Task {
                             authorizationStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
@@ -38,17 +37,16 @@ struct RecentScreenshotsView: View {
                         // ja: 写真へのアクセスを許可
                         Text("Allow photo access")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.poppoAccentFilled)
                     .accessibilityIdentifier("photo_access_request_button")
                 }
             case .denied:
-                ContentUnavailableView {
+                PoppoEmptyStateView(
                     // ja: 写真へのアクセスがオフになっています
-                    Label("Photo access is turned off", systemImage: "photo.on.rectangle")
-                } description: {
+                    title: Text("Photo access is turned off"),
                     // ja: 設定で写真へのアクセスをオンにすると直近のスクリーンショットがここに並びます
-                    Text("Turn on photo access in Settings to see your recent screenshots here")
-                } actions: {
+                    description: Text("Turn on photo access in Settings to see your recent screenshots here")
+                ) {
                     openSettingsButton
                 }
             case .allowed:
@@ -56,21 +54,23 @@ struct RecentScreenshotsView: View {
                 VStack(spacing: 0) {
                     mediaKindsFilterRow
                     if screenshots.isEmpty {
-                        ContentUnavailableView {
-                            if mediaKinds == .screenshots {
+                        if mediaKinds == .screenshots {
+                            PoppoEmptyStateView(
                                 // ja: スクリーンショットがまだありません
-                                Label("No screenshots yet", systemImage: "photo.on.rectangle")
-                            } else {
-                                // ja: 選んだ種類の写真と動画がまだありません
-                                Label("No photos or videos of the selected kinds yet", systemImage: "photo.on.rectangle")
-                            }
-                        } description: {
-                            if mediaKinds == .screenshots {
+                                title: Text("No screenshots yet"),
                                 // ja: チャットのスクリーンショットを撮ってからこのアプリを開き直してください
-                                Text("Take a screenshot of a chat and open this app again")
-                            } else {
+                                description: Text("Take a screenshot of a chat and open this app again")
+                            ) {
+                                EmptyView()
+                            }
+                        } else {
+                            PoppoEmptyStateView(
+                                // ja: 選んだ種類の写真と動画がまだありません
+                                title: Text("No photos or videos of the selected kinds yet"),
                                 // ja: 絞り込みで種類を変えるかチャットの画像か動画を写真に保存してからこのアプリを開き直してください
-                                Text("Change the filter or save a chat image or video to Photos and open this app again")
+                                description: Text("Change the filter or save a chat image or video to Photos and open this app again")
+                            ) {
+                                EmptyView()
                             }
                         }
                     } else {
@@ -93,11 +93,14 @@ struct RecentScreenshotsView: View {
                             }
                         }
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.poppoSecondaryText)
                         .multilineTextAlignment(.center)
                         openSettingsButton
                     }
                     .padding()
+                    .frame(maxWidth: .infinity)
+                    .poppoCard()
+                    .padding([.horizontal, .top])
                     mediaKindsFilterRow
                     if screenshots.isEmpty {
                         Spacer()
@@ -112,6 +115,8 @@ struct RecentScreenshotsView: View {
         }
         .sheet(isPresented: $isMediaKindsFilterPresented) {
             PhotoLibraryMediaKindsFilterView(mediaKinds: $mediaKinds)
+                // シートは別の表示の階層に出るため、根で当てた見た目をここでも当てる
+                .poppoThemed()
         }
         // 利用者がスクリーンショットを撮ってから本体アプリへ戻った時に、撮ったばかりの 1 枚を並べるため、前面に戻るたびに取り直す
         .onChange(of: scenePhase, initial: true) { _, newScenePhase in
@@ -143,7 +148,7 @@ struct RecentScreenshotsView: View {
         HStack {
             Text(verbatim: photoLibraryMediaKindsSummary(mediaKinds: mediaKinds))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.poppoSecondaryText)
                 // 1 行: 4 つの種類を選んで要約が長くなっても、絞り込みのボタンを同じ行に残し、一覧の位置を種類の数で動かさないため (全文は絞り込みの画面で見られる)
                 .lineLimit(1)
                 .accessibilityIdentifier("media_kinds_summary")
@@ -154,6 +159,8 @@ struct RecentScreenshotsView: View {
                 // ja: 絞り込み
                 Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
             }
+            // 根で主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
+            .foregroundStyle(.poppoAccent)
             .accessibilityIdentifier("media_kinds_filter_button")
         }
         .padding(.horizontal)
@@ -170,7 +177,7 @@ struct RecentScreenshotsView: View {
                 // ja: 設定を開く
                 Text("Open Settings")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.poppoAccentFilled)
             .accessibilityIdentifier("photo_access_open_settings_button")
         }
     }
@@ -200,8 +207,8 @@ let screenshotGridSpacing: CGFloat = 8
 /// スクリーンショットの一覧の列。3 列は、iPhone の幅で縮小画像から何の画面かが分かる大きさにするため
 let screenshotGridColumns = Array(repeating: GridItem(.flexible(), spacing: screenshotGridSpacing), count: 3)
 
-/// 一覧の縮小画像の枠の形。見た目を切る形とタップを受ける形を同じにするため 1 か所に置く。角丸 8pt はセルの間隔と揃える
-let screenshotThumbnailShape = RoundedRectangle(cornerRadius: screenshotGridSpacing)
+/// 一覧の縮小画像の枠の形。見た目を切る形とタップを受ける形を同じにするため 1 か所に置く。角の丸さは小さい部品の丸さ (poppoSmallCornerRadius) にそろえる
+let screenshotThumbnailShape = RoundedRectangle(cornerRadius: poppoSmallCornerRadius)
 
 /// 一覧の見出し。mediaKinds は並べている種類の組
 func recentScreenshotsTitle(mediaKinds: PhotoLibraryMediaKinds) -> LocalizedStringResource {
@@ -266,6 +273,7 @@ struct PhotoLibraryMediaKindsFilterView: View {
                     ForEach(photoMediaKindsInFilterOrder, id: \.rawValue) {
                         mediaKindToggle(mediaKind: $0)
                     }
+                    .listRowBackground(Color.poppoSurface)
                 } header: {
                     // ja: 写真
                     Text("Photos")
@@ -274,6 +282,7 @@ struct PhotoLibraryMediaKindsFilterView: View {
                     ForEach(videoMediaKindsInFilterOrder, id: \.rawValue) {
                         mediaKindToggle(mediaKind: $0)
                     }
+                    .listRowBackground(Color.poppoSurface)
                 } header: {
                     // ja: 動画
                     Text("Videos")
@@ -282,6 +291,7 @@ struct PhotoLibraryMediaKindsFilterView: View {
                     Text("For a video you pick one frame to read")
                 }
             }
+            .poppoScreenBackground()
             // ja: 絞り込み
             .navigationTitle("Filter")
             .navigationBarTitleDisplayMode(.inline)
@@ -512,7 +522,7 @@ struct ScreenshotThumbnailFrame: View {
     let download: () -> Void
 
     var body: some View {
-        Color(uiColor: .secondarySystemBackground)
+        Color.poppoSurface
             // 9:19.5 はホームボタンの無い iPhone の画面の縦横比。iPhone 専用で作るため (documents/DIRECTION.md「決めたこと」)、枠をこの比で取る
             .aspectRatio(9 / 19.5, contentMode: .fit)
             .overlay {
@@ -529,7 +539,7 @@ struct ScreenshotThumbnailFrame: View {
                         Text("Downloading")
                     }
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.poppoSecondaryText)
                     // 8pt: 進み具合の棒を枠の左右の端から離し、角の丸みで棒の端が切れないようにするため
                     .padding(8)
                     .accessibilityIdentifier("screenshot_downloading_progress")
@@ -566,6 +576,8 @@ struct ScreenshotDownloadButton: View {
             .padding(4)
         }
         .buttonStyle(.borderless)
+        // 根で主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
+        .foregroundStyle(.poppoAccent)
         .accessibilityIdentifier("screenshot_download_button")
     }
 }
@@ -611,7 +623,7 @@ struct ScreenshotDownloadFailedLabel: View {
             ScreenshotDownloadButton(download: download)
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.poppoSecondaryText)
         .multilineTextAlignment(.center)
         // 4pt: 幅 約 118pt の枠の中で、文が枠の端に触れない最小の余白にするため
         .padding(4)

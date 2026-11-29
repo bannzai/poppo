@@ -141,13 +141,12 @@ struct VideoFrameSelectionView: View {
                     .padding()
                     .accessibilityIdentifier("video_loading_progress")
             case .failed:
-                ContentUnavailableView {
+                PoppoEmptyStateView(
                     // ja: この動画を読み込めませんでした
-                    Label("Couldn't load this video", systemImage: "exclamationmark.triangle")
-                } description: {
+                    title: Text("Couldn't load this video"),
                     // ja: iCloud にある動画は通信できる時にもう一度読み込んでください
-                    Text("If the video is in iCloud try again when you're online")
-                } actions: {
+                    description: Text("If the video is in iCloud try again when you're online")
+                ) {
                     Button {
                         phase = .loading(progress: nil)
                         loadAttempt += 1
@@ -155,6 +154,7 @@ struct VideoFrameSelectionView: View {
                         // ja: もう一度試す
                         Text("Try again")
                     }
+                    .buttonStyle(.poppoAccentFilled)
                     .accessibilityIdentifier("video_load_retry_button")
                 }
             case .loaded(let asset, let durationSeconds):
@@ -169,14 +169,15 @@ struct VideoFrameSelectionView: View {
                             // ja: この場面を画像にできませんでした
                             //
                             // ja: ほかの時刻を選んでください
-                            ContentUnavailableView(
-                                "Couldn't make an image of this frame",
-                                systemImage: "exclamationmark.triangle",
+                            PoppoEmptyStateView(
+                                title: Text("Couldn't make an image of this frame"),
                                 description: Text("Pick another time")
-                            )
+                            ) {
+                                EmptyView()
+                            }
                             .accessibilityIdentifier("video_frame_unavailable")
                         } else {
-                            Color(uiColor: .secondarySystemBackground)
+                            Color.poppoSurface
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -190,7 +191,7 @@ struct VideoFrameSelectionView: View {
                         .accessibilityIdentifier("video_frame_slider")
                         Text(verbatim: "\(videoTimeText(seconds: selectedSeconds)) / \(videoTimeText(seconds: durationSeconds))")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.poppoSecondaryText)
                     }
                     NavigationLink {
                         ChatReadingView(
@@ -203,7 +204,7 @@ struct VideoFrameSelectionView: View {
                         Text("Read this frame")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.poppoAccentFilled)
                     // 出している場面が選んだ時刻と違う間 (Slider を動かして、新しい場面の画像を作っている間) は押せなくする。見ている場面と読む場面を同じにするため
                     .disabled(!canReadVideoFrame(previewSeconds: preview?.seconds, previewHasImage: preview?.image != nil, selectedSeconds: selectedSeconds))
                     #if DEBUG
@@ -229,6 +230,7 @@ struct VideoFrameSelectionView: View {
                 }
             }
         }
+        .poppoScreenBackground()
         // ja: 場面を選ぶ
         .navigationTitle("Pick a frame")
         .navigationBarTitleDisplayMode(.inline)
