@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Add the keyboard" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを追加する"
+          }
+        }
+      }
+    },
     "Agree and start" : {
       "localizations" : {
         "ja" : {
@@ -291,6 +301,36 @@
         }
       }
     },
+    "Get started" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "はじめる"
+          }
+        }
+      }
+    },
+    "I help with chats in other languages" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "外国語のチャットを手伝います"
+          }
+        }
+      }
+    },
+    "I translate the chat on your screen\nand suggest replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面のチャットを翻訳して\n返信案を出します"
+          }
+        }
+      }
+    },
     "If the video is in iCloud try again when you're online" : {
       "localizations" : {
         "ja" : {
@@ -307,6 +347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "動画を読み込んでいます"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次へ"
           }
         }
       }
@@ -367,6 +417,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "設定を開く"
+          }
+        }
+      }
+    },
+    "Open the Settings app and go to\nGeneral › Keyboard › Keyboards\n› Add New Keyboard › '%@'" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定アプリを開いて\n一般 › キーボード › キーボード\n› 新しいキーボードを追加 › 「%@」"
+          }
+        }
+      }
+    },
+    "Or read with screen capture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込みでも読めます"
           }
         }
       }
@@ -437,6 +507,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ほかの時刻を選んでください"
+          }
+        }
+      }
+    },
+    "Poppo" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poppo"
+          }
+        }
+      }
+    },
+    "Read from a screenshot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットから読む"
           }
         }
       }
@@ -581,6 +671,36 @@
         }
       }
     },
+    "See you at 3?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3時に会える？"
+          }
+        }
+      }
+    },
+    "See you then" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ではその時に"
+          }
+        }
+      }
+    },
+    "Skip" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スキップ"
+          }
+        }
+      }
+    },
     "Someone new" : {
       "localizations" : {
         "ja" : {
@@ -591,12 +711,32 @@
         }
       }
     },
+    "Sounds good" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "いいですね"
+          }
+        }
+      }
+    },
     "Start screen capture" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面の取り込みを始める"
+          }
+        }
+      }
+    },
+    "Start screen capture in this app\nthen switch to the '%@' keyboard in a chat\nto see translations and replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このアプリで取り込みを始めて\nチャットの入力欄でキーボードを「%@」にすると\n翻訳と返信案が出ます"
           }
         }
       }
@@ -617,6 +757,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目上・取引先"
+          }
+        }
+      }
+    },
+    "Take a screenshot of a chat\nand pick it in this app\nto see translations and replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットのスクリーンショットを撮って\nこのアプリで選ぶと\n翻訳と返信案が出ます"
           }
         }
       }

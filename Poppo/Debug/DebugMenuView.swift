@@ -52,6 +52,9 @@ struct DebugMenuView: View {
     /// 直前のスクリーンショットからの読み取りの記録の削除が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
     @State private var screenshotReadingChoicesError: String?
 
+    /// 初回の案内を開いているか。案内を閉じても、案内を終えたかの保存は変えない
+    @State private var isOnboardingPresented = false
+
     /// スクリーンショットからの読み取りの記録をすべて消す。記録が無い時に実行しても何も起きない。
     /// 消せなかった時は、エラーの説明を screenshotReadingChoicesError に入れる
     private func deleteScreenshotReadingChoices() {
@@ -488,6 +491,18 @@ struct DebugMenuView: View {
                 Text(verbatim: "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される")
             }
             Section {
+                Button {
+                    isOnboardingPresented = true
+                } label: {
+                    Text(verbatim: "初回の案内を開く")
+                }
+                .accessibilityIdentifier("debug_open_onboarding")
+            } header: {
+                Text(verbatim: "初回の案内")
+            } footer: {
+                Text(verbatim: "初回の起動と同じ案内を開く。「スキップ」か「はじめる」で閉じる")
+            }
+            Section {
                 NavigationLink {
                     ScreenCaptureConsentView(status: .notStarted, start: {})
                 } label: {
@@ -557,6 +572,9 @@ struct DebugMenuView: View {
             }
         }
         .navigationTitle(Text(verbatim: "開発者メニュー"))
+        .fullScreenCover(isPresented: $isOnboardingPresented) {
+            OnboardingView(finish: { isOnboardingPresented = false })
+        }
         .onAppear {
             reloadSavedLatestReading()
             replyModel = selectedReplyModel(userDefaults: .standard)
