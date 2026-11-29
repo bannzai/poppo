@@ -67,7 +67,7 @@ nonisolated private let onboardingJapaneseTranslations: [(english: String, japan
 ]
 
 /// 案内の各文言の日本語訳が、ビルドしたアプリの ja の文言の表に入っていること (issue #76 の完了条件「日本語と英語がある」)。
-/// '%@' を含むキーは、Text の補間 (`Text(verbatim: "Poppo")`) から SwiftUI が作るキーと同じ形で引けること
+/// '%@' を含むキーは、Text の補間 (`Text("Poppo")`) から SwiftUI が作るキーと同じ形で引けること
 @Test(arguments: onboardingJapaneseTranslations.map(\.english))
 func onboardingTextHasJapaneseTranslation(english: String) throws {
     #expect(
