@@ -333,7 +333,7 @@ private struct OnboardingScreenshotCard: View {
         .poppoCard()
         .overlay {
             RoundedRectangle(cornerRadius: poppoCardCornerRadius)
-                // 0.3: カードの縁を、地とカードの色が近いライトの時もカードの形が分かる濃さにする
+                // 0.3: カードの縁を、地とカードの色が近いライトの時もカードの形が分かる濃さにする。1: 中の帯より目立たない、最も細い縁
                 .stroke(Color.poppoSecondaryText.opacity(0.3), lineWidth: 1)
         }
     }
