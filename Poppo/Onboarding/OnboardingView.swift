@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 初回の案内の画面。OnboardingPage の画面を順にページ送りで出し、どの画面からも飛ばせる。
+/// 初回の案内の画面。OnboardingPage の画面を順にページ送りで出し、最後の画面のほかはどの画面からも飛ばせる (最後の画面は「はじめる」で閉じる)。
 /// 各画面には鳥が居て、その画面で説明している物 (チャットの発言・スクリーンショット・キーボード・取り込み) を動きで示す
 struct OnboardingView: View {
     /// 最後の画面の「はじめる」か、途中の「スキップ」を押した時に呼ぶ処理。案内を閉じる
@@ -65,6 +65,8 @@ struct OnboardingView: View {
             .padding(.bottom, 16)
         }
         .poppoScreenBackground()
+        // 全画面で重ねて出す (fullScreenCover) と、アプリの根で当てた見た目が届かないため、ここで当てる
+        .poppoThemed()
     }
 }
 
@@ -459,5 +461,4 @@ private struct OnboardingScreenCaptureIllustration: View {
 
 #Preview {
     OnboardingView(finish: {})
-        .poppoThemed()
 }
