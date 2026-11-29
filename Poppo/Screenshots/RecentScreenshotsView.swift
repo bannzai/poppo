@@ -159,6 +159,8 @@ struct RecentScreenshotsView: View {
                 // ja: 絞り込み
                 Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
             }
+            // 根で主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
+            .foregroundStyle(.poppoAccent)
             .accessibilityIdentifier("media_kinds_filter_button")
         }
         .padding(.horizontal)
@@ -574,6 +576,8 @@ struct ScreenshotDownloadButton: View {
             .padding(4)
         }
         .buttonStyle(.borderless)
+        // 根で主な文の色を当てているため、押せる文の色を明示する (当てないと主な文の色で出て、押せると分からない)
+        .foregroundStyle(.poppoAccent)
         .accessibilityIdentifier("screenshot_download_button")
     }
 }
