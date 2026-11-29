@@ -146,7 +146,8 @@ struct PoppoTintedButtonStyle: ButtonStyle {
 }
 
 extension View {
-    /// 画面全体に Poppo の見た目 (丸い書体・押せるものの色・主な文の色) を当てる。本体アプリとキーボードの根で 1 回ずつ呼ぶ
+    /// 画面全体に Poppo の見た目 (丸い書体・押せるものの色・主な文の色) を当てる。本体アプリとキーボードの根で 1 回ずつ呼び、
+    /// 重ねて出す画面 (シート・全画面の案内) でも、その画面の根で当て直す
     func poppoThemed() -> some View {
         fontDesign(.rounded)
             .tint(.poppoAccent)
