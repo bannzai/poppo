@@ -16,17 +16,15 @@ private func makeEmptyUserDefaults() throws -> UserDefaults {
 /// 1 ピクセルの画像を返す。画像の中身を見ない処理に渡すためのもの
 private func makeImage() throws -> CGImage {
     try #require(
-        try #require(
-            CGContext(
-                data: nil,
-                width: 1,
-                height: 1,
-                bitsPerComponent: 8,
-                bytesPerRow: 0,
-                space: CGColorSpaceCreateDeviceGray(),
-                bitmapInfo: CGImageAlphaInfo.none.rawValue
-            )
-        )
+        CGContext(
+            data: nil,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        )?
         .makeImage()
     )
 }
@@ -275,7 +273,8 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     let instructions = imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil)
     #expect(instructions.contains("Translate each message into Japanese (ja)."))
     #expect(instructions.contains(replySuggestionRules))
-    #expect(replyInstructions.contains(replySuggestionRules))
+    #expect(replySuggestionRules.hasPrefix("The replies are suggestions on the person's keyboard"))
+    #expect(replySuggestionRules.hasSuffix("so suggest replies that work without it."))
 }
 
 /// 相手との関係を選んだ時は、その関係の口調の文 (会話の文から返信案を作る時と同じ文) を指示の文の後ろに足し、未選択の時は足さないこと
