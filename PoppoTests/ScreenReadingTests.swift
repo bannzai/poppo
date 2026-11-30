@@ -212,6 +212,7 @@ private let otherChatLines = [
                 translation: succeededOnce,
                 replyGeneration: succeededOnce,
                 replyGenerationModel: .onDevice,
+                chatReadingMethod: .textRecognition,
                 saving: succeededOnce
             )
     )
