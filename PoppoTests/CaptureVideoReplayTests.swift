@@ -9,7 +9,7 @@ import Testing
 private final class CaptureVideoSampleBundleLocator {}
 
 /// 録画の見本の置き場 (CaptureVideoSamples/) にあるファイル (fileName) の、テストのバンドルの中の場所。無い時はテストを失敗にする。
-/// 録り方と記録の書き方は CaptureVideoSamples/capture-video-samples.md
+/// 録り方と記録の書き方は CaptureVideoSamples/README.md
 private func captureVideoSampleFileURL(fileName: String) throws -> URL {
     try #require(
         Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: fileName, withExtension: nil),
@@ -52,7 +52,7 @@ private struct CaptureVideoSampleMessage: Decodable, Equatable {
     #expect(
         sample.messages
             == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
-        "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/capture-video-samples.md)"
+        "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
     )
 }
 

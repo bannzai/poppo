@@ -67,7 +67,7 @@ nonisolated func debugChatScreenLatestReading(capturedAt: Date) -> LatestReading
 }
 
 /// 開発用のチャットの画面。正解のデータ (debugChatScreenMessages) の発言を吹き出しで並べ、下に文字入力欄を置く。
-/// 入力欄で Poppo のキーボードを出したまま画面を録画し、取り込みの代わりに読み取りの流れへ流す動画を作るために使う (手順は PoppoTests/CaptureVideoSamples/capture-video-samples.md)。
+/// 入力欄で Poppo のキーボードを出したまま画面を録画し、取り込みの代わりに読み取りの流れへ流す動画を作るために使う (手順は PoppoTests/CaptureVideoSamples/README.md)。
 /// 上部の保存の操作で、この会話の読み取り結果をキーボードが読む場所に保存する (キーボードに、この会話の訳と返信案を出すため)
 struct DebugChatScreenView: View {
     /// 入力欄に入力している文。録画のためにキーボードを出すだけで、送らない

@@ -9,6 +9,8 @@
 
 文字の読み取りは本物の Vision を使い、翻訳と返信案は偽物 (画面の正解の訳と返信案を返す) にする。同じ確かめを、開発者メニューの「録画を取り込みの代わりに流す」で、写真に入れた録画にもできる。
 
+この README はテストのバンドルに入れない (`Poppo.xcodeproj/project.pbxproj` の PoppoTests の同期フォルダの除外)。テストのバンドルではディレクトリが無くなり、入れると `ChatScreenSamples/README.md` と同じ場所に同じ名前で並んで、ビルドが「Multiple commands produce '.../PoppoTests.xctest/README.md'」で失敗するため (CI の実測: https://github.com/bannzai/poppo/actions/runs/46358047588 )。
+
 ## 記録
 
 録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。`messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする。テスト (`captureVideoSampleRecordMatchesDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。

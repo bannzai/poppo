@@ -48,9 +48,22 @@
 		C470D6098C8286434260C13F /* PoppoTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PoppoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5C0A84E1D2B3F4A5968778A1 /* Exceptions for "PoppoTests" folder in "PoppoTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				CaptureVideoSamples/README.md,
+			);
+			target = 7CBB9C0C8C589EE305544A03 /* PoppoTests */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		1F7AEC36A51487D6F3A41539 /* PoppoTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C0A84E1D2B3F4A5968778A1 /* Exceptions for "PoppoTests" folder in "PoppoTests" target */,
+			);
 			explicitFileTypes = {
 			};
 			explicitFolders = (

@@ -472,7 +472,7 @@ struct DebugMenuView: View {
             } footer: {
                 Text(
                     verbatim:
-                        "開発用のチャットの画面で「保存」を押してから入力欄でキーボードを Poppo に切り替え、画面を録画する (手順は PoppoTests/CaptureVideoSamples/capture-video-samples.md)。録画を流すと、取り込みの代わりにその映像を読み取りの流れに通し、翻訳に渡された原文と、画面の正解の発言を比べた結果を出す。翻訳と返信案は画面の正解の訳と返信案を返す偽物で、本物の翻訳は呼ばない"
+                        "開発用のチャットの画面で「保存」を押してから入力欄でキーボードを Poppo に切り替え、画面を録画する (手順は PoppoTests/CaptureVideoSamples/README.md)。録画を流すと、取り込みの代わりにその映像を読み取りの流れに通し、翻訳に渡された原文と、画面の正解の発言を比べた結果を出す。翻訳と返信案は画面の正解の訳と返信案を返す偽物で、本物の翻訳は呼ばない"
                 )
             }
             Section {
