@@ -24,6 +24,16 @@ final class KeyboardViewController: UIInputViewController {
         hostingController = hosting
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        postKeyboardVisibilitySignal(keyboardVisibilityEvent: .appeared)
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        postKeyboardVisibilitySignal(keyboardVisibilityEvent: .disappeared)
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
 
@@ -34,6 +44,14 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         hostingController.rootView = keyboardView()
+    }
+
+    /// キーボードが出た・引っ込んだことを、本体アプリへの合図として送る。
+    /// 受け取って記録するのは開発者メニューのあるビルドの本体アプリだけのため、送るのも DEBUG の条件でコンパイルしたビルドだけにする
+    private func postKeyboardVisibilitySignal(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
+        #if DEBUG
+        postDarwinNotification(notificationName: keyboardVisibilityEvent.darwinNotificationName)
+        #endif
     }
 
     /// 今の needsInputModeSwitchKey の値で、キーボードの画面を作って返す

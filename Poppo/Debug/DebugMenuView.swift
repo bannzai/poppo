@@ -10,6 +10,12 @@ import SwiftUI
 struct DebugMenuView: View {
     /// 取り込みの状態。診断の記録を出すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
+    /// キーボードの出入りの合図の記録。回数と最後の時刻を出すのに使う
+    @Environment(KeyboardVisibilityRecorder.self) private var keyboardVisibilityRecorder
+    /// キーボードを出すための入力欄に入力している文。どこにも保存しない
+    @State private var keyboardVisibilityText = ""
+    /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
+    @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
     @State private var savedLatestReading: LatestReading?
     /// 直前の読み取り結果の保存・削除が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
@@ -624,6 +630,38 @@ struct DebugMenuView: View {
                 Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、取り込み中に画面が変わるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
             }
             Section {
+                DebugKeyboardVisibilityEventRow(
+                    title: "キーボードが出た合図",
+                    eventDiagnostics: keyboardVisibilityRecorder.diagnostics.appeared
+                )
+                .accessibilityIdentifier("debug_keyboard_appeared")
+                DebugKeyboardVisibilityEventRow(
+                    title: "キーボードが引っ込んだ合図",
+                    eventDiagnostics: keyboardVisibilityRecorder.diagnostics.disappeared
+                )
+                .accessibilityIdentifier("debug_keyboard_disappeared")
+                if let saveFailureDescription = keyboardVisibilityRecorder.saveFailureDescription {
+                    Text(verbatim: "記録の保存の失敗: \(saveFailureDescription)")
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_keyboard_visibility_save_failure")
+                }
+                Button {
+                    isKeyboardVisibilityTextFieldFocused = false
+                } label: {
+                    Text(verbatim: "キーボードを引っ込める")
+                }
+                .accessibilityIdentifier("debug_keyboard_visibility_dismiss")
+                TextField(text: $keyboardVisibilityText) {
+                    Text(verbatim: "ここを押してキーボードを出す")
+                }
+                .focused($isKeyboardVisibilityTextFieldFocused)
+                .accessibilityIdentifier("debug_keyboard_visibility_text_field")
+            } header: {
+                Text(verbatim: "キーボードの出入りの診断の記録")
+            } footer: {
+                Text(verbatim: "Poppo のキーボードが出た・引っ込んだ時にキーボードから届いた合図の回数と最後の時刻。記録は端末に残し、本体アプリを起動し直しても続きから数える。下の入力欄で Poppo のキーボードに切り替えると確かめられる")
+            }
+            Section {
                 NavigationLink {
                     List {
                         DebugScreenCaptureDiagnosticsRows(diagnostics: debugSampleDiagnostics)
@@ -718,6 +756,24 @@ struct DebugMenuView: View {
     /// 保存してある読み取り結果を読み直して savedLatestReading に入れる
     private func reloadSavedLatestReading() {
         savedLatestReading = latestReadingFileURL().flatMap { loadLatestReading(fileURL: $0) }
+    }
+}
+
+/// キーボードの出入りの合図 1 種類の記録を、開発者メニューの 1 行として出す。受け取った回数と最後の時刻を縦に並べる
+struct DebugKeyboardVisibilityEventRow: View {
+    /// 合図の名前
+    let title: String
+    /// 表示する合図の記録
+    let eventDiagnostics: KeyboardVisibilityEventDiagnostics
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: title)
+            Text(verbatim: "\(eventDiagnostics.receivedCount) 回 (最後: \(debugDiagnosticsText(date: eventDiagnostics.lastReceivedAt)))")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
