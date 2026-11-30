@@ -288,3 +288,116 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
             + (try #require(replyToneInstruction(chatPartnerRelationship: chatPartnerRelationship)))
     )
 }
+
+// LanguageModel プロトコルと Transcript の画像の部品は iOS 27 の SDK (Swift 6.4 以降) にしか無いため、コンパイラの版で分ける
+// (理由は Poppo/ChatReading/ReplyGeneration.swift の同じ分け方のコメント)
+#if compiler(>=6.4)
+/// 偽物のモデルが受け取った会話の記録 (Transcript) を残しておく入れ物。偽物のモデルの実行側は要求のたびに作り直されるため、
+/// モデルの設定に入れ物を持たせて、テストから読めるようにする
+private final class ReceivedTranscripts: @unchecked Sendable, Hashable {
+    /// 受け取った会話の記録。受け取った順に並ぶ
+    private(set) var transcripts: [Transcript] = []
+    /// transcripts を書き換える時の鍵。実行側はテストと別の文脈で呼ばれるため
+    private let lock = NSLock()
+
+    /// transcript を受け取ったものとして transcripts の後ろに足す
+    func append(transcript: Transcript) {
+        lock.withLock { transcripts.append(transcript) }
+    }
+
+    /// 同じ入れ物かどうか (入れ物は中身ではなく、どのモデルに持たせたかで見分ける)
+    static func == (lhs: ReceivedTranscripts, rhs: ReceivedTranscripts) -> Bool {
+        lhs === rhs
+    }
+
+    /// 入れ物そのものから作るハッシュ値 (== と同じく中身を見ない)
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(ObjectIdentifier(self))
+    }
+}
+
+/// 受け取った会話の記録を receivedTranscripts に残し、決まった発言と返信の文 (GeneratedChatReading の形の JSON) を返す偽物のモデル。
+/// 提供元の API も端末内のモデルも呼ばない
+private nonisolated struct FakeImageReadingLanguageModel: LanguageModel, Hashable {
+    /// 受け取った会話の記録の入れ物
+    let receivedTranscripts: ReceivedTranscripts
+
+    /// このモデルでできること。画像を受け取り、出力の形の指定 (@Generable の型での生成) に従う
+    var capabilities: LanguageModelCapabilities {
+        LanguageModelCapabilities([.guidedGeneration, .vision])
+    }
+
+    /// 実行側を作る時に渡す設定。入れ物を実行側から読むため、自分自身を渡す
+    var executorConfiguration: FakeImageReadingLanguageModel {
+        self
+    }
+
+    /// 受け取った会話の記録を model の入れ物に残し、決まった値を返す実行側
+    nonisolated struct Executor: LanguageModelExecutor {
+        /// 実行側を作る。自動で作られる init は引数が無く、LanguageModelExecutor が求める init(configuration:) にならないため書く。
+        /// 入れ物は respond の model から読むため、configuration は持たない
+        init(configuration: FakeImageReadingLanguageModel) {}
+
+        /// request の会話の記録を model の入れ物に残し、発言 1 つと返信の文 1 つの JSON を channel へ流す
+        nonisolated(nonsending) func respond(
+            to request: LanguageModelExecutorGenerationRequest,
+            model: FakeImageReadingLanguageModel,
+            streamingInto channel: LanguageModelExecutorGenerationChannel
+        ) async throws {
+            model.receivedTranscripts.append(transcript: request.transcript)
+            // tokenCount は 0: 使ったトークンの数をこのテストは読まないため
+            await channel.send(
+                .response(
+                    action: .appendText(
+                        #"{"messages":[{"text":"Hi","translatedText":"やあ"}],"replies":{"texts":["Hello"]}}"#,
+                        tokenCount: 0
+                    )
+                )
+            )
+        }
+    }
+}
+
+/// 画面の画像は、モデルが受け取る会話の記録の prompt に、渡した画像そのものの Transcript.ImageAttachment として入り、
+/// 指示の文は instructions に入ること (issue の「画像を Transcript.ImageAttachment で渡す」を確かめる)。
+/// モデルが返した値は GeneratedChatReading の形のまま返ること
+@Test func generateChatReadingPassesImageAsTranscriptImageAttachment() async throws {
+    let receivedTranscripts = ReceivedTranscripts()
+    let image = try makeImage()
+    let content = try imageChatReadingContent(
+        generatedContent: try await generateChatReading(
+            image: image,
+            model: FakeImageReadingLanguageModel(receivedTranscripts: receivedTranscripts),
+            instructions: "Read the screenshot"
+        )
+    )
+    #expect(content.messages.map(\.originalText) == ["Hi"])
+    #expect(content.messages.map(\.translatedText) == ["やあ"])
+    #expect(content.replyTexts == ["Hello"])
+
+    let transcript = try #require(receivedTranscripts.transcripts.first)
+    #expect(receivedTranscripts.transcripts.count == 1)
+    let instructionTexts = transcript.compactMap { entry -> [Transcript.Segment]? in
+        if case .instructions(let instructions) = entry { instructions.segments } else { nil }
+    }
+    .flatMap { $0 }
+    .compactMap { segment -> String? in
+        if case .text(let textSegment) = segment { textSegment.content } else { nil }
+    }
+    #expect(instructionTexts == ["Read the screenshot"])
+    let imageAttachments = transcript.compactMap { entry -> [Transcript.Segment]? in
+        if case .prompt(let prompt) = entry { prompt.segments } else { nil }
+    }
+    .flatMap { $0 }
+    .compactMap { segment -> Transcript.ImageAttachment? in
+        if case .attachment(let attachmentSegment) = segment, case .image(let imageAttachment) = attachmentSegment.content {
+            imageAttachment
+        } else {
+            nil
+        }
+    }
+    #expect(imageAttachments.count == 1)
+    #expect(imageAttachments.first?.cgImage.width == image.width)
+    #expect(imageAttachments.first?.cgImage.height == image.height)
+}
+#endif

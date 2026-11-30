@@ -227,15 +227,25 @@ func generateChatReading(
     chatPartnerRelationship: ChatPartnerRelationship?,
     apiKeyKeychainService: String
 ) async throws -> GeneratedContent {
-    try await LanguageModelSession(
+    try await generateChatReading(
+        image: image,
         model: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService),
         instructions: imageChatReadingInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship)
     )
-    .respond(schema: GeneratedChatReading.generationSchema) {
-        "Read the chat in this screenshot."
-        Attachment(image)
-    }
-    .content
+}
+
+/// 画面の画像 (image) と指示の文 (instructions) を model に渡し、GeneratedChatReading の形で作らせた値を返す。
+/// 画像は Attachment(image) で prompt に置く。Transcript.ImageAttachment は PromptRepresentable でなく prompt に直接置けないため、
+/// prompt に置く入口の Attachment を使う。model が受け取る会話の記録 (Transcript) では、画像は
+/// .attachment の segment の Transcript.ImageAttachment になる (PoppoTests/ImageChatReadingTests.swift の
+/// generateChatReadingPassesImageAsTranscriptImageAttachment が確かめる)
+func generateChatReading(image: CGImage, model: some LanguageModel, instructions: String) async throws -> GeneratedContent {
+    try await LanguageModelSession(model: model, instructions: instructions)
+        .respond(schema: GeneratedChatReading.generationSchema) {
+            "Read the chat in this screenshot."
+            Attachment(image)
+        }
+        .content
 }
 #else
 /// replyModel のモデルが、画像を受け付けるかを返す。
