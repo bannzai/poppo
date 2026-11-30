@@ -82,7 +82,8 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
 /// 後の画面の映像は、前の画面を画像にしてから 2 秒経つ前に届くため見送られ、動画の終わりで読まれる (見送った映像を読む流れを通す)
 @Test(.timeLimit(.minutes(1)))
 func sampleChatVideoReplayReadsEachScreenOnce() async throws {
-    let videoFileURL = temporaryFileURL()
+    // 拡張子 mp4: AVURLAsset は拡張子からファイルの種類を決め、json の拡張子 (temporaryFileURL) では「Cannot Open」で開けないため
+    let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try await writeDebugSampleChatVideo(fileURL: videoFileURL)
 
     let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL())
@@ -99,7 +100,8 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
 
 /// 読めない動画のファイルを流すと、取り込みが失敗で止まった記録が残り、翻訳に何も渡されないこと
 @Test func captureVideoReplayOfUnreadableFileRecordsFailure() async throws {
-    let videoFileURL = temporaryFileURL()
+    // 拡張子 mp4: 拡張子ではなく中身が動画でないことで開けないことを確かめるため
+    let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try Data("not a video".utf8).write(to: videoFileURL)
 
     let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL())
