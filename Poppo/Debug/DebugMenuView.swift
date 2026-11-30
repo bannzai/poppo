@@ -647,7 +647,7 @@ struct DebugMenuView: View {
             }
             .accessibilityIdentifier("debug_cancel_sending_messages_outside_device")
         } message: { confirmingSelection in
-            Text(verbatim: "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod)) を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod)) を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。選び直すまで送り続ける")
+            Text(verbatim: "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。選び直すまで送り続ける")
         }
     }
 
