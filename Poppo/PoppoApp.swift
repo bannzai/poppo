@@ -8,12 +8,25 @@ struct PoppoApp: App {
         latestReadingFileURL: latestReadingFileURL(),
         diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
     )
+    /// キーボードの出入りの合図の記録。開発者メニューが表示する。受け取りは DEBUG ビルドでだけ始める
+    @State private var keyboardVisibilityRecorder = KeyboardVisibilityRecorder(
+        fileURL: keyboardVisibilityDiagnosticsFileURL(),
+        notificationName: { $0.darwinNotificationName },
+        now: { Date() }
+    )
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(screenCaptureController)
+                .environment(keyboardVisibilityRecorder)
                 .poppoThemed()
+                .task {
+                    // 開いた画面に関わらず起動した時から受け取る (実機で確かめる場面では、本体アプリは背面にいて開発者メニューを開いていないため)
+                    #if DEBUG
+                    keyboardVisibilityRecorder.startReceivingSignals()
+                    #endif
+                }
         }
     }
 }
