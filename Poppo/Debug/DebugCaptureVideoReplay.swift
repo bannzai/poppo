@@ -241,7 +241,8 @@ nonisolated struct CaptureVideoReplayComparison: Equatable {
 
 /// 翻訳に渡された原文 (translatedMessageTexts) を、画面の正解の発言 (messages) と、キーボードに出ていた読み取り結果 (keyboardReading) と比べる。
 /// 発言は、空白と改行を除いた形で、正解の文を含む原文があれば入っていたとみなす。
-/// キーボードの文は、原文を行に分け、正解の発言の一部でない行が、キーボードの文の一部になっていれば、キーボードの文が渡されたとみなす
+/// キーボードの文は、原文を行に分け、正解の発言の一部でない行が、キーボードの文の一部になっていれば、キーボードの文が渡されたとみなす。
+/// 行の全体がそうでない時は、行を空白で区切った部分ごとに同じように見る
 nonisolated func compareCaptureVideoReplay(
     translatedMessageTexts: [[String]],
     messages: [DebugChatScreenMessage],
@@ -255,13 +256,22 @@ nonisolated func compareCaptureVideoReplay(
         missingMessageTexts: messages.map(\.text).filter { messageText in
             !originalTexts.contains { textWithoutWhitespaces(text: $0).contains(textWithoutWhitespaces(text: messageText)) }
         },
-        keyboardTextLines: originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { line in
-            // 4 文字: キーボードの判定 (showsLatestReading) と同じく、短い行がたまたま文の一部に一致したものを数えないため
-            textWithoutWhitespaces(text: line).count >= 4
-                && !chatTexts.contains { $0.contains(textWithoutWhitespaces(text: line)) }
-                && keyboardTexts.contains { $0.contains(textWithoutWhitespaces(text: line)) }
+        keyboardTextLines: originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.flatMap { line in
+            // 行の全体がキーボードの文でない時も、空白で区切った部分を見る。文字の読み取りは同じ高さの行を空白でつなぐ (linesJoinedInSameRow) ため、
+            // 発言とキーボードの文が 1 つの行につながることがある
+            isKeyboardText(text: line, chatTexts: chatTexts, keyboardTexts: keyboardTexts)
+                ? [line] : line.split(separator: " ").map(String.init).filter { isKeyboardText(text: $0, chatTexts: chatTexts, keyboardTexts: keyboardTexts) }
         }
     )
+}
+
+/// text (原文の行か、その一部) が、キーボードの文 (keyboardTexts) の一部で、正解の発言 (chatTexts) の一部でないかを返す。
+/// chatTexts と keyboardTexts は空白と改行を除いた形で渡す
+private nonisolated func isKeyboardText(text: String, chatTexts: [String], keyboardTexts: [String]) -> Bool {
+    // 4 文字: キーボードの判定 (showsLatestReading) と同じく、短い文字がたまたま文の一部に一致したものを数えないため
+    textWithoutWhitespaces(text: text).count >= 4
+        && !chatTexts.contains { $0.contains(textWithoutWhitespaces(text: text)) }
+        && keyboardTexts.contains { $0.contains(textWithoutWhitespaces(text: text)) }
 }
 
 /// 写真で選んだ動画を、アプリの一時フォルダに写したファイルとして受け取るための型
@@ -379,7 +389,9 @@ struct DebugCaptureVideoReplayView: View {
             }
             let result = try await replayCaptureVideo(
                 videoFileURL: videoFile.fileURL,
-                latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-latest-reading.json")
+                // 流すたびに別のファイルにする: controller は作った時と止めた時に読み取り結果を消すため、前の画面で流している途中の録画と同じファイルを使うと、
+                // その録画のキーボードの判定が読み取り結果を見失う
+                latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-latest-reading-\(UUID().uuidString).json")
             )
             replayed = (
                 result: result,

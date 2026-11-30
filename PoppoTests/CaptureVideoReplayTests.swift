@@ -276,6 +276,19 @@ func captureVideoReplayClockDoesNotWaitForZeroOrNegativeSeconds(seconds: TimeInt
     #expect(debugChatScreenTranslatedText(originalText: "Are we still on") == "(正解に無い発言) Are we still on")
 }
 
+/// 発言とキーボードの文が空白で 1 つの行につながった原文 (文字の読み取りが同じ高さの行をつないだもの) からも、
+/// キーボードの文の部分を、キーボードの文として返すこと。発言の部分は返さないこと
+@Test func compareCaptureVideoReplayFindsKeyboardTextMergedIntoChatLine() {
+    // 「Thanks for booking the table.」の、4 文字以上で発言に無い語
+    #expect(
+        compareCaptureVideoReplay(
+            translatedMessageTexts: [["\(debugChatScreenMessages[3].text) \(debugChatScreenReplySuggestions[2].text)"]],
+            messages: debugChatScreenMessages,
+            keyboardReading: debugChatScreenLatestReading(capturedAt: Date())
+        ).keyboardTextLines == ["Thanks", "booking", "table."]
+    )
+}
+
 /// 正解の発言を含む原文が無い発言だけを、入っていない発言として返すこと。改行と空白の違いは同じ発言とみなすこと
 @Test func compareCaptureVideoReplayFindsMissingMessages() {
     let comparison = compareCaptureVideoReplay(
