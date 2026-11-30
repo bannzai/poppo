@@ -248,6 +248,7 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     #expect(reading.messages.map(\.translatedText) == ["今日空いてる？"])
     #expect(reading.replySuggestions.map(\.text) == ["Sure", "Sorry"])
     #expect(reading.replySuggestions.map(\.meaning) == ["訳: Sure", "訳: Sorry"])
+    #expect(reading.replyTranslationError == nil)
 }
 
 /// モデルが画像から読めない時は、モデルを呼ばずに modelCannotReadImage にすること
@@ -286,7 +287,8 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     }
 }
 
-/// 返信の文を訳せなかった時と、訳文の数が合わない時は、返信案を空にして翻訳だけを返すこと
+/// 返信の文を訳せなかった時と、訳文の数が合わない時は、返信案を空にして翻訳だけを返し、訳せなかった理由を返すこと
+/// (訳す処理が投げたエラー、数が合わない時は incompleteTranslation)
 @Test(arguments: [true, false]) func readChatFromImageReturnsMessagesWithoutRepliesWhenReplyTranslationFails(throwsError: Bool) async throws {
     let reading = try await readChat(
         image: try makeImage(),
@@ -302,6 +304,12 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     )
     #expect(reading.messages.map(\.originalText) == ["Hi"])
     #expect(reading.replySuggestions.isEmpty)
+    let replyTranslationError = try #require(reading.replyTranslationError)
+    if throwsError {
+        #expect((replyTranslationError as? CocoaError)?.code == .featureUnsupported)
+    } else {
+        #expect((replyTranslationError as? ChatReadingError) == .incompleteTranslation)
+    }
 }
 
 /// 返信の文が無い時は、訳さずに返信案を空にして翻訳だけを返すこと
@@ -320,6 +328,7 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     #expect(translationCallCount == 0)
     #expect(reading.messages.map(\.translatedText) == ["やあ"])
     #expect(reading.replySuggestions.isEmpty)
+    #expect(reading.replyTranslationError == nil)
 }
 
 /// モデルに渡す処理には、保存してある訳す先の言語と相手との関係が渡ること

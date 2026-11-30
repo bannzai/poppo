@@ -101,7 +101,9 @@ func imageChatReadingContent(generatedContent: GeneratedContent) throws -> (mess
 /// (Vision で読む方法へ切り替えると、どちらの方法の結果かが分からなくなるため)。
 /// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReadingForSelectedChoices(image:replyModel:))、
 /// translateTexts は返信の文を訳す処理。返信案の意味は、モデルに書かせず返信の文そのものを訳して作る
-/// (送る前に確かめる文が、送る文の訳であるようにするため。readChat(lines:...) と同じ)。返信の文を訳せなかった時は、返信案を空にして翻訳だけを返す。
+/// (送る前に確かめる文が、送る文の訳であるようにするため。readChat(lines:...) と同じ)。返信の文を訳せなかった時は、返信案を空にして翻訳だけを返し、
+/// 訳せなかった理由を replyTranslationError に入れる (訳す処理が投げたエラー。訳文の数が返信の文と合わない時は ChatReadingError.incompleteTranslation)。
+/// 返信案を作れた時と、モデルが返信の文を返さなかった時の replyTranslationError は nil。
 /// モデルが返した値から発言を取り出せない時は imageChatReadingContent(generatedContent:) と同じエラーを、ほかは引数の処理が投げたエラーを投げる
 func readChat(
     image: CGImage,
@@ -109,17 +111,23 @@ func readChat(
     canReadImage: @MainActor (ReplyModel) -> Bool,
     generateChatReading: @MainActor (CGImage, ReplyModel) async throws -> GeneratedContent,
     translateTexts: @MainActor ([String]) async throws -> [String]
-) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
     guard canReadImage(replyModel) else {
         throw ChatReadingError.modelCannotReadImage
     }
     let content = try imageChatReadingContent(generatedContent: try await generateChatReading(image, replyModel))
-    guard !content.replyTexts.isEmpty, let replyMeanings = try? await translateTexts(content.replyTexts),
-        replyMeanings.count == content.replyTexts.count
-    else {
-        return (content.messages, [])
+    guard !content.replyTexts.isEmpty else {
+        return (content.messages, [], nil)
     }
-    return (content.messages, zip(content.replyTexts, replyMeanings).map { ReplySuggestion(text: $0, meaning: $1) })
+    do {
+        let replyMeanings = try await translateTexts(content.replyTexts)
+        guard replyMeanings.count == content.replyTexts.count else {
+            return (content.messages, [], ChatReadingError.incompleteTranslation)
+        }
+        return (content.messages, zip(content.replyTexts, replyMeanings).map { ReplySuggestion(text: $0, meaning: $1) }, nil)
+    } catch {
+        return (content.messages, [], error)
+    }
 }
 
 /// 画面の画像を渡したモデルへの指示の文。targetLanguage は訳す先の言語、chatPartnerRelationship は利用者が選んだ相手との関係 (nil は未選択)。
@@ -184,9 +192,7 @@ func generateChatReadingForSelectedChoices(image: CGImage, replyModel: ReplyMode
 
 /// 画面の画像 (image) を、replyModel のモデルに直接渡して、アプリに保存してある選択 (訳す先の言語・相手との関係・返信案を作るモデル) で、
 /// 発言ごとの原文と訳文と、返信案を作る。readChat(image:...) と同じエラーを投げる
-func readChatWithSelectedChoices(image: CGImage, replyModel: ReplyModel) async throws -> (
-    messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
-) {
+func readChatWithSelectedChoices(image: CGImage, replyModel: ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
     try await readChat(
         image: image,
         replyModel: replyModel,

@@ -56,7 +56,8 @@ final class ScreenCaptureController {
     /// 読み取りの方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedChatReadingMethod: @MainActor () -> ChatReadingMethod
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と訳文と、返信案を作る処理 (読み取りの方法が imageInput の時に使う)
-    private let readChatFromImage: @MainActor (CGImage, ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
+    /// 返す replyTranslationError は、返信案が空になった時の、返信の文を訳せなかった理由 (readChat(image:...) と同じ)
+    private let readChatFromImage: @MainActor (CGImage, ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
     /// 進んでいる途中の、取り込んだ画面の読み取り。読み取っていない間は nil。
     /// 途中の間は次の読み取りを始めない。テストは、この値を待って読み取りが終わったことを知る
     @ObservationIgnored private(set) var readingTask: Task<Void, Never>?
@@ -110,10 +111,7 @@ final class ScreenCaptureController {
         canGenerateReplies: @escaping @MainActor (ReplyModel) -> Bool,
         generateReplyTexts: @escaping @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String],
         selectedChatReadingMethod: @escaping @MainActor () -> ChatReadingMethod,
-        readChatFromImage:
-            @escaping @MainActor (CGImage, ReplyModel) async throws -> (
-                messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
-            ),
+        readChatFromImage: @escaping @MainActor (CGImage, ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?),
         wait: @escaping @MainActor (TimeInterval) async -> Void
     ) {
         self.selectedReplyModel = selectedReplyModel
@@ -506,15 +504,31 @@ final class ScreenCaptureController {
     /// 画面の画像 (image) を返信案を作るモデル (replyModel) に直接渡して、発言ごとの原文と訳文と、返信案を作って返す
     /// (読み取りの方法が imageInput の時)。captureCount は読み取りを始めた時の取り込みの回。
     /// モデルが発言と訳文を返した時は翻訳の段の成功を、返信案があれば返信案の生成の段の成功を (無ければ失敗を) 記録する。
-    /// モデルが画像を受け付けない・使えない時と、モデルの値から発言を取り出せなかった時は、翻訳の段の失敗を記録して nil を返す
+    /// 返信案の生成の失敗の説明は、返信の文を訳せなかった時はその理由、モデルが返信の文を返さなかった時は「返信案が 1 つも作られなかった」。
+    /// モデルが発言を 1 つも返さなかった時は、Vision で読む時と同じく発言の無い画面として数え、失敗にしない。
+    /// モデルが画像を受け付けない・使えない時と、モデルの値から発言を取り出せなかった時は、翻訳の段の失敗を記録して nil を返す。
+    /// 画像を受け付けない・使えない時は、試した発言の記録を消す (モデルを呼んでいないため、API キーの保存などで使えるようにした後に、
+    /// 同じ画面のまま読み直せるようにする。モデルを呼んで失敗した時は消さない: 同じ画面の画像を映像のたびに送らないため)
     private func readScreenByImageInput(
         image: CGImage,
         captureCount: Int,
         replyModel: ReplyModel
     ) async -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])? {
-        let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
+        let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
         do {
             reading = try await readChatFromImage(image, replyModel)
+        } catch ChatReadingError.noMessages {
+            recordReading(captureCount: captureCount) { $0.noMessagesCount += 1 }
+            return nil
+        } catch ChatReadingError.modelCannotReadImage {
+            lastTriedMessageTexts = nil
+            recordReading(captureCount: captureCount) {
+                $0.translation.recordFailure(
+                    date: now(),
+                    failureDescription: screenReadingFailureDescription(error: ChatReadingError.modelCannotReadImage)
+                )
+            }
+            return nil
         } catch {
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
@@ -525,12 +539,16 @@ final class ScreenCaptureController {
             $0.translation.recordSuccess(date: now())
             $0.replyGenerationModel = replyModel
             if reading.replySuggestions.isEmpty {
-                $0.replyGeneration.recordFailure(date: now(), failureDescription: noReplySuggestionsFailureDescription)
+                $0.replyGeneration.recordFailure(
+                    date: now(),
+                    failureDescription: reading.replyTranslationError.map { screenReadingFailureDescription(error: $0) }
+                        ?? noReplySuggestionsFailureDescription
+                )
             } else {
                 $0.replyGeneration.recordSuccess(date: now())
             }
         }
-        return reading
+        return (reading.messages, reading.replySuggestions)
     }
 
     /// captureCount 回目の取り込みが、今も続いているか

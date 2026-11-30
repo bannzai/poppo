@@ -98,7 +98,11 @@ func readChat(
                 generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) }
             )
         },
-        readChatFromImage: { try await readChatWithSelectedChoices(image: $0, replyModel: selectedReplyModel(userDefaults: .standard)) }
+        readChatFromImage: { image in
+            // 画面の表示は返信案が空の理由を出さないため、発言と返信案だけを渡す
+            let reading = try await readChatWithSelectedChoices(image: image, replyModel: selectedReplyModel(userDefaults: .standard))
+            return (reading.messages, reading.replySuggestions)
+        }
     )
 }
 
