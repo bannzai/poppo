@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+
 // Claude をつなぐ package (ClaudeForFoundationModels) は iOS 27 の SDK (Swift 6.4 以降) でしかコンパイルできないため、
 // 同じ条件でだけ依存に入れる PoppoClaude (Packages/PoppoClaude/Package.swift) を通して、下の #if と同じ条件で読み込む
 #if compiler(>=6.4)
@@ -22,16 +23,11 @@ nonisolated func replyPrompt(messages: [ExtractedMessage]) -> String {
     messages.map { ($0.isFromUser ? "Me: " : "Them: ") + $0.text }.joined(separator: "\n\n")
 }
 
-/// 返信の文を作るモデルへの指示の文。どのモデルでも同じ文を使う。
-/// 「The replies are suggestions」から後ろの 3 つの文は、モデルが知らないこと (利用者の住所など) を聞かれた会話で、
+/// 返信案に書かせない・書かせ方を決める指示の文。モデルが知らないこと (利用者の住所など) を聞かれた会話で、
 /// 作り物の答えや `[Adresse]` のような埋めていない枠を返信の文に書かせないためのもの
-/// (文を選んだ経緯と測った結果: documents/evaluation/2026-11-28-reply-instructions-unknown-facts.md)
-let replyInstructions = """
-    You help a person reply in a chat. The chat is listed from oldest to newest. \
-    Lines starting with "Me:" were written by the person you help. \
-    Lines starting with "Them:" were written by other people. \
-    Write replies that the person could send next in response to the latest "Them:" lines. \
-    Write every reply in the same language as the "Them:" lines. \
+/// (文を選んだ経緯と測った結果: documents/evaluation/2026-11-28-reply-instructions-unknown-facts.md)。
+/// 会話の文から返信案を作る指示 (replyInstructions) と、画面の画像から返信案まで作る指示 (imageChatReadingInstructions) の両方に入れる
+let replySuggestionRules = """
     The replies are suggestions on the person's keyboard: tapping one sends it exactly as written. \
     Yes-or-no questions, including whether the person is free or willing, are decided by the person choosing a reply, \
     so offer both answers. \
@@ -39,22 +35,34 @@ let replyInstructions = """
     the person will type it themselves, so suggest replies that work without it.
     """
 
+/// 返信の文を作るモデルへの指示の文。どのモデルでも同じ文を使う。後ろに replySuggestionRules を入れる
+let replyInstructions = """
+    You help a person reply in a chat. The chat is listed from oldest to newest. \
+    Lines starting with "Me:" were written by the person you help. \
+    Lines starting with "Them:" were written by other people. \
+    Write replies that the person could send next in response to the latest "Them:" lines. \
+    Write every reply in the same language as the "Them:" lines.
+    """ + " " + replySuggestionRules
+
 /// 返信の文を作るモデルへの指示の文。chatPartnerRelationship は、利用者が選んだ相手との関係 (nil は未選択)。
-/// 未選択の時は replyInstructions をそのまま返し、関係を選んだ時は、その関係と合う口調を求める文を後ろに足す。どのモデルでも同じ文を使う
+/// 未選択の時は replyInstructions をそのまま返し、関係を選んだ時は、その関係と合う口調を求める文 (replyToneInstruction) を後ろに足す。どのモデルでも同じ文を使う
 func replyInstructions(chatPartnerRelationship: ChatPartnerRelationship?) -> String {
+    replyInstructions + (replyToneInstruction(chatPartnerRelationship: chatPartnerRelationship).map { "\n" + $0 } ?? "")
+}
+
+/// 相手との関係 (chatPartnerRelationship) と、その関係に合う返信案の口調を求める文を返す。未選択 (nil) の時は nil
+func replyToneInstruction(chatPartnerRelationship: ChatPartnerRelationship?) -> String? {
     switch chatPartnerRelationship {
     case nil:
-        replyInstructions
+        nil
     case .friendOrFamily:
-        replyInstructions + "\nThe other people are the person's friends or family. Write the replies in a casual, friendly tone."
+        "The other people are the person's friends or family. Write the replies in a casual, friendly tone."
     case .coworker:
-        replyInstructions + "\nThe other people are the person's coworkers. Write the replies in a friendly but professional tone."
+        "The other people are the person's coworkers. Write the replies in a friendly but professional tone."
     case .superiorOrClient:
-        replyInstructions
-            + "\nThe other people are the person's superiors or business clients. Write the replies in a polite, respectful tone."
+        "The other people are the person's superiors or business clients. Write the replies in a polite, respectful tone."
     case .stranger:
-        replyInstructions
-            + "\nThe person is talking with the other people for the first time. Write the replies in a polite tone."
+        "The person is talking with the other people for the first time. Write the replies in a polite tone."
     }
 }
 
