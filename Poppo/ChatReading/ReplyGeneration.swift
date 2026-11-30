@@ -84,7 +84,8 @@ nonisolated struct GeneratedReply {
 /// 翻訳と返信の文を 1 回の呼び出しで作るモデルへの指示の文。返信の文の指示 (replyInstructions(chatPartnerRelationship:)) の後ろに、
 /// 発言を targetLanguage (訳す先の言語) へ訳し、返信の文の意味を targetLanguage で書く指示を足す。どのモデルでも同じ文を使う
 func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?) -> String {
-    // 言語の名前は英語で書く: 指示の文の残りが英語で、端末の言語によってモデルへ渡す文が変わらないようにするため
+    // 言語の名前は英語で書く: 指示の文の残りが英語で、端末の言語によってモデルへ渡す文が変わらないようにするため。
+    // 名前を引けない言語では識別子 (BCP 47 の言語コード) を書く: 名前が無くても、モデルが訳す先の言語を見分けられる書き方のため
     let targetLanguageName = Locale(identifier: "en").localizedString(forIdentifier: targetLanguage.minimalIdentifier)
         ?? targetLanguage.minimalIdentifier
     return replyInstructions(chatPartnerRelationship: chatPartnerRelationship) + "\n" + """

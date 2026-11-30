@@ -36,31 +36,9 @@ func save(selectedTranslationMethod: TranslationMethod, userDefaults: UserDefaul
     userDefaults.set(selectedTranslationMethod.rawValue, forKey: selectedTranslationMethodUserDefaultsKey)
 }
 
-/// translationMethod の方法で訳し、replyModel のモデルで返信案を作る時に、画面から読んだ発言を何のために端末の外へ送るかを返す。
-/// 端末の外へ送らない時は nil
-func outsideDeviceSendingPurpose(translationMethod: TranslationMethod, replyModel: ReplyModel) -> OutsideDeviceSendingPurpose? {
-    guard sendsMessagesOutsideDevice(replyModel: replyModel) else {
-        return nil
-    }
-    switch translationMethod {
-    case .translationFramework:
-        return .replySuggestions
-    case .replyModel:
-        return .translationsAndReplySuggestions
-    }
-}
-
-/// 画面から読んだ発言を端末の外へ送る目的。選ぶ時の確認に出す
-nonisolated enum OutsideDeviceSendingPurpose: Equatable {
-    /// 返信案を作るため
-    case replySuggestions
-    /// 翻訳と返信案を作るため
-    case translationsAndReplySuggestions
-}
-
 /// 開発者メニューで翻訳を作る方法と返信案を作るモデルを currentTranslationMethod・currentReplyModel から
 /// selectingTranslationMethod・selectingReplyModel に変える操作の前に、発言を端末の外へ送ることの確認が要るかを返す。
-/// 要るのは、変えた後に発言を端末の外へ送り、送り先が変わるか、送る目的が翻訳まで広がる時だけ
+/// 要るのは、変えた後に発言を端末の外へ送り、送り先が変わるか、送る目的が翻訳まで広がる (翻訳の方法をモデルへ変える) 時だけ
 /// (送り先も目的も変わらない操作、送る目的を返信案だけに狭める操作、送るのをやめる操作には要らない)
 func needsSendingConfirmation(
     selectingTranslationMethod: TranslationMethod,
@@ -68,15 +46,9 @@ func needsSendingConfirmation(
     currentTranslationMethod: TranslationMethod,
     currentReplyModel: ReplyModel
 ) -> Bool {
-    guard
-        let selectingPurpose = outsideDeviceSendingPurpose(translationMethod: selectingTranslationMethod, replyModel: selectingReplyModel)
-    else {
-        return false
-    }
-    return selectingReplyModel != currentReplyModel
-        || (selectingPurpose == .translationsAndReplySuggestions
-            && outsideDeviceSendingPurpose(translationMethod: currentTranslationMethod, replyModel: currentReplyModel)
-                != .translationsAndReplySuggestions)
+    sendsMessagesOutsideDevice(replyModel: selectingReplyModel)
+        && (selectingReplyModel != currentReplyModel
+            || (selectingTranslationMethod == .replyModel && currentTranslationMethod != .replyModel))
 }
 
 /// 読み取りに使う、翻訳を作る方法と返信案を作るモデルの組。

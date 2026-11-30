@@ -50,20 +50,6 @@ private func makeEmptyUserDefaults() throws -> UserDefaults {
     #expect(selectedTranslationMethod(userDefaults: userDefaults, hasDeveloperMenu: false) == .translationFramework)
 }
 
-/// 端末内のモデルでは、どちらの方法でも発言を端末の外へ送らず、端末の外へ送るモデルでは、
-/// Translation で訳す間は返信案のために、モデルで訳す間は翻訳と返信案のために送ること
-@Test(arguments: ReplyModel.allCases) func outsideDeviceSendingPurposeFollowsTranslationMethodAndModel(replyModel: ReplyModel) {
-    let sendsOutside = sendsMessagesOutsideDevice(replyModel: replyModel)
-    #expect(
-        outsideDeviceSendingPurpose(translationMethod: .translationFramework, replyModel: replyModel)
-            == (sendsOutside ? .replySuggestions : nil)
-    )
-    #expect(
-        outsideDeviceSendingPurpose(translationMethod: .replyModel, replyModel: replyModel)
-            == (sendsOutside ? .translationsAndReplySuggestions : nil)
-    )
-}
-
 /// 端末の外へ送るモデルを選んでいる時に、翻訳を作る方法を Translation からモデルへ変える操作は、送る目的が翻訳まで広がるため確認が要ること。
 /// モデルから Translation へ戻す操作 (目的が狭まる) と、端末内のモデルを選んでいる時の操作には要らないこと
 @Test func sendingConfirmationIsNeededWhenSwitchingTranslationMethodToModelSendingOutside() {
