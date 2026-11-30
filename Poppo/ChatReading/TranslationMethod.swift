@@ -60,7 +60,8 @@ nonisolated enum OutsideDeviceSendingPurpose: Equatable {
 
 /// 開発者メニューで翻訳を作る方法と返信案を作るモデルを currentTranslationMethod・currentReplyModel から
 /// selectingTranslationMethod・selectingReplyModel に変える操作の前に、発言を端末の外へ送ることの確認が要るかを返す。
-/// 要るのは、変えた後に発言を端末の外へ送り、その目的か送り先が変わる時だけ (送り先も目的も変わらない操作と、送るのをやめる操作には要らない)
+/// 要るのは、変えた後に発言を端末の外へ送り、送り先が変わるか、送る目的が翻訳まで広がる時だけ
+/// (送り先も目的も変わらない操作、送る目的を返信案だけに狭める操作、送るのをやめる操作には要らない)
 func needsSendingConfirmation(
     selectingTranslationMethod: TranslationMethod,
     selectingReplyModel: ReplyModel,
@@ -73,7 +74,9 @@ func needsSendingConfirmation(
         return false
     }
     return selectingReplyModel != currentReplyModel
-        || selectingPurpose != outsideDeviceSendingPurpose(translationMethod: currentTranslationMethod, replyModel: currentReplyModel)
+        || (selectingPurpose == .translationsAndReplySuggestions
+            && outsideDeviceSendingPurpose(translationMethod: currentTranslationMethod, replyModel: currentReplyModel)
+                != .translationsAndReplySuggestions)
 }
 
 /// 読み取りに使う、翻訳を作る方法と返信案を作るモデルの組。
