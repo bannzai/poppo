@@ -8,12 +8,12 @@ import Testing
 /// テストは本体アプリの中で動き、`Bundle.main` は本体アプリを指すため、テストのバンドルにある class が要る
 private final class CaptureVideoSampleBundleLocator {}
 
-/// 開発用のチャットの画面に Poppo のキーボードを出したまま simulator で録画した動画の、テストのバンドルの中の場所。
-/// 録り方は CaptureVideoSamples/capture-video-samples.md
-private func devChatScreenCaptureVideoURL() throws -> URL {
+/// 録画の見本の置き場 (CaptureVideoSamples/) にあるファイル (fileName) の、テストのバンドルの中の場所。無い時はテストを失敗にする。
+/// 録り方と記録の書き方は CaptureVideoSamples/capture-video-samples.md
+private func captureVideoSampleFileURL(fileName: String) throws -> URL {
     try #require(
-        Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: "capture-video-dev-chat-with-keyboard", withExtension: "mp4"),
-        "テストのバンドルに capture-video-dev-chat-with-keyboard.mp4 がありません"
+        Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: fileName, withExtension: nil),
+        "テストのバンドルに \(fileName) がありません"
     )
 }
 
@@ -44,9 +44,7 @@ private struct CaptureVideoSampleMessage: Decodable, Equatable {
         try JSONDecoder().decode(
             [CaptureVideoSample].self,
             from: Data(
-                contentsOf: try #require(
-                    Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: "capture-video-samples", withExtension: "json")
-                )
+                contentsOf: try captureVideoSampleFileURL(fileName: "capture-video-samples.json")
             )
         ).first { $0.videoFileName == "capture-video-dev-chat-with-keyboard.mp4" }
     )
@@ -63,7 +61,7 @@ private struct CaptureVideoSampleMessage: Decodable, Equatable {
 /// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとの映像だけのため)
 @Test(.timeLimit(.minutes(5)))
 func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation() async throws {
-    let result = try await replayCaptureVideo(videoFileURL: try devChatScreenCaptureVideoURL(), latestReadingFileURL: temporaryFileURL())
+    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"), latestReadingFileURL: temporaryFileURL())
     let comparison = compareCaptureVideoReplay(
         translatedMessageTexts: result.translatedMessageTexts,
         messages: debugChatScreenMessages,
