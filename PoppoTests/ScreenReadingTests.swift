@@ -49,6 +49,18 @@ final class FakeScreenReader {
     var translationsAndRepliesError: (any Error)?
     /// 訳文と返信案を 1 回で作る処理に渡されたモデル。呼ばれた順に並ぶ
     private(set) var translationsAndRepliesModels: [ReplyModel] = []
+    /// 読み取りの方法として選ばれているもの
+    var chatReadingMethod = ChatReadingMethod.textRecognition
+    /// 画像をモデルに直接渡す読み取りが返す、発言ごとの原文と訳文
+    var imageInputMessages = [TranslatedMessage(originalText: "Are you free today?", translatedText: "画像: 今日空いてる？")]
+    /// 画像をモデルに直接渡す読み取りが返す返信案
+    var imageInputReplySuggestions = [ReplySuggestion(text: "Sure", meaning: "画像: いいよ")]
+    /// 画像をモデルに直接渡す読み取りが返す、返信の文を訳せなかった理由
+    var imageInputReplyTranslationError: (any Error)?
+    /// 画像をモデルに直接渡す読み取りが投げるエラー。nil の時は imageInputMessages と imageInputReplySuggestions を返す
+    var imageInputError: (any Error)?
+    /// 画像をモデルに直接渡す読み取りに渡されたモデル。呼ばれた順に並ぶ
+    private(set) var imageInputReplyModels: [ReplyModel] = []
     /// 待つ処理が呼ばれた時に、待ち終える前に実行する処理 (待っている間に起きる出来事をテストが起こすのに使う)
     var onWait: (() -> Void)?
     /// 待つ処理に渡された秒数。呼ばれた順に並ぶ
@@ -108,6 +120,18 @@ final class FakeScreenReader {
         )
     }
 
+    /// 渡されたモデル (replyModel) を imageInputReplyModels に足し、imageInputError を投げるか、
+    /// imageInputMessages と imageInputReplySuggestions と imageInputReplyTranslationError を返す
+    func readChatFromImage(replyModel: ReplyModel) throws -> (
+        messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?
+    ) {
+        imageInputReplyModels.append(replyModel)
+        if let imageInputError {
+            throw imageInputError
+        }
+        return (imageInputMessages, imageInputReplySuggestions, imageInputReplyTranslationError)
+    }
+
     /// 渡された秒数を waitedSeconds に足し、onWait を実行する。実際には待たない
     func wait(seconds: TimeInterval) {
         waitedSeconds.append(seconds)
@@ -136,6 +160,8 @@ private func makeScreenReadingController(
         generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1) },
         selectedTranslationMethod: { reader.selectedTranslationMethod },
         generateTranslationsAndReplies: { try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1) },
+        selectedChatReadingMethod: { reader.chatReadingMethod },
+        readChatFromImage: { try reader.readChatFromImage(replyModel: $1) },
         wait: { reader.wait(seconds: $0) }
     )
 }
@@ -217,6 +243,7 @@ private let otherChatLines = [
                 translationMethod: .translationFramework,
                 replyGeneration: succeededOnce,
                 replyGenerationModel: .onDevice,
+                chatReadingMethod: .textRecognition,
                 saving: succeededOnce
             )
     )
@@ -588,6 +615,8 @@ private let otherChatLines = [
         generateReplyTexts: { _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
     controller.start()
@@ -1621,6 +1650,7 @@ private func screenLines(texts: [String]) -> [RecognizedTextLine] {
                 translationMethod: .replyModel,
                 replyGeneration: succeededOnce,
                 replyGenerationModel: .claude,
+                chatReadingMethod: .textRecognition,
                 saving: succeededOnce
             )
     )
@@ -1705,4 +1735,215 @@ private func screenLines(texts: [String]) -> [RecognizedTextLine] {
 
     #expect(reader.translationsAndRepliesModels == [.onDevice])
     #expect(try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.first?.translatedText == "モデル訳: Are you free today?")
+}
+
+/// 読み取りの方法が imageInput の時は、取り込んだ画面を Translation と返信の文の生成ではなく、画像をモデルに直接渡す読み取りに
+/// その時に選ばれているモデルで渡し、その結果を保存すること。診断の記録には翻訳と返信案の生成の成功と、読み取りの方法が残る
+@Test func screenReadingSavesImageInputReadingWhenImageInputIsSelected() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.selectedReplyModel = .claude
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    let latestReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
+    #expect(latestReading.messages.map(\.originalText) == ["Are you free today?"])
+    #expect(latestReading.messages.map(\.translatedText) == ["画像: 今日空いてる？"])
+    #expect(latestReading.replySuggestions.map(\.text) == ["Sure"])
+    #expect(latestReading.replySuggestions.map(\.meaning) == ["画像: いいよ"])
+    #expect(reader.imageInputReplyModels == [.claude])
+    #expect(reader.translationCallCount == 0)
+    #expect(reader.replyGenerationCallCount == 0)
+    #expect(controller.diagnostics?.reading.translation.successCount == 1)
+    #expect(controller.diagnostics?.reading.replyGeneration.successCount == 1)
+    #expect(controller.diagnostics?.reading.replyGenerationModel == .claude)
+    #expect(controller.diagnostics?.reading.chatReadingMethod == .imageInput)
+}
+
+/// 画像をモデルに直接渡す読み取りが失敗した時 (モデルが画像を受け付けない等) は、Vision で読む方法へ切り替えずに翻訳の段の失敗として
+/// エラーの説明を記録し、保存してある読み取り結果を書き換えないこと
+@Test func screenReadingRecordsImageInputFailureWithoutFallingBackToTextRecognition() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputError = ChatReadingError.modelCannotReadImage
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+    #expect(reader.translationCallCount == 0)
+    #expect(reader.replyGenerationCallCount == 0)
+    #expect(controller.diagnostics?.reading.translation.failureCount == 1)
+    #expect(
+        controller.diagnostics?.reading.translation.lastFailureDescription
+            == screenReadingFailureDescription(error: ChatReadingError.modelCannotReadImage)
+    )
+    #expect(controller.diagnostics?.reading.saving.successCount == 0)
+}
+
+/// 画像をモデルに直接渡す方法でも、Vision で読んだ発言が前に試した時と同じ画面はモデルに渡さないこと。
+/// 読み取りの方法を選び直した後は、同じ画面でも選び直した方法で読み直すこと
+@Test func screenReadingSkipsUnchangedMessagesAndRereadsAfterChatReadingMethodChanges() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 画面の絵は違うが、読んだ発言は同じ
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.8))
+
+    #expect(reader.imageInputReplyModels.count == 1)
+    #expect(controller.diagnostics?.reading.unchangedMessagesCount == 1)
+
+    reader.chatReadingMethod = .textRecognition
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.8))
+
+    #expect(reader.imageInputReplyModels.count == 1)
+    #expect(reader.translationCallCount >= 1)
+    #expect(controller.diagnostics?.reading.chatReadingMethod == .textRecognition)
+}
+
+/// 画像をモデルに直接渡す方法で、モデルが発言は返したが返信案が空だった時は、翻訳の段の成功と返信案の生成の段の失敗を記録し、
+/// 翻訳だけの読み取り結果を保存すること
+@Test func screenReadingSavesImageInputMessagesAndRecordsReplyFailureWhenNoReplies() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputReplySuggestions = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    let latestReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
+    #expect(latestReading.messages.map(\.translatedText) == ["画像: 今日空いてる？"])
+    #expect(latestReading.replySuggestions.isEmpty)
+    #expect(controller.diagnostics?.reading.translation.successCount == 1)
+    #expect(controller.diagnostics?.reading.replyGeneration.failureCount == 1)
+    #expect(controller.diagnostics?.reading.replyGeneration.lastFailureDescription == "返信案が 1 つも作られなかった")
+    #expect(controller.diagnostics?.reading.saving.successCount == 1)
+}
+
+/// 画像をモデルに直接渡す方法で、返信の文を訳せなかったために返信案が空の時は、返信案の生成の失敗の説明に訳せなかった理由を書くこと
+@Test func screenReadingRecordsReplyTranslationErrorForImageInput() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputReplySuggestions = []
+    reader.imageInputReplyTranslationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(controller.diagnostics?.reading.replyGeneration.failureCount == 1)
+    #expect(
+        controller.diagnostics?.reading.replyGeneration.lastFailureDescription
+            == screenReadingFailureDescription(
+                error: ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja"))
+            )
+    )
+}
+
+/// 画像をモデルに直接渡す方法で、モデルが発言を 1 つも返さなかった時は、翻訳の失敗ではなく発言の無い画面として数えること
+@Test func screenReadingCountsNoMessagesFromImageInputAsNoMessages() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputError = ChatReadingError.noMessages
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(controller.diagnostics?.reading.noMessagesCount == 1)
+    #expect(controller.diagnostics?.reading.translation.failureCount == 0)
+}
+
+/// 画像をモデルに直接渡す方法で、モデルが画像を受け付けない・使えないために読めなかった時は、同じ発言の画面でも次の映像で読み直すこと
+/// (API キーの保存などで使えるようにした後に、画面を変えずに読めるようにするため)。
+/// モデルを呼んで失敗した時は、同じ発言の画面を読み直さないこと (同じ画面の画像を映像のたびに送らないため)
+@Test(arguments: [(true, 2), (false, 1)])
+func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotReadImage: Bool, expectedCallCount: Int) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputError = modelCannotReadImage ? ChatReadingError.modelCannotReadImage : CocoaError(.featureUnsupported)
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 画面の絵は違うが、読んだ発言は同じ
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.8))
+
+    #expect(reader.imageInputReplyModels.count == expectedCallCount)
 }

@@ -16,6 +16,10 @@ nonisolated enum ChatReadingError: Error, Equatable {
     /// 翻訳をモデルで作る方法 (TranslationMethod.replyModel) を選んでいるが、選ばれているモデルが今使えない
     /// (OpenAI と Gemini で API キーを保存していない、Claude で App Attest を使えない端末等)
     case translationModelUnavailable
+    /// 画面の画像をモデルに直接渡す読み取り (ChatReadingMethod.imageInput) で、選ばれているモデルが画像を受け付けないか、今使えない
+    case modelCannotReadImage
+    /// 画面の画像をモデルに直接渡す読み取りで、モデルが返した値から発言と訳文を取り出せなかった (形が違う・原文か訳文が空)
+    case unreadableModelOutput
 }
 
 /// 画像 1 枚から読んだ行 (lines) から、写っている発言ごとの原文と訳文と、返信案を作る。

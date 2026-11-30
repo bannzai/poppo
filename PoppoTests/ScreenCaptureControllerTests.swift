@@ -65,6 +65,8 @@ func makeScreenCaptureController(
         generateReplyTexts: { _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
 }
@@ -88,6 +90,8 @@ func makeScreenCaptureController(
         generateReplyTexts: { _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
 
@@ -827,6 +831,8 @@ func makeScreenCaptureController(
         generateReplyTexts: { _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
 

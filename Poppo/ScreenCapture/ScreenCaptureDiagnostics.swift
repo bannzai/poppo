@@ -56,6 +56,9 @@ struct ScreenReadingDiagnostics: Codable, Equatable {
     /// まだ 1 回も記録していない時と、この項目を足す前の版が保存した記録では nil。
     /// 取り込みの途中でモデルを選び直すと、replyGeneration の回数には選び直す前のモデルの分も入る
     var replyGenerationModel: ReplyModel?
+    /// 最後に翻訳へ進んだ (発言を読み取りの方法に渡した) 時に、読み取りの方法として選ばれていた方法。
+    /// まだ 1 回も翻訳へ進んでいない時と、この項目を足す前の版が保存した記録では nil
+    var chatReadingMethod: ChatReadingMethod?
     /// 保存の段 (読み取り結果をキーボードが読む場所に書く)
     var saving = ScreenReadingStageDiagnostics()
     /// 画面の文字は読めたが、発言が 1 つも無かった回数 (ホーム画面など)。失敗には数えない

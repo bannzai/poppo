@@ -27,6 +27,10 @@ struct DebugMenuView: View {
     @State private var translationMethod = selectedTranslationMethod(userDefaults: .standard)
     /// 選ぶ操作をして、発言を端末の外へ送ることの確認の返事を待っている、翻訳を作る方法と返信案を作るモデルの組。確認を出していない時は nil
     @State private var selectionWaitingForSendingConfirmation: ChatReadingSelection?
+    /// 読み取りの方法として選ばれているもの。この画面で選んだ後と、画面を開いた時に読み直す
+    @State private var chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
+    /// 画面の画像をモデルに直接渡す方法を選ぶ操作をして、画像を端末の外へ送ることの確認の返事を待っている間は true
+    @State private var isWaitingForImageSendingConfirmation = false
 
     /// API キーの入力欄に入力している文。モデルごとに持ち、保存か削除をしたモデルの分は空に戻す。保存するまで端末には残らない
     @State private var enteredAPIKeys: [ReplyModel: String] = [:]
@@ -159,6 +163,12 @@ struct DebugMenuView: View {
         }
     }
 
+    /// 読み取りの方法として selectingChatReadingMethod を選んだことを保存し、この画面の表示を保存した後の値にする
+    private func select(chatReadingMethod selectingChatReadingMethod: ChatReadingMethod) {
+        save(selectedChatReadingMethod: selectingChatReadingMethod, userDefaults: .standard)
+        chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
+    }
+
     /// 入力欄の文を、apiKeyReplyModel のモデルの API キーとして Keychain に保存する。前に保存したキーは上書きされる。
     /// 貼り付けた文の前後の空白と改行は取り除く。保存できた時は入力欄を空に戻す。
     /// 保存できなかった時は、エラーの説明を apiKeyOperationError に入れる (画面を開き直しても、次の保存か削除が成功するまで残る)
@@ -266,6 +276,63 @@ struct DebugMenuView: View {
                 Text(verbatim: "翻訳を作る方法")
             } footer: {
                 Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の翻訳を、選んだ方法で作る。アプリを起動し直しても選んだままになる。「返信案を作るモデル」を選ぶと、上で選んだモデルが翻訳と返信案 (文とその意味) を 1 回の呼び出しで作る。そのモデルが使えない時は Translation に切り替えず、読み取りを失敗にする。呼び出しが失敗した時は、翻訳も返信案も出ない。端末の外へ送るモデルを選んでいる時にこの方法を選ぶと、翻訳のためにも発言を送るため、確認が出る")
+            }
+            Section {
+                ForEach(ChatReadingMethod.allCases, id: \.self) { selectableChatReadingMethod in
+                    Button {
+                        if needsSendingConfirmation(
+                            selectingChatReadingMethod: selectableChatReadingMethod,
+                            currentChatReadingMethod: chatReadingMethod,
+                            replyModel: replyModel
+                        ) {
+                            isWaitingForImageSendingConfirmation = true
+                        } else {
+                            select(chatReadingMethod: selectableChatReadingMethod)
+                        }
+                    } label: {
+                        HStack {
+                            Text(verbatim: debugMenuText(chatReadingMethod: selectableChatReadingMethod))
+                            Spacer()
+                            if selectableChatReadingMethod == chatReadingMethod {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("debug_select_chat_reading_method_\(selectableChatReadingMethod.rawValue)")
+                }
+                LabeledContent {
+                    Text(verbatim: acceptsImages(replyModel: replyModel) ? "受け付ける" : "受け付けない")
+                } label: {
+                    Text(verbatim: "選ばれているモデルが画像を受け付けるか")
+                }
+                .accessibilityIdentifier("debug_selected_reply_model_accepts_images")
+                if chatReadingMethod == .imageInput, !canReadImage(replyModel: replyModel) {
+                    Text(verbatim: debugMenuImageInputUnavailableText(replyModel: replyModel))
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_image_input_unavailable_reason")
+                }
+            } header: {
+                Text(verbatim: "読み取りの方法")
+            } footer: {
+                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) を、選んだ方法で読む。「画像をモデルに渡す」は、画面の画像を上で選んだモデルに渡し、発言と訳文と返信案をまとめて作らせる。選んだモデルが画像を受け付けない時と使えない時は、文字の読み取りに切り替えず、読み取りの失敗にする。取り込みの間も、キーボードが映った画面と発言の変わらない画面は、文字の読み取りで見分けてモデルに渡さない。アプリを起動し直しても選んだままになる。端末の外へ送るモデルを選んでいる時に「画像をモデルに渡す」を選ぶと確認が出る")
+            }
+            .alert(
+                Text(verbatim: "画面の画像を端末の外へ送る"),
+                isPresented: $isWaitingForImageSendingConfirmation
+            ) {
+                Button {
+                    select(chatReadingMethod: .imageInput)
+                } label: {
+                    Text(verbatim: "送ることを確かめて選ぶ")
+                }
+                .accessibilityIdentifier("debug_confirm_sending_images_outside_device")
+                Button(role: .cancel) {
+                } label: {
+                    Text(verbatim: "取り消す")
+                }
+                .accessibilityIdentifier("debug_cancel_sending_images_outside_device")
+            } message: {
+                Text(verbatim: "「画像をモデルに渡す」を選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) の画像 (チャットの発言と、画面に写っているほかのものすべて) を、\(debugMenuSendingDestinationText(replyModel: replyModel)) へ送る。「文字を読み取る」を選び直すまで送り続ける")
             }
             Section {
                 ForEach(ReplyModel.allCases.filter { usesAPIKey(replyModel: $0) }, id: \.self) { apiKeyReplyModel in
@@ -657,6 +724,7 @@ struct DebugMenuView: View {
             reloadSavedLatestReading()
             replyModel = selectedReplyModel(userDefaults: .standard)
             translationMethod = selectedTranslationMethod(userDefaults: .standard)
+            chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
             reloadReplyModelsWithSavedAPIKey()
             reloadSampleStates()
             reloadScreenshotReadingChoiceCount()
@@ -685,7 +753,7 @@ struct DebugMenuView: View {
             }
             .accessibilityIdentifier("debug_cancel_sending_messages_outside_device")
         } message: { confirmingSelection in
-            Text(verbatim: "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。選び直すまで送り続ける")
+            Text(verbatim: "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。\(chatReadingMethod == .imageInput ? "読み取りの方法が「画像をモデルに渡す」のため、発言ではなく画面の画像 (画面に写っているものすべて) を送る。" : "")選び直すまで送り続ける")
         }
     }
 
@@ -802,6 +870,13 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             Text(verbatim: "最後に返信案の生成を試したモデル")
         }
         .accessibilityIdentifier("debug_reading_reply_generation_model")
+        LabeledContent {
+            // nil はまだ翻訳へ進んでいない時と、この項目を足す前の版が保存した記録。上の「最後に返信案の生成を試したモデル」の行と同じ「なし」と出す
+            Text(verbatim: diagnostics.reading.chatReadingMethod.map { debugMenuText(chatReadingMethod: $0) } ?? "なし")
+        } label: {
+            Text(verbatim: "最後に翻訳へ進んだ時の読み取りの方法")
+        }
+        .accessibilityIdentifier("debug_reading_chat_reading_method")
         DebugScreenReadingStageRow(title: "保存", stage: diagnostics.reading.saving)
             .accessibilityIdentifier("debug_reading_saving")
         LabeledContent {
@@ -876,6 +951,7 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
             lastFailureDescription: "com.example.model 4: 見本のエラーの内容"
         ),
         replyGenerationModel: .onDevice,
+        chatReadingMethod: .textRecognition,
         saving: ScreenReadingStageDiagnostics(successCount: 3, lastSucceededAt: Date(timeIntervalSinceReferenceDate: 800_000_089)),
         noMessagesCount: 4,
         unchangedMessagesCount: 3,
@@ -883,6 +959,25 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         shownLatestReadingCount: 1
     )
 )
+
+/// 読み取りの方法を、開発者メニューに出す名前にして返す
+private func debugMenuText(chatReadingMethod: ChatReadingMethod) -> String {
+    switch chatReadingMethod {
+    case .textRecognition:
+        "文字を読み取る (Vision)"
+    case .imageInput:
+        "画像をモデルに渡す"
+    }
+}
+
+/// 読み取りの方法が「画像をモデルに渡す」の時に、replyModel のモデルでは画像から読み取れない理由を、開発者メニューに出す文にして返す
+/// (canReadImage(replyModel:) が false の時に出す)
+private func debugMenuImageInputUnavailableText(replyModel: ReplyModel) -> String {
+    guard acceptsImages(replyModel: replyModel) else {
+        return "\(debugMenuText(replyModel: replyModel)) は画像を受け付けないため、この方法では読み取れない。画像を受け付けるモデルを選ぶか、「文字を読み取る」を選ぶ"
+    }
+    return "\(debugMenuText(replyModel: replyModel)) は今使えないため、この方法では読み取れない"
+}
 
 /// 返信案を作るモデルを、開発者メニューに出す名前にして返す
 private func debugMenuText(replyModel: ReplyModel) -> String {
