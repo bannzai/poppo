@@ -53,7 +53,9 @@ final class CaptureVideoReplayClock {
     private func resumeWaiters() {
         let resumingWaiters = waiters.filter { isFinished || $0.until <= now }
         waiters.removeAll { isFinished || $0.until <= now }
-        resumingWaiters.forEach { $0.continuation.resume() }
+        for resumingWaiter in resumingWaiters {
+            resumingWaiter.continuation.resume()
+        }
     }
 }
 

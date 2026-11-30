@@ -100,6 +100,84 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     }
 }
 
+/// 見本のチャットの動画を書き出した一時ファイルの場所。拡張子 mp4 の理由は sampleChatVideoReplayReadsEachScreenOnce のコメント
+private func writtenSampleChatVideoFileURL() async throws -> URL {
+    let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-source-\(UUID().uuidString).mp4")
+    try await writeDebugSampleChatVideo(fileURL: videoFileURL)
+    return videoFileURL
+}
+
+/// 動画のファイルの取り込みの実体 (source) が知らせた出来事を、知らせた順に控える。映像を渡すたびに frameReceived が入る
+private func recordedEvents(source: VideoFileScreenCaptureSource) -> CaptureVideoSourceEventRecorder {
+    let recorder = CaptureVideoSourceEventRecorder()
+    source.onEvent = { recorder.events.append($0) }
+    return recorder
+}
+
+/// 動画のファイルの取り込みの実体が知らせた出来事の入れ物
+private final class CaptureVideoSourceEventRecorder {
+    /// 知らせた出来事。知らせた順
+    var events: [ScreenCaptureEvent] = []
+    /// 渡した映像の数
+    var frameCount: Int {
+        events.filter { if case .frameReceived = $0 { true } else { false } }.count
+    }
+}
+
+/// 動画のファイルの取り込みの実体を始めると、started の後に動画の映像をすべて渡し、流し終えても止まった出来事を知らせないこと。
+/// 流している途中に start() をもう一度呼んでも、始め直さないこと (started を 1 回だけ知らせ、映像を 1 回分だけ渡す)
+@Test(.timeLimit(.minutes(1)))
+func videoFileScreenCaptureSourceIgnoresSecondStart() async throws {
+    let videoFileURL = try await writtenSampleChatVideoFileURL()
+    let singleStartSource = VideoFileScreenCaptureSource(videoFileURL: videoFileURL, clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0)))
+    let singleStartEvents = recordedEvents(source: singleStartSource)
+    singleStartSource.start()
+    await singleStartSource.replayTask?.value
+    let source = VideoFileScreenCaptureSource(videoFileURL: videoFileURL, clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0)))
+    let events = recordedEvents(source: source)
+
+    source.start()
+    source.start()
+    await source.replayTask?.value
+
+    #expect(singleStartEvents.frameCount >= 2)
+    #expect(events.events.first == .started)
+    #expect(events.events.filter { $0 == .started }.count == 1)
+    #expect(events.frameCount == singleStartEvents.frameCount)
+    #expect(!events.events.contains(.stoppedByApp))
+}
+
+/// 流している途中に stop() を呼ぶと、残りの映像を渡さずに流すのをやめ、stoppedByApp を知らせること
+@Test(.timeLimit(.minutes(1)))
+func videoFileScreenCaptureSourceStopsReplayingWhenStopped() async throws {
+    let source = VideoFileScreenCaptureSource(
+        videoFileURL: try await writtenSampleChatVideoFileURL(),
+        clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
+    )
+    let events = recordedEvents(source: source)
+    source.afterFrame = { source.stop() }
+
+    source.start()
+    await source.replayTask?.value
+
+    #expect(events.frameCount == 1)
+    #expect(events.events.last == .stoppedByApp)
+}
+
+/// 始めていない動画のファイルの取り込みの実体に stop() を呼んでも、何も知らせないこと
+@Test func videoFileScreenCaptureSourceStopBeforeStartDoesNothing() async throws {
+    let source = VideoFileScreenCaptureSource(
+        videoFileURL: try await writtenSampleChatVideoFileURL(),
+        clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
+    )
+    let events = recordedEvents(source: source)
+
+    source.stop()
+
+    #expect(events.events.isEmpty)
+    #expect(source.replayTask == nil)
+}
+
 /// 読めない動画のファイルを流すと、取り込みが失敗で止まった記録が残り、翻訳に何も渡されないこと
 @Test func captureVideoReplayOfUnreadableFileRecordsFailure() async throws {
     // 拡張子 mp4: 拡張子ではなく中身が動画でないことで開けないことを確かめるため
