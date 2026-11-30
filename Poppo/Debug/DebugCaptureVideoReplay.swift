@@ -294,7 +294,7 @@ nonisolated struct CaptureVideoFile: Transferable {
 /// 開発者メニューの、録画を取り込みの代わりに流す画面。写真から選んだ動画を replayCaptureVideo で流し、
 /// 翻訳に渡された原文と、開発用のチャットの画面の正解と比べた結果を出す
 struct DebugCaptureVideoReplayView: View {
-    /// 写真で選んだ動画。選ぶたびに流し直す
+    /// 写真で選んだ動画。選ぶたびに流し直し、流し始めたら nil に戻す
     @State private var selectedVideo: PhotosPickerItem?
     /// 流している間は true
     @State private var isReplaying = false
@@ -364,11 +364,13 @@ struct DebugCaptureVideoReplayView: View {
         }
         .navigationTitle(Text(verbatim: "録画を流す"))
         .onChange(of: selectedVideo) {
-            guard let selectedVideo else {
+            guard let video = selectedVideo else {
                 return
             }
+            // 同じ動画をもう一度選んだ時も onChange が動くよう、選んだ動画を戻す (同じ動画を選び直しても値が変わらないため)
+            selectedVideo = nil
             Task {
-                await replay(video: selectedVideo)
+                await replay(video: video)
             }
         }
     }
