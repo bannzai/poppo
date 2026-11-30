@@ -103,12 +103,14 @@ final class KeyboardVisibilityRecorder {
         }
         for keyboardVisibilityEvent in KeyboardVisibilityEvent.allCases {
             var notifyToken: Int32 = 0
-            // UInt32(...): notify_register_dispatch は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
-            if notify_register_dispatch(notificationName(keyboardVisibilityEvent), &notifyToken, DispatchQueue.main, { [weak self] _ in
+            // status: 式を if の条件に畳むと、条件の中の closure を swift-format の lint が通さないため変数に置く
+            let status = notify_register_dispatch(notificationName(keyboardVisibilityEvent), &notifyToken, DispatchQueue.main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.record(keyboardVisibilityEvent: keyboardVisibilityEvent)
                 }
-            }) == UInt32(NOTIFY_STATUS_OK) {
+            }
+            // UInt32(...): notify_register_dispatch は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+            if status == UInt32(NOTIFY_STATUS_OK) {
                 notifyTokens.append(notifyToken)
             }
         }
