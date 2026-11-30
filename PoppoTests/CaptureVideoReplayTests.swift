@@ -126,6 +126,7 @@ private final class CaptureVideoSourceEventRecorder {
 
 /// 動画のファイルの取り込みの実体を始めると、started の後に動画の映像をすべて渡し、流し終えても止まった出来事を知らせないこと。
 /// 流している途中に start() をもう一度呼んでも、始め直さないこと (started を 1 回だけ知らせ、映像を 1 回分だけ渡す)
+/// 1 分で打ち切る: 見本のチャットの動画 (2 秒) を流すだけで CI の simulator で 4〜5 秒で終わる (CI の実測: run ID 46390711568) ため、流すのが止まらない不具合で CI の制限時間まで待たないよう、十分な余裕を残して打ち切る
 @Test(.timeLimit(.minutes(1)))
 func videoFileScreenCaptureSourceIgnoresSecondStart() async throws {
     let videoFileURL = try await writtenSampleChatVideoFileURL()
@@ -148,6 +149,7 @@ func videoFileScreenCaptureSourceIgnoresSecondStart() async throws {
 }
 
 /// 流している途中に stop() を呼ぶと、残りの映像を渡さずに流すのをやめ、stoppedByApp を知らせること
+/// 1 分で打ち切る: 見本のチャットの動画 (2 秒) を流すだけで CI の simulator で 4〜5 秒で終わる (CI の実測: run ID 46390711568) ため、流すのが止まらない不具合で CI の制限時間まで待たないよう、十分な余裕を残して打ち切る
 @Test(.timeLimit(.minutes(1)))
 func videoFileScreenCaptureSourceStopsReplayingWhenStopped() async throws {
     let source = VideoFileScreenCaptureSource(
