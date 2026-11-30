@@ -1,0 +1,231 @@
+#if DEBUG
+import Foundation
+import Testing
+
+@testable import Poppo
+
+/// テストのバンドル (録画の見本が入っている) を `Bundle(for:)` で引くための型。
+/// テストは本体アプリの中で動き、`Bundle.main` は本体アプリを指すため、テストのバンドルにある class が要る
+private final class CaptureVideoSampleBundleLocator {}
+
+/// 開発用のチャットの画面に Poppo のキーボードを出したまま simulator で録画した動画の、テストのバンドルの中の場所。
+/// 録り方は CaptureVideoSamples/README.md
+private func devChatScreenCaptureVideoURL() throws -> URL {
+    try #require(
+        Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: "capture-video-dev-chat-with-keyboard", withExtension: "mp4"),
+        "テストのバンドルに capture-video-dev-chat-with-keyboard.mp4 がありません"
+    )
+}
+
+/// 録画の見本ごとの記録 (CaptureVideoSamples/capture-video-samples.json の 1 要素)
+private struct CaptureVideoSample: Decodable {
+    /// 録画のファイル名
+    let videoFileName: String
+    /// 録った時の画面と手順
+    let recording: String
+    /// 録画の画面に映っている発言。画面の上から下の順
+    let messages: [CaptureVideoSampleMessage]
+}
+
+/// 録画の画面に映っている 1 つの発言
+private struct CaptureVideoSampleMessage: Decodable, Equatable {
+    /// 発言した人の名前
+    let speakerName: String
+    /// 発言の文
+    let text: String
+    /// 利用者自身の発言 (右に寄った吹き出し) か
+    let isFromUser: Bool
+}
+
+/// 録画の見本の記録が、開発用のチャットの画面に出す発言 (debugChatScreenMessages) と一致すること。
+/// 画面の発言を変えた時に、録画を録り直す必要があることを知らせるため (録画には変える前の発言が映っている)
+@Test func captureVideoSampleRecordMatchesDevChatScreenMessages() throws {
+    let sample = try #require(
+        try JSONDecoder().decode(
+            [CaptureVideoSample].self,
+            from: Data(
+                contentsOf: try #require(
+                    Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: "capture-video-samples", withExtension: "json")
+                )
+            )
+        ).first { $0.videoFileName == "capture-video-dev-chat-with-keyboard.mp4" }
+    )
+
+    #expect(
+        sample.messages
+            == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
+        "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
+    )
+}
+
+/// 開発用のチャットの画面を録画した動画を取り込みの代わりに流すと、画面の正解の発言がすべて翻訳に渡されること。
+/// 翻訳に渡された原文に、キーボードの文 (訳文・返信案の文・返信案の意味) が入らないことも確かめる。
+/// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとの映像だけのため)
+@Test(.timeLimit(.minutes(5)))
+func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation() async throws {
+    let result = try await replayCaptureVideo(videoFileURL: try devChatScreenCaptureVideoURL(), latestReadingFileURL: temporaryFileURL())
+    let comparison = compareCaptureVideoReplay(
+        translatedMessageTexts: result.translatedMessageTexts,
+        messages: debugChatScreenMessages,
+        keyboardReading: debugChatScreenLatestReading(capturedAt: Date())
+    )
+    // 失敗した時に、翻訳に渡された原文と、流し終えた時に保存されていた読み取り結果を出す (どの読み取りで何が渡されたかを確かめるため)
+    let replayedText = Comment(
+        rawValue: result.translatedMessageTexts.map { $0.joined(separator: " / ") }.joined(separator: "\n")
+            + "\n保存されていた読み取り結果: \(result.latestReading.map { String(describing: $0.messages) } ?? "なし")"
+    )
+
+    #expect(result.diagnostics?.stopReason == nil, replayedText)
+    #expect(comparison.missingMessageTexts.isEmpty, replayedText)
+    #expect(comparison.keyboardTextLines.isEmpty, replayedText)
+}
+
+/// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その発言が翻訳に渡されること。
+/// 後の画面の映像は、前の画面を画像にしてから 2 秒経つ前に届くため見送られ、動画の終わりで読まれる (見送った映像を読む流れを通す)
+@Test(.timeLimit(.minutes(1)))
+func sampleChatVideoReplayReadsEachScreenOnce() async throws {
+    let videoFileURL = temporaryFileURL()
+    try await writeDebugSampleChatVideo(fileURL: videoFileURL)
+
+    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL())
+
+    #expect(result.diagnostics?.stopReason == nil)
+    #expect(result.translatedMessageTexts.count == DebugSampleChat.allCases.count)
+    for (texts, sampleChat) in zip(result.translatedMessageTexts, DebugSampleChat.allCases) {
+        #expect(texts.count == sampleChat.messages.count)
+        for (text, message) in zip(texts, sampleChat.messages) {
+            #expect(text.contains(message.body))
+        }
+    }
+}
+
+/// 読めない動画のファイルを流すと、取り込みが失敗で止まった記録が残り、翻訳に何も渡されないこと
+@Test func captureVideoReplayOfUnreadableFileRecordsFailure() async throws {
+    let videoFileURL = temporaryFileURL()
+    try Data("not a video".utf8).write(to: videoFileURL)
+
+    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL())
+
+    #expect(result.translatedMessageTexts.isEmpty)
+    guard case .error = result.diagnostics?.stopReason else {
+        Issue.record("取り込みが失敗で止まった記録が無い: \(String(describing: result.diagnostics?.stopReason))")
+        return
+    }
+}
+
+/// テストの中で、別の Task が処理を終えたかを控える入れ物
+private final class FinishedFlag {
+    /// 処理を終えたか
+    var isFinished = false
+}
+
+/// 時計の wait は、時刻が待つ秒数ぶん進むまで待ち、進んだら待ち終えること。進んだ秒数が足りない間は待ち続けること
+@Test func captureVideoReplayClockWaitsUntilAdvanced() async {
+    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
+    let finishedWaiting = FinishedFlag()
+    let waitingTask = Task {
+        await clock.wait(seconds: 2)
+        finishedWaiting.isFinished = true
+    }
+    // wait は呼ばれた時の時刻から待つ秒数を数えるため、待ち始めてから時刻を進める
+    while clock.waitingCount == 0 {
+        await Task.yield()
+    }
+
+    clock.advance(date: Date(timeIntervalSinceReferenceDate: 1.9))
+    await Task.yield()
+    #expect(clock.waitingCount == 1)
+    #expect(!finishedWaiting.isFinished)
+
+    clock.advance(date: Date(timeIntervalSinceReferenceDate: 2))
+    await waitingTask.value
+    #expect(finishedWaiting.isFinished)
+}
+
+/// 流し終えた時計は、待っている処理を再開し、後から呼んだ wait も待たないこと (動画の終わりで、見送った最後の映像を読むため)
+@Test func captureVideoReplayClockStopsWaitingWhenFinished() async {
+    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
+    let waitingTask = Task {
+        await clock.wait(seconds: 2)
+    }
+    while clock.waitingCount == 0 {
+        await Task.yield()
+    }
+
+    clock.finish()
+    await waitingTask.value
+    await clock.wait(seconds: 2)
+    #expect(clock.now == Date(timeIntervalSinceReferenceDate: 0))
+}
+
+/// 時計の時刻は、前より前の時刻を渡しても戻らないこと
+@Test func captureVideoReplayClockDoesNotGoBack() {
+    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 5))
+
+    clock.advance(date: Date(timeIntervalSinceReferenceDate: 3))
+
+    #expect(clock.now == Date(timeIntervalSinceReferenceDate: 5))
+}
+
+/// 正解の発言の訳は、読み取りで改行と空白が変わった原文 (前後に別の行が付いたものを含む) にも返すこと
+@Test func debugChatScreenTranslatedTextMatchesMessageWithChangedLineBreaks() {
+    #expect(
+        debugChatScreenTranslatedText(originalText: "Are we still on\nfor dinner on Friday?")
+            == debugChatScreenMessages[0].translatedText
+    )
+    #expect(
+        debugChatScreenTranslatedText(originalText: "Lena Hartmann\nAre we still on for dinner on Friday?")
+            == debugChatScreenMessages[0].translatedText
+    )
+}
+
+/// 正解のどの発言も含まない原文 (正解の発言の一部だけの原文を含む) には、正解の訳を返さず、正解に無いことが分かる印を付けて返すこと
+@Test func debugChatScreenTranslatedTextMarksTextNotInMessages() {
+    #expect(debugChatScreenTranslatedText(originalText: "Message") == "(正解に無い発言) Message")
+    #expect(debugChatScreenTranslatedText(originalText: "Are we still on") == "(正解に無い発言) Are we still on")
+}
+
+/// 正解の発言を含む原文が無い発言だけを、入っていない発言として返すこと。改行と空白の違いは同じ発言とみなすこと
+@Test func compareCaptureVideoReplayFindsMissingMessages() {
+    let comparison = compareCaptureVideoReplay(
+        translatedMessageTexts: [
+            [debugChatScreenMessages[0].text.replacingOccurrences(of: " for ", with: "\nfor ")],
+            [debugChatScreenMessages[1].text, debugChatScreenMessages[2].text],
+        ],
+        messages: debugChatScreenMessages,
+        keyboardReading: debugChatScreenLatestReading(capturedAt: Date())
+    )
+
+    #expect(comparison.missingMessageTexts == [debugChatScreenMessages[3].text])
+    #expect(comparison.keyboardTextLines.isEmpty)
+}
+
+/// 原文の行のうち、キーボードの文 (訳文・返信案の文・返信案の意味) の一部になっている行を、キーボードの文として返すこと。
+/// 正解の発言の一部でもある行と、4 文字より短い行は返さないこと
+@Test func compareCaptureVideoReplayFindsKeyboardTextLines() {
+    let comparison = compareCaptureVideoReplay(
+        translatedMessageTexts: [
+            debugChatScreenMessages.map(\.text) + [
+                // 訳文の一部 (キーボードは長い文を折り返して出す)
+                "金曜日の夕食の予定は",
+                // 返信案の文
+                debugChatScreenReplySuggestions[0].text,
+                // 返信案の意味を 2 行に折り返したもの
+                "席を予約してくれて\nありがとうございます。",
+                // 正解の発言の一部でもある行 (キーボードの文ではない)
+                "at the station",
+                // 4 文字より短い行
+                "駅で",
+            ]
+        ],
+        messages: debugChatScreenMessages,
+        keyboardReading: debugChatScreenLatestReading(capturedAt: Date())
+    )
+
+    #expect(comparison.missingMessageTexts.isEmpty)
+    #expect(
+        comparison.keyboardTextLines
+            == ["金曜日の夕食の予定は", debugChatScreenReplySuggestions[0].text, "席を予約してくれて", "ありがとうございます。"]
+    )
+}
+#endif

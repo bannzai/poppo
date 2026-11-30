@@ -17,6 +17,11 @@ final class CaptureVideoReplayClock {
     /// 録画を流し終えたか。流し終えた後は待たない
     private var isFinished = false
 
+    /// wait で待っている処理の数。テストが、待ち始めたことを確かめてから時刻を進めるのに使う
+    var waitingCount: Int {
+        waiters.count
+    }
+
     // 録画を流し始める時刻を渡して作るため。class は memberwise initializer が作られない
     init(now: Date) {
         self.now = now
