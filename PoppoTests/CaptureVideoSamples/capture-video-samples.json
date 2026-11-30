@@ -1,12 +1,28 @@
 [
   {
     "videoFileName": "capture-video-dev-chat-with-keyboard.mp4",
-    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、キーボード無しで 3 秒ほど映してから入力欄をタップして Poppo のキーボードを出し、そのまま 5 秒ほど映した録画",
+    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、simtunnel record --mp4 で 12 秒録った録画 (1206x2622、約 5 fps)。始めの約 4 秒はキーボード無しで、その後に入力欄をタップして Poppo のキーボードを出したまま映した。2026-11-30 に録った",
     "messages": [
-      { "speakerName": "Lena Hartmann", "text": "Are we still on for dinner on Friday?", "isFromUser": false },
-      { "speakerName": "Lena Hartmann", "text": "I booked a table at the Italian place.", "isFromUser": false },
-      { "speakerName": "Me", "text": "Yes! What time should we meet?", "isFromUser": true },
-      { "speakerName": "Lena Hartmann", "text": "Let's meet at the station at seven.", "isFromUser": false }
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Are we still on for dinner on Friday?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "I booked a table at the Italian place.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Yes! What time should we meet?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Let's meet at the station at seven.",
+        "isFromUser": false
+      }
     ]
   }
 ]
