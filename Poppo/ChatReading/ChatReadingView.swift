@@ -80,24 +80,47 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
 }
 
 /// スクリーンショットから読んだ行 (lines) か、その画像 (loadImage が読み出す) から、発言ごとの翻訳と返信案を作って返す。
-/// 読み取りの方法・訳す先の言語・相手との関係・返信案を作るモデルは、端末に保存してある選択を使う。
-/// 方法が textRecognition の時は lines から readChat(lines:...) で作り、imageInput の時は loadImage が返した画像を
-/// readChat(image:...) でモデルに渡して作る (loadImage は imageInput の時だけ呼ぶ)。選んだ方法の関数と同じエラーを投げる
+/// 読み取りの方法・訳す先の言語・相手との関係・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
 func readChat(
     lines: [RecognizedTextLine],
     loadImage: @MainActor () async throws -> CGImage
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
-    switch selectedChatReadingMethod(userDefaults: .standard) {
+    try await readChat(
+        lines: lines,
+        chatReadingMethod: selectedChatReadingMethod(userDefaults: .standard),
+        loadImage: loadImage,
+        readChatByTextRecognition: { lines in
+            try await readChat(
+                lines: lines,
+                translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
+                replyModel: selectedReplyModel(userDefaults: .standard),
+                canGenerateReplies: { canGenerateReplies(replyModel: $0) },
+                generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) }
+            )
+        },
+        readChatFromImage: { try await readChatWithSelectedChoices(image: $0, replyModel: selectedReplyModel(userDefaults: .standard)) }
+    )
+}
+
+/// 読み取りの方法 (chatReadingMethod) で、発言ごとの翻訳と返信案を作って返す。
+/// textRecognition の時は読んだ行 (lines) を readChatByTextRecognition に渡し、imageInput の時は loadImage が返した画像を
+/// readChatFromImage に渡す (loadImage は imageInput の時だけ呼ぶ。Vision で読む時に画像を読み出し直さないため)。
+/// 呼んだ処理が投げたエラーをそのまま投げる
+func readChat(
+    lines: [RecognizedTextLine],
+    chatReadingMethod: ChatReadingMethod,
+    loadImage: @MainActor () async throws -> CGImage,
+    readChatByTextRecognition:
+        @MainActor ([RecognizedTextLine]) async throws -> (
+            messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
+        ),
+    readChatFromImage: @MainActor (CGImage) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+    switch chatReadingMethod {
     case .textRecognition:
-        try await readChat(
-            lines: lines,
-            translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
-            replyModel: selectedReplyModel(userDefaults: .standard),
-            canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-            generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) }
-        )
+        try await readChatByTextRecognition(lines)
     case .imageInput:
-        try await readChatWithSelectedChoices(image: try await loadImage(), replyModel: selectedReplyModel(userDefaults: .standard))
+        try await readChatFromImage(try await loadImage())
     }
 }
 

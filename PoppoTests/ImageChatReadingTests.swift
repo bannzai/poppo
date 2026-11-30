@@ -84,6 +84,100 @@ private func makeGeneratedChatReadingContent(messages: [(text: String, translate
     #expect(
         !needsSendingConfirmation(selectingChatReadingMethod: .textRecognition, currentChatReadingMethod: .imageInput, replyModel: replyModel)
     )
+    // Vision で読む方法を選び直す操作は、画像を送らない
+    #expect(
+        !needsSendingConfirmation(
+            selectingChatReadingMethod: .textRecognition,
+            currentChatReadingMethod: .textRecognition,
+            replyModel: replyModel
+        )
+    )
+}
+
+/// 画像から読めるのは、モデルが今使え、かつ画像を受け付ける時だけで、どちらか一方が欠ければ読めないこと。
+/// 判定には渡したモデルがそのまま渡ること
+@Test(arguments: [(true, true, true), (true, false, false), (false, true, false), (false, false, false)])
+func canReadImageNeedsBothAvailabilityAndImageAcceptance(isAvailable: Bool, acceptsImage: Bool, expected: Bool) {
+    var checkedReplyModels: [ReplyModel] = []
+    #expect(
+        canReadImage(
+            replyModel: .claude,
+            canGenerateReplies: {
+                checkedReplyModels.append($0)
+                return isAvailable
+            },
+            acceptsImages: {
+                checkedReplyModels.append($0)
+                return acceptsImage
+            }
+        )
+            == expected
+    )
+    #expect(checkedReplyModels.allSatisfy { $0 == .claude })
+}
+
+/// Vision で読む方法では、読んだ行を Vision の読み取りに渡し、画像を読み出さないこと
+@Test func readChatWithTextRecognitionUsesLinesWithoutLoadingImage() async throws {
+    var loadImageCallCount = 0
+    var passedLines: [[RecognizedTextLine]] = []
+    let lines = [RecognizedTextLine(text: "Hi", boundingBox: CGRect(x: 0.1, y: 0.5, width: 0.3, height: 0.05))]
+    let reading = try await readChat(
+        lines: lines,
+        chatReadingMethod: .textRecognition,
+        loadImage: {
+            loadImageCallCount += 1
+            return try makeImage()
+        },
+        readChatByTextRecognition: {
+            passedLines.append($0)
+            return ([TranslatedMessage(originalText: "Hi", translatedText: "文字: やあ")], [])
+        },
+        readChatFromImage: { _ in ([TranslatedMessage(originalText: "Hi", translatedText: "画像: やあ")], []) }
+    )
+    #expect(loadImageCallCount == 0)
+    #expect(passedLines.map { $0.map(\.text) } == [["Hi"]])
+    #expect(reading.messages.map(\.translatedText) == ["文字: やあ"])
+}
+
+/// 画像をモデルに渡す方法では、画像を 1 回読み出してその画像を画像の読み取りに渡し、Vision の読み取りは呼ばないこと
+@Test func readChatWithImageInputLoadsImageAndPassesIt() async throws {
+    let image = try makeImage()
+    var passedImageWidths: [Int] = []
+    var textRecognitionCallCount = 0
+    let reading = try await readChat(
+        lines: [],
+        chatReadingMethod: .imageInput,
+        loadImage: { image },
+        readChatByTextRecognition: { _ in
+            textRecognitionCallCount += 1
+            return ([], [])
+        },
+        readChatFromImage: {
+            passedImageWidths.append($0.width)
+            return ([TranslatedMessage(originalText: "Hi", translatedText: "画像: やあ")], [])
+        }
+    )
+    #expect(passedImageWidths == [image.width])
+    #expect(textRecognitionCallCount == 0)
+    #expect(reading.messages.map(\.translatedText) == ["画像: やあ"])
+}
+
+/// 画像をモデルに渡す方法で画像を読み出せない時は、その失敗を投げ、画像の読み取りを呼ばないこと
+@Test func readChatWithImageInputThrowsWhenImageCannotBeLoaded() async throws {
+    var imageReadingCallCount = 0
+    await #expect(throws: ChatReadingError.imageUnavailable) {
+        try await readChat(
+            lines: [],
+            chatReadingMethod: .imageInput,
+            loadImage: { throw ChatReadingError.imageUnavailable },
+            readChatByTextRecognition: { _ in ([], []) },
+            readChatFromImage: { _ in
+                imageReadingCallCount += 1
+                return ([], [])
+            }
+        )
+    }
+    #expect(imageReadingCallCount == 0)
 }
 
 /// モデルが返した値から、発言ごとの原文と訳文を画面の順のまま、返信の文を並びのまま取り出すこと

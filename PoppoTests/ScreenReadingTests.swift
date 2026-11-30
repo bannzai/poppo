@@ -1680,3 +1680,33 @@ private func screenLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(reader.translationCallCount >= 1)
     #expect(controller.diagnostics?.reading.chatReadingMethod == .textRecognition)
 }
+
+/// 画像をモデルに直接渡す方法で、モデルが発言は返したが返信案が空だった時は、翻訳の段の成功と返信案の生成の段の失敗を記録し、
+/// 翻訳だけの読み取り結果を保存すること
+@Test func screenReadingSavesImageInputMessagesAndRecordsReplyFailureWhenNoReplies() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputReplySuggestions = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    let latestReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
+    #expect(latestReading.messages.map(\.translatedText) == ["画像: 今日空いてる？"])
+    #expect(latestReading.replySuggestions.isEmpty)
+    #expect(controller.diagnostics?.reading.translation.successCount == 1)
+    #expect(controller.diagnostics?.reading.replyGeneration.failureCount == 1)
+    #expect(controller.diagnostics?.reading.replyGeneration.lastFailureDescription == "返信案が 1 つも作られなかった")
+    #expect(controller.diagnostics?.reading.saving.successCount == 1)
+}

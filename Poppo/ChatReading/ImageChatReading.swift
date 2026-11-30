@@ -198,7 +198,21 @@ func readChatWithSelectedChoices(image: CGImage, replyModel: ReplyModel) async t
 
 /// replyModel のモデルで、今画面の画像から読み取れるか (モデルが今使え、画像を受け付けるか) を返す
 func canReadImage(replyModel: ReplyModel) -> Bool {
-    canGenerateReplies(replyModel: replyModel) && acceptsImages(replyModel: replyModel)
+    canReadImage(
+        replyModel: replyModel,
+        canGenerateReplies: { canGenerateReplies(replyModel: $0) },
+        acceptsImages: { acceptsImages(replyModel: $0) }
+    )
+}
+
+/// replyModel のモデルで、今画面の画像から読み取れるかを返す。canGenerateReplies (モデルが今使えるか) と
+/// acceptsImages (モデルが画像を受け付けるか) の両方が true の時だけ true
+func canReadImage(
+    replyModel: ReplyModel,
+    canGenerateReplies: (ReplyModel) -> Bool,
+    acceptsImages: (ReplyModel) -> Bool
+) -> Bool {
+    canGenerateReplies(replyModel) && acceptsImages(replyModel)
 }
 
 /// replyModel のモデルが、画像を受け付けるかを返す (モデルが今使えるかは見ない。canGenerateReplies(replyModel:) が見る)

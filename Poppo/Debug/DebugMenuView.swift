@@ -769,6 +769,13 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             Text(verbatim: "最後に返信案の生成を試したモデル")
         }
         .accessibilityIdentifier("debug_reading_reply_generation_model")
+        LabeledContent {
+            // nil はまだ翻訳へ進んでいない時と、この項目を足す前の版が保存した記録。上の「最後に返信案の生成を試したモデル」の行と同じ「なし」と出す
+            Text(verbatim: diagnostics.reading.chatReadingMethod.map { debugMenuText(chatReadingMethod: $0) } ?? "なし")
+        } label: {
+            Text(verbatim: "最後に翻訳へ進んだ時の読み取りの方法")
+        }
+        .accessibilityIdentifier("debug_reading_chat_reading_method")
         DebugScreenReadingStageRow(title: "保存", stage: diagnostics.reading.saving)
             .accessibilityIdentifier("debug_reading_saving")
         LabeledContent {
@@ -843,6 +850,7 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
             lastFailureDescription: "com.example.model 4: 見本のエラーの内容"
         ),
         replyGenerationModel: .onDevice,
+        chatReadingMethod: .textRecognition,
         saving: ScreenReadingStageDiagnostics(successCount: 3, lastSucceededAt: Date(timeIntervalSinceReferenceDate: 800_000_089)),
         noMessagesCount: 4,
         unchangedMessagesCount: 3,
