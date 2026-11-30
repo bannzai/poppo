@@ -294,7 +294,7 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
 #if compiler(>=6.4)
 /// 偽物のモデルが受け取った会話の記録 (Transcript) を残しておく入れ物。偽物のモデルの実行側は要求のたびに作り直されるため、
 /// モデルの設定に入れ物を持たせて、テストから読めるようにする
-private final class ReceivedTranscripts: @unchecked Sendable, Hashable {
+private nonisolated final class ReceivedTranscripts: @unchecked Sendable, Hashable {
     /// 受け取った会話の記録。受け取った順に並ぶ
     private(set) var transcripts: [Transcript] = []
     /// transcripts を書き換える時の鍵。実行側はテストと別の文脈で呼ばれるため
