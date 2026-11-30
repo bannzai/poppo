@@ -9,7 +9,7 @@ import Testing
 private final class CaptureVideoSampleBundleLocator {}
 
 /// 開発用のチャットの画面に Poppo のキーボードを出したまま simulator で録画した動画の、テストのバンドルの中の場所。
-/// 録り方は CaptureVideoSamples/README.md
+/// 録り方は CaptureVideoSamples/capture-video-samples.md
 private func devChatScreenCaptureVideoURL() throws -> URL {
     try #require(
         Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: "capture-video-dev-chat-with-keyboard", withExtension: "mp4"),
@@ -54,7 +54,7 @@ private struct CaptureVideoSampleMessage: Decodable, Equatable {
     #expect(
         sample.messages
             == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
-        "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
+        "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/capture-video-samples.md)"
     )
 }
 
