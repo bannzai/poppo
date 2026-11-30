@@ -178,6 +178,7 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
         translateTexts: { texts in
             guard texts != recorder.replyTextsWaitingForMeanings else {
                 recorder.replyTextsWaitingForMeanings = nil
+                // 正解の返信案に無い文は、偽物の返信案 (generateReplyTexts) が正解の返信案だけを返すため来ない。来た時も、発言の翻訳として数えず読み取りを続けるため、原文をそのまま意味として返す
                 return texts.map { replyText in debugChatScreenReplySuggestions.first { $0.text == replyText }?.meaning ?? replyText }
             }
             recorder.translatedMessageTexts.append(texts)

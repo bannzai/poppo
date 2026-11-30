@@ -78,6 +78,8 @@ struct DebugChatScreenView: View {
 
     var body: some View {
         ScrollView {
+            // 12・14・10・18: 一般的なチャットアプリの吹き出しに近い間隔と角丸にし、録画を実際のチャットの画面に近い見た目で読み取りに通すため。
+            // 値を変えると録画の映像が変わるため、変えた時は録画を録り直す (PoppoTests/CaptureVideoSamples/README.md)
             VStack(spacing: 12) {
                 ForEach(Array(debugChatScreenMessages.enumerated()), id: \.offset) { _, message in
                     HStack {

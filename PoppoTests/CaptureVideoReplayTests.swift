@@ -80,6 +80,7 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
 
 /// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。
 /// 後の画面の映像は、前の画面を画像にしてから 2 秒経つ前に届くため見送られ、動画の終わりで読まれる (見送った映像を読む流れを通す)
+/// 1 分で打ち切る: CI の simulator で 2〜4 秒で終わる (CI の実測: run ID 46374307151) ため、Vision が固まった時に CI の制限時間まで待たないよう、十分な余裕を残して打ち切る
 @Test(.timeLimit(.minutes(1)))
 func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     // 拡張子 mp4: json の拡張子 (temporaryFileURL) の動画は、AVURLAsset で読むと「AVFoundationErrorDomain -11828: Cannot Open」になったため (CI の実測: https://github.com/bannzai/poppo/actions/runs/46363751622 )
@@ -159,6 +160,17 @@ private final class FinishedFlag {
     #expect(clock.now == Date(timeIntervalSinceReferenceDate: 0))
 }
 
+/// 時計の wait は、待つ秒数が 0 以下の時は時刻を進めなくても待たずに戻ること (待っている処理の一覧に積まないこと)
+/// 1 分で打ち切る: 待ってしまう不具合では wait が戻らないため、CI の制限時間まで待たずに失敗にする (待たない時はすぐ戻る)
+@Test(.timeLimit(.minutes(1)), arguments: [0.0, -1.0])
+func captureVideoReplayClockDoesNotWaitForZeroOrNegativeSeconds(seconds: TimeInterval) async {
+    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
+
+    await clock.wait(seconds: seconds)
+
+    #expect(clock.waitingCount == 0)
+}
+
 /// 時計の時刻は、前より前の時刻を渡しても戻らないこと
 @Test func captureVideoReplayClockDoesNotGoBack() {
     let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 5))
@@ -217,6 +229,8 @@ private final class FinishedFlag {
                 "at the station",
                 // 4 文字より短い行
                 "駅で",
+                // 4 文字以上で正解の発言にも無いが、キーボードの文でもない行 (入力欄の文字)
+                "Message",
             ]
         ],
         messages: debugChatScreenMessages,
