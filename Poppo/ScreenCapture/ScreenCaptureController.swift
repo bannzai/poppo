@@ -423,6 +423,10 @@ final class ScreenCaptureController {
         recordReading(captureCount: captureCount) {
             $0.recognition.recordSuccess(date: now())
             $0.chatReadingMethod = chatReadingMethod
+            // 画像をモデルに渡す方法では翻訳を作る方法を使わないため、前に文字を読む方法で試した方法を、成功と失敗のどちらでも残さない
+            if chatReadingMethod == .imageInput {
+                $0.translationMethod = nil
+            }
         }
 
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
@@ -600,8 +604,6 @@ final class ScreenCaptureController {
         }
         recordReading(captureCount: captureCount) {
             $0.translation.recordSuccess(date: now())
-            // 画像をモデルに渡す方法では翻訳を作る方法を使わないため、前に文字を読む方法で試した方法を残さない
-            $0.translationMethod = nil
             $0.replyGenerationModel = replyModel
             if reading.replySuggestions.isEmpty {
                 $0.replyGeneration.recordFailure(

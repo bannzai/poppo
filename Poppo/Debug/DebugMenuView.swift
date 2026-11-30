@@ -154,8 +154,9 @@ struct DebugMenuView: View {
         if needsSendingConfirmation(
             selectingTranslationMethod: selection.translationMethod,
             selectingReplyModel: selection.replyModel,
-            // 画像をモデルに渡す方法では翻訳を作る方法を使わず、送るもの (画面の画像) は変わらないため、翻訳を作る方法の変更だけでは確認を出さない
-            currentTranslationMethod: chatReadingMethod == .imageInput ? selection.translationMethod : translationMethod,
+            // 画像をモデルに渡す方法を選んでいる間も確認を出す: その後に文字を読む方法へ戻す操作では確認が出ないため、
+            // 翻訳のためにも発言を送ることを、翻訳を作る方法を選ぶこの時に確かめる
+            currentTranslationMethod: translationMethod,
             currentReplyModel: replyModel
         ) {
             selectionWaitingForSendingConfirmation = selection

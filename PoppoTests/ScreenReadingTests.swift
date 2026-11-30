@@ -2010,3 +2010,31 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
     #expect(controller.diagnostics?.reading.translation.failureCount == 1)
     #expect(controller.diagnostics?.reading.translation.successCount == 1)
 }
+
+/// 文字を読む方法で翻訳をモデルで作った後に画像をモデルに渡す方法へ切り替え、画像の読み取りが失敗した時も、
+/// 診断の記録に前の翻訳を作る方法を残さないこと
+@Test func screenReadingClearsTranslationMethodWhenImageInputFails() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.selectedTranslationMethod = .replyModel
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(controller.diagnostics?.reading.translationMethod == .replyModel)
+
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputError = CocoaError(.featureUnsupported)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2))
+
+    #expect(controller.diagnostics?.reading.translation.failureCount == 1)
+    #expect(controller.diagnostics?.reading.chatReadingMethod == .imageInput)
+    #expect(controller.diagnostics?.reading.translationMethod == nil)
+}
