@@ -390,3 +390,89 @@ func readChatWithReplyModelThrowsIncompleteTranslationWhenTranslationCountDiffer
         )
     }
 }
+
+/// スクリーンショットから読む時に、翻訳を作る方法が Translation なら Translation と返信の文の生成だけを呼び、
+/// 翻訳と返信案を 1 回で作る処理は呼ばないこと
+@Test func readChatWithTranslationFrameworkMethodCallsOnlyTranslationAndReplyTexts() async throws {
+    var calledOperations: [String] = []
+    let reading = try await readChat(
+        lines: recognizedChatLines,
+        translationMethod: .translationFramework,
+        replyModel: .onDevice,
+        translateTexts: { texts in
+            calledOperations.append("translateTexts")
+            return texts.map { "訳: " + $0 }
+        },
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in
+            calledOperations.append("generateReplyTexts")
+            return ["Great"]
+        },
+        generateTranslationsAndReplies: { _, _ in
+            calledOperations.append("generateTranslationsAndReplies")
+            return ([], [])
+        }
+    )
+
+    #expect(!calledOperations.contains("generateTranslationsAndReplies"))
+    #expect(calledOperations.contains("translateTexts"))
+    #expect(calledOperations.contains("generateReplyTexts"))
+    #expect(reading.messages.map(\.translatedText) == ["訳: Are you free today?", "訳: Yes, after lunch"])
+}
+
+/// スクリーンショットから読む時に、翻訳を作る方法がモデルなら、選ばれているモデルで翻訳と返信案を 1 回で作る処理だけを呼び、
+/// Translation と返信の文だけの生成は呼ばないこと
+@Test func readChatWithReplyModelMethodCallsOnlyCombinedGeneration() async throws {
+    var calledOperations: [String] = []
+    var receivedReplyModels: [ReplyModel] = []
+    let reading = try await readChat(
+        lines: recognizedChatLines,
+        translationMethod: .replyModel,
+        replyModel: .claude,
+        translateTexts: { texts in
+            calledOperations.append("translateTexts")
+            return texts
+        },
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in
+            calledOperations.append("generateReplyTexts")
+            return []
+        },
+        generateTranslationsAndReplies: { _, replyModel in
+            calledOperations.append("generateTranslationsAndReplies")
+            receivedReplyModels.append(replyModel)
+            return (["今日空いてる?", "うん、お昼の後なら"], [ReplySuggestion(text: "Great", meaning: "いいね")])
+        }
+    )
+
+    #expect(calledOperations == ["generateTranslationsAndReplies"])
+    #expect(receivedReplyModels == [.claude])
+    #expect(reading.messages.map(\.translatedText) == ["今日空いてる?", "うん、お昼の後なら"])
+    #expect(reading.replySuggestions.map(\.meaning) == ["いいね"])
+}
+
+/// スクリーンショットから読む時に、翻訳を作る方法がモデルで 1 回の呼び出しが失敗したら、Translation へ切り替えずにそのエラーを投げること
+@Test func readChatWithReplyModelMethodThrowsWithoutFallingBackToTranslation() async {
+    var calledOperations: [String] = []
+    await #expect(throws: ChatCompletionsError.noContent) {
+        _ = try await readChat(
+            lines: recognizedChatLines,
+            translationMethod: .replyModel,
+            replyModel: .openAI,
+            translateTexts: { texts in
+                calledOperations.append("translateTexts")
+                return texts
+            },
+            canGenerateReplies: { _ in true },
+            generateReplyTexts: { _, _ in
+                calledOperations.append("generateReplyTexts")
+                return []
+            },
+            generateTranslationsAndReplies: { _, _ in
+                calledOperations.append("generateTranslationsAndReplies")
+                throw ChatCompletionsError.noContent
+            }
+        )
+    }
+    #expect(calledOperations == ["generateTranslationsAndReplies"])
+}
