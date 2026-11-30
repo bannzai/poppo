@@ -122,9 +122,10 @@ func readChat(
     translateTexts: @MainActor ([String]) async throws -> [String],
     canGenerateReplies: @MainActor (ReplyModel) -> Bool,
     generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String],
-    generateTranslationsAndReplies: @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
-        translatedTexts: [String], replySuggestions: [ReplySuggestion]
-    )
+    generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     switch translationMethod {
     case .translationFramework:

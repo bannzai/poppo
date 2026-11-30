@@ -1982,7 +1982,7 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
     #expect(reader.translationCallCount == 0)
 }
 
-/// 翻訳を作る方法がモデルで、選ばれているモデルが使えなかった時は、同じ発言の画面でも次の映像で読み直すこと
+/// 翻訳を作る方法がモデルで、選ばれているモデルが使えなかった時は、画素まで同じ画面でも次の映像で読み直すこと
 /// (API キーの保存などで使えるようにした後に、画面を変えずに読めるようにするため)
 @Test func screenReadingRetriesSameMessagesWhenTranslationModelIsUnavailable() async throws {
     let source = FakeScreenCaptureSource()
@@ -2003,8 +2003,7 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
     reader.availableReplyModels = [.onDevice, .openAI]
-    // 画面の絵は違うが、読んだ発言は同じ
-    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.8))
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2))
 
     #expect(reader.translationsAndRepliesModels == [.openAI])
     #expect(controller.diagnostics?.reading.translation.failureCount == 1)

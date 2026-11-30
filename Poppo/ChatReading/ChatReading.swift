@@ -77,9 +77,10 @@ func readChatWithReplyModel(
     lines: [RecognizedTextLine],
     replyModel: ReplyModel,
     canGenerateReplies: @MainActor (ReplyModel) -> Bool,
-    generateTranslationsAndReplies: @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
-        translatedTexts: [String], replySuggestions: [ReplySuggestion]
-    )
+    generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     let extractedMessages = extractMessages(lines: lines)
     guard !extractedMessages.isEmpty else {

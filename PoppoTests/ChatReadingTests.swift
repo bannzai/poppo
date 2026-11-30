@@ -494,19 +494,19 @@ func readChatWithReplyModelThrowsIncompleteTranslationWhenTranslationIsEmpty(tra
 @Test func readChatWithReplyModelDropsReplySuggestionsWithEmptyText() async throws {
     #expect(
         try await readChatWithReplyModel(
-        lines: recognizedChatLines,
-        replyModel: .onDevice,
-        canGenerateReplies: { _ in true },
-        generateTranslationsAndReplies: { _, _ in
-            (
-                ["今日空いてる?", "うん、お昼の後なら"],
-                [
-                    ReplySuggestion(text: "Great", meaning: "いいね"),
-                    ReplySuggestion(text: " ", meaning: "空"),
-                    ReplySuggestion(text: "", meaning: "空"),
-                ]
-            )
-        }
-    ).replySuggestions.map(\.text) == ["Great"]
+            lines: recognizedChatLines,
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in
+                (
+                    ["今日空いてる?", "うん、お昼の後なら"],
+                    [
+                        ReplySuggestion(text: "Great", meaning: "いいね"),
+                        ReplySuggestion(text: " ", meaning: "空"),
+                        ReplySuggestion(text: "", meaning: "空"),
+                    ]
+                )
+            }
+        ).replySuggestions.map(\.text) == ["Great"]
     )
 }

@@ -97,7 +97,8 @@ nonisolated struct GeneratedReply {
 func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?) -> String {
     // 言語の名前は英語で書く: 指示の文の残りが英語で、端末の言語によってモデルへ渡す文が変わらないようにするため。
     // 名前を引けない言語では識別子 (BCP 47 の言語コード) を書く: 名前が無くても、モデルが訳す先の言語を見分けられる書き方のため
-    let targetLanguageName = Locale(identifier: "en").localizedString(forIdentifier: targetLanguage.minimalIdentifier)
+    let targetLanguageName =
+        Locale(identifier: "en").localizedString(forIdentifier: targetLanguage.minimalIdentifier)
         ?? targetLanguage.minimalIdentifier
     return replyInstructions(chatPartnerRelationship: chatPartnerRelationship) + "\n" + """
         Also translate every chat message into \(targetLanguageName), one translation for each message, in the same order as the chat. \

@@ -251,7 +251,10 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "返信案を作るモデル")
             } footer: {
-                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の返信案を、選んだモデルが作る (下の「翻訳を作る方法」でモデルを選んでいる時は、翻訳も作る)。アプリを起動し直しても選んだままになる。選んだモデルが使えない時 (OpenAI と Gemini は API キーを保存していない時。Claude は simulator など App Attest を使えない端末の時) は、ほかのモデルに切り替えず、返信案なしで翻訳だけを出す (「翻訳を作る方法」でモデルを選んでいる時は、翻訳も出さずに読み取りを失敗にする)。「端末内」のほかを選ぶと、画面から読んだ発言がそのモデルの提供元のサーバーへ送られるため、選ぶ時に確認が出る (取り消すと選択は変わらない)")
+                Text(
+                    verbatim:
+                        "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の返信案を、選んだモデルが作る (下の「翻訳を作る方法」でモデルを選んでいる時は、翻訳も作る)。アプリを起動し直しても選んだままになる。選んだモデルが使えない時 (OpenAI と Gemini は API キーを保存していない時。Claude は simulator など App Attest を使えない端末の時) は、ほかのモデルに切り替えず、返信案なしで翻訳だけを出す (「翻訳を作る方法」でモデルを選んでいる時は、翻訳も出さずに読み取りを失敗にする)。「端末内」のほかを選ぶと、画面から読んだ発言がそのモデルの提供元のサーバーへ送られるため、選ぶ時に確認が出る (取り消すと選択は変わらない)"
+                )
             }
             Section {
                 ForEach(TranslationMethod.allCases, id: \.self) { selectableTranslationMethod in
@@ -776,7 +779,10 @@ struct DebugMenuView: View {
             }
             .accessibilityIdentifier("debug_cancel_sending_messages_outside_device")
         } message: { confirmingSelection in
-            Text(verbatim: "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。\(chatReadingMethod == .imageInput ? "読み取りの方法が「画像をモデルに渡す」のため、発言ではなく画面の画像 (画面に写っているものすべて) を送る。" : "")選び直すまで送り続ける")
+            Text(
+                verbatim:
+                    "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。\(chatReadingMethod == .imageInput ? "読み取りの方法が「画像をモデルに渡す」のため、発言ではなく画面の画像 (画面に写っているものすべて) を送る。" : "")選び直すまで送り続ける"
+            )
         }
     }
 

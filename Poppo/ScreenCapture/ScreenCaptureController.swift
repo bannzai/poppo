@@ -56,9 +56,10 @@ final class ScreenCaptureController {
     /// 翻訳を作る方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedTranslationMethod: @MainActor () -> TranslationMethod
     /// 発言から、渡したモデルで訳文と返信案を 1 回の呼び出しで作る処理 (翻訳を作る方法が TranslationMethod.replyModel の時に使う)
-    private let generateTranslationsAndReplies: @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
-        translatedTexts: [String], replySuggestions: [ReplySuggestion]
-    )
+    private let generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
     /// 読み取りの方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedChatReadingMethod: @MainActor () -> ChatReadingMethod
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と訳文と、返信案を作る処理 (読み取りの方法が imageInput の時に使う)
@@ -118,9 +119,10 @@ final class ScreenCaptureController {
         canGenerateReplies: @escaping @MainActor (ReplyModel) -> Bool,
         generateReplyTexts: @escaping @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String],
         selectedTranslationMethod: @escaping @MainActor () -> TranslationMethod,
-        generateTranslationsAndReplies: @escaping @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
-            translatedTexts: [String], replySuggestions: [ReplySuggestion]
-        ),
+        generateTranslationsAndReplies:
+            @escaping @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+                translatedTexts: [String], replySuggestions: [ReplySuggestion]
+            ),
         selectedChatReadingMethod: @escaping @MainActor () -> ChatReadingMethod,
         readChatFromImage: @escaping @MainActor (CGImage, ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?),
         wait: @escaping @MainActor (TimeInterval) async -> Void
@@ -432,12 +434,13 @@ final class ScreenCaptureController {
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
         switch chatReadingMethod {
         case .textRecognition:
-            guard let textRecognitionReading = await readScreenByTextRecognition(
-                lines: lines,
-                captureCount: captureCount,
-                replyModel: replyModel,
-                translationMethod: readingSelection.translationMethod
-            )
+            guard
+                let textRecognitionReading = await readScreenByTextRecognition(
+                    lines: lines,
+                    captureCount: captureCount,
+                    replyModel: replyModel,
+                    translationMethod: readingSelection.translationMethod
+                )
             else {
                 return
             }
@@ -537,10 +540,15 @@ final class ScreenCaptureController {
             recordReading(captureCount: captureCount) { $0.untranslatableCount += 1 }
             return nil
         } catch ChatReadingError.translationModelUnavailable {
-            // モデルを呼んでいないため、試した発言の記録を消す。API キーの保存などで使えるようにした後に、
-            // 発言が同じで絵が変わった画面を読み直せるようにするため (画素まで同じ画面は handleFrame の比較で読まない。
-            // 画像をモデルに渡す方法の modelCannotReadImage と同じ扱い)
-            lastTriedMessageTexts = nil
+            // モデルを呼んでいないため、読んだ画面と試した発言の記録を消す。API キーの保存などで使えるようにした後に、
+            // 画面が同じでも次の映像で読み直せるようにするため (文字の読み取りに失敗した時と同じ扱い)
+            // 取り込みが終わった後や次の取り込みの記録は消さない (次の取り込みで読んだ画面を忘れないため)
+            if isCapturing(captureCount: captureCount) {
+                lastTriedMessageTexts = nil
+                lastScreenFingerprint = nil
+                lastChatReadingSelection = nil
+                lastScreenChatReadingMethod = nil
+            }
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
                     date: now(),
