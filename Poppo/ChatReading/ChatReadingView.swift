@@ -80,7 +80,8 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
 }
 
 /// スクリーンショットから読んだ行 (lines) か、その画像 (loadImage が読み出す) から、発言ごとの翻訳と返信案を作って返す。
-/// 読み取りの方法・訳す先の言語・相手との関係・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
+/// 読み取りの方法・翻訳を作る方法・訳す先の言語・相手との関係・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
+/// (翻訳を作る方法は、文字を読む方法 (textRecognition) の時だけ使う。画像をモデルに渡す方法では、モデルが発言・訳文・返信案をまとめて作るため)
 func readChat(
     lines: [RecognizedTextLine],
     loadImage: @MainActor () async throws -> CGImage
@@ -92,10 +93,14 @@ func readChat(
         readChatByTextRecognition: { lines in
             try await readChat(
                 lines: lines,
-                translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
+                translationMethod: selectedTranslationMethod(userDefaults: .standard),
                 replyModel: selectedReplyModel(userDefaults: .standard),
+                translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
                 canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-                generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) }
+                generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
+                generateTranslationsAndReplies: {
+                    try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(messages: $0, replyModel: $1)
+                }
             )
         },
         readChatFromImage: { image in
@@ -104,6 +109,41 @@ func readChat(
             return (reading.messages, reading.replySuggestions)
         }
     )
+}
+
+/// 読んだ行 (lines) から、発言ごとの翻訳と返信案を、translationMethod の方法と replyModel のモデルで作って返す。
+/// Translation の方法では translateTexts で訳して generateReplyTexts で返信の文を作り (readChat(lines:translateTexts:...))、
+/// モデルの方法では generateTranslationsAndReplies の 1 回の呼び出しで作る (readChatWithReplyModel)。
+/// 選んだ方法の処理だけを呼び、失敗してももう一方の方法へは切り替えずに、その方法と同じエラーを投げる
+func readChat(
+    lines: [RecognizedTextLine],
+    translationMethod: TranslationMethod,
+    replyModel: ReplyModel,
+    translateTexts: @MainActor ([String]) async throws -> [String],
+    canGenerateReplies: @MainActor (ReplyModel) -> Bool,
+    generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String],
+    generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+    switch translationMethod {
+    case .translationFramework:
+        try await readChat(
+            lines: lines,
+            translateTexts: translateTexts,
+            replyModel: replyModel,
+            canGenerateReplies: canGenerateReplies,
+            generateReplyTexts: generateReplyTexts
+        )
+    case .replyModel:
+        try await readChatWithReplyModel(
+            lines: lines,
+            replyModel: replyModel,
+            canGenerateReplies: canGenerateReplies,
+            generateTranslationsAndReplies: generateTranslationsAndReplies
+        )
+    }
 }
 
 /// 読み取りの方法 (chatReadingMethod) で、発言ごとの翻訳と返信案を作って返す。

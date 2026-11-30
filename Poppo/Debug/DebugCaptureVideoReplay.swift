@@ -192,6 +192,9 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
             recorder.replyTextsWaitingForMeanings = debugChatScreenReplySuggestions.map(\.text)
             return debugChatScreenReplySuggestions.map(\.text)
         },
+        // 翻訳に渡す原文を偽物の Translation (translateTexts) で集めるため、翻訳を作る方法は Translation にする
+        selectedTranslationMethod: { .translationFramework },
+        generateTranslationsAndReplies: { _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
         readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },

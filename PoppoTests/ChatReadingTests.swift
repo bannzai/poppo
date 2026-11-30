@@ -306,3 +306,207 @@ private func phaseName(phase: ChatReadingPhase) -> String {
     #expect(phaseName(phase: await chatReadingPhase(read: { throw ChatReadingError.incompleteTranslation })) == "failed")
     #expect(phaseName(phase: await chatReadingPhase(read: { throw CocoaError(.featureUnsupported) })) == "failed")
 }
+
+/// 翻訳をモデルで作る時は、読み取った発言をすべて、利用者自身の発言かどうかの区別を付けて、選ばれているモデルと一緒に 1 回だけ渡し、
+/// 返った訳文を発言の順に原文と組にし、返った返信案 (文と意味) をそのまま返すこと
+@Test func readChatWithReplyModelReturnsModelTranslationsAndReplySuggestions() async throws {
+    var receivedCalls: [(messages: [ExtractedMessage], replyModel: ReplyModel)] = []
+    let reading = try await readChatWithReplyModel(
+        lines: recognizedChatLines,
+        replyModel: .gemini,
+        canGenerateReplies: { _ in true },
+        generateTranslationsAndReplies: { messages, replyModel in
+            receivedCalls.append((messages, replyModel))
+            return (["今日空いてる?", "うん、お昼の後なら"], [ReplySuggestion(text: "Great", meaning: "いいね")])
+        }
+    )
+
+    #expect(receivedCalls.count == 1)
+    #expect(receivedCalls.first?.messages.map(\.text) == ["Are you free today?", "Yes, after lunch"])
+    #expect(receivedCalls.first?.messages.map(\.isFromUser) == [false, true])
+    #expect(receivedCalls.first?.replyModel == .gemini)
+    #expect(reading.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
+    #expect(reading.messages.map(\.translatedText) == ["今日空いてる?", "うん、お昼の後なら"])
+    #expect(reading.replySuggestions.map(\.text) == ["Great"])
+    #expect(reading.replySuggestions.map(\.meaning) == ["いいね"])
+}
+
+/// 翻訳をモデルで作る時に、訳文の数が発言の数より少なくても多くても、一部だけを返さずに incompleteTranslation を投げること
+@Test(arguments: [["今日空いてる?"], ["今日空いてる?", "うん", "余分な訳"]])
+func readChatWithReplyModelThrowsIncompleteTranslationWhenTranslationCountDiffers(translatedTexts: [String]) async {
+    await #expect(throws: ChatReadingError.incompleteTranslation) {
+        _ = try await readChatWithReplyModel(
+            lines: recognizedChatLines,
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in (translatedTexts, [ReplySuggestion(text: "Great", meaning: "いいね")]) }
+        )
+    }
+}
+
+/// 翻訳をモデルで作る時に、選ばれているモデルが使えなければ、モデルを呼ばずに translationModelUnavailable を投げること
+/// (Translation やほかのモデルへ黙って切り替えると、どの方法が作った翻訳かが分からなくなるため)。選べるモデルのそれぞれで確かめる
+@Test(arguments: ReplyModel.allCases) func readChatWithReplyModelThrowsWhenSelectedModelIsUnavailable(replyModel: ReplyModel) async {
+    var generationCallCount = 0
+    await #expect(throws: ChatReadingError.translationModelUnavailable) {
+        _ = try await readChatWithReplyModel(
+            lines: recognizedChatLines,
+            replyModel: replyModel,
+            canGenerateReplies: { $0 != replyModel },
+            generateTranslationsAndReplies: { _, _ in
+                generationCallCount += 1
+                return (["訳1", "訳2"], [])
+            }
+        )
+    }
+    #expect(generationCallCount == 0)
+}
+
+/// 翻訳をモデルで作る時に、発言を 1 つも読み取れなければ、モデルを呼ばずに noMessages を投げること
+@Test func readChatWithReplyModelThrowsNoMessagesWhenNoTextIsRecognized() async {
+    var generationCallCount = 0
+    await #expect(throws: ChatReadingError.noMessages) {
+        _ = try await readChatWithReplyModel(
+            lines: [],
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in
+                generationCallCount += 1
+                return ([], [])
+            }
+        )
+    }
+    #expect(generationCallCount == 0)
+}
+
+/// 翻訳をモデルで作る時に、モデルの呼び出しが失敗すると、翻訳だけを返さずにそのエラーを投げること (1 回の呼び出しで翻訳と返信案を作るため)
+@Test func readChatWithReplyModelRethrowsGenerationError() async {
+    await #expect(throws: ChatCompletionsError.noContent) {
+        _ = try await readChatWithReplyModel(
+            lines: recognizedChatLines,
+            replyModel: .openAI,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in throw ChatCompletionsError.noContent }
+        )
+    }
+}
+
+/// スクリーンショットから読む時に、翻訳を作る方法が Translation なら Translation と返信の文の生成だけを呼び、
+/// 翻訳と返信案を 1 回で作る処理は呼ばないこと
+@Test func readChatWithTranslationFrameworkMethodCallsOnlyTranslationAndReplyTexts() async throws {
+    var calledOperations: [String] = []
+    let reading = try await readChat(
+        lines: recognizedChatLines,
+        translationMethod: .translationFramework,
+        replyModel: .onDevice,
+        translateTexts: { texts in
+            calledOperations.append("translateTexts")
+            return texts.map { "訳: " + $0 }
+        },
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in
+            calledOperations.append("generateReplyTexts")
+            return ["Great"]
+        },
+        generateTranslationsAndReplies: { _, _ in
+            calledOperations.append("generateTranslationsAndReplies")
+            return ([], [])
+        }
+    )
+
+    #expect(!calledOperations.contains("generateTranslationsAndReplies"))
+    #expect(calledOperations.contains("translateTexts"))
+    #expect(calledOperations.contains("generateReplyTexts"))
+    #expect(reading.messages.map(\.translatedText) == ["訳: Are you free today?", "訳: Yes, after lunch"])
+}
+
+/// スクリーンショットから読む時に、翻訳を作る方法がモデルなら、選ばれているモデルで翻訳と返信案を 1 回で作る処理だけを呼び、
+/// Translation と返信の文だけの生成は呼ばないこと
+@Test func readChatWithReplyModelMethodCallsOnlyCombinedGeneration() async throws {
+    var calledOperations: [String] = []
+    var receivedReplyModels: [ReplyModel] = []
+    let reading = try await readChat(
+        lines: recognizedChatLines,
+        translationMethod: .replyModel,
+        replyModel: .claude,
+        translateTexts: { texts in
+            calledOperations.append("translateTexts")
+            return texts
+        },
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { _, _ in
+            calledOperations.append("generateReplyTexts")
+            return []
+        },
+        generateTranslationsAndReplies: { _, replyModel in
+            calledOperations.append("generateTranslationsAndReplies")
+            receivedReplyModels.append(replyModel)
+            return (["今日空いてる?", "うん、お昼の後なら"], [ReplySuggestion(text: "Great", meaning: "いいね")])
+        }
+    )
+
+    #expect(calledOperations == ["generateTranslationsAndReplies"])
+    #expect(receivedReplyModels == [.claude])
+    #expect(reading.messages.map(\.translatedText) == ["今日空いてる?", "うん、お昼の後なら"])
+    #expect(reading.replySuggestions.map(\.meaning) == ["いいね"])
+}
+
+/// スクリーンショットから読む時に、翻訳を作る方法がモデルで 1 回の呼び出しが失敗したら、Translation へ切り替えずにそのエラーを投げること
+@Test func readChatWithReplyModelMethodThrowsWithoutFallingBackToTranslation() async {
+    var calledOperations: [String] = []
+    await #expect(throws: ChatCompletionsError.noContent) {
+        _ = try await readChat(
+            lines: recognizedChatLines,
+            translationMethod: .replyModel,
+            replyModel: .openAI,
+            translateTexts: { texts in
+                calledOperations.append("translateTexts")
+                return texts
+            },
+            canGenerateReplies: { _ in true },
+            generateReplyTexts: { _, _ in
+                calledOperations.append("generateReplyTexts")
+                return []
+            },
+            generateTranslationsAndReplies: { _, _ in
+                calledOperations.append("generateTranslationsAndReplies")
+                throw ChatCompletionsError.noContent
+            }
+        )
+    }
+    #expect(calledOperations == ["generateTranslationsAndReplies"])
+}
+
+/// 翻訳をモデルで作る時に、訳文の数が合っていても空 (空白だけ) の訳文があれば、一部だけを返さずに incompleteTranslation を投げること
+@Test(arguments: [["今日空いてる?", ""], ["  ", "うん、お昼の後なら"]])
+func readChatWithReplyModelThrowsIncompleteTranslationWhenTranslationIsEmpty(translatedTexts: [String]) async {
+    await #expect(throws: ChatReadingError.incompleteTranslation) {
+        _ = try await readChatWithReplyModel(
+            lines: recognizedChatLines,
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in (translatedTexts, [ReplySuggestion(text: "Great", meaning: "いいね")]) }
+        )
+    }
+}
+
+/// 翻訳をモデルで作る時に、文が空 (空白だけ) の返信案は除き、文のある返信案は残すこと
+@Test func readChatWithReplyModelDropsReplySuggestionsWithEmptyText() async throws {
+    #expect(
+        try await readChatWithReplyModel(
+            lines: recognizedChatLines,
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in
+                (
+                    ["今日空いてる?", "うん、お昼の後なら"],
+                    [
+                        ReplySuggestion(text: "Great", meaning: "いいね"),
+                        ReplySuggestion(text: " ", meaning: "空"),
+                        ReplySuggestion(text: "", meaning: "空"),
+                    ]
+                )
+            }
+        ).replySuggestions.map(\.text) == ["Great"]
+    )
+}

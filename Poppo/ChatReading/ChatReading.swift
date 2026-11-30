@@ -13,6 +13,9 @@ nonisolated enum ChatReadingError: Error, Equatable {
     case untranslatableLanguage
     /// 訳文が、渡した文の一部にしか返らなかった
     case incompleteTranslation
+    /// 翻訳をモデルで作る方法 (TranslationMethod.replyModel) を選んでいるが、選ばれているモデルが今使えない
+    /// (OpenAI と Gemini で API キーを保存していない、Claude で App Attest を使えない端末等)
+    case translationModelUnavailable
     /// 画面の画像をモデルに直接渡す読み取り (ChatReadingMethod.imageInput) で、選ばれているモデルが画像を受け付けないか、今使えない
     case modelCannotReadImage
     /// 画面の画像をモデルに直接渡す読み取りで、モデルが返した値から発言と訳文を取り出せなかった (形が違う・原文か訳文が空)
@@ -49,7 +52,8 @@ func readChat(
     }
     do {
         let replyTexts = try await generateReplyTexts(extractedMessages, replyModel)
-        // 返信案の意味は、モデルに書かせず返信の文そのものを訳して作る (送る前に確かめる文が、送る文の訳であるようにするため)
+        // 返信案の意味は、モデルに書かせず返信の文そのものを訳して作る (送る前に確かめる文が、送る文の訳であるようにするため)。
+        // 翻訳もモデルで作る方法 (readChatWithReplyModel) では、1 回の呼び出しにまとめるため、意味もモデルが書く
         let replyMeanings = try await translateTexts(replyTexts)
         guard replyMeanings.count == replyTexts.count else {
             return (messages, [])
@@ -59,4 +63,42 @@ func readChat(
         // 返信案だけが作れなかった時に、できている翻訳まで失わないため
         return (messages, [])
     }
+}
+
+/// 画像 1 枚から読んだ行 (lines) から、写っている発言ごとの原文と訳文と、返信案を、replyModel (選ばれている、返信案を作るモデル) で作る
+/// (翻訳を作る方法が TranslationMethod.replyModel の時)。訳文と返信案は generateTranslationsAndReplies の 1 回の呼び出しで作る。
+/// 発言は画面の上から下の順に、利用者自身の発言も含めてすべて返す。
+/// canGenerateReplies に replyModel を渡して false が返った時は、ほかのモデルにも Translation にも切り替えずに
+/// ChatReadingError.translationModelUnavailable を投げる (どの方法が作った翻訳かが分からなくなるため)。
+/// 発言を読み取れない時は ChatReadingError.noMessages を、訳文の数が発言の数と合わない時は ChatReadingError.incompleteTranslation を
+/// (一部だけを出さない。documents/DIRECTION.md の 2026-11-17 の行。空の訳文がある時も同じ)、文が空の返信案は除き、generateTranslationsAndReplies が投げたエラーはそのまま投げる。
+/// 1 回の呼び出しのため、呼び出しが失敗すると翻訳も返信案も返らない
+func readChatWithReplyModel(
+    lines: [RecognizedTextLine],
+    replyModel: ReplyModel,
+    canGenerateReplies: @MainActor (ReplyModel) -> Bool,
+    generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+    let extractedMessages = extractMessages(lines: lines)
+    guard !extractedMessages.isEmpty else {
+        throw ChatReadingError.noMessages
+    }
+    guard canGenerateReplies(replyModel) else {
+        throw ChatReadingError.translationModelUnavailable
+    }
+    let generated = try await generateTranslationsAndReplies(extractedMessages, replyModel)
+    // 訳文が空 (空白だけ) の発言があれば、数が合っていても一部だけを訳した結果として扱う (画像をモデルに渡す方法と同じく、空の訳文を出さない)
+    guard generated.translatedTexts.count == extractedMessages.count,
+        generated.translatedTexts.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    else {
+        throw ChatReadingError.incompleteTranslation
+    }
+    return (
+        zip(extractedMessages, generated.translatedTexts).map { TranslatedMessage(originalText: $0.text, translatedText: $1) },
+        // 文が空の返信案は、選んでも入力欄に何も入らないため除く (画像をモデルに渡す方法と同じ)
+        generated.replySuggestions.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    )
 }

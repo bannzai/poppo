@@ -5,8 +5,8 @@ import FoundationModels
 /// 画面の画像から発言・訳文・返信案を作る方法。選べる方法の一覧は、この enum の case だけに置く。
 /// 生の値は、選んだ方法の保存 (selectedChatReadingMethodUserDefaultsKey) と診断の記録に書くため、変えない
 nonisolated enum ChatReadingMethod: String, CaseIterable, Codable {
-    /// Vision で画像の文字を行ごとに読み、行の位置で発言を抜き出し (extractMessages(lines:))、発言を Translation で訳し、
-    /// 返信案を作るモデルで返信の文を作る
+    /// Vision で画像の文字を行ごとに読み、行の位置で発言を抜き出し (extractMessages(lines:))、翻訳を作る方法 (TranslationMethod) で訳文と返信案を作る
+    /// (Translation で訳して返信案を作るモデルで返信の文を作るか、返信案を作るモデルで訳文と返信案を 1 回で作る)
     case textRecognition
     /// 画面の画像を、返信案を作るモデル (ReplyModel) に直接渡し、発言・訳文・返信の文をまとめて作らせる。開発者メニューのあるビルドでだけ選べる
     case imageInput

@@ -3,7 +3,7 @@ import Photos
 import SwiftUI
 
 /// 開発者メニュー。simulator では動かない処理 (翻訳・返信案の生成・言語のダウンロード・画面の取り込み) を通さずに、その先の画面を確かめるための入口。
-/// DEBUG ビルドにだけ入る。書き換えるデータは、キーボードに渡す読み取り結果 (見本の保存と削除)、返信案を作るモデルの選択、
+/// DEBUG ビルドにだけ入る。書き換えるデータは、キーボードに渡す読み取り結果 (見本の保存と削除)、返信案を作るモデルの選択、翻訳を作る方法の選択、
 /// 返信案を作るモデルの API キー (端末の Keychain)、写真ライブラリ (見本のスクリーンショットを足す。消さない)、
 /// 見本の読み取りの画面で選び直した訳す先の言語と相手との関係 (本物の読み取りと取り込みでも使う選択)、
 /// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所) だけ
@@ -23,8 +23,10 @@ struct DebugMenuView: View {
 
     /// 返信案を作るモデルとして選ばれているもの。この画面で選んだ後と、画面を開いた時に読み直す
     @State private var replyModel = selectedReplyModel(userDefaults: .standard)
-    /// 発言を端末の外へ送るモデルのうち、選ぶ操作をして、送ることの確認の返事を待っているもの。確認を出していない時は nil
-    @State private var replyModelWaitingForSendingConfirmation: ReplyModel?
+    /// 翻訳を作る方法として選ばれているもの。この画面で選んだ後と、画面を開いた時に読み直す
+    @State private var translationMethod = selectedTranslationMethod(userDefaults: .standard)
+    /// 選ぶ操作をして、発言を端末の外へ送ることの確認の返事を待っている、翻訳を作る方法と返信案を作るモデルの組。確認を出していない時は nil
+    @State private var selectionWaitingForSendingConfirmation: ChatReadingSelection?
     /// 読み取りの方法として選ばれているもの。この画面で選んだ後と、画面を開いた時に読み直す
     @State private var chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
     /// 画面の画像をモデルに直接渡す方法を選ぶ操作をして、画像を端末の外へ送ることの確認の返事を待っている間は true
@@ -139,10 +141,28 @@ struct DebugMenuView: View {
         reloadSampleStates()
     }
 
-    /// 返信案を作るモデルとして selectingReplyModel を選んだことを保存し、この画面の表示を保存した後の値にする
-    private func select(replyModel selectingReplyModel: ReplyModel) {
-        save(selectedReplyModel: selectingReplyModel, userDefaults: .standard)
+    /// 翻訳を作る方法と返信案を作るモデルとして selection を選んだことを保存し、この画面の表示を保存した後の値にする
+    private func select(selection: ChatReadingSelection) {
+        save(selectedTranslationMethod: selection.translationMethod, userDefaults: .standard)
+        save(selectedReplyModel: selection.replyModel, userDefaults: .standard)
+        translationMethod = selectedTranslationMethod(userDefaults: .standard)
         replyModel = selectedReplyModel(userDefaults: .standard)
+    }
+
+    /// selection を選ぶ操作をした時に、発言を端末の外へ送ることの確認が要れば確認を出し、要らなければそのまま選ぶ
+    private func requestSelecting(selection: ChatReadingSelection) {
+        if needsSendingConfirmation(
+            selectingTranslationMethod: selection.translationMethod,
+            selectingReplyModel: selection.replyModel,
+            // 画像をモデルに渡す方法を選んでいる間も確認を出す: その後に文字を読む方法へ戻す操作では確認が出ないため、
+            // 翻訳のためにも発言を送ることを、翻訳を作る方法を選ぶこの時に確かめる
+            currentTranslationMethod: translationMethod,
+            currentReplyModel: replyModel
+        ) {
+            selectionWaitingForSendingConfirmation = selection
+        } else {
+            select(selection: selection)
+        }
     }
 
     /// 読み取りの方法として selectingChatReadingMethod を選んだことを保存し、この画面の表示を保存した後の値にする
@@ -204,11 +224,7 @@ struct DebugMenuView: View {
             Section {
                 ForEach(ReplyModel.allCases, id: \.self) { selectableReplyModel in
                     Button {
-                        if needsSendingConfirmation(selectingReplyModel: selectableReplyModel, currentReplyModel: replyModel) {
-                            replyModelWaitingForSendingConfirmation = selectableReplyModel
-                        } else {
-                            select(replyModel: selectableReplyModel)
-                        }
+                        requestSelecting(selection: ChatReadingSelection(translationMethod: translationMethod, replyModel: selectableReplyModel))
                     } label: {
                         HStack {
                             Text(verbatim: debugMenuText(replyModel: selectableReplyModel))
@@ -235,7 +251,36 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "返信案を作るモデル")
             } footer: {
-                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の返信案を、選んだモデルが作る。アプリを起動し直しても選んだままになる。選んだモデルが使えない時 (OpenAI と Gemini は API キーを保存していない時。Claude は simulator など App Attest を使えない端末の時) は、ほかのモデルに切り替えず、返信案なしで翻訳だけを出す。「端末内」のほかを選ぶと、画面から読んだ発言がそのモデルの提供元のサーバーへ送られるため、選ぶ時に確認が出る (取り消すと選択は変わらない)")
+                Text(
+                    verbatim:
+                        "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の返信案を、選んだモデルが作る (下の「翻訳を作る方法」でモデルを選んでいる時は、翻訳も作る)。アプリを起動し直しても選んだままになる。選んだモデルが使えない時 (OpenAI と Gemini は API キーを保存していない時。Claude は simulator など App Attest を使えない端末の時) は、ほかのモデルに切り替えず、返信案なしで翻訳だけを出す (「翻訳を作る方法」でモデルを選んでいる時は、翻訳も出さずに読み取りを失敗にする)。「端末内」のほかを選ぶと、画面から読んだ発言がそのモデルの提供元のサーバーへ送られるため、選ぶ時に確認が出る (取り消すと選択は変わらない)"
+                )
+            }
+            Section {
+                ForEach(TranslationMethod.allCases, id: \.self) { selectableTranslationMethod in
+                    Button {
+                        requestSelecting(selection: ChatReadingSelection(translationMethod: selectableTranslationMethod, replyModel: replyModel))
+                    } label: {
+                        HStack {
+                            Text(verbatim: debugMenuText(translationMethod: selectableTranslationMethod))
+                            Spacer()
+                            if selectableTranslationMethod == translationMethod {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("debug_select_translation_method_\(selectableTranslationMethod.rawValue)")
+                }
+                LabeledContent {
+                    Text(verbatim: debugMenuText(translationMethod: translationMethod))
+                } label: {
+                    Text(verbatim: "選ばれている方法")
+                }
+                .accessibilityIdentifier("debug_selected_translation_method")
+            } header: {
+                Text(verbatim: "翻訳を作る方法")
+            } footer: {
+                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の翻訳を、選んだ方法で作る (下の「読み取りの方法」で画像を選んでいる時は使わない)。アプリを起動し直しても選んだままになる。「返信案を作るモデル」を選ぶと、上で選んだモデルが翻訳と返信案 (文とその意味) を 1 回の呼び出しで作る。そのモデルが使えない時は Translation に切り替えず、読み取りを失敗にする。呼び出しが失敗した時は、翻訳も返信案も出ない。端末の外へ送るモデルを選んでいる時にこの方法を選ぶと、翻訳のためにも発言を送るため、確認が出る")
             }
             Section {
                 ForEach(ChatReadingMethod.allCases, id: \.self) { selectableChatReadingMethod in
@@ -704,6 +749,7 @@ struct DebugMenuView: View {
         .onAppear {
             reloadSavedLatestReading()
             replyModel = selectedReplyModel(userDefaults: .standard)
+            translationMethod = selectedTranslationMethod(userDefaults: .standard)
             chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
             reloadReplyModelsWithSavedAPIKey()
             reloadSampleStates()
@@ -712,17 +758,17 @@ struct DebugMenuView: View {
         .alert(
             Text(verbatim: "発言を端末の外へ送る"),
             isPresented: Binding(
-                get: { replyModelWaitingForSendingConfirmation != nil },
+                get: { selectionWaitingForSendingConfirmation != nil },
                 set: { isPresented in
                     if !isPresented {
-                        replyModelWaitingForSendingConfirmation = nil
+                        selectionWaitingForSendingConfirmation = nil
                     }
                 }
             ),
-            presenting: replyModelWaitingForSendingConfirmation
-        ) { confirmingReplyModel in
+            presenting: selectionWaitingForSendingConfirmation
+        ) { confirmingSelection in
             Button {
-                select(replyModel: confirmingReplyModel)
+                select(selection: confirmingSelection)
             } label: {
                 Text(verbatim: "送ることを確かめて選ぶ")
             }
@@ -732,10 +778,10 @@ struct DebugMenuView: View {
                 Text(verbatim: "取り消す")
             }
             .accessibilityIdentifier("debug_cancel_sending_messages_outside_device")
-        } message: { confirmingReplyModel in
+        } message: { confirmingSelection in
             Text(
                 verbatim:
-                    "\(debugMenuText(replyModel: confirmingReplyModel)) を選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、返信案を作るために \(debugMenuSendingDestinationText(replyModel: confirmingReplyModel)) へ送る。\(chatReadingMethod == .imageInput ? "読み取りの方法が「画像をモデルに渡す」のため、発言ではなく画面の画像 (画面に写っているものすべて) を送る。" : "")ほかのモデルを選び直すまで送り続ける"
+                    "\(debugMenuText(replyModel: confirmingSelection.replyModel)) で\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るよう選ぶと、この後に読む画面 (スクリーンショットからの読み取りと、取り込み) から読んだチャットの発言 (相手の発言を含む) を、\(debugMenuSendingPurposeText(translationMethod: confirmingSelection.translationMethod))を作るために \(debugMenuSendingDestinationText(replyModel: confirmingSelection.replyModel)) へ送る。\(chatReadingMethod == .imageInput ? "読み取りの方法が「画像をモデルに渡す」のため、発言ではなく画面の画像 (画面に写っているものすべて) を送る。" : "")選び直すまで送り続ける"
             )
         }
     }
@@ -838,6 +884,13 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             .accessibilityIdentifier("debug_reading_recognition")
         DebugScreenReadingStageRow(title: "翻訳", stage: diagnostics.reading.translation)
             .accessibilityIdentifier("debug_reading_translation")
+        LabeledContent {
+            // 「なし」: まだ翻訳を試していない記録と、この項目を足す前の版の記録を、どちらかの方法で試した記録と見分けるため
+            Text(verbatim: diagnostics.reading.translationMethod.map { debugMenuText(translationMethod: $0) } ?? "なし")
+        } label: {
+            Text(verbatim: "最後に翻訳を試した方法")
+        }
+        .accessibilityIdentifier("debug_reading_translation_method")
         DebugScreenReadingStageRow(title: "返信案の生成", stage: diagnostics.reading.replyGeneration)
             .accessibilityIdentifier("debug_reading_reply_generation")
         LabeledContent {
@@ -968,6 +1021,26 @@ private func debugMenuText(replyModel: ReplyModel) -> String {
         "Gemini"
     case .claude:
         "Claude"
+    }
+}
+
+/// 翻訳を作る方法を、開発者メニューに出す名前にして返す
+private func debugMenuText(translationMethod: TranslationMethod) -> String {
+    switch translationMethod {
+    case .translationFramework:
+        "Apple の Translation (返信案は上のモデル)"
+    case .replyModel:
+        "返信案を作るモデル (翻訳と返信案を 1 回で作る)"
+    }
+}
+
+/// translationMethod の方法を選んでいる時に、画面から読んだ発言を端末の外へ送って作るものを、選ぶ時の確認に出す文にして返す
+private func debugMenuSendingPurposeText(translationMethod: TranslationMethod) -> String {
+    switch translationMethod {
+    case .translationFramework:
+        "返信案"
+    case .replyModel:
+        "翻訳と返信案"
     }
 }
 

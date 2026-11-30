@@ -53,6 +53,13 @@ final class ScreenCaptureController {
     private let canGenerateReplies: @MainActor (ReplyModel) -> Bool
     /// 発言から、渡したモデルで返信の文を作る処理
     private let generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String]
+    /// 翻訳を作る方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
+    private let selectedTranslationMethod: @MainActor () -> TranslationMethod
+    /// 発言から、渡したモデルで訳文と返信案を 1 回の呼び出しで作る処理 (翻訳を作る方法が TranslationMethod.replyModel の時に使う)
+    private let generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
     /// 読み取りの方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedChatReadingMethod: @MainActor () -> ChatReadingMethod
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と訳文と、返信案を作る処理 (読み取りの方法が imageInput の時に使う)
@@ -68,17 +75,17 @@ final class ScreenCaptureController {
     private var lastImageMadeAt: Date?
     /// 今の取り込みで、最後に画像にした画面の、比べるための画素の並び (screenFingerprint)。まだ画像にしていない時は nil
     private var lastScreenFingerprint: [UInt8]?
-    /// 今の取り込みで、最後に画面を画像にした時に、返信案を作るモデルとして選ばれていたモデル。まだ画像にしていない時は nil。
+    /// 今の取り込みで、最後に画面を画像にした時に選ばれていた、翻訳を作る方法と返信案を作るモデル。まだ画像にしていない時は nil。
     /// lastScreenFingerprint と同時に書き換える
-    private var lastScreenReplyModel: ReplyModel?
+    private var lastChatReadingSelection: ChatReadingSelection?
     /// 今の取り込みで、最後に画面を画像にした時に、読み取りの方法として選ばれていた方法。まだ画像にしていない時は nil。
     /// lastScreenFingerprint と同時に書き換える
     private var lastScreenChatReadingMethod: ChatReadingMethod?
     /// 今の取り込みで、最後に翻訳を試した発言の原文。成功したか失敗したかを問わない。まだ試していない時は nil
     private var lastTriedMessageTexts: [String]?
-    /// 今の取り込みで、最後に翻訳を試した時に、返信案を作るモデルとして選ばれていたモデル。まだ試していない時は nil。
+    /// 今の取り込みで、最後に翻訳を試した時に選ばれていた、翻訳を作る方法と返信案を作るモデル。まだ試していない時は nil。
     /// lastTriedMessageTexts と同時に書き換える
-    private var lastTriedReplyModel: ReplyModel?
+    private var lastTriedReadingSelection: ChatReadingSelection?
     /// 今の取り込みで、最後に翻訳を試した時に、読み取りの方法として選ばれていた方法。まだ試していない時は nil。
     /// lastTriedMessageTexts と同時に書き換える
     private var lastTriedChatReadingMethod: ChatReadingMethod?
@@ -93,9 +100,10 @@ final class ScreenCaptureController {
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、now は今の時刻を返す処理。
-    /// recognizeTextLines・translateTexts・selectedReplyModel・canGenerateReplies・generateReplyTexts・selectedChatReadingMethod・readChatFromImage は、
-    /// 取り込んだ画面を読む時に使う処理 (simulator では翻訳と生成が動かないため、テストで差し替える)。
-    /// 返信案は、画面を読むたびに selectedReplyModel が返したモデルで、selectedChatReadingMethod が返した方法で作る。
+    /// recognizeTextLines・translateTexts・selectedReplyModel・canGenerateReplies・generateReplyTexts・selectedTranslationMethod・
+    /// generateTranslationsAndReplies・selectedChatReadingMethod・readChatFromImage は、取り込んだ画面を読む時に使う処理
+    /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
+    /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
     /// wait は指定した秒数だけ待つ処理 (テストで待たずに済ませるため)。
     /// diagnosticsFileURL に前回の記録があれば、それを diagnostics として読み込む (アプリが終了した後でも前回の記録を見られるようにするため)。
     /// latestReadingFileURL に読み取り結果が残っていれば削除する。作った時点では取り込んでいないため、残っているのは
@@ -110,6 +118,11 @@ final class ScreenCaptureController {
         selectedReplyModel: @escaping @MainActor () -> ReplyModel,
         canGenerateReplies: @escaping @MainActor (ReplyModel) -> Bool,
         generateReplyTexts: @escaping @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String],
+        selectedTranslationMethod: @escaping @MainActor () -> TranslationMethod,
+        generateTranslationsAndReplies:
+            @escaping @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+                translatedTexts: [String], replySuggestions: [ReplySuggestion]
+            ),
         selectedChatReadingMethod: @escaping @MainActor () -> ChatReadingMethod,
         readChatFromImage: @escaping @MainActor (CGImage, ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?),
         wait: @escaping @MainActor (TimeInterval) async -> Void
@@ -124,6 +137,8 @@ final class ScreenCaptureController {
         self.translateTexts = translateTexts
         self.canGenerateReplies = canGenerateReplies
         self.generateReplyTexts = generateReplyTexts
+        self.selectedTranslationMethod = selectedTranslationMethod
+        self.generateTranslationsAndReplies = generateTranslationsAndReplies
         self.selectedChatReadingMethod = selectedChatReadingMethod
         self.readChatFromImage = readChatFromImage
         diagnostics = diagnosticsFileURL.flatMap { loadScreenCaptureDiagnostics(fileURL: $0) }
@@ -230,10 +245,10 @@ final class ScreenCaptureController {
     private func forgetReadScreens() {
         lastImageMadeAt = nil
         lastScreenFingerprint = nil
-        lastScreenReplyModel = nil
+        lastChatReadingSelection = nil
         lastScreenChatReadingMethod = nil
         lastTriedMessageTexts = nil
-        lastTriedReplyModel = nil
+        lastTriedReadingSelection = nil
         lastTriedChatReadingMethod = nil
         skippedFrame = nil
     }
@@ -302,26 +317,31 @@ final class ScreenCaptureController {
             return
         }
         let fingerprint = screenFingerprint(image: image)
-        // 使えるかの判定・生成・診断の記録が同じモデルと方法を指すよう、この読み取りで使うモデルと方法をここで 1 回だけ決める
+        // 使えるかの判定・生成・診断の記録が同じモデルと方法を指すよう、この読み取りで使うモデルと翻訳を作る方法をここで 1 回だけ決める
         // (読み取りの途中で開発者メニューから選び直されても、この読み取りには効かせない)
-        let replyModel = selectedReplyModel()
+        let readingSelection = ChatReadingSelection(translationMethod: selectedTranslationMethod(), replyModel: selectedReplyModel())
         let chatReadingMethod = selectedChatReadingMethod()
         // 画素の並びを作れなかった画面 (nil) は、変わったかを比べられないため読む。
-        // 画面が同じでも、返信案を作るモデルか読み取りの方法を選び直した後は読む (選び直したもので読み直すため)
-        if let fingerprint, fingerprint == lastScreenFingerprint, replyModel == lastScreenReplyModel,
-            chatReadingMethod == lastScreenChatReadingMethod
+        // 画面が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後は読む (選び直したもので読み直すため)
+        if let fingerprint, fingerprint == lastScreenFingerprint,
+            isSameReadingChoice(
+                readingSelection: readingSelection,
+                chatReadingMethod: chatReadingMethod,
+                previousReadingSelection: lastChatReadingSelection,
+                previousChatReadingMethod: lastScreenChatReadingMethod
+            )
         {
             return
         }
         lastScreenFingerprint = fingerprint
-        lastScreenReplyModel = replyModel
+        lastChatReadingSelection = readingSelection
         lastScreenChatReadingMethod = chatReadingMethod
         readingTask = Task { [captureCount] in
             await self.readScreen(
                 image: image,
                 capturedAt: receivedAt,
                 captureCount: captureCount,
-                replyModel: replyModel,
+                readingSelection: readingSelection,
                 chatReadingMethod: chatReadingMethod
             )
             self.readingTask = nil
@@ -329,15 +349,23 @@ final class ScreenCaptureController {
     }
 
     /// 取り込んだ画面の画像 (image) から読み取り結果を作り、latestReadingFileURL に保存する。前の読み取り結果は上書きされる。
-    /// capturedAt は画面を受け取った時刻、captureCount は読み取りを始めた時の取り込みの回、replyModel は読み取りを始めた時に選ばれていた、返信案を作るモデル、
+    /// capturedAt は画面を受け取った時刻、captureCount は読み取りを始めた時の取り込みの回、
+    /// readingSelection は読み取りを始めた時に選ばれていた、翻訳を作る方法と返信案を作るモデル、
     /// chatReadingMethod は読み取りを始めた時に選ばれていた読み取りの方法。
     /// 各段 (文字の読み取り・翻訳・返信案の生成・保存) の成功と失敗を診断の記録に残す。
     /// 次の時は翻訳へ進まず、保存してある読み取り結果をそのまま残す: 画面に Poppo のキーボードが出している読み取り結果が映っている、
-    /// 発言が 1 つも無い、発言・返信案を作るモデル・読み取りの方法のすべてが前に翻訳を試した時と同じ。
-    /// 画像をモデルに直接渡す方法でも、この 3 つの判定は Vision で読んだ文字で行う (キーボードを映した画面と、発言の変わらない画面を、
+    /// 発言が 1 つも無い、発言・返信案を作るモデル・翻訳を作る方法・読み取りの方法のすべてが前に翻訳を試した時と同じ。
+    /// 画像をモデルに直接渡す方法でも、この判定は Vision で読んだ文字で行う (キーボードを映した画面と、発言の変わらない画面を、
     /// 映像のたびにモデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)
-    private func readScreen(image: CGImage, capturedAt: Date, captureCount: Int, replyModel: ReplyModel, chatReadingMethod: ChatReadingMethod) async {
+    private func readScreen(
+        image: CGImage,
+        capturedAt: Date,
+        captureCount: Int,
+        readingSelection: ChatReadingSelection,
+        chatReadingMethod: ChatReadingMethod
+    ) async {
+        let replyModel = readingSelection.replyModel
         let lines: [RecognizedTextLine]
         do {
             lines = try await recognizeTextLines(image)
@@ -346,7 +374,7 @@ final class ScreenCaptureController {
                 // 文字を読めなかった画面は「読んだ画面」として覚えない。同じ画面の映像が次に届いた時に読み直せるようにする
                 // (画面が変わらず映像が届かない間は読み直さない)
                 lastScreenFingerprint = nil
-                lastScreenReplyModel = nil
+                lastChatReadingSelection = nil
                 lastScreenChatReadingMethod = nil
             }
             recordReading(captureCount: captureCount) {
@@ -374,10 +402,15 @@ final class ScreenCaptureController {
             }
             return
         }
-        // 発言が同じでも、返信案を作るモデルか読み取りの方法を選び直した後は読み直す (選び直したもので読み直すため)
+        // 発言が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後は読み直す (選び直したもので読み直すため)
         guard
-            extractedMessages.map(\.text) != lastTriedMessageTexts || replyModel != lastTriedReplyModel
-                || chatReadingMethod != lastTriedChatReadingMethod
+            extractedMessages.map(\.text) != lastTriedMessageTexts
+                || !isSameReadingChoice(
+                    readingSelection: readingSelection,
+                    chatReadingMethod: chatReadingMethod,
+                    previousReadingSelection: lastTriedReadingSelection,
+                    previousChatReadingMethod: lastTriedChatReadingMethod
+                )
         else {
             recordReading(captureCount: captureCount) {
                 $0.recognition.recordSuccess(date: now())
@@ -387,17 +420,27 @@ final class ScreenCaptureController {
         }
         // 翻訳に失敗した発言も「試した」として覚える。同じ画面が映っている間、失敗する翻訳を 2 秒ごとに繰り返さないため
         lastTriedMessageTexts = extractedMessages.map(\.text)
-        lastTriedReplyModel = replyModel
+        lastTriedReadingSelection = readingSelection
         lastTriedChatReadingMethod = chatReadingMethod
         recordReading(captureCount: captureCount) {
             $0.recognition.recordSuccess(date: now())
             $0.chatReadingMethod = chatReadingMethod
+            // 画像をモデルに渡す方法では翻訳を作る方法を使わないため、前に文字を読む方法で試した方法を、成功と失敗のどちらでも残さない
+            if chatReadingMethod == .imageInput {
+                $0.translationMethod = nil
+            }
         }
 
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
         switch chatReadingMethod {
         case .textRecognition:
-            guard let textRecognitionReading = await readScreenByTextRecognition(lines: lines, captureCount: captureCount, replyModel: replyModel)
+            guard
+                let textRecognitionReading = await readScreenByTextRecognition(
+                    lines: lines,
+                    captureCount: captureCount,
+                    replyModel: replyModel,
+                    translationMethod: readingSelection.translationMethod
+                )
             else {
                 return
             }
@@ -430,55 +473,88 @@ final class ScreenCaptureController {
         }
     }
 
-    /// 画面から読んだ行 (lines) から、Translation と返信案を作るモデル (replyModel) で、発言ごとの翻訳と返信案を作って返す
-    /// (読み取りの方法が textRecognition の時)。captureCount は読み取りを始めた時の取り込みの回。
-    /// 翻訳と返信案の生成の段の成功と失敗を診断の記録に残す。翻訳できなかった時は nil を返す
+    /// 画面から読んだ行 (lines) から、translationMethod の方法 (Translation か、返信案を作るモデルで 1 回) と
+    /// 返信案を作るモデル (replyModel) で、発言ごとの翻訳と返信案を作って返す (読み取りの方法が textRecognition の時)。
+    /// captureCount は読み取りを始めた時の取り込みの回。
+    /// 翻訳と返信案の生成の段の成功と失敗と、翻訳を試した方法を診断の記録に残す。翻訳できなかった時は nil を返す
     private func readScreenByTextRecognition(
         lines: [RecognizedTextLine],
         captureCount: Int,
-        replyModel: ReplyModel
+        replyModel: ReplyModel,
+        translationMethod: TranslationMethod
     ) async -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])? {
+        recordReading(captureCount: captureCount) { $0.translationMethod = translationMethod }
         // readChat は返信案を作れなかった理由を返さない (翻訳だけを返す) ため、渡す処理の中で理由を覚える
         var didTranslateMessages = false
         var replyGenerationFailureDescription: String?
         let isReplyGenerationAvailable = self.canGenerateReplies(replyModel)
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
         do {
-            reading = try await readChat(
-                lines: lines,
-                translateTexts: { texts in
-                    guard didTranslateMessages else {
-                        didTranslateMessages = true
-                        let translatedTexts = try await self.translateTexts(texts)
-                        // 翻訳の成功は、返信案の生成を待たずにここで記録する。返信案の生成が返ってこない時に、
-                        // 診断の記録が「翻訳は成功、返信案の生成は結果なし」になり、止まった段を見分けられるようにするため。
-                        // 訳文の数が合わない時は、readChat が翻訳の失敗 (incompleteTranslation) にするため、成功にしない
-                        if translatedTexts.count == texts.count {
-                            self.recordReading(captureCount: captureCount) { $0.translation.recordSuccess(date: self.now()) }
+            switch translationMethod {
+            case .translationFramework:
+                reading = try await readChat(
+                    lines: lines,
+                    translateTexts: { texts in
+                        guard didTranslateMessages else {
+                            didTranslateMessages = true
+                            let translatedTexts = try await self.translateTexts(texts)
+                            // 翻訳の成功は、返信案の生成を待たずにここで記録する。返信案の生成が返ってこない時に、
+                            // 診断の記録が「翻訳は成功、返信案の生成は結果なし」になり、止まった段を見分けられるようにするため。
+                            // 訳文の数が合わない時は、readChat が翻訳の失敗 (incompleteTranslation) にするため、成功にしない
+                            if translatedTexts.count == texts.count {
+                                self.recordReading(captureCount: captureCount) { $0.translation.recordSuccess(date: self.now()) }
+                            }
+                            return translatedTexts
                         }
-                        return translatedTexts
+                        // readChat の 2 回目の翻訳は、返信の文の意味を作る翻訳で、返信案の生成の段に入る
+                        do {
+                            return try await self.translateTexts(texts)
+                        } catch {
+                            replyGenerationFailureDescription = screenReadingFailureDescription(error: error)
+                            throw error
+                        }
+                    },
+                    replyModel: replyModel,
+                    canGenerateReplies: { _ in isReplyGenerationAvailable },
+                    generateReplyTexts: { messages, replyModel in
+                        do {
+                            return try await self.generateReplyTexts(messages, replyModel)
+                        } catch {
+                            replyGenerationFailureDescription = screenReadingFailureDescription(error: error)
+                            throw error
+                        }
                     }
-                    // readChat の 2 回目の翻訳は、返信の文の意味を作る翻訳で、返信案の生成の段に入る
-                    do {
-                        return try await self.translateTexts(texts)
-                    } catch {
-                        replyGenerationFailureDescription = screenReadingFailureDescription(error: error)
-                        throw error
-                    }
-                },
-                replyModel: replyModel,
-                canGenerateReplies: { _ in isReplyGenerationAvailable },
-                generateReplyTexts: { messages, replyModel in
-                    do {
-                        return try await self.generateReplyTexts(messages, replyModel)
-                    } catch {
-                        replyGenerationFailureDescription = screenReadingFailureDescription(error: error)
-                        throw error
-                    }
-                }
-            )
+                )
+            case .replyModel:
+                // 訳文と返信案を 1 回の呼び出しで作るため、呼び出しの失敗と訳文の数が合わない時は翻訳の段の失敗に数え、
+                // 成功した時に翻訳の段の成功を記録する (返信案の段は、下で返信案があるかで記録する)
+                reading = try await readChatWithReplyModel(
+                    lines: lines,
+                    replyModel: replyModel,
+                    canGenerateReplies: { _ in isReplyGenerationAvailable },
+                    generateTranslationsAndReplies: { try await self.generateTranslationsAndReplies($0, $1) }
+                )
+                recordReading(captureCount: captureCount) { $0.translation.recordSuccess(date: now()) }
+            }
         } catch ChatReadingError.untranslatableLanguage {
             recordReading(captureCount: captureCount) { $0.untranslatableCount += 1 }
+            return nil
+        } catch ChatReadingError.translationModelUnavailable {
+            // モデルを呼んでいないため、読んだ画面と試した発言の記録を消す。API キーの保存などで使えるようにした後に、
+            // 画面が同じでも次の映像で読み直せるようにするため (文字の読み取りに失敗した時と同じ扱い)
+            // 取り込みが終わった後や次の取り込みの記録は消さない (次の取り込みで読んだ画面を忘れないため)
+            if isCapturing(captureCount: captureCount) {
+                lastTriedMessageTexts = nil
+                lastScreenFingerprint = nil
+                lastChatReadingSelection = nil
+                lastScreenChatReadingMethod = nil
+            }
+            recordReading(captureCount: captureCount) {
+                $0.translation.recordFailure(
+                    date: now(),
+                    failureDescription: screenReadingFailureDescription(error: ChatReadingError.translationModelUnavailable)
+                )
+            }
             return nil
         } catch {
             recordReading(captureCount: captureCount) {
@@ -601,5 +677,28 @@ final class ScreenCaptureController {
         // 診断の記録は確認のための補助なので、保存に失敗しても取り込みは続ける。画面には保存前の値 (diagnostics) が出る
         try? save(screenCaptureDiagnostics: diagnostics, fileURL: diagnosticsFileURL)
         savedLastFrameReceivedAt = diagnostics.lastFrameReceivedAt
+    }
+}
+
+/// 取り込んだ画面を読む時に選ばれていたもの (readingSelection と chatReadingMethod) が、前に読んだ時に選ばれていたもの
+/// (previousReadingSelection と previousChatReadingMethod。まだ読んでいない時は nil) と同じ読み方になるかを返す。
+/// 画像をモデルに渡す方法 (imageInput) では翻訳を作る方法を使わないため、翻訳を作る方法の違いは比べない
+/// (使わない選択を変えただけで、同じ画面の画像をもう一度モデルへ送らないため)
+func isSameReadingChoice(
+    readingSelection: ChatReadingSelection,
+    chatReadingMethod: ChatReadingMethod,
+    previousReadingSelection: ChatReadingSelection?,
+    previousChatReadingMethod: ChatReadingMethod?
+) -> Bool {
+    guard let previousReadingSelection, chatReadingMethod == previousChatReadingMethod,
+        readingSelection.replyModel == previousReadingSelection.replyModel
+    else {
+        return false
+    }
+    switch chatReadingMethod {
+    case .textRecognition:
+        return readingSelection.translationMethod == previousReadingSelection.translationMethod
+    case .imageInput:
+        return true
     }
 }
