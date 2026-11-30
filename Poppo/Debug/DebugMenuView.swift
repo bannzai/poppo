@@ -154,7 +154,8 @@ struct DebugMenuView: View {
         if needsSendingConfirmation(
             selectingTranslationMethod: selection.translationMethod,
             selectingReplyModel: selection.replyModel,
-            currentTranslationMethod: translationMethod,
+            // 画像をモデルに渡す方法では翻訳を作る方法を使わず、送るもの (画面の画像) は変わらないため、翻訳を作る方法の変更だけでは確認を出さない
+            currentTranslationMethod: chatReadingMethod == .imageInput ? selection.translationMethod : translationMethod,
             currentReplyModel: replyModel
         ) {
             selectionWaitingForSendingConfirmation = selection
@@ -275,7 +276,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "翻訳を作る方法")
             } footer: {
-                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の翻訳を、選んだ方法で作る。アプリを起動し直しても選んだままになる。「返信案を作るモデル」を選ぶと、上で選んだモデルが翻訳と返信案 (文とその意味) を 1 回の呼び出しで作る。そのモデルが使えない時は Translation に切り替えず、読み取りを失敗にする。呼び出しが失敗した時は、翻訳も返信案も出ない。端末の外へ送るモデルを選んでいる時にこの方法を選ぶと、翻訳のためにも発言を送るため、確認が出る")
+                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) の翻訳を、選んだ方法で作る (下の「読み取りの方法」で画像を選んでいる時は使わない)。アプリを起動し直しても選んだままになる。「返信案を作るモデル」を選ぶと、上で選んだモデルが翻訳と返信案 (文とその意味) を 1 回の呼び出しで作る。そのモデルが使えない時は Translation に切り替えず、読み取りを失敗にする。呼び出しが失敗した時は、翻訳も返信案も出ない。端末の外へ送るモデルを選んでいる時にこの方法を選ぶと、翻訳のためにも発言を送るため、確認が出る")
             }
             Section {
                 ForEach(ChatReadingMethod.allCases, id: \.self) { selectableChatReadingMethod in

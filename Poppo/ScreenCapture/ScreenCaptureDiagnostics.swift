@@ -48,7 +48,8 @@ struct ScreenReadingDiagnostics: Codable, Equatable {
     /// 翻訳の段 (読んだ発言を利用者の言語に訳す)。翻訳をモデルで作る方法では、翻訳と返信の文の生成を 1 回の呼び出しで行い、その呼び出しの結果をこの段に数える
     var translation = ScreenReadingStageDiagnostics()
     /// 最後に翻訳を試した時に、翻訳を作る方法として選ばれていた方法。
-    /// まだ 1 回も試していない時と、この項目を足す前の版が保存した記録では nil
+    /// まだ 1 回も試していない時、最後の翻訳が画像をモデルに渡す方法 (翻訳を作る方法を使わない) だった時と、
+    /// この項目を足す前の版が保存した記録では nil
     var translationMethod: TranslationMethod?
     /// 返信案の生成の段 (返信の文を作り、その意味を訳す)。選ばれているモデルが使えない時は失敗として数える
     var replyGeneration = ScreenReadingStageDiagnostics()

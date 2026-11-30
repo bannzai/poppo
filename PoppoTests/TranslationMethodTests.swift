@@ -115,3 +115,56 @@ private func makeEmptyUserDefaults() throws -> UserDefaults {
         ) == false
     )
 }
+
+/// 文字を読む方法では、翻訳を作る方法・返信案を作るモデル・読み取りの方法のどれかが前と違えば、別の読み方として扱うこと
+@Test func readingChoiceDiffersWhenTranslationMethodChangesWithTextRecognition() {
+    let previous = ChatReadingSelection(translationMethod: .translationFramework, replyModel: .onDevice)
+    #expect(
+        isSameReadingChoice(
+            readingSelection: previous, chatReadingMethod: .textRecognition,
+            previousReadingSelection: previous, previousChatReadingMethod: .textRecognition
+        ) == true
+    )
+    #expect(
+        isSameReadingChoice(
+            readingSelection: ChatReadingSelection(translationMethod: .replyModel, replyModel: .onDevice), chatReadingMethod: .textRecognition,
+            previousReadingSelection: previous, previousChatReadingMethod: .textRecognition
+        ) == false
+    )
+    #expect(
+        isSameReadingChoice(
+            readingSelection: ChatReadingSelection(translationMethod: .translationFramework, replyModel: .claude), chatReadingMethod: .textRecognition,
+            previousReadingSelection: previous, previousChatReadingMethod: .textRecognition
+        ) == false
+    )
+    #expect(
+        isSameReadingChoice(
+            readingSelection: previous, chatReadingMethod: .imageInput,
+            previousReadingSelection: previous, previousChatReadingMethod: .textRecognition
+        ) == false
+    )
+    #expect(
+        isSameReadingChoice(
+            readingSelection: previous, chatReadingMethod: .textRecognition,
+            previousReadingSelection: nil, previousChatReadingMethod: nil
+        ) == false
+    )
+}
+
+/// 画像をモデルに渡す方法では、翻訳を作る方法だけが違っても同じ読み方として扱い (使わない選択のため)、
+/// 返信案を作るモデルが違えば別の読み方として扱うこと
+@Test func readingChoiceIgnoresTranslationMethodWithImageInput() {
+    let previous = ChatReadingSelection(translationMethod: .translationFramework, replyModel: .claude)
+    #expect(
+        isSameReadingChoice(
+            readingSelection: ChatReadingSelection(translationMethod: .replyModel, replyModel: .claude), chatReadingMethod: .imageInput,
+            previousReadingSelection: previous, previousChatReadingMethod: .imageInput
+        ) == true
+    )
+    #expect(
+        isSameReadingChoice(
+            readingSelection: ChatReadingSelection(translationMethod: .translationFramework, replyModel: .openAI), chatReadingMethod: .imageInput,
+            previousReadingSelection: previous, previousChatReadingMethod: .imageInput
+        ) == false
+    )
+}

@@ -1947,3 +1947,66 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
 
     #expect(reader.imageInputReplyModels.count == expectedCallCount)
 }
+
+/// 読み取りの方法が画像で、翻訳を作る方法が「返信案を作るモデル」の時は、訳文と返信案を 1 回で作る処理を呼ばずに画像の読み取りを使い、
+/// 診断の記録の翻訳を作る方法を残さないこと (前に文字を読む方法で試した方法も消す)。
+/// 画像の方法のまま翻訳を作る方法だけを選び直しても、同じ画面をモデルへ送り直さないこと
+@Test func screenReadingWithImageInputIgnoresTranslationMethod() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.selectedTranslationMethod = .replyModel
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(controller.diagnostics?.reading.translationMethod == .replyModel)
+
+    reader.chatReadingMethod = .imageInput
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.translationsAndRepliesModels == [.onDevice])
+    #expect(reader.imageInputReplyModels == [.onDevice])
+    #expect(controller.diagnostics?.reading.translationMethod == nil)
+
+    reader.selectedTranslationMethod = .translationFramework
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.imageInputReplyModels == [.onDevice])
+    #expect(reader.translationCallCount == 0)
+}
+
+/// 翻訳を作る方法がモデルで、選ばれているモデルが使えなかった時は、同じ発言の画面でも次の映像で読み直すこと
+/// (API キーの保存などで使えるようにした後に、画面を変えずに読めるようにするため)
+@Test func screenReadingRetriesSameMessagesWhenTranslationModelIsUnavailable() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.selectedTranslationMethod = .replyModel
+    reader.selectedReplyModel = .openAI
+    reader.availableReplyModels = [.onDevice]
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.availableReplyModels = [.onDevice, .openAI]
+    // 画面の絵は違うが、読んだ発言は同じ
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.8))
+
+    #expect(reader.translationsAndRepliesModels == [.openAI])
+    #expect(controller.diagnostics?.reading.translation.failureCount == 1)
+    #expect(controller.diagnostics?.reading.translation.successCount == 1)
+}

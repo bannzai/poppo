@@ -321,8 +321,13 @@ final class ScreenCaptureController {
         let chatReadingMethod = selectedChatReadingMethod()
         // 画素の並びを作れなかった画面 (nil) は、変わったかを比べられないため読む。
         // 画面が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後は読む (選び直したもので読み直すため)
-        if let fingerprint, fingerprint == lastScreenFingerprint, readingSelection == lastChatReadingSelection,
-            chatReadingMethod == lastScreenChatReadingMethod
+        if let fingerprint, fingerprint == lastScreenFingerprint,
+            isSameReadingChoice(
+                readingSelection: readingSelection,
+                chatReadingMethod: chatReadingMethod,
+                previousReadingSelection: lastChatReadingSelection,
+                previousChatReadingMethod: lastScreenChatReadingMethod
+            )
         {
             return
         }
@@ -397,8 +402,13 @@ final class ScreenCaptureController {
         }
         // 発言が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後は読み直す (選び直したもので読み直すため)
         guard
-            extractedMessages.map(\.text) != lastTriedMessageTexts || readingSelection != lastTriedReadingSelection
-                || chatReadingMethod != lastTriedChatReadingMethod
+            extractedMessages.map(\.text) != lastTriedMessageTexts
+                || !isSameReadingChoice(
+                    readingSelection: readingSelection,
+                    chatReadingMethod: chatReadingMethod,
+                    previousReadingSelection: lastTriedReadingSelection,
+                    previousChatReadingMethod: lastTriedChatReadingMethod
+                )
         else {
             recordReading(captureCount: captureCount) {
                 $0.recognition.recordSuccess(date: now())
@@ -522,6 +532,17 @@ final class ScreenCaptureController {
         } catch ChatReadingError.untranslatableLanguage {
             recordReading(captureCount: captureCount) { $0.untranslatableCount += 1 }
             return nil
+        } catch ChatReadingError.translationModelUnavailable {
+            // モデルを呼んでいないため、試した発言の記録を消す。API キーの保存などで使えるようにした後に、
+            // 同じ画面のまま読み直せるようにするため (画像をモデルに渡す方法の modelCannotReadImage と同じ扱い)
+            lastTriedMessageTexts = nil
+            recordReading(captureCount: captureCount) {
+                $0.translation.recordFailure(
+                    date: now(),
+                    failureDescription: screenReadingFailureDescription(error: ChatReadingError.translationModelUnavailable)
+                )
+            }
+            return nil
         } catch {
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
@@ -579,6 +600,8 @@ final class ScreenCaptureController {
         }
         recordReading(captureCount: captureCount) {
             $0.translation.recordSuccess(date: now())
+            // 画像をモデルに渡す方法では翻訳を作る方法を使わないため、前に文字を読む方法で試した方法を残さない
+            $0.translationMethod = nil
             $0.replyGenerationModel = replyModel
             if reading.replySuggestions.isEmpty {
                 $0.replyGeneration.recordFailure(
@@ -643,5 +666,28 @@ final class ScreenCaptureController {
         // 診断の記録は確認のための補助なので、保存に失敗しても取り込みは続ける。画面には保存前の値 (diagnostics) が出る
         try? save(screenCaptureDiagnostics: diagnostics, fileURL: diagnosticsFileURL)
         savedLastFrameReceivedAt = diagnostics.lastFrameReceivedAt
+    }
+}
+
+/// 取り込んだ画面を読む時に選ばれていたもの (readingSelection と chatReadingMethod) が、前に読んだ時に選ばれていたもの
+/// (previousReadingSelection と previousChatReadingMethod。まだ読んでいない時は nil) と同じ読み方になるかを返す。
+/// 画像をモデルに渡す方法 (imageInput) では翻訳を作る方法を使わないため、翻訳を作る方法の違いは比べない
+/// (使わない選択を変えただけで、同じ画面の画像をもう一度モデルへ送らないため)
+func isSameReadingChoice(
+    readingSelection: ChatReadingSelection,
+    chatReadingMethod: ChatReadingMethod,
+    previousReadingSelection: ChatReadingSelection?,
+    previousChatReadingMethod: ChatReadingMethod?
+) -> Bool {
+    guard let previousReadingSelection, chatReadingMethod == previousChatReadingMethod,
+        readingSelection.replyModel == previousReadingSelection.replyModel
+    else {
+        return false
+    }
+    switch chatReadingMethod {
+    case .textRecognition:
+        return readingSelection.translationMethod == previousReadingSelection.translationMethod
+    case .imageInput:
+        return true
     }
 }
