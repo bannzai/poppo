@@ -78,11 +78,11 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
     #expect(comparison.keyboardTextLines.isEmpty, replayedText)
 }
 
-/// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その発言が翻訳に渡されること。
+/// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。
 /// 後の画面の映像は、前の画面を画像にしてから 2 秒経つ前に届くため見送られ、動画の終わりで読まれる (見送った映像を読む流れを通す)
 @Test(.timeLimit(.minutes(1)))
 func sampleChatVideoReplayReadsEachScreenOnce() async throws {
-    // 拡張子 mp4: AVURLAsset は拡張子からファイルの種類を決め、json の拡張子 (temporaryFileURL) では「Cannot Open」で開けないため
+    // 拡張子 mp4: json の拡張子 (temporaryFileURL) の動画は、AVURLAsset で読むと「AVFoundationErrorDomain -11828: Cannot Open」になったため (CI の実測: https://github.com/bannzai/poppo/actions/runs/46363751622 )
     let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try await writeDebugSampleChatVideo(fileURL: videoFileURL)
 
@@ -91,9 +91,10 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     #expect(result.diagnostics?.stopReason == nil)
     #expect(result.translatedMessageTexts.count == DebugSampleChat.allCases.count)
     for (texts, sampleChat) in zip(result.translatedMessageTexts, DebugSampleChat.allCases) {
-        #expect(texts.count == sampleChat.messages.count)
-        for (text, message) in zip(texts, sampleChat.messages) {
-            #expect(text.contains(message.body))
+        // 発言の分け方 (名前と時刻の見出しを別の発言にするか) は extractMessages(lines:) が決め、このテストの対象でないため、
+        // 1 回の読み取りで翻訳に渡された原文のどれかに、その画面の発言の本文が入っていることだけを確かめる
+        for message in sampleChat.messages {
+            #expect(texts.contains { $0.contains(message.body) }, "\(texts)")
         }
     }
 }
