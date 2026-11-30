@@ -476,3 +476,37 @@ func readChatWithReplyModelThrowsIncompleteTranslationWhenTranslationCountDiffer
     }
     #expect(calledOperations == ["generateTranslationsAndReplies"])
 }
+
+/// 翻訳をモデルで作る時に、訳文の数が合っていても空 (空白だけ) の訳文があれば、一部だけを返さずに incompleteTranslation を投げること
+@Test(arguments: [["今日空いてる?", ""], ["  ", "うん、お昼の後なら"]])
+func readChatWithReplyModelThrowsIncompleteTranslationWhenTranslationIsEmpty(translatedTexts: [String]) async {
+    await #expect(throws: ChatReadingError.incompleteTranslation) {
+        _ = try await readChatWithReplyModel(
+            lines: recognizedChatLines,
+            replyModel: .onDevice,
+            canGenerateReplies: { _ in true },
+            generateTranslationsAndReplies: { _, _ in (translatedTexts, [ReplySuggestion(text: "Great", meaning: "いいね")]) }
+        )
+    }
+}
+
+/// 翻訳をモデルで作る時に、文が空 (空白だけ) の返信案は除き、文のある返信案は残すこと
+@Test func readChatWithReplyModelDropsReplySuggestionsWithEmptyText() async throws {
+    #expect(
+        try await readChatWithReplyModel(
+        lines: recognizedChatLines,
+        replyModel: .onDevice,
+        canGenerateReplies: { _ in true },
+        generateTranslationsAndReplies: { _, _ in
+            (
+                ["今日空いてる?", "うん、お昼の後なら"],
+                [
+                    ReplySuggestion(text: "Great", meaning: "いいね"),
+                    ReplySuggestion(text: " ", meaning: "空"),
+                    ReplySuggestion(text: "", meaning: "空"),
+                ]
+            )
+        }
+    ).replySuggestions.map(\.text) == ["Great"]
+    )
+}

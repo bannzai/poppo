@@ -71,7 +71,7 @@ func readChat(
 /// canGenerateReplies に replyModel を渡して false が返った時は、ほかのモデルにも Translation にも切り替えずに
 /// ChatReadingError.translationModelUnavailable を投げる (どの方法が作った翻訳かが分からなくなるため)。
 /// 発言を読み取れない時は ChatReadingError.noMessages を、訳文の数が発言の数と合わない時は ChatReadingError.incompleteTranslation を
-/// (一部だけを出さない。documents/DIRECTION.md の 2026-11-17 の行)、generateTranslationsAndReplies が投げたエラーはそのまま投げる。
+/// (一部だけを出さない。documents/DIRECTION.md の 2026-11-17 の行。空の訳文がある時も同じ)、文が空の返信案は除き、generateTranslationsAndReplies が投げたエラーはそのまま投げる。
 /// 1 回の呼び出しのため、呼び出しが失敗すると翻訳も返信案も返らない
 func readChatWithReplyModel(
     lines: [RecognizedTextLine],
@@ -89,11 +89,15 @@ func readChatWithReplyModel(
         throw ChatReadingError.translationModelUnavailable
     }
     let generated = try await generateTranslationsAndReplies(extractedMessages, replyModel)
-    guard generated.translatedTexts.count == extractedMessages.count else {
+    // 訳文が空 (空白だけ) の発言があれば、数が合っていても一部だけを訳した結果として扱う (画像をモデルに渡す方法と同じく、空の訳文を出さない)
+    guard generated.translatedTexts.count == extractedMessages.count,
+        generated.translatedTexts.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    else {
         throw ChatReadingError.incompleteTranslation
     }
     return (
         zip(extractedMessages, generated.translatedTexts).map { TranslatedMessage(originalText: $0.text, translatedText: $1) },
-        generated.replySuggestions
+        // 文が空の返信案は、選んでも入力欄に何も入らないため除く (画像をモデルに渡す方法と同じ)
+        generated.replySuggestions.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     )
 }

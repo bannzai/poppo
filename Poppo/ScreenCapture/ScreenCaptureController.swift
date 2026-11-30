@@ -538,7 +538,8 @@ final class ScreenCaptureController {
             return nil
         } catch ChatReadingError.translationModelUnavailable {
             // モデルを呼んでいないため、試した発言の記録を消す。API キーの保存などで使えるようにした後に、
-            // 同じ画面のまま読み直せるようにするため (画像をモデルに渡す方法の modelCannotReadImage と同じ扱い)
+            // 発言が同じで絵が変わった画面を読み直せるようにするため (画素まで同じ画面は handleFrame の比較で読まない。
+            // 画像をモデルに渡す方法の modelCannotReadImage と同じ扱い)
             lastTriedMessageTexts = nil
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
