@@ -49,14 +49,19 @@ nonisolated func videoRequestOptions(progress: @escaping @Sendable (Double) -> V
     return try await generator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
 }
 
-/// 動画 (asset) の始まりから seconds 秒の場面を画像にし、写っている文字を行ごとに読んで返す。
-/// 画像にできない時は ChatReadingError.imageUnavailable を、ほかは recognizeTextLines(image:) と同じエラーを投げる
-func recognizeTextLines(videoAsset: AVURLAsset, seconds: Double) async throws -> [RecognizedTextLine] {
+/// 動画 (asset) の始まりから seconds 秒の場面を、読み取りに渡す画像にして返す。画像にできない時は ChatReadingError.imageUnavailable を投げる
+func videoFrameImageForReading(videoAsset: AVURLAsset, seconds: Double) async throws -> CGImage {
     // .zero: 動画の大きさのまま読む (縮めると小さい文字を読めなくなるため)
     guard let image = try? await videoFrameImage(asset: videoAsset, seconds: seconds, maximumSize: .zero) else {
         throw ChatReadingError.imageUnavailable
     }
-    return try await recognizeTextLines(image: image)
+    return image
+}
+
+/// 動画 (asset) の始まりから seconds 秒の場面を画像にし、写っている文字を行ごとに読んで返す。
+/// 画像にできない時は ChatReadingError.imageUnavailable を、ほかは recognizeTextLines(image:) と同じエラーを投げる
+func recognizeTextLines(videoAsset: AVURLAsset, seconds: Double) async throws -> [RecognizedTextLine] {
+    try await recognizeTextLines(image: try await videoFrameImageForReading(videoAsset: videoAsset, seconds: seconds))
 }
 
 /// 動画の長さ (durationSeconds。AVFoundation が返した秒) が、場面を選べる長さなら、その長さを返す。
@@ -197,7 +202,12 @@ struct VideoFrameSelectionView: View {
                         ChatReadingView(
                             screenshot: video,
                             recognizeTextLines: { [selectedSeconds] in try await recognizeTextLines(videoAsset: asset, seconds: selectedSeconds) },
-                            readChatContent: { try await readChat(lines: $0) }
+                            readChatContent: { [selectedSeconds] lines in
+                                try await readChat(
+                                    lines: lines,
+                                    loadImage: { try await videoFrameImageForReading(videoAsset: asset, seconds: selectedSeconds) }
+                                )
+                            }
                         )
                     } label: {
                         // ja: この場面を読み取る

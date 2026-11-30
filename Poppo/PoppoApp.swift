@@ -46,6 +46,8 @@ func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnostics
         selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
         canGenerateReplies: { canGenerateReplies(replyModel: $0) },
         generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
+        selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
+        readChatFromImage: { try await readChatWithSelectedChoices(image: $0, replyModel: $1) },
         wait: { try? await Task.sleep(for: .seconds($0)) }
     )
 }

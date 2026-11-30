@@ -405,7 +405,7 @@ struct ScreenshotGridCell: View {
                         ChatReadingView(
                             screenshot: screenshot,
                             recognizeTextLines: { try await recognizeTextLines(screenshot: screenshot) },
-                            readChatContent: { try await readChat(lines: $0) }
+                            readChatContent: { try await readChat(lines: $0, loadImage: { try await screenshotImage(screenshot: screenshot) }) }
                         )
                     }
                 } label: {
