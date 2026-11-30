@@ -133,3 +133,44 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
 @Test func replyPromptIsEmptyWithoutMessages() {
     #expect(replyPrompt(messages: []) == "")
 }
+
+/// 翻訳と返信の文を 1 回で作る時の指示の文は、返信の文の指示 (相手との関係を含む) に続けて、発言を訳す先の言語の英語の名前で指定し、
+/// 発言ごとに 1 つずつ同じ順に訳すこと・話し手の印を訳文に入れないこと・既に訳す先の言語の発言はそのまま写すこと・
+/// 返信の文の意味を訳す先の言語で書くことを求めること
+@Test func translationAndReplyInstructionsAppendTranslationRequestInTargetLanguage() {
+    #expect(
+        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .coworker)
+            == replyInstructions(chatPartnerRelationship: .coworker) + "\n" + """
+                Also translate every chat line into Japanese, one translation for each line, in the same order as the chat. \
+                Do not include the "Me:" or "Them:" label in the translations. \
+                If a line is already written in Japanese, copy it as it is. \
+                For each reply, also write what the reply means in Japanese.
+                """
+    )
+}
+
+/// 訳す先の言語が違えば、指示の文で指定する言語の名前も変わること (選んだ言語へ訳させるため)
+@Test func translationAndReplyInstructionsNameEachTargetLanguage() {
+    #expect(
+        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "fr"), chatPartnerRelationship: nil)
+            .contains("Also translate every chat line into French,")
+    )
+}
+
+/// モデルが返した JSON (出力の形 GeneratedTranslationsAndReplies) から、訳文を返った順に、返信案を文と意味の組にして取り出すこと
+@Test func translatedTextsAndReplySuggestionsAreReadFromModelOutput() throws {
+    let extracted = translatedTextsAndReplySuggestions(
+        generated: try GeneratedTranslationsAndReplies(
+            GeneratedContent(
+                json: #"""
+                    {"translations":["今日空いてる?","うん、お昼の後なら"],
+                     "replies":[{"text":"Great","meaning":"いいね"},{"text":"See you","meaning":"またね"},{"text":"Maybe","meaning":"たぶん"}]}
+                    """#
+            )
+        )
+    )
+
+    #expect(extracted.translatedTexts == ["今日空いてる?", "うん、お昼の後なら"])
+    #expect(extracted.replySuggestions.map(\.text) == ["Great", "See you", "Maybe"])
+    #expect(extracted.replySuggestions.map(\.meaning) == ["いいね", "またね", "たぶん"])
+}

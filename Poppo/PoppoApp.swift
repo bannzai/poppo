@@ -19,7 +19,7 @@ struct PoppoApp: App {
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 本物を使う (返信案は、選ばれているモデルで作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所
+/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所
 func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnosticsFileURL: URL?) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
@@ -33,6 +33,8 @@ func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnostics
         selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
         canGenerateReplies: { canGenerateReplies(replyModel: $0) },
         generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
+        selectedTranslationMethod: { selectedTranslationMethod(userDefaults: .standard) },
+        generateTranslationsAndReplies: { try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(messages: $0, replyModel: $1) },
         wait: { try? await Task.sleep(for: .seconds($0)) }
     )
 }

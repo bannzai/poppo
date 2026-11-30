@@ -88,3 +88,44 @@ func generateReplyTextsForSelectedRelationship(messages: [ExtractedMessage], rep
         generate: { try await generateReplyTexts(messages: $0, replyModel: replyModel, chatPartnerRelationship: $1) }
     )
 }
+
+/// 発言 (messages) の訳文と返信案を、訳す先として選ばれている言語 (selectedTargetLanguage(userDefaults:preferredLanguages:)) と
+/// 相手との関係として選ばれているもの (selectedChatPartnerRelationship(userDefaults:)。nil は未選択) を generate に渡して作って返す。
+/// generate は、発言・訳す先の言語・相手との関係を受け取って訳文と返信案を返す処理
+/// (本物は generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:))。
+/// 訳す文が無い (どの発言も訳す先の言語で書かれている)・原文の言語を判定できない時は、generate を呼ばずに
+/// ChatReadingError.untranslatableLanguage を投げる (Translation で訳す時 (translateForeignTexts) と同じ時に訳さず、
+/// 取り込みの間に利用者の言語のチャットを読むたびにモデルを呼ばないため)
+func generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
+    messages: [ExtractedMessage],
+    userDefaults: UserDefaults,
+    preferredLanguages: [String],
+    generate: (_ messages: [ExtractedMessage], _ targetLanguage: Locale.Language, _ chatPartnerRelationship: ChatPartnerRelationship?)
+        async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion])
+) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+    let targetLanguage = selectedTargetLanguage(userDefaults: userDefaults, preferredLanguages: preferredLanguages)
+    guard
+        detectSourceLanguage(
+            texts: messages.map(\.text).filter { !isWritten(text: $0, language: targetLanguage) },
+            targetLanguage: targetLanguage
+        ) != nil
+    else {
+        throw ChatReadingError.untranslatableLanguage
+    }
+    return try await generate(messages, targetLanguage, selectedChatPartnerRelationship(userDefaults: userDefaults))
+}
+
+/// replyModel のモデルで、アプリに保存してある訳す先の言語への訳文と、保存してある相手との関係に合う口調の返信案を、1 回の呼び出しで作る
+func generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
+    messages: [ExtractedMessage],
+    replyModel: ReplyModel
+) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+    try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
+        messages: messages,
+        userDefaults: .standard,
+        preferredLanguages: Locale.preferredLanguages,
+        generate: {
+            try await generateTranslationsAndReplies(messages: $0, targetLanguage: $1, replyModel: replyModel, chatPartnerRelationship: $2)
+        }
+    )
+}

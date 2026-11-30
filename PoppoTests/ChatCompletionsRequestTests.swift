@@ -418,4 +418,52 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
 
         #expect(ChatCompletionsStubURLProtocol.state.withLock { $0.receivedRequests.isEmpty })
     }
+
+    /// 翻訳と返信の文を 1 回で作る時は、選んだ提供元 (Gemini) へ要求を 1 回だけ送り、指示の文 (system) を翻訳の指示を足した文に、
+    /// 会話 (user) を返信の文と同じ形に、出力の形を GeneratedTranslationsAndReplies (訳文と、文と意味の組の返信) にし、
+    /// 応答の JSON から訳文と返信案を取り出すこと。提供元の API は呼ばず、通信を差し替えて確かめる
+    @Test func translationsAndRepliesRequestCarriesTranslationInstructionsAndSchemaAndReturnsBoth() async throws {
+        defer {
+            deleteAPIKeys()
+        }
+        try save(apiKey: "test-gemini-key", replyModel: .gemini, keychainService: keychainService)
+        try ChatCompletionsStubURLProtocol.state.withLock {
+            $0.responses["generativelanguage.googleapis.com"] = StubbedChatCompletionsResponse(
+                statusCode: 200,
+                body: try chatCompletionsResponseBody(
+                    content: #"{"translations":["今日空いてる?","確認するね"],"replies":[{"text":"Sure","meaning":"いいよ"},{"text":"After lunch works","meaning":"お昼の後なら"},{"text":"Sorry, not today","meaning":"ごめん、今日は無理"}]}"#
+                )
+            )
+        }
+
+        let generated = try await generateTranslationsAndReplies(
+            messages: [
+                ExtractedMessage(text: "Are you free today?", isFromUser: false),
+                ExtractedMessage(text: "Let me check", isFromUser: true),
+            ],
+            targetLanguage: Locale.Language(identifier: "ja"),
+            replyModel: .gemini,
+            chatPartnerRelationship: nil,
+            apiKeyKeychainService: keychainService
+        )
+
+        #expect(generated.translatedTexts == ["今日空いてる?", "確認するね"])
+        #expect(generated.replySuggestions.map(\.text) == ["Sure", "After lunch works", "Sorry, not today"])
+        #expect(generated.replySuggestions.map(\.meaning) == ["いいよ", "お昼の後なら", "ごめん、今日は無理"])
+        let receivedRequests = ChatCompletionsStubURLProtocol.state.withLock { $0.receivedRequests }
+        #expect(receivedRequests["api.openai.com"] == nil)
+        let geminiRequests = try #require(receivedRequests["generativelanguage.googleapis.com"])
+        #expect(geminiRequests.count == 1)
+        let body = try #require(JSONSerialization.jsonObject(with: geminiRequests[0].body) as? [String: Any])
+        let messages = try #require(body["messages"] as? [[String: String]])
+        #expect(messages.map { $0["role"] } == ["system", "user"])
+        #expect(
+            messages[0]["content"]
+                == translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil)
+        )
+        #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check")
+        let jsonSchema = try #require((body["response_format"] as? [String: Any])?["json_schema"] as? [String: Any])
+        #expect(jsonSchema["name"] as? String == "GeneratedTranslationsAndReplies")
+        #expect(((jsonSchema["schema"] as? [String: Any])?["properties"] as? [String: Any])?.keys.sorted() == ["replies", "translations"])
+    }
 }

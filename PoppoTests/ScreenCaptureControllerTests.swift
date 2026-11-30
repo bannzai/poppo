@@ -63,6 +63,8 @@ func makeScreenCaptureController(
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
         wait: { _ in }
     )
 }
@@ -84,6 +86,8 @@ func makeScreenCaptureController(
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
         wait: { _ in }
     )
 
@@ -821,6 +825,8 @@ func makeScreenCaptureController(
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
         wait: { _ in }
     )
 

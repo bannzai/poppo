@@ -40,13 +40,6 @@ func usesAPIKey(replyModel: ReplyModel) -> Bool {
     }
 }
 
-/// 開発者メニューで selectingReplyModel を選ぶ操作の前に、発言を端末の外へ送ることの確認が要るかを返す。
-/// currentReplyModel は今選ばれているモデル。要るのは、発言を端末の外へ送るモデルへ、ほかのモデルから切り替える時だけ
-/// (既に選んでいるモデルを選び直す操作は送り先を変えず、端末の外へ送らないモデルを選ぶ操作は送るのをやめるため)
-func needsSendingConfirmation(selectingReplyModel: ReplyModel, currentReplyModel: ReplyModel) -> Bool {
-    sendsMessagesOutsideDevice(replyModel: selectingReplyModel) && selectingReplyModel != currentReplyModel
-}
-
 /// 選んだ返信案を作るモデル (ReplyModel の生の値) を保存する、UserDefaults のキー
 let selectedReplyModelUserDefaultsKey = "selectedReplyModel"
 

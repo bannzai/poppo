@@ -74,15 +74,28 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
 }
 
 /// スクリーンショットから読んだ行 (lines) から、発言ごとの翻訳と返信案を作って返す。
-/// 訳す先の言語・相手との関係・返信案を作るモデルは、端末に保存してある選択を使う。readChat(lines:...) と同じエラーを投げる
+/// 訳す先の言語・相手との関係・返信案を作るモデル・翻訳を作る方法は、端末に保存してある選択を使う。
+/// 翻訳を作る方法が Translation の時は readChat(lines:translateTexts:...) と、モデルの時は readChatWithReplyModel と同じエラーを投げる
 func readChat(lines: [RecognizedTextLine]) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
-    try await readChat(
-        lines: lines,
-        translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
-        replyModel: selectedReplyModel(userDefaults: .standard),
-        canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) }
-    )
+    switch selectedTranslationMethod(userDefaults: .standard) {
+    case .translationFramework:
+        try await readChat(
+            lines: lines,
+            translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
+            replyModel: selectedReplyModel(userDefaults: .standard),
+            canGenerateReplies: { canGenerateReplies(replyModel: $0) },
+            generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) }
+        )
+    case .replyModel:
+        try await readChatWithReplyModel(
+            lines: lines,
+            replyModel: selectedReplyModel(userDefaults: .standard),
+            canGenerateReplies: { canGenerateReplies(replyModel: $0) },
+            generateTranslationsAndReplies: {
+                try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(messages: $0, replyModel: $1)
+            }
+        )
+    }
 }
 
 /// 訳す先として選べる言語の一覧を、名前の順に並べて返す。supportedLanguages は Translation が端末で訳せる言語、

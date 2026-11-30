@@ -83,23 +83,23 @@ func selectedReplyModelIsOnDeviceWithoutDeveloperMenu(savedReplyModel: ReplyMode
     #expect(selectedReplyModel(userDefaults: userDefaults, hasDeveloperMenu: true) == savedReplyModel)
 }
 
-/// 発言を端末の外へ送ることの確認が要るのは、発言を端末の外へ送るモデルへ、ほかのモデルから切り替える操作だけであること。
+/// 翻訳を Translation で作る間、発言を端末の外へ送ることの確認が要るのは、発言を端末の外へ送るモデルへ、ほかのモデルから切り替える操作だけであること。
 /// 送り先が変わる切り替え (Private Cloud Compute から OpenAI など) でも要る。
 /// 既に選んでいるモデルを選び直す操作と、端末内を選ぶ操作 (選び直し・ほかのモデルからの切り替え) では要らない
 @Test func sendingConfirmationIsNeededOnlyWhenSwitchingToModelSendingMessagesOutsideDevice() {
-    #expect(needsSendingConfirmation(selectingReplyModel: .privateCloudCompute, currentReplyModel: .onDevice) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .openAI, currentReplyModel: .onDevice) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .gemini, currentReplyModel: .onDevice) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .openAI, currentReplyModel: .privateCloudCompute) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .gemini, currentReplyModel: .openAI) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .claude, currentReplyModel: .onDevice) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .claude, currentReplyModel: .gemini) == true)
-    #expect(needsSendingConfirmation(selectingReplyModel: .claude, currentReplyModel: .claude) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .onDevice, currentReplyModel: .claude) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .privateCloudCompute, currentReplyModel: .privateCloudCompute) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .openAI, currentReplyModel: .openAI) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .gemini, currentReplyModel: .gemini) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .onDevice, currentReplyModel: .privateCloudCompute) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .onDevice, currentReplyModel: .openAI) == false)
-    #expect(needsSendingConfirmation(selectingReplyModel: .onDevice, currentReplyModel: .onDevice) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .privateCloudCompute, currentTranslationMethod: .translationFramework, currentReplyModel: .onDevice) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .openAI, currentTranslationMethod: .translationFramework, currentReplyModel: .onDevice) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .gemini, currentTranslationMethod: .translationFramework, currentReplyModel: .onDevice) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .openAI, currentTranslationMethod: .translationFramework, currentReplyModel: .privateCloudCompute) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .gemini, currentTranslationMethod: .translationFramework, currentReplyModel: .openAI) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .claude, currentTranslationMethod: .translationFramework, currentReplyModel: .onDevice) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .claude, currentTranslationMethod: .translationFramework, currentReplyModel: .gemini) == true)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .claude, currentTranslationMethod: .translationFramework, currentReplyModel: .claude) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .onDevice, currentTranslationMethod: .translationFramework, currentReplyModel: .claude) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .privateCloudCompute, currentTranslationMethod: .translationFramework, currentReplyModel: .privateCloudCompute) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .openAI, currentTranslationMethod: .translationFramework, currentReplyModel: .openAI) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .gemini, currentTranslationMethod: .translationFramework, currentReplyModel: .gemini) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .onDevice, currentTranslationMethod: .translationFramework, currentReplyModel: .privateCloudCompute) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .onDevice, currentTranslationMethod: .translationFramework, currentReplyModel: .openAI) == false)
+    #expect(needsSendingConfirmation(selectingTranslationMethod: .translationFramework, selectingReplyModel: .onDevice, currentTranslationMethod: .translationFramework, currentReplyModel: .onDevice) == false)
 }

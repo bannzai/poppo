@@ -223,3 +223,49 @@ func selectedChatPartnerRelationshipIsKeptAfterSaving(chatPartnerRelationship: C
         ).map(\.maximalIdentifier).sorted() == ["en-Latn-US", "ja-Jpan-JP"]
     )
 }
+
+/// 翻訳をモデルで作る時は、保存してある訳す先の言語と相手との関係を、発言と一緒にモデルを呼ぶ処理へ渡し、その結果を返すこと
+@Test func generateTranslationsAndRepliesPassesSavedLanguageAndRelationship() async throws {
+    let userDefaults = try #require(UserDefaults(suiteName: makeSuiteName()))
+    save(selectedTargetLanguage: Locale.Language(identifier: "ja"), userDefaults: userDefaults)
+    save(selectedChatPartnerRelationship: .coworker, userDefaults: userDefaults)
+    var receivedCalls: [(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?)] = []
+
+    #expect(
+        try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
+            messages: [ExtractedMessage(text: "Are you free this afternoon?", isFromUser: false)],
+            userDefaults: userDefaults,
+            preferredLanguages: ["en-US"],
+            generate: { _, targetLanguage, chatPartnerRelationship in
+                receivedCalls.append((targetLanguage, chatPartnerRelationship))
+                return (["今日の午後空いてる?"], [])
+            }
+        ).translatedTexts == ["今日の午後空いてる?"]
+    )
+    #expect(receivedCalls.map(\.targetLanguage.languageCode) == [Locale.Language(identifier: "ja").languageCode])
+    #expect(receivedCalls.map(\.chatPartnerRelationship) == [.coworker])
+}
+
+/// 翻訳をモデルで作る時に、どの発言も訳す先の言語で書かれていれば、モデルを呼ばずに untranslatableLanguage を投げること
+/// (Translation で訳す時と同じく訳さず、利用者の言語のチャットを読むたびにモデルを呼ばないため)
+@Test func generateTranslationsAndRepliesDoesNotCallModelWhenEveryMessageIsInTargetLanguage() async throws {
+    let userDefaults = try #require(UserDefaults(suiteName: makeSuiteName()))
+    save(selectedTargetLanguage: Locale.Language(identifier: "en"), userDefaults: userDefaults)
+    var generationCallCount = 0
+
+    await #expect(throws: ChatReadingError.untranslatableLanguage) {
+        _ = try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
+            messages: [
+                ExtractedMessage(text: "Are you free this afternoon?", isFromUser: false),
+                ExtractedMessage(text: "Yes, I will be at home after lunch", isFromUser: true),
+            ],
+            userDefaults: userDefaults,
+            preferredLanguages: ["ja-JP"],
+            generate: { _, _, _ in
+                generationCallCount += 1
+                return ([], [])
+            }
+        )
+    }
+    #expect(generationCallCount == 0)
+}

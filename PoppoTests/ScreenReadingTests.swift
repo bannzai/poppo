@@ -41,6 +41,14 @@ final class FakeScreenReader {
     private(set) var translationCallCount = 0
     /// 返信の文の生成が呼ばれた回数
     private(set) var replyGenerationCallCount = 0
+    /// 翻訳を作る方法として選ばれているもの
+    var selectedTranslationMethod = TranslationMethod.translationFramework
+    /// 訳文と返信案を 1 回で作る処理が返す訳文。nil の時は、渡された発言のそれぞれの頭に「モデル訳: 」を付けて返す
+    var modelTranslatedTexts: [String]?
+    /// 訳文と返信案を 1 回で作る処理が投げるエラー。nil の時は訳文と返信案を返す
+    var translationsAndRepliesError: (any Error)?
+    /// 訳文と返信案を 1 回で作る処理に渡されたモデル。呼ばれた順に並ぶ
+    private(set) var translationsAndRepliesModels: [ReplyModel] = []
     /// 待つ処理が呼ばれた時に、待ち終える前に実行する処理 (待っている間に起きる出来事をテストが起こすのに使う)
     var onWait: (() -> Void)?
     /// 待つ処理に渡された秒数。呼ばれた順に並ぶ
@@ -84,6 +92,22 @@ final class FakeScreenReader {
         return replyTexts
     }
 
+    /// 渡されたモデル (replyModel) を translationsAndRepliesModels に足し、translationsAndRepliesError を投げるか、
+    /// 訳文 (modelTranslatedTexts。nil なら messages の頭に「モデル訳: 」を付けた文) と、返信案 1 つ (文は「Sure」、意味は「モデル訳: Sure」) を返す
+    func generateTranslationsAndReplies(
+        messages: [ExtractedMessage],
+        replyModel: ReplyModel
+    ) throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+        translationsAndRepliesModels.append(replyModel)
+        if let translationsAndRepliesError {
+            throw translationsAndRepliesError
+        }
+        return (
+            modelTranslatedTexts ?? messages.map { "モデル訳: " + $0.text },
+            [ReplySuggestion(text: "Sure", meaning: "モデル訳: Sure")]
+        )
+    }
+
     /// 渡された秒数を waitedSeconds に足し、onWait を実行する。実際には待たない
     func wait(seconds: TimeInterval) {
         waitedSeconds.append(seconds)
@@ -110,6 +134,8 @@ private func makeScreenReadingController(
         selectedReplyModel: { reader.selectedReplyModel },
         canGenerateReplies: { reader.canGenerateReplies(replyModel: $0) },
         generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1) },
+        selectedTranslationMethod: { reader.selectedTranslationMethod },
+        generateTranslationsAndReplies: { try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1) },
         wait: { reader.wait(seconds: $0) }
     )
 }
@@ -188,6 +214,7 @@ private let otherChatLines = [
             == ScreenReadingDiagnostics(
                 recognition: succeededOnce,
                 translation: succeededOnce,
+                translationMethod: .translationFramework,
                 replyGeneration: succeededOnce,
                 replyGenerationModel: .onDevice,
                 saving: succeededOnce
@@ -559,6 +586,8 @@ private let otherChatLines = [
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
         wait: { _ in }
     )
     controller.start()
@@ -1555,4 +1584,125 @@ private func screenLines(texts: [String]) -> [RecognizedTextLine] {
                 lastFailureDescription: "second"
             )
     )
+}
+
+/// 翻訳を作る方法がモデルの時は、Translation と返信の文だけの生成を呼ばず、選ばれているモデルで訳文と返信案を 1 回で作って保存し、
+/// 翻訳と返信案の生成の両方の段の成功と、使った方法とモデルを診断の記録に残すこと
+@Test func screenReadingWithReplyModelTranslationSavesModelTranslationsAndReplies() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.selectedTranslationMethod = .replyModel
+    reader.selectedReplyModel = .claude
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: latestReadingFileURL, diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1002)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    let latestReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
+    #expect(latestReading.messages.map(\.translatedText) == ["モデル訳: Are you free today?", "モデル訳: Yes, after lunch"])
+    #expect(latestReading.replySuggestions.map(\.text) == ["Sure"])
+    #expect(latestReading.replySuggestions.map(\.meaning) == ["モデル訳: Sure"])
+    #expect(reader.translationsAndRepliesModels == [.claude])
+    #expect(reader.translationCallCount == 0)
+    #expect(reader.replyGenerationCallCount == 0)
+    let succeededOnce = ScreenReadingStageDiagnostics(successCount: 1, lastSucceededAt: Date(timeIntervalSinceReferenceDate: 1002))
+    #expect(
+        controller.diagnostics?.reading
+            == ScreenReadingDiagnostics(
+                recognition: succeededOnce,
+                translation: succeededOnce,
+                translationMethod: .replyModel,
+                replyGeneration: succeededOnce,
+                replyGenerationModel: .claude,
+                saving: succeededOnce
+            )
+    )
+}
+
+/// 翻訳を作る方法がモデルで、選ばれているモデルが使えない時は、Translation にもほかのモデルにも切り替えず、
+/// 翻訳の段の失敗を理由つきで記録し、何も保存しないこと
+@Test func screenReadingWithReplyModelTranslationRecordsFailureWhenModelIsUnavailable() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.selectedTranslationMethod = .replyModel
+    reader.selectedReplyModel = .openAI
+    reader.availableReplyModels = [.onDevice]
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+    #expect(reader.translationsAndRepliesModels.isEmpty)
+    #expect(reader.translationCallCount == 0)
+    #expect(controller.diagnostics?.reading.translation.failureCount == 1)
+    #expect(controller.diagnostics?.reading.translation.lastFailureDescription == "ChatReadingError.translationModelUnavailable")
+    #expect(controller.diagnostics?.reading.translationMethod == .replyModel)
+    #expect(controller.diagnostics?.reading.replyGeneration == ScreenReadingStageDiagnostics())
+}
+
+/// 翻訳を作る方法がモデルで、訳文の数が発言の数と合わない時は、一部だけを保存せず、翻訳の段の失敗として記録すること
+@Test func screenReadingWithReplyModelTranslationRecordsIncompleteTranslation() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.selectedTranslationMethod = .replyModel
+    reader.modelTranslatedTexts = ["モデル訳: Are you free today?"]
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+    #expect(controller.diagnostics?.reading.translation.successCount == 0)
+    #expect(controller.diagnostics?.reading.translation.lastFailureDescription == "ChatReadingError.incompleteTranslation")
+}
+
+/// 同じ画面が映ったままでも、翻訳を作る方法を選び直した後は読み直し、選び直した方法で訳すこと
+@Test func screenReadingReadsSameScreenAgainAfterTranslationMethodIsReselected() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.first?.translatedText == "訳: Are you free today?")
+
+    reader.selectedTranslationMethod = .replyModel
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.translationsAndRepliesModels == [.onDevice])
+    #expect(try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.first?.translatedText == "モデル訳: Are you free today?")
 }

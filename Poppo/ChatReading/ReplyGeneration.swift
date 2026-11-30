@@ -58,6 +58,50 @@ func replyInstructions(chatPartnerRelationship: ChatPartnerRelationship?) -> Str
     }
 }
 
+/// 返信案を作るモデルに、翻訳と返信の文を 1 回の呼び出しで書かせる時の出力の組 (翻訳を作る方法が TranslationMethod.replyModel の時)。
+/// モデルの出力をこの形に絞るために使う
+@Generable
+nonisolated struct GeneratedTranslationsAndReplies {
+    /// 会話の発言ごとの訳文。発言と同じ順・同じ数で並ぶ前提で、数が合わない時は読み取りの失敗にする (readChatWithReplyModel)
+    @Guide(description: "The translation of every chat line, in the same order as the chat. One translation for each line")
+    var translations: [String]
+    /// 返信の文と、その意味。3 つにする理由は GeneratedReplyTexts.texts と同じ
+    @Guide(description: "Three short replies the person could send next. Each reply differs in content or tone", .count(3))
+    var replies: [GeneratedReply]
+}
+
+/// 返信案を作るモデルが書いた、返信の文 1 つとその意味
+@Generable
+nonisolated struct GeneratedReply {
+    /// 返信の文 (相手の言語)
+    @Guide(description: "The reply, in the same language as the \"Them:\" lines")
+    var text: String
+    /// 返信の文の意味を、訳す先の言語で書いた文
+    @Guide(description: "The meaning of the reply, in the language the chat lines are translated into")
+    var meaning: String
+}
+
+/// 翻訳と返信の文を 1 回の呼び出しで作るモデルへの指示の文。返信の文の指示 (replyInstructions(chatPartnerRelationship:)) の後ろに、
+/// 発言を targetLanguage (訳す先の言語) へ訳し、返信の文の意味を targetLanguage で書く指示を足す。どのモデルでも同じ文を使う
+func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?) -> String {
+    // 言語の名前は英語で書く: 指示の文の残りが英語で、端末の言語によってモデルへ渡す文が変わらないようにするため
+    let targetLanguageName = Locale(identifier: "en").localizedString(forIdentifier: targetLanguage.minimalIdentifier)
+        ?? targetLanguage.minimalIdentifier
+    return replyInstructions(chatPartnerRelationship: chatPartnerRelationship) + "\n" + """
+        Also translate every chat line into \(targetLanguageName), one translation for each line, in the same order as the chat. \
+        Do not include the "Me:" or "Them:" label in the translations. \
+        If a line is already written in \(targetLanguageName), copy it as it is. \
+        For each reply, also write what the reply means in \(targetLanguageName).
+        """
+}
+
+/// モデルが書いた翻訳と返信の文の組 (generated) を、訳文の並び (発言の順) と返信案の並びにして返す。訳文の数は確かめない (readChatWithReplyModel が確かめる)
+func translatedTextsAndReplySuggestions(
+    generated: GeneratedTranslationsAndReplies
+) -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+    (generated.translations, generated.replies.map { ReplySuggestion(text: $0.text, meaning: $0.meaning) })
+}
+
 // Foundation Models の LanguageModel プロトコルと PrivateCloudComputeLanguageModel は iOS 27 の SDK (Xcode 27。Swift 6.4 以降) にしか無い。
 // CodeQL の Swift の解析 (.github/workflows/codeql.yml) は Xcode 26 (Swift 6.3) でアプリをビルドするため、
 // コンパイラの版で分ける (Xcode 26.6 のビルドの実測: 「cannot find type 'LanguageModel' in scope」
@@ -192,6 +236,44 @@ private func generateReplyTexts(
         .content
         .texts
 }
+
+/// replyModel のモデルで、発言 (messages) の targetLanguage への訳文と、会話に続けて利用者が送れる返信の文とその意味を、1 回の呼び出しで作る。
+/// 返信の文は chatPartnerRelationship (相手との関係。nil は未選択) に合う口調にする。
+/// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:) を確かめる。
+/// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、messages の発言がそのモデルの提供元のサーバーへ送られる
+func generateTranslationsAndReplies(
+    messages: [ExtractedMessage],
+    targetLanguage: Locale.Language,
+    replyModel: ReplyModel,
+    chatPartnerRelationship: ChatPartnerRelationship?
+) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+    try await generateTranslationsAndReplies(
+        messages: messages,
+        targetLanguage: targetLanguage,
+        replyModel: replyModel,
+        chatPartnerRelationship: chatPartnerRelationship,
+        apiKeyKeychainService: replyModelAPIKeyKeychainService
+    )
+}
+
+/// generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:) と同じものを作る。
+/// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service
+func generateTranslationsAndReplies(
+    messages: [ExtractedMessage],
+    targetLanguage: Locale.Language,
+    replyModel: ReplyModel,
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    apiKeyKeychainService: String
+) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+    translatedTextsAndReplySuggestions(
+        generated: try await LanguageModelSession(
+            model: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService),
+            instructions: translationAndReplyInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship)
+        )
+        .respond(to: replyPrompt(messages: messages), generating: GeneratedTranslationsAndReplies.self)
+        .content
+    )
+}
 #else
 /// 端末内のモデルしか持たない SDK (LanguageModel プロトコルが無い SDK) でビルドした時に、ほかのモデルでの生成を求められたことを表すエラー
 struct ReplyModelNotInSDKError: Error {}
@@ -223,6 +305,29 @@ func generateReplyTexts(
         .respond(to: replyPrompt(messages: messages), generating: GeneratedReplyTexts.self)
         .content
         .texts
+    case .privateCloudCompute, .openAI, .gemini, .claude:
+        throw ReplyModelNotInSDKError()
+    }
+}
+
+/// replyModel のモデルで、発言 (messages) の targetLanguage への訳文と、返信の文とその意味を、1 回の呼び出しで作る。
+/// この SDK には LanguageModel プロトコルが無いため、端末内のモデルのほかでは ReplyModelNotInSDKError を投げる (端末内のモデルへは切り替えない)
+func generateTranslationsAndReplies(
+    messages: [ExtractedMessage],
+    targetLanguage: Locale.Language,
+    replyModel: ReplyModel,
+    chatPartnerRelationship: ChatPartnerRelationship?
+) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
+    switch replyModel {
+    case .onDevice:
+        translatedTextsAndReplySuggestions(
+            generated: try await LanguageModelSession(
+                model: SystemLanguageModel.default,
+                instructions: translationAndReplyInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship)
+            )
+            .respond(to: replyPrompt(messages: messages), generating: GeneratedTranslationsAndReplies.self)
+            .content
+        )
     case .privateCloudCompute, .openAI, .gemini, .claude:
         throw ReplyModelNotInSDKError()
     }
