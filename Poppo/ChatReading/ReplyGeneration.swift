@@ -63,7 +63,7 @@ func replyInstructions(chatPartnerRelationship: ChatPartnerRelationship?) -> Str
 @Generable
 nonisolated struct GeneratedTranslationsAndReplies {
     /// 会話の発言ごとの訳文。発言と同じ順・同じ数で並ぶ前提で、数が合わない時は読み取りの失敗にする (readChatWithReplyModel)
-    @Guide(description: "The translation of every chat line, in the same order as the chat. One translation for each line")
+    @Guide(description: "The translation of every chat message, in the same order as the chat. One translation for each message, even when the message spans several lines")
     var translations: [String]
     /// 返信の文と、その意味。3 つにする理由は GeneratedReplyTexts.texts と同じ
     @Guide(description: "Three short replies the person could send next. Each reply differs in content or tone", .count(3))
@@ -77,7 +77,7 @@ nonisolated struct GeneratedReply {
     @Guide(description: "The reply, in the same language as the \"Them:\" lines")
     var text: String
     /// 返信の文の意味を、訳す先の言語で書いた文
-    @Guide(description: "The meaning of the reply, in the language the chat lines are translated into")
+    @Guide(description: "The meaning of the reply, in the language the chat messages are translated into")
     var meaning: String
 }
 
@@ -89,9 +89,10 @@ func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartne
     let targetLanguageName = Locale(identifier: "en").localizedString(forIdentifier: targetLanguage.minimalIdentifier)
         ?? targetLanguage.minimalIdentifier
     return replyInstructions(chatPartnerRelationship: chatPartnerRelationship) + "\n" + """
-        Also translate every chat line into \(targetLanguageName), one translation for each line, in the same order as the chat. \
+        Also translate every chat message into \(targetLanguageName), one translation for each message, in the same order as the chat. \
+        Each message starts with "Me:" or "Them:" and may span several lines; translate those lines together as one message. \
         Do not include the "Me:" or "Them:" label in the translations. \
-        If a line is already written in \(targetLanguageName), copy it as it is. \
+        If a message is already written in \(targetLanguageName), copy it as it is. \
         For each reply, also write what the reply means in \(targetLanguageName).
         """
 }

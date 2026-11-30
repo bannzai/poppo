@@ -24,3 +24,6 @@ node_modules/
 
 # bundler のローカルインストール先
 vendor/bundle/
+
+# カバレッジの計測が書き出す生のデータ (テスト・ビルドのたびに作り直される中間の出力)
+*.profraw

@@ -135,15 +135,16 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
 }
 
 /// 翻訳と返信の文を 1 回で作る時の指示の文は、返信の文の指示 (相手との関係を含む) に続けて、発言を訳す先の言語の英語の名前で指定し、
-/// 発言ごとに 1 つずつ同じ順に訳すこと・話し手の印を訳文に入れないこと・既に訳す先の言語の発言はそのまま写すこと・
+/// 発言ごとに 1 つずつ同じ順に訳すこと・複数の行にわたる発言を 1 つとして訳すこと・話し手の印を訳文に入れないこと・既に訳す先の言語の発言はそのまま写すこと・
 /// 返信の文の意味を訳す先の言語で書くことを求めること
 @Test func translationAndReplyInstructionsAppendTranslationRequestInTargetLanguage() {
     #expect(
         translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .coworker)
             == replyInstructions(chatPartnerRelationship: .coworker) + "\n" + """
-                Also translate every chat line into Japanese, one translation for each line, in the same order as the chat. \
+                Also translate every chat message into Japanese, one translation for each message, in the same order as the chat. \
+                Each message starts with "Me:" or "Them:" and may span several lines; translate those lines together as one message. \
                 Do not include the "Me:" or "Them:" label in the translations. \
-                If a line is already written in Japanese, copy it as it is. \
+                If a message is already written in Japanese, copy it as it is. \
                 For each reply, also write what the reply means in Japanese.
                 """
     )
@@ -153,7 +154,7 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
 @Test func translationAndReplyInstructionsNameEachTargetLanguage() {
     #expect(
         translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "fr"), chatPartnerRelationship: nil)
-            .contains("Also translate every chat line into French,")
+            .contains("Also translate every chat message into French,")
     )
 }
 
