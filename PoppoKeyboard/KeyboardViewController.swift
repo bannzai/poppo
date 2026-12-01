@@ -97,10 +97,10 @@ final class KeyboardViewController: UIInputViewController {
     private func measureKeyboardCoverage() -> KeyboardCoverage {
         let screen = view.window?.windowScene?.screen
         return KeyboardCoverage(
-            keyboardTopY: screen.map { view.convert(view.bounds, to: $0.coordinateSpace).minY },
+            keyboardTopY: screen.map { Double(view.convert(view.bounds, to: $0.coordinateSpace).minY) },
             viewHeight: view.bounds.height,
-            windowHeight: view.window?.bounds.height,
-            screenHeight: screen?.bounds.height
+            windowHeight: view.window.map { Double($0.bounds.height) },
+            screenHeight: screen.map { Double($0.bounds.height) }
         )
     }
 
