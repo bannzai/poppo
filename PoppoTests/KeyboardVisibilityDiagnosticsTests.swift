@@ -394,3 +394,8 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
     #expect(keyboardCoverageNotificationName(stateSetStatus: nil) == keyboardCoverageStateNotSetDarwinNotificationName)
     #expect(keyboardCoverageNotificationName(stateSetStatus: UInt32(NOTIFY_STATUS_INVALID_TOKEN)) == keyboardCoverageStateNotSetDarwinNotificationName)
 }
+
+/// 一度も合図を受け取っていない記録は、読み取りの結果が無くても、置けなかった合図を受け取ったとは扱わないこと
+@Test func keyboardCoverageDiagnosticsWithoutSignalIsNotStateNotSet() {
+    #expect(KeyboardCoverageDiagnostics().lastStateWasNotSet == false)
+}
