@@ -1,10 +1,15 @@
 import SwiftUI
 import UIKit
+import notify
 
 /// カスタムキーボードの入口。本体アプリが保存した読み取り結果を出す画面を載せ、返信案のタップを入力欄への入力につなぐ
 final class KeyboardViewController: UIInputViewController {
     /// キーボードの画面を載せている controller。viewDidLoad で作るまでは nil
     private var hostingController: UIHostingController<KeyboardView>?
+    /// 覆う範囲を渡す Darwin notification の状態の値を置くための token。最初に送る時に 1 回だけ登録する。登録できなかった時は nil のまま
+    private var keyboardCoverageNotifyToken: Int32?
+    /// 今の表示で最後に送った覆う範囲。同じ値を送り直さないために持つ。引っ込んだ時に nil に戻し、出るたびに最低 1 回は送る
+    private var lastPostedKeyboardCoverage: KeyboardCoverage?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -29,9 +34,31 @@ final class KeyboardViewController: UIInputViewController {
         postKeyboardVisibilitySignal(keyboardVisibilityEvent: .appeared)
     }
 
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない
+    isolated deinit {
+        if let keyboardCoverageNotifyToken {
+            notify_cancel(keyboardCoverageNotifyToken)
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        postKeyboardCoverageIfChanged()
+    }
+
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         postKeyboardVisibilitySignal(keyboardVisibilityEvent: .disappeared)
+        lastPostedKeyboardCoverage = nil
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        // 出ている間にキーボードの高さが変わった時 (画面の向きの変更等) にも送る。window に載る前のレイアウトでは送らない
+        guard view.window != nil, lastPostedKeyboardCoverage != nil else {
+            return
+        }
+        postKeyboardCoverageIfChanged()
     }
 
     override func viewWillLayoutSubviews() {
@@ -52,6 +79,41 @@ final class KeyboardViewController: UIInputViewController {
         #if DEBUG
         postDarwinNotification(notificationName: keyboardVisibilityEvent.darwinNotificationName)
         #endif
+    }
+
+    /// キーボードが画面を覆う範囲を測り、今の表示で最後に送った値と違う時だけ、Darwin notification の状態の値に置いて本体アプリへの合図を送る。
+    /// 状態の値を置けなかった時は、置けなかったことを表す別の名前の合図を送る (本体アプリの診断の記録で、合図は届いたが値を置けなかったことを見分けるため。
+    /// 同じ名前で送ると、本体アプリは前に置けた古い値を今回の値として読む)。
+    /// 受け取って記録するのは開発者メニューのあるビルドの本体アプリだけのため、送るのも DEBUG の条件でコンパイルしたビルドだけにする
+    private func postKeyboardCoverageIfChanged() {
+        #if DEBUG
+        let keyboardCoverage = measureKeyboardCoverage()
+        guard keyboardCoverage != lastPostedKeyboardCoverage else {
+            return
+        }
+        if keyboardCoverageNotifyToken == nil {
+            keyboardCoverageNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardCoverageDarwinNotificationName)
+        }
+        postDarwinNotification(
+            notificationName: keyboardCoverageNotificationName(
+                stateSetStatus: keyboardCoverageNotifyToken.map {
+                    setDarwinNotificationState(notifyToken: $0, state: keyboardCoverage.packedState)
+                }
+            )
+        )
+        lastPostedKeyboardCoverage = keyboardCoverage
+        #endif
+    }
+
+    /// キーボードが画面を覆う範囲を、測り方の候補ごとに測って返す。キーボードの view が window に載っていない時と、画面が取れない時は、その値を nil にする
+    private func measureKeyboardCoverage() -> KeyboardCoverage {
+        let screen = view.window?.windowScene?.screen
+        return KeyboardCoverage(
+            keyboardTopY: screen.map { Double(view.convert(view.bounds, to: $0.coordinateSpace).minY) },
+            viewHeight: view.bounds.height,
+            windowHeight: view.window.map { Double($0.bounds.height) },
+            screenHeight: screen.map { Double($0.bounds.height) }
+        )
     }
 
     /// 今の needsInputModeSwitchKey の値で、キーボードの画面を作って返す

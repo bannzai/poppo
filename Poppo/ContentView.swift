@@ -68,5 +68,13 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environment(makeOnDeviceScreenCaptureController(latestReadingFileURL: nil, diagnosticsFileURL: nil))
-        .environment(KeyboardVisibilityRecorder(fileURL: nil, notificationName: { $0.darwinNotificationName }, now: { Date() }))
+        .environment(
+            KeyboardVisibilityRecorder(
+                fileURL: nil,
+                notificationName: { $0.darwinNotificationName },
+                coverageNotificationName: keyboardCoverageDarwinNotificationName,
+                coverageStateNotSetNotificationName: keyboardCoverageStateNotSetDarwinNotificationName,
+                now: { Date() }
+            )
+        )
 }

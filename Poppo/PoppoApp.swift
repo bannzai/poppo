@@ -8,10 +8,12 @@ struct PoppoApp: App {
         latestReadingFileURL: latestReadingFileURL(),
         diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
     )
-    /// キーボードの出入りの合図の記録。開発者メニューが表示する。受け取りは DEBUG ビルドでだけ始める
+    /// キーボードの出入りと覆う範囲の合図の記録。開発者メニューが表示する。受け取りは DEBUG ビルドでだけ始める
     @State private var keyboardVisibilityRecorder = KeyboardVisibilityRecorder(
         fileURL: keyboardVisibilityDiagnosticsFileURL(),
         notificationName: { $0.darwinNotificationName },
+        coverageNotificationName: keyboardCoverageDarwinNotificationName,
+        coverageStateNotSetNotificationName: keyboardCoverageStateNotSetDarwinNotificationName,
         now: { Date() }
     )
 
