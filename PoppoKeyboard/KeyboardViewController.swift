@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import notify
 
 /// カスタムキーボードの入口。本体アプリが保存した読み取り結果を出す画面を載せ、返信案のタップを入力欄への入力につなぐ
 final class KeyboardViewController: UIInputViewController {
@@ -74,7 +75,8 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// キーボードが画面を覆う範囲を測り、今の表示で最後に送った値と違う時だけ、Darwin notification の状態の値に置いて本体アプリへの合図を送る。
-    /// 状態の値を置けなかった時も合図は送る (本体アプリの診断の記録で、合図は届いたが値が無いことを見分けるため)。
+    /// 状態の値を置けなかった時は、置けなかったことを表す別の名前の合図を送る (本体アプリの診断の記録で、合図は届いたが値を置けなかったことを見分けるため。
+    /// 同じ名前で送ると、本体アプリは前に置けた古い値を今回の値として読む)。
     /// 受け取って記録するのは開発者メニューのあるビルドの本体アプリだけのため、送るのも DEBUG の条件でコンパイルしたビルドだけにする
     private func postKeyboardCoverageIfChanged() {
         #if DEBUG
@@ -85,10 +87,14 @@ final class KeyboardViewController: UIInputViewController {
         if keyboardCoverageNotifyToken == nil {
             keyboardCoverageNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardCoverageDarwinNotificationName)
         }
-        if let keyboardCoverageNotifyToken {
-            setDarwinNotificationState(notifyToken: keyboardCoverageNotifyToken, state: keyboardCoverage.packedState)
+        // token を登録できなかった時は、状態の値を置けなかった時と同じ合図にする (本体アプリが前に置けた古い値を読まないため)
+        if let keyboardCoverageNotifyToken,
+            setDarwinNotificationState(notifyToken: keyboardCoverageNotifyToken, state: keyboardCoverage.packedState) == UInt32(NOTIFY_STATUS_OK)
+        {
+            postDarwinNotification(notificationName: keyboardCoverageDarwinNotificationName)
+        } else {
+            postDarwinNotification(notificationName: keyboardCoverageStateNotSetDarwinNotificationName)
         }
-        postDarwinNotification(notificationName: keyboardCoverageDarwinNotificationName)
         lastPostedKeyboardCoverage = keyboardCoverage
         #endif
     }

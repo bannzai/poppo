@@ -73,6 +73,7 @@ struct ContentView: View {
                 fileURL: nil,
                 notificationName: { $0.darwinNotificationName },
                 coverageNotificationName: keyboardCoverageDarwinNotificationName,
+                coverageStateNotSetNotificationName: keyboardCoverageStateNotSetDarwinNotificationName,
                 now: { Date() }
             )
         )

@@ -99,6 +99,10 @@ private func unpackedKeyboardCoverageComponent(packed: Int16) -> Double? {
 /// 出入りの合図 (KeyboardVisibilityEvent) と別の名前にするのは、出た合図を送る viewWillAppear の時点ではキーボードの view がまだ window に載っておらず測れないため
 let keyboardCoverageDarwinNotificationName = "com.bannzai.poppo.keyboard-coverage"
 
+/// キーボードが覆う範囲を測ったが、Darwin notification の状態の値に置けなかった時に送る Darwin notification の名前。
+/// 置けなかった時に keyboardCoverageDarwinNotificationName で送ると、本体アプリは前に置けた古い値を今回の値として読むため、別の名前で送る
+let keyboardCoverageStateNotSetDarwinNotificationName = "com.bannzai.poppo.keyboard-coverage-state-not-set"
+
 /// notificationName の Darwin notification の状態の値を置くための登録をして、その token を返す。登録できなかった時は nil を返す
 func registerDarwinNotificationStateToken(notificationName: String) -> Int32? {
     var notifyToken: Int32 = 0

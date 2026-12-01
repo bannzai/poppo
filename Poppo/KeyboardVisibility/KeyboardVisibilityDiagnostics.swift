@@ -20,8 +20,13 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
     var lastReadStatus: UInt32?
     /// 最後に受け取った時に読んだ状態の値 (64 bit)。読めなかった時は nil
     var lastState: UInt64?
-    /// lastState から取り出した覆う範囲。読めなかった時と、状態の値が 0 (キーボードが値を置けていない) の時は nil
+    /// lastState から取り出した覆う範囲。読めなかった時と、状態の値が 0 (キーボードが一度も値を置いていない) の時と、
+    /// 最後に受け取った合図が、キーボードが値を置けなかった合図だった時は nil
     var lastCoverage: KeyboardCoverage?
+    /// 受け取った合図のうち、キーボードが状態の値を置けなかった合図の回数
+    var stateNotSetCount = 0
+    /// 最後に受け取った合図が、キーボードが状態の値を置けなかった合図か
+    var lastStateWasNotSet = false
 
     /// 覆う範囲の合図を date に受け取り、状態の値を読んだ結果が readStatus と state (読めなかった時は nil) だったことを記録する
     mutating func record(date: Date, readStatus: UInt32, state: UInt64?) {
@@ -30,6 +35,18 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
         lastReadStatus = readStatus
         lastState = state
         lastCoverage = state.flatMap { KeyboardCoverage(packedState: $0) }
+        lastStateWasNotSet = false
+    }
+
+    /// キーボードが状態の値を置けなかった合図を date に受け取ったことを記録する。前に読んだ値は今回の値ではないため消す
+    mutating func recordStateNotSet(date: Date) {
+        receivedCount += 1
+        lastReceivedAt = date
+        lastReadStatus = nil
+        lastState = nil
+        lastCoverage = nil
+        stateNotSetCount += 1
+        lastStateWasNotSet = true
     }
 }
 
@@ -94,23 +111,28 @@ final class KeyboardVisibilityRecorder {
     private let notificationName: (KeyboardVisibilityEvent) -> String
     /// 覆う範囲の合図の Darwin notification の名前
     private let coverageNotificationName: String
+    /// キーボードが状態の値を置けなかった合図の Darwin notification の名前
+    private let coverageStateNotSetNotificationName: String
     /// 今の時刻を返す
     private let now: () -> Date
     /// 合図の受け取りの登録の token。受け取りを始めていない間は空
     private var notifyTokens: [Int32] = []
 
     /// fileURL は記録を置く場所 (nil なら保存しない)、notificationName は合図の種類ごとの Darwin notification の名前、
-    /// coverageNotificationName は覆う範囲の合図の Darwin notification の名前、now は今の時刻を返す処理。
+    /// coverageNotificationName は覆う範囲の合図の Darwin notification の名前、
+    /// coverageStateNotSetNotificationName はキーボードが状態の値を置けなかった合図の Darwin notification の名前、now は今の時刻を返す処理。
     /// 前に保存した記録が fileURL にあれば、それを続きから数える
     init(
         fileURL: URL?,
         notificationName: @escaping (KeyboardVisibilityEvent) -> String,
         coverageNotificationName: String,
+        coverageStateNotSetNotificationName: String,
         now: @escaping () -> Date
     ) {
         self.fileURL = fileURL
         self.notificationName = notificationName
         self.coverageNotificationName = coverageNotificationName
+        self.coverageStateNotSetNotificationName = coverageStateNotSetNotificationName
         self.now = now
         // 空の記録: 保存した記録が無いのは、まだ 1 回も合図を受け取っていないことを表すため
         diagnostics = fileURL.flatMap { loadKeyboardVisibilityDiagnostics(fileURL: $0) } ?? KeyboardVisibilityDiagnostics()
@@ -127,6 +149,14 @@ final class KeyboardVisibilityRecorder {
     func recordCoverage(readStatus: UInt32, state: UInt64?) {
         var coverageDiagnostics = diagnostics.coverage ?? KeyboardCoverageDiagnostics()
         coverageDiagnostics.record(date: now(), readStatus: readStatus, state: state)
+        diagnostics.coverage = coverageDiagnostics
+        saveDiagnostics()
+    }
+
+    /// キーボードが状態の値を置けなかった合図を今の時刻に受け取ったことを記録に足し、fileURL があれば保存する
+    func recordCoverageStateNotSet() {
+        var coverageDiagnostics = diagnostics.coverage ?? KeyboardCoverageDiagnostics()
+        coverageDiagnostics.recordStateNotSet(date: now())
         diagnostics.coverage = coverageDiagnostics
         saveDiagnostics()
     }
@@ -175,6 +205,20 @@ final class KeyboardVisibilityRecorder {
         }
         if coverageStatus == UInt32(NOTIFY_STATUS_OK) {
             notifyTokens.append(coverageNotifyToken)
+        }
+        var coverageStateNotSetNotifyToken: Int32 = 0
+        // status: 上の合図の登録と同じ理由で変数に置く
+        let coverageStateNotSetStatus = notify_register_dispatch(
+            coverageStateNotSetNotificationName,
+            &coverageStateNotSetNotifyToken,
+            DispatchQueue.main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.recordCoverageStateNotSet()
+            }
+        }
+        if coverageStateNotSetStatus == UInt32(NOTIFY_STATUS_OK) {
+            notifyTokens.append(coverageStateNotSetNotifyToken)
         }
     }
 

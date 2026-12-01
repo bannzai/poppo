@@ -52,6 +52,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: fileURL,
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: uniqueKeyboardCoverageNotificationName(),
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date(timeIntervalSinceReferenceDate: 300) }
     )
     recorder.record(keyboardVisibilityEvent: .appeared)
@@ -62,6 +63,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: fileURL,
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: uniqueKeyboardCoverageNotificationName(),
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date(timeIntervalSinceReferenceDate: 400) }
     )
     #expect(restartedRecorder.diagnostics.appeared.receivedCount == 1)
@@ -78,7 +80,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
     try Data("not json".utf8).write(to: fileURL)
 
     #expect(
-        KeyboardVisibilityRecorder(fileURL: fileURL, notificationName: uniqueKeyboardVisibilityNotificationName(), coverageNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() }).diagnostics
+        KeyboardVisibilityRecorder(fileURL: fileURL, notificationName: uniqueKeyboardVisibilityNotificationName(), coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() }).diagnostics
             == KeyboardVisibilityDiagnostics()
     )
 }
@@ -92,6 +94,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: blockingFileURL.appending(path: "keyboard-visibility-diagnostics.json"),
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: uniqueKeyboardCoverageNotificationName(),
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date(timeIntervalSinceReferenceDate: 500) }
     )
 
@@ -103,7 +106,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 
 /// 置く場所が無い (DEBUG 以外のビルド) recorder は、保存せずに画面に出す記録だけを増やすこと
 @Test func keyboardVisibilityRecorderWithoutFileURLCountsWithoutSaving() {
-    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: uniqueKeyboardVisibilityNotificationName(), coverageNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
+    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: uniqueKeyboardVisibilityNotificationName(), coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
 
     recorder.record(keyboardVisibilityEvent: .appeared)
 
@@ -114,7 +117,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 /// 受け取りを始めた後に送られた Darwin notification の合図を、種類ごとに 1 回ずつ数えること
 @Test func keyboardVisibilityRecorderReceivesPostedSignals() async {
     let notificationName = uniqueKeyboardVisibilityNotificationName()
-    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date(timeIntervalSinceReferenceDate: 600) })
+    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date(timeIntervalSinceReferenceDate: 600) })
     recorder.startReceivingSignals()
     defer {
         recorder.stopReceivingSignals()
@@ -136,7 +139,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 /// 受け取りを 2 回始めても、1 つの合図を 2 回数えないこと
 @Test func keyboardVisibilityRecorderStartIsIdempotent() async {
     let notificationName = uniqueKeyboardVisibilityNotificationName()
-    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
+    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
     recorder.startReceivingSignals()
     recorder.startReceivingSignals()
     defer {
@@ -152,7 +155,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 /// 受け取りをやめた後に送られた合図は数えないこと
 @Test func keyboardVisibilityRecorderIgnoresSignalsAfterStop() async {
     let notificationName = uniqueKeyboardVisibilityNotificationName()
-    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
+    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
     recorder.startReceivingSignals()
     recorder.stopReceivingSignals()
 
@@ -217,6 +220,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: fileURL,
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: coverageNotificationName,
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date(timeIntervalSinceReferenceDate: 700) }
     )
     recorder.startReceivingSignals()
@@ -255,6 +259,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: nil,
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: coverageNotificationName,
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date(timeIntervalSinceReferenceDate: 800) }
     )
     recorder.startReceivingSignals()
@@ -277,6 +282,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: nil,
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: coverageNotificationName,
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date() }
     )
     recorder.startReceivingSignals()
@@ -295,6 +301,7 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         fileURL: nil,
         notificationName: uniqueKeyboardVisibilityNotificationName(),
         coverageNotificationName: coverageNotificationName,
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
         now: { Date() }
     )
     recorder.startReceivingSignals()
@@ -312,4 +319,69 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 /// 覆う範囲の合図は、出入りの合図のどちらとも違う Darwin notification の名前で送ること
 @Test func keyboardCoverageUsesNotificationNameDistinctFromVisibilityEvents() {
     #expect(!KeyboardVisibilityEvent.allCases.map(\.darwinNotificationName).contains(keyboardCoverageDarwinNotificationName))
+}
+
+/// キーボードが状態の値を置けなかった合図を受け取ったら、置けなかった回数を数え、前に読んだ値を今回の値として残さないこと
+@Test func keyboardVisibilityRecorderClearsPreviousCoverageWhenStateNotSet() async throws {
+    let coverageNotificationName = uniqueKeyboardCoverageNotificationName()
+    let coverageStateNotSetNotificationName = uniqueKeyboardCoverageNotificationName()
+    let recorder = KeyboardVisibilityRecorder(
+        fileURL: nil,
+        notificationName: uniqueKeyboardVisibilityNotificationName(),
+        coverageNotificationName: coverageNotificationName,
+        coverageStateNotSetNotificationName: coverageStateNotSetNotificationName,
+        now: { Date(timeIntervalSinceReferenceDate: 900) }
+    )
+    recorder.startReceivingSignals()
+    defer {
+        recorder.stopReceivingSignals()
+    }
+    let notifyToken = try #require(registerDarwinNotificationStateToken(notificationName: coverageNotificationName))
+    defer {
+        notify_cancel(notifyToken)
+    }
+    setDarwinNotificationState(
+        notifyToken: notifyToken,
+        state: KeyboardCoverage(keyboardTopY: 526, viewHeight: 216, windowHeight: 300, screenHeight: 874).packedState
+    )
+    postDarwinNotification(notificationName: coverageNotificationName)
+    await waitForKeyboardVisibilityDiagnostics(recorder: recorder) { $0.coverage?.receivedCount == 1 }
+
+    #expect(postDarwinNotification(notificationName: coverageStateNotSetNotificationName))
+    await waitForKeyboardVisibilityDiagnostics(recorder: recorder) { $0.coverage?.receivedCount == 2 }
+
+    #expect(
+        recorder.diagnostics.coverage
+            == KeyboardCoverageDiagnostics(
+                receivedCount: 2,
+                lastReceivedAt: Date(timeIntervalSinceReferenceDate: 900),
+                lastReadStatus: nil,
+                lastState: nil,
+                lastCoverage: nil,
+                stateNotSetCount: 1,
+                lastStateWasNotSet: true
+            )
+    )
+}
+
+/// 置けなかった合図の後に、値を置いた合図を受け取ったら、置けなかった印を消して今回の値を残すこと (置けなかった回数は保つ)
+@Test func keyboardCoverageDiagnosticsRecordsStateAfterStateNotSet() {
+    var coverageDiagnostics = KeyboardCoverageDiagnostics()
+    let keyboardCoverage = KeyboardCoverage(keyboardTopY: 1, viewHeight: 2, windowHeight: 3, screenHeight: 4)
+
+    coverageDiagnostics.recordStateNotSet(date: Date(timeIntervalSinceReferenceDate: 1))
+    coverageDiagnostics.record(date: Date(timeIntervalSinceReferenceDate: 2), readStatus: 0, state: keyboardCoverage.packedState)
+
+    #expect(coverageDiagnostics.lastStateWasNotSet == false)
+    #expect(coverageDiagnostics.stateNotSetCount == 1)
+    #expect(coverageDiagnostics.lastCoverage == keyboardCoverage)
+    #expect(coverageDiagnostics.receivedCount == 2)
+}
+
+/// 置けなかった合図は、覆う範囲の合図・出入りの合図のどれとも違う Darwin notification の名前で送ること
+@Test func keyboardCoverageStateNotSetUsesDistinctNotificationName() {
+    #expect(
+        !(KeyboardVisibilityEvent.allCases.map(\.darwinNotificationName) + [keyboardCoverageDarwinNotificationName])
+            .contains(keyboardCoverageStateNotSetDarwinNotificationName)
+    )
 }

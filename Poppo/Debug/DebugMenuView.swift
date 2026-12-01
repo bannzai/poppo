@@ -910,9 +910,16 @@ private func debugKeyboardCoverageText(point: Double?) -> String {
 }
 
 /// 覆う範囲の合図を最後に受け取った時の、状態の値の読み取りの結果を開発者メニューに出す文にして返す。
-/// 読み取りの status と、読めた時は状態の値を 16 進で出す (値を取り出せなかった時に、キーボードが値を置けていない (0) のか、値が壊れているのかを見分けるため)
+/// 読み取りの status と、読めた時は状態の値を 16 進で出す (値を取り出せなかった時に、キーボードが値を置けていない (0) のか、値が壊れているのかを見分けるため)。
+/// 最後の合図が、キーボードが値を置けなかった合図だった時は、そのことと回数を出す
 private func debugKeyboardCoverageStateText(coverageDiagnostics: KeyboardCoverageDiagnostics?) -> String {
-    guard let coverageDiagnostics, let lastReadStatus = coverageDiagnostics.lastReadStatus else {
+    guard let coverageDiagnostics else {
+        return "なし"
+    }
+    if coverageDiagnostics.lastStateWasNotSet {
+        return "キーボードが値を置けなかった (\(coverageDiagnostics.stateNotSetCount) 回)"
+    }
+    guard let lastReadStatus = coverageDiagnostics.lastReadStatus else {
         return "なし"
     }
     guard let lastState = coverageDiagnostics.lastState else {

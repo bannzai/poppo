@@ -13,6 +13,7 @@ struct PoppoApp: App {
         fileURL: keyboardVisibilityDiagnosticsFileURL(),
         notificationName: { $0.darwinNotificationName },
         coverageNotificationName: keyboardCoverageDarwinNotificationName,
+        coverageStateNotSetNotificationName: keyboardCoverageStateNotSetDarwinNotificationName,
         now: { Date() }
     )
 
