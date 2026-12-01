@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import notify
 
 /// カスタムキーボードの入口。本体アプリが保存した読み取り結果を出す画面を載せ、返信案のタップを入力欄への入力につなぐ
 final class KeyboardViewController: UIInputViewController {
@@ -31,6 +32,13 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         postKeyboardVisibilitySignal(keyboardVisibilityEvent: .appeared)
+    }
+
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない
+    isolated deinit {
+        if let keyboardCoverageNotifyToken {
+            notify_cancel(keyboardCoverageNotifyToken)
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
