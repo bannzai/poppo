@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import notify
 
 /// カスタムキーボードの入口。本体アプリが保存した読み取り結果を出す画面を載せ、返信案のタップを入力欄への入力につなぐ
 final class KeyboardViewController: UIInputViewController {
@@ -87,14 +86,13 @@ final class KeyboardViewController: UIInputViewController {
         if keyboardCoverageNotifyToken == nil {
             keyboardCoverageNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardCoverageDarwinNotificationName)
         }
-        // token を登録できなかった時は、状態の値を置けなかった時と同じ合図にする (本体アプリが前に置けた古い値を読まないため)
-        if let keyboardCoverageNotifyToken,
-            setDarwinNotificationState(notifyToken: keyboardCoverageNotifyToken, state: keyboardCoverage.packedState) == UInt32(NOTIFY_STATUS_OK)
-        {
-            postDarwinNotification(notificationName: keyboardCoverageDarwinNotificationName)
-        } else {
-            postDarwinNotification(notificationName: keyboardCoverageStateNotSetDarwinNotificationName)
-        }
+        postDarwinNotification(
+            notificationName: keyboardCoverageNotificationName(
+                stateSetStatus: keyboardCoverageNotifyToken.map {
+                    setDarwinNotificationState(notifyToken: $0, state: keyboardCoverage.packedState)
+                }
+            )
+        )
         lastPostedKeyboardCoverage = keyboardCoverage
         #endif
     }

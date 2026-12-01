@@ -20,13 +20,20 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
     var lastReadStatus: UInt32?
     /// 最後に受け取った時に読んだ状態の値 (64 bit)。読めなかった時は nil
     var lastState: UInt64?
-    /// lastState から取り出した覆う範囲。読めなかった時と、状態の値が 0 (キーボードが一度も値を置いていない) の時と、
-    /// 最後に受け取った合図が、キーボードが値を置けなかった合図だった時は nil
-    var lastCoverage: KeyboardCoverage?
     /// 受け取った合図のうち、キーボードが状態の値を置けなかった合図の回数
     var stateNotSetCount = 0
-    /// 最後に受け取った合図が、キーボードが状態の値を置けなかった合図か
-    var lastStateWasNotSet = false
+
+    /// lastState から取り出した覆う範囲。読めなかった時と、状態の値が 0 (キーボードが一度も値を置いていない) の時と、
+    /// 最後に受け取った合図が、キーボードが値を置けなかった合図だった時は nil
+    var lastCoverage: KeyboardCoverage? {
+        lastState.flatMap { KeyboardCoverage(packedState: $0) }
+    }
+
+    /// 最後に受け取った合図が、キーボードが状態の値を置けなかった合図か。
+    /// 置けなかった合図では状態の値を読まないため、受け取った記録があって読み取りの結果が無いことで表す
+    var lastStateWasNotSet: Bool {
+        receivedCount > 0 && lastReadStatus == nil
+    }
 
     /// 覆う範囲の合図を date に受け取り、状態の値を読んだ結果が readStatus と state (読めなかった時は nil) だったことを記録する
     mutating func record(date: Date, readStatus: UInt32, state: UInt64?) {
@@ -34,8 +41,6 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
         lastReceivedAt = date
         lastReadStatus = readStatus
         lastState = state
-        lastCoverage = state.flatMap { KeyboardCoverage(packedState: $0) }
-        lastStateWasNotSet = false
     }
 
     /// キーボードが状態の値を置けなかった合図を date に受け取ったことを記録する。前に読んだ値は今回の値ではないため消す
@@ -44,9 +49,7 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
         lastReceivedAt = date
         lastReadStatus = nil
         lastState = nil
-        lastCoverage = nil
         stateNotSetCount += 1
-        lastStateWasNotSet = true
     }
 }
 
@@ -147,6 +150,7 @@ final class KeyboardVisibilityRecorder {
 
     /// 覆う範囲の合図を今の時刻に受け取り、状態の値を読んだ結果が readStatus と state (読めなかった時は nil) だったことを記録に足し、fileURL があれば保存する
     func recordCoverage(readStatus: UInt32, state: UInt64?) {
+        // 一度も受け取っていない時 (nil) は、受け取った回数 0 の記録から数え始める
         var coverageDiagnostics = diagnostics.coverage ?? KeyboardCoverageDiagnostics()
         coverageDiagnostics.record(date: now(), readStatus: readStatus, state: state)
         diagnostics.coverage = coverageDiagnostics
@@ -155,6 +159,7 @@ final class KeyboardVisibilityRecorder {
 
     /// キーボードが状態の値を置けなかった合図を今の時刻に受け取ったことを記録に足し、fileURL があれば保存する
     func recordCoverageStateNotSet() {
+        // 一度も受け取っていない時 (nil) は、受け取った回数 0 の記録から数え始める
         var coverageDiagnostics = diagnostics.coverage ?? KeyboardCoverageDiagnostics()
         coverageDiagnostics.recordStateNotSet(date: now())
         diagnostics.coverage = coverageDiagnostics

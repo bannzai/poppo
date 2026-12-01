@@ -243,10 +243,11 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
                 receivedCount: 1,
                 lastReceivedAt: Date(timeIntervalSinceReferenceDate: 700),
                 lastReadStatus: UInt32(NOTIFY_STATUS_OK),
-                lastState: keyboardCoverage.packedState,
-                lastCoverage: keyboardCoverage
+                lastState: keyboardCoverage.packedState
             )
     )
+    #expect(recorder.diagnostics.coverage?.lastCoverage == keyboardCoverage)
+    #expect(recorder.diagnostics.coverage?.lastStateWasNotSet == false)
     #expect(recorder.diagnostics.appeared.receivedCount == 0)
     #expect(loadKeyboardVisibilityDiagnostics(fileURL: fileURL) == recorder.diagnostics)
 }
@@ -357,11 +358,11 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
                 lastReceivedAt: Date(timeIntervalSinceReferenceDate: 900),
                 lastReadStatus: nil,
                 lastState: nil,
-                lastCoverage: nil,
-                stateNotSetCount: 1,
-                lastStateWasNotSet: true
+                stateNotSetCount: 1
             )
     )
+    #expect(recorder.diagnostics.coverage?.lastStateWasNotSet == true)
+    #expect(recorder.diagnostics.coverage?.lastCoverage == nil)
 }
 
 /// 置けなかった合図の後に、値を置いた合図を受け取ったら、置けなかった印を消して今回の値を残すこと (置けなかった回数は保つ)
@@ -384,4 +385,12 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
         !(KeyboardVisibilityEvent.allCases.map(\.darwinNotificationName) + [keyboardCoverageDarwinNotificationName])
             .contains(keyboardCoverageStateNotSetDarwinNotificationName)
     )
+}
+
+/// 状態の値を置けた時 (notify_set_state の結果が OK) だけ覆う範囲の合図の名前を返し、token を登録できなかった時と、
+/// 置くのに失敗した時は、置けなかった合図の名前を返すこと
+@Test func keyboardCoverageNotificationNameDependsOnStateSetStatus() {
+    #expect(keyboardCoverageNotificationName(stateSetStatus: UInt32(NOTIFY_STATUS_OK)) == keyboardCoverageDarwinNotificationName)
+    #expect(keyboardCoverageNotificationName(stateSetStatus: nil) == keyboardCoverageStateNotSetDarwinNotificationName)
+    #expect(keyboardCoverageNotificationName(stateSetStatus: UInt32(NOTIFY_STATUS_INVALID_TOKEN)) == keyboardCoverageStateNotSetDarwinNotificationName)
 }

@@ -103,6 +103,12 @@ let keyboardCoverageDarwinNotificationName = "com.bannzai.poppo.keyboard-coverag
 /// 置けなかった時に keyboardCoverageDarwinNotificationName で送ると、本体アプリは前に置けた古い値を今回の値として読むため、別の名前で送る
 let keyboardCoverageStateNotSetDarwinNotificationName = "com.bannzai.poppo.keyboard-coverage-state-not-set"
 
+/// キーボードが覆う範囲を本体アプリへ送る合図の名前を返す。stateSetStatus は状態の値を置いた notify_set_state の結果の status で、
+/// token を登録できず置かなかった時は nil。置けた時だけ keyboardCoverageDarwinNotificationName を返す
+func keyboardCoverageNotificationName(stateSetStatus: UInt32?) -> String {
+    stateSetStatus == UInt32(NOTIFY_STATUS_OK) ? keyboardCoverageDarwinNotificationName : keyboardCoverageStateNotSetDarwinNotificationName
+}
+
 /// notificationName の Darwin notification の状態の値を置くための登録をして、その token を返す。登録できなかった時は nil を返す
 func registerDarwinNotificationStateToken(notificationName: String) -> Int32? {
     var notifyToken: Int32 = 0

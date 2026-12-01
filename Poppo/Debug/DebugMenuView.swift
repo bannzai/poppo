@@ -919,11 +919,8 @@ private func debugKeyboardCoverageStateText(coverageDiagnostics: KeyboardCoverag
     if coverageDiagnostics.lastStateWasNotSet {
         return "キーボードが値を置けなかった (\(coverageDiagnostics.stateNotSetCount) 回)"
     }
-    guard let lastReadStatus = coverageDiagnostics.lastReadStatus else {
-        return "なし"
-    }
     guard let lastState = coverageDiagnostics.lastState else {
-        return "読めない (status \(lastReadStatus))"
+        return "読めない (status \(coverageDiagnostics.lastReadStatus.map { String($0) } ?? "なし"))"
     }
     return "0x\(String(lastState, radix: 16, uppercase: true))"
 }
