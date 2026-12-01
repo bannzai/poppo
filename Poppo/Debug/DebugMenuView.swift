@@ -706,6 +706,7 @@ struct DebugMenuView: View {
                     eventDiagnostics: keyboardVisibilityRecorder.diagnostics.disappeared
                 )
                 .accessibilityIdentifier("debug_keyboard_disappeared")
+                DebugKeyboardCoverageRows(coverageDiagnostics: keyboardVisibilityRecorder.diagnostics.coverage)
                 if let saveFailureDescription = keyboardVisibilityRecorder.saveFailureDescription {
                     Text(verbatim: "記録の保存の失敗: \(saveFailureDescription)")
                         .foregroundStyle(.red)
@@ -725,7 +726,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "キーボードの出入りの診断の記録")
             } footer: {
-                Text(verbatim: "Poppo のキーボードが出た・引っ込んだ時にキーボードから届いた合図の回数と最後の時刻。記録は端末に残し、本体アプリを起動し直しても続きから数える。下の入力欄で Poppo のキーボードに切り替えると確かめられる")
+                Text(verbatim: "Poppo のキーボードが出た・引っ込んだ時にキーボードから届いた合図の回数と最後の時刻。覆う範囲は、キーボードが出た後と出ている間に大きさが変わった時に届いた、キーボードが測った値 (point。画面の上端から測る) の最後の 1 回。記録は端末に残し、本体アプリを起動し直しても続きから数える。下の入力欄で Poppo のキーボードに切り替えると確かめられる")
             }
             Section {
                 NavigationLink {
@@ -842,6 +843,81 @@ struct DebugKeyboardVisibilityEventRow: View {
         }
         .accessibilityElement(children: .combine)
     }
+}
+
+/// キーボードが画面を覆う範囲の合図の記録を、開発者メニューの行として並べる。Section の中に置く。
+/// 受け取った回数と最後の時刻、状態の値の読み取りの結果、取り出した値を、測り方の候補ごとに出す
+struct DebugKeyboardCoverageRows: View {
+    /// 表示する記録。一度も受け取っていない時は nil
+    let coverageDiagnostics: KeyboardCoverageDiagnostics?
+
+    var body: some View {
+        LabeledContent {
+            Text(verbatim: "\(coverageDiagnostics?.receivedCount ?? 0) 回 (最後: \(debugDiagnosticsText(date: coverageDiagnostics?.lastReceivedAt)))")
+        } label: {
+            Text(verbatim: "覆う範囲の合図")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_received")
+        LabeledContent {
+            Text(verbatim: debugKeyboardCoverageStateText(coverageDiagnostics: coverageDiagnostics))
+        } label: {
+            Text(verbatim: "状態の値の読み取り")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_state")
+        LabeledContent {
+            Text(verbatim: debugKeyboardCoverageText(point: coverageDiagnostics?.lastCoverage?.keyboardTopY))
+        } label: {
+            Text(verbatim: "キーボードの上端 (画面の上端から)")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_top")
+        LabeledContent {
+            Text(
+                verbatim: debugKeyboardCoverageText(
+                    point: coverageDiagnostics?.lastCoverage.flatMap { keyboardCoverage in
+                        keyboardCoverage.screenHeight.flatMap { screenHeight in keyboardCoverage.keyboardTopY.map { screenHeight - $0 } }
+                    }
+                )
+            )
+        } label: {
+            Text(verbatim: "覆う高さ (画面の高さ − 上端)")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_covered_height")
+        LabeledContent {
+            Text(verbatim: debugKeyboardCoverageText(point: coverageDiagnostics?.lastCoverage?.viewHeight))
+        } label: {
+            Text(verbatim: "キーボードの view の高さ")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_view_height")
+        LabeledContent {
+            Text(verbatim: debugKeyboardCoverageText(point: coverageDiagnostics?.lastCoverage?.windowHeight))
+        } label: {
+            Text(verbatim: "キーボードの window の高さ")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_window_height")
+        LabeledContent {
+            Text(verbatim: debugKeyboardCoverageText(point: coverageDiagnostics?.lastCoverage?.screenHeight))
+        } label: {
+            Text(verbatim: "画面の高さ")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_screen_height")
+    }
+}
+
+/// 覆う範囲の 1 つの値 (point) を開発者メニューに出す文にして返す。値が無い時は「なし」
+private func debugKeyboardCoverageText(point: Double?) -> String {
+    point.map { "\($0.formatted(.number.precision(.fractionLength(1)))) pt" } ?? "なし"
+}
+
+/// 覆う範囲の合図を最後に受け取った時の、状態の値の読み取りの結果を開発者メニューに出す文にして返す。
+/// 読み取りの status と、読めた時は状態の値を 16 進で出す (値を取り出せなかった時に、キーボードが値を置けていない (0) のか、値が壊れているのかを見分けるため)
+private func debugKeyboardCoverageStateText(coverageDiagnostics: KeyboardCoverageDiagnostics?) -> String {
+    guard let coverageDiagnostics, let lastReadStatus = coverageDiagnostics.lastReadStatus else {
+        return "なし"
+    }
+    guard let lastState = coverageDiagnostics.lastState else {
+        return "読めない (status \(lastReadStatus))"
+    }
+    return "0x\(String(lastState, radix: 16, uppercase: true))"
 }
 
 /// 診断の記録 1 つの中身を、開発者メニューの行として並べる。List か Section の中に置く
