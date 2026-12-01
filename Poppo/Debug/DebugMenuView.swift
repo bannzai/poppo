@@ -853,6 +853,7 @@ struct DebugKeyboardCoverageRows: View {
 
     var body: some View {
         LabeledContent {
+            // ?? 0: 一度も受け取っていない時 (記録が nil) は 0 回と出す
             Text(verbatim: "\(coverageDiagnostics?.receivedCount ?? 0) 回 (最後: \(debugDiagnosticsText(date: coverageDiagnostics?.lastReceivedAt)))")
         } label: {
             Text(verbatim: "覆う範囲の合図")

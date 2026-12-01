@@ -45,6 +45,8 @@ struct KeyboardCoverage: Codable, Equatable {
         }
     }
 
+    /// 測った値から作る。memberwise initializer を使わずに定義するのは、どの値も詰められる精度 (0.1 point) に丸め、
+    /// 詰められない値を nil にしておくため (packedState に詰めて取り出した値と、詰める前の値を同じにする)
     init(keyboardTopY: Double?, viewHeight: Double?, windowHeight: Double?, screenHeight: Double?) {
         self.keyboardTopY = keyboardTopY.flatMap(roundedKeyboardCoverageComponent(value:))
         self.viewHeight = viewHeight.flatMap(roundedKeyboardCoverageComponent(value:))
@@ -68,27 +70,29 @@ struct KeyboardCoverage: Codable, Equatable {
     }
 }
 
+/// 16 bit に詰める時の単位 (0.1 point) で 1 point を表す数
+private let keyboardCoverageUnitsPerPoint = 10.0
+
 /// 測れなかった値を表す、16 bit に詰めた値。0.1 point 単位では -3276.8 point に当たり、画面の位置と大きさには出てこない
 private let missingKeyboardCoverageComponent = Int16.min
 
 /// value を 0.1 point 単位に丸めて返す。有限でない値と、16 bit に詰められない値 (±3276.7 point の外) は nil を返す
 private func roundedKeyboardCoverageComponent(value: Double) -> Double? {
-    // 10: 0.1 point を 1 とする単位に直すため
-    let scaled = (value * 10).rounded()
+    let scaled = (value * keyboardCoverageUnitsPerPoint).rounded()
     guard scaled.isFinite, scaled > Double(missingKeyboardCoverageComponent), scaled <= Double(Int16.max) else {
         return nil
     }
-    return scaled / 10
+    return scaled / keyboardCoverageUnitsPerPoint
 }
 
 /// value を 0.1 point を 1 とする 16 bit の整数にして返す。nil と詰められない値は missingKeyboardCoverageComponent にする
 private func packedKeyboardCoverageComponent(value: Double?) -> Int16 {
-    value.flatMap(roundedKeyboardCoverageComponent(value:)).map { Int16(($0 * 10).rounded()) } ?? missingKeyboardCoverageComponent
+    value.flatMap(roundedKeyboardCoverageComponent(value:)).map { Int16(($0 * keyboardCoverageUnitsPerPoint).rounded()) } ?? missingKeyboardCoverageComponent
 }
 
 /// 16 bit に詰めた値を point に戻して返す。missingKeyboardCoverageComponent の時は nil を返す
 private func unpackedKeyboardCoverageComponent(packed: Int16) -> Double? {
-    packed == missingKeyboardCoverageComponent ? nil : Double(packed) / 10
+    packed == missingKeyboardCoverageComponent ? nil : Double(packed) / keyboardCoverageUnitsPerPoint
 }
 
 /// キーボードが画面を覆う範囲を渡す Darwin notification の名前。値は通知の状態の値 (notify_set_state) に置く。
