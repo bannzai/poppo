@@ -96,7 +96,7 @@ private func unpackedKeyboardCoverageComponent(packed: Int16) -> Double? {
 }
 
 /// キーボードが画面を覆う範囲を渡す Darwin notification の名前。値は通知の状態の値 (notify_set_state) に置く。
-/// 出入りの合図 (KeyboardVisibilityEvent) と別の名前にするのは、出た合図を送る viewWillAppear の時点ではキーボードの view がまだ window に載っておらず測れないため
+/// 出入りの合図 (KeyboardVisibilityEvent) と別の名前にするのは、出た合図を送る viewWillAppear の時点で測ると、キーボードの大きさではなく画面全体の大きさが返るため (simtunnel の Simulator での実測)
 let keyboardCoverageDarwinNotificationName = "com.bannzai.poppo.keyboard-coverage"
 
 /// キーボードが覆う範囲を測ったが、Darwin notification の状態の値に置けなかった時に送る Darwin notification の名前。
