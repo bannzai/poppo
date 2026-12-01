@@ -846,7 +846,7 @@ struct DebugKeyboardVisibilityEventRow: View {
 }
 
 /// キーボードが画面を覆う範囲の合図の記録を、開発者メニューの行として並べる。Section の中に置く。
-/// 受け取った回数と最後の時刻、状態の値の読み取りの結果、取り出した値を、測り方の候補ごとに出す
+/// 受け取った回数と最後の時刻、状態の値の読み取りの結果、キーボードが値を置けなかった合図の回数、取り出した値を、測り方の候補ごとに出す
 struct DebugKeyboardCoverageRows: View {
     /// 表示する記録。一度も受け取っていない時は nil
     let coverageDiagnostics: KeyboardCoverageDiagnostics?
@@ -865,6 +865,13 @@ struct DebugKeyboardCoverageRows: View {
             Text(verbatim: "状態の値の読み取り")
         }
         .accessibilityIdentifier("debug_keyboard_coverage_state")
+        LabeledContent {
+            // ?? 0: 一度も受け取っていない時 (記録が nil) は 0 回と出す
+            Text(verbatim: "\(coverageDiagnostics?.stateNotSetCount ?? 0) 回")
+        } label: {
+            Text(verbatim: "キーボードが値を置けなかった合図")
+        }
+        .accessibilityIdentifier("debug_keyboard_coverage_state_not_set")
         LabeledContent {
             Text(verbatim: debugKeyboardCoverageText(point: coverageDiagnostics?.lastCoverage?.keyboardTopY))
         } label: {
@@ -911,13 +918,13 @@ private func debugKeyboardCoverageText(point: Double?) -> String {
 
 /// 覆う範囲の合図を最後に受け取った時の、状態の値の読み取りの結果を開発者メニューに出す文にして返す。
 /// 読めた時は状態の値を 16 進で、読めなかった時は読み取りの status を出す (値を取り出せなかった時に、キーボードが値を置けていない (0) のか、値が壊れているのかを見分けるため)。
-/// 最後の合図が、キーボードが値を置けなかった合図だった時は、そのことと回数を出す
+/// 最後の合図が、キーボードが値を置けなかった合図だった時は、そのことを出す (置けなかった回数は、後で置けた時にも残るよう別の行に出す)
 private func debugKeyboardCoverageStateText(coverageDiagnostics: KeyboardCoverageDiagnostics?) -> String {
     guard let coverageDiagnostics else {
         return "なし"
     }
     if coverageDiagnostics.lastStateWasNotSet {
-        return "キーボードが値を置けなかった (\(coverageDiagnostics.stateNotSetCount) 回)"
+        return "キーボードが値を置けなかった"
     }
     guard let lastState = coverageDiagnostics.lastState else {
         return "読めない (status \(coverageDiagnostics.lastReadStatus.map { String($0) } ?? "なし"))"
