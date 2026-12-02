@@ -848,10 +848,12 @@ private let otherChatLines = [
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
 
+    // 2 枚目 (キーボードが出ている間に届いた映像) は、キーボードが出てから 6 秒待ってから読む。
+    // 読んだ発言は 1 枚目と同じため、翻訳と保存はしない (1 枚目の読み取り結果が残る)
     #expect(reader.waitedSeconds == [2, 2, 2, 2])
     #expect(recognitionCallCountsWhileWaiting == [0, 1, 1, 1])
     #expect(reader.recognitionCallCount == 2)
-    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1002.5))
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1001))
 }
 
 /// キーボードが出ている間に取り込みが止まった時は、止めている間に届いた映像を読まずに待つのをやめること
