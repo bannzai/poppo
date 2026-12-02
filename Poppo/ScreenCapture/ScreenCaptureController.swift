@@ -106,9 +106,6 @@ final class ScreenCaptureController {
     /// Poppo のキーボードが出た・出ている合図を最後に受け取った時刻。引っ込んだ合図を受け取った後と、一度も受け取っていない時は nil。
     /// この時刻から keyboardShownSignalTimeout 秒経つまでは、取り込んだ画面を読まない。取り込みの回をまたいで持つ (キーボードの出入りは取り込みと関係なく起きるため)
     private var lastKeyboardShownSignalAt: Date?
-    /// 今の読み取りを止めている間 (キーボードが出ているとみなしている間) が始まった時刻。止めていない時は nil。
-    /// 引っ込んだ合図を受け取った時に、見送った映像がこの時刻より後に届いたもの (キーボードが映っている見込みがある) かを見分けるのに使う
-    private var keyboardPauseStartedAt: Date?
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、now は今の時刻を返す処理。
@@ -255,23 +252,17 @@ final class ScreenCaptureController {
     /// Poppo のキーボードの出入りの合図 (keyboardVisibilityEvent) を受け取った時に呼ぶ。
     /// 出た・出ている合図を受け取ってから、引っ込んだ合図を受け取るか、最後に出た・出ている合図を受け取ってから keyboardShownSignalTimeout 秒経つまでは、
     /// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。止めている間に届いた映像は、最後の 1 枚だけを持つ。
-    /// 引っ込んだ合図を受け取った時は、止めている間に届いた映像を捨て (キーボードが映っている見込みがあるため。止める前に届いて間隔のために見送った映像は残して読む)、前に読んだ画面と発言の記憶も捨てる
+    /// 引っ込んだ合図を受け取った時は、止めている間に届いた映像を捨て (キーボードが映っている見込みがあるため)、前に読んだ画面と発言の記憶も捨てる
     /// (キーボードを引っ込めたら、同じ画面でも訳し直すため)。その後に届いた映像から読む。
     /// 引っ込んだ合図が届かず keyboardShownSignalTimeout 秒経った時は、持っている最後の映像を読む (readSkippedFrame)。取り込み中でない時も、出ているかどうかは覚える
     func handle(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
         switch keyboardVisibilityEvent {
         case .appeared, .shown:
-            if secondsUntilKeyboardPauseEnds() <= 0 {
-                keyboardPauseStartedAt = now()
-            }
             lastKeyboardShownSignalAt = now()
         case .disappeared:
-            if let skippedFrame, let keyboardPauseStartedAt, skippedFrame.receivedAt >= keyboardPauseStartedAt {
-                self.skippedFrame = nil
-            }
             lastKeyboardShownSignalAt = nil
-            keyboardPauseStartedAt = nil
             forgetReadScreenContents()
+            skippedFrame = nil
         }
     }
 

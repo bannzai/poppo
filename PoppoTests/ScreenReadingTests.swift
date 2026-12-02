@@ -746,37 +746,6 @@ private let otherChatLines = [
     #expect(reader.recognitionCallCount == 0)
 }
 
-/// キーボードが出る前に届き、画像にする 2 秒の間隔のために見送った映像は、キーボードがすぐ引っ込んだ時に捨てず、間隔が過ぎてから読むこと
-/// (キーボードが映っていない、出る直前の発言の画面のため)
-@Test func screenReadingKeepsFrameSkippedBeforeKeyboardAppearsWhenKeyboardDisappears() async throws {
-    let source = FakeScreenCaptureSource()
-    let reader = FakeScreenReader()
-    reader.lines = chatLines
-    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    let latestReadingFileURL = temporaryFileURL()
-    let controller = makeScreenReadingController(
-        source: source, reader: reader, clock: clock, latestReadingFileURL: latestReadingFileURL, diagnosticsFileURL: nil
-    )
-    controller.start()
-    source.onEvent?(.started)
-    await receiveFrame(source: source, controller: controller, receivedAt: 1000, image: try makeScreenImage(gray: 0.2))
-    reader.lines = otherChatLines
-    reader.onWait = {
-        reader.onWait = { clock.now = clock.now.addingTimeInterval(reader.waitedSeconds.last ?? 0) }
-        clock.now = Date(timeIntervalSinceReferenceDate: 1001)
-        controller.handle(keyboardVisibilityEvent: .appeared)
-        clock.now = Date(timeIntervalSinceReferenceDate: 1001.5)
-        controller.handle(keyboardVisibilityEvent: .disappeared)
-        clock.now = Date(timeIntervalSinceReferenceDate: 1002)
-    }
-    clock.now = Date(timeIntervalSinceReferenceDate: 1000.5)
-
-    await receiveFrame(source: source, controller: controller, receivedAt: 1000.5, image: try makeScreenImage(gray: 0.5))
-
-    #expect(reader.recognitionCallCount == 2)
-    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1000.5))
-}
-
 /// 引っ込んだ合図を受け取った後に届いた映像は、待たずに画像にして読むこと
 @Test func screenReadingReadsFrameArrivingAfterKeyboardDisappears() async throws {
     let source = FakeScreenCaptureSource()
