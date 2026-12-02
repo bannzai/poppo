@@ -22,8 +22,8 @@ enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
 }
 
 /// キーボードが出ている間に、出ている合図 (KeyboardVisibilityEvent.shown) を送る間隔 (秒)。
-/// 2: 本体アプリが取り込んだ画面を読む間隔 (ScreenCaptureController.swift の screenReadingInterval の 2 秒) と同じにし、
-/// 引っ込んだ合図を取りこぼした時に、読み取りを止めておく時間をその数倍に収めるため
+/// 2: 引っ込んだ合図を取りこぼした時に本体アプリが読み取りを止めておく時間 (この間隔の 3 倍。ScreenCaptureController.swift の keyboardShownSignalTimeout) を、
+/// キーボードを引っ込めてからチャットを読み直すまでの待ちとして数秒に収めるため (見積もりで、実機では測っていない)
 let keyboardShownSignalInterval: TimeInterval = 2
 
 /// notificationName の Darwin notification を送る。端末内の、その名前を受け取る登録をしたプロセスに届く。

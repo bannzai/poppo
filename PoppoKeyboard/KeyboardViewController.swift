@@ -42,7 +42,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         // .common: 既定のモードだけに置くと、キーボードの中の一覧を指で動かしている間 (run loop が tracking のモード) は呼ばれず、
-        // 出ている合図が途絶えて本体アプリが 6 秒で読み取りを再開するため
+        // 出ている合図が途絶えて本体アプリが間隔の 3 倍で読み取りを再開するため
         RunLoop.main.add(keyboardShownSignalTimer, forMode: .common)
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }

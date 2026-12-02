@@ -10,7 +10,7 @@ struct KeyboardView: View {
     let latestReadingFileURL: URL?
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「再翻訳」のボタンを押した時に呼ぶ処理。キーボードを引っ込める (引っ込んだ合図で本体アプリが画面の読み取りを再開し、その時の画面で訳し直す)
+    /// 「再翻訳」のボタンを押した時に呼ぶ処理。キーボードを引っ込める (引っ込んだ合図で本体アプリが画面の読み取りを再開し、引っ込んだ後に届いた画面で訳し直す)
     let onRetranslate: () -> Void
 
     var body: some View {
