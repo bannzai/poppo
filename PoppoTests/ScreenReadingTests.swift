@@ -663,7 +663,7 @@ private let otherChatLines = [
 }
 
 /// Poppo のキーボードが出た合図を受け取ってから引っ込んだ合図を受け取るまでに届いた映像は、画像にせず、文字の読み取り・翻訳・返信案の生成を呼ばないこと。
-/// 引っ込んだ合図を受け取った後も、その間に届いた映像は読まず (キーボードが映っている見込みがあるため)、引っ込んだ後に届いた映像を読むこと
+/// 引っ込んだ後に新しい映像が届いた時は、その間に届いた映像は読まず (キーボードが映っている見込みがあるため)、引っ込んだ後に届いた映像を読むこと
 @Test func screenReadingPausesWhileKeyboardIsShownAndReadsFrameArrivingAfterKeyboardDisappears() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -714,36 +714,38 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1002))
 }
 
-/// 引っ込んだ合図を受け取った後に映像が届かない時も、キーボードが出ている間に届いた映像は読まないこと
-@Test func screenReadingDiscardsFrameSkippedWhileKeyboardIsShownWhenKeyboardDisappears() async throws {
+/// 引っ込んだ合図を受け取ってから 2 秒のうちに新しい映像が届かない時は、キーボードが出ている間に見送った最後の映像を、その 2 秒の後に読むこと
+/// (引っ込んだ後に画面が動かず新しい映像が届かなくても、「再翻訳」で訳し直すため)
+@Test func screenReadingReadsFrameSkippedWhileKeyboardIsShownWhenNoFrameArrivesAfterKeyboardDisappears() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let controller = makeScreenReadingController(
-        source: source,
-        reader: reader,
-        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
-        latestReadingFileURL: temporaryFileURL(),
-        diagnosticsFileURL: nil
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil
     )
     controller.start()
     source.onEvent?(.started)
     controller.handle(keyboardVisibilityEvent: .appeared)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     reader.onWait = {
-        reader.onWait = nil
-        controller.handle(keyboardVisibilityEvent: .disappeared)
+        clock.now = clock.now.addingTimeInterval(reader.waitedSeconds.last ?? 0)
+        if reader.waitedSeconds.count == 1 {
+            controller.handle(keyboardVisibilityEvent: .disappeared)
+        }
     }
-    var makeImageCallCount = 0
+    var makeImageTimes: [Date] = []
     let whileKeyboardIsShownImage = try makeScreenImage(gray: 0.2)
 
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) {
-        makeImageCallCount += 1
+        makeImageTimes.append(clock.now)
         return whileKeyboardIsShownImage
     }
     await waitUntilIdle(controller: controller)
 
-    #expect(makeImageCallCount == 0)
-    #expect(reader.recognitionCallCount == 0)
+    #expect(reader.waitedSeconds == [2, 2])
+    #expect(makeImageTimes == [Date(timeIntervalSinceReferenceDate: 1005)])
+    #expect(reader.recognitionCallCount == 1)
 }
 
 /// 引っ込んだ合図を受け取った後に届いた映像は、待たずに画像にして読むこと
