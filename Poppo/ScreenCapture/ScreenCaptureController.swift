@@ -340,7 +340,10 @@ final class ScreenCaptureController {
             } else if let readingTask {
                 await readingTask.value
             } else if !isClockStalled, let lastImageMadeAt,
-                case let imageIntervalSeconds = lastImageMadeAt.addingTimeInterval(screenReadingInterval).timeIntervalSince(now()), imageIntervalSeconds > 0
+                // 今の時刻が見送った映像を受け取った時刻より前の時 (時計が戻った時) は、受け取った時刻から数える (届いた時に見送るかを決めたのと同じ数え方)
+                case let imageIntervalSeconds = lastImageMadeAt.addingTimeInterval(screenReadingInterval)
+                    .timeIntervalSince(max(now(), skippedFrame?.receivedAt ?? now())),
+                imageIntervalSeconds > 0
             {
                 isClockStalled = !(await waitAndCheckClockAdvanced(seconds: imageIntervalSeconds))
             } else {
