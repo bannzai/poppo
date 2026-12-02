@@ -335,15 +335,17 @@ final class ScreenCaptureController {
         // どれかを待ち終えるたびに全部を確かめ直す。
         // 出ている合図が届くと止める時間が延びるため、待つ秒数は待つたびに今の時刻から数え直す。
         // keyboardShownSignalInterval ごとに区切るのは、引っ込んだ合図で読んだ後に残る、この待ちを長く続けないため
+        // 待っても時刻が進まなかった後は、時刻で待つのをやめる (録画を流し終えた後の開発者メニューの再生の wait のように、待たずに戻る wait で回り続けないため)
+        var isClockStalled = false
         while status == .capturing {
-            if case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
-                await wait(min(keyboardPauseSeconds, keyboardShownSignalInterval))
+            if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
+                isClockStalled = !(await waitAndCheckClockAdvanced(seconds: min(keyboardPauseSeconds, keyboardShownSignalInterval)))
             } else if let readingTask {
                 await readingTask.value
-            } else if let lastImageMadeAt, case let imageIntervalSeconds = lastImageMadeAt.addingTimeInterval(screenReadingInterval).timeIntervalSince(now()),
-                imageIntervalSeconds > 0
+            } else if !isClockStalled, let lastImageMadeAt,
+                case let imageIntervalSeconds = lastImageMadeAt.addingTimeInterval(screenReadingInterval).timeIntervalSince(now()), imageIntervalSeconds > 0
             {
-                await wait(imageIntervalSeconds)
+                isClockStalled = !(await waitAndCheckClockAdvanced(seconds: imageIntervalSeconds))
             } else {
                 break
             }
@@ -361,6 +363,13 @@ final class ScreenCaptureController {
             imageMadeAt: max(now(), skippedFrame.receivedAt, lastImageMadeAt?.addingTimeInterval(screenReadingInterval) ?? skippedFrame.receivedAt),
             makeImage: skippedFrame.makeImage
         )
+    }
+
+    /// seconds 秒待ち、待つ前より今の時刻が進んだかを返す
+    private func waitAndCheckClockAdvanced(seconds: TimeInterval) async -> Bool {
+        let waitStartedAt = now()
+        await wait(seconds)
+        return now() > waitStartedAt
     }
 
     /// 映像を画像にして、画面が前に画像にした時と変わっていれば、読み取り (readingTask) を始める。
