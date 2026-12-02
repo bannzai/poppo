@@ -925,7 +925,7 @@ private let otherChatLines = [
     #expect(reader.recognitionCallCount == 1)
 }
 
-/// 待っても時刻が進まない wait (録画を流し終えた後の再生の wait) では、キーボードを待ち続けずに 1 回で待つのをやめ、見送った映像を読むこと
+/// 待っても時刻が進まない wait では、キーボードを待ち続けずに 1 回で待つのをやめ、見送った映像を読むこと
 @Test(.timeLimit(.minutes(1)))
 func screenReadingStopsWaitingForKeyboardWhenClockDoesNotAdvance() async throws {
     let source = FakeScreenCaptureSource()

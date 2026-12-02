@@ -35,12 +35,16 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillAppear(animated)
         postKeyboardVisibilitySignal(keyboardVisibilityEvent: .appeared)
         keyboardShownSignalTimer?.invalidate()
-        // assumeIsolated: scheduledTimer は呼んだ thread (main) の run loop に timer を置くため、block は main thread で呼ばれる
-        keyboardShownSignalTimer = Timer.scheduledTimer(withTimeInterval: keyboardShownSignalInterval, repeats: true) { _ in
+        // assumeIsolated: timer を main の run loop に置くため、block は main thread で呼ばれる
+        let keyboardShownSignalTimer = Timer(timeInterval: keyboardShownSignalInterval, repeats: true) { _ in
             MainActor.assumeIsolated {
                 _ = postDarwinNotification(notificationName: KeyboardVisibilityEvent.shown.darwinNotificationName)
             }
         }
+        // .common: 既定のモードだけに置くと、キーボードの中の一覧を指で動かしている間 (run loop が tracking のモード) は呼ばれず、
+        // 出ている合図が途絶えて本体アプリが 6 秒で読み取りを再開するため
+        RunLoop.main.add(keyboardShownSignalTimer, forMode: .common)
+        self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
     // isolated: MainActor の上にある keyboardCoverageNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。

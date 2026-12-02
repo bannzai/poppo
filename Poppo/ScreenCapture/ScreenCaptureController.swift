@@ -332,7 +332,10 @@ final class ScreenCaptureController {
         // どれかを待ち終えるたびに全部を確かめ直す。
         // 出ている合図が届くと止める時間が延びるため、待つ秒数は待つたびに今の時刻から数え直す。
         // keyboardShownSignalInterval ごとに区切るのは、引っ込んだ合図で読んだ後に残る、この待ちを長く続けないため
-        // 待っても時刻が進まなかった後は、時刻で待つのをやめる (録画を流し終えた後の開発者メニューの再生の wait のように、待たずに戻る wait で回り続けないため)
+        // 待っても時刻が進まなかった後は、時刻で待つのをやめる。待たずに戻る wait で回り続けないため。
+        // 画像にする間隔の待ちは、録画を流し終えた後の開発者メニューの再生の wait (待たずに戻り時刻も進まない) のため。
+        // キーボードの待ちは、時刻を進めない wait を渡すテストのため (再生の controller には合図を渡さない)。
+        // 本番の wait (Task.sleep) と時刻 (Date()) では、待つ間に端末の時計が戻った時だけ通る
         var isClockStalled = secondsUntilNextImage > 0 ? !(await waitAndCheckClockAdvanced(seconds: secondsUntilNextImage)) : false
         while status == .capturing {
             if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
