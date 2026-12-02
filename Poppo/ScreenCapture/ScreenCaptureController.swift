@@ -106,10 +106,6 @@ final class ScreenCaptureController {
     /// Poppo のキーボードが出た・出ている合図を最後に受け取った時刻。引っ込んだ合図を受け取った後と、一度も受け取っていない時は nil。
     /// この時刻から keyboardShownSignalTimeout 秒経つまでは、取り込んだ画面を読まない。取り込みの回をまたいで持つ (キーボードの出入りは取り込みと関係なく起きるため)
     private var lastKeyboardShownSignalAt: Date?
-    /// 引っ込んだ合図を受け取った時に、キーボードが出ている間に見送った映像を持っていた時だけ、その映像を代わりに読んでよくなる時刻。
-    /// それまでに新しい映像が届けば、新しい映像を読んで見送った映像は読まない。届かずにこの時刻を過ぎたら、見送った映像を読む
-    /// (引っ込んだ後に画面が動かないと新しい映像が届かず、「再翻訳」を押しても訳し直されないため)。新しい映像が届いた後と、見送った映像を持っていない時は nil
-    private var keyboardHeldFrameFallbackAt: Date?
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、now は今の時刻を返す処理。
@@ -256,9 +252,8 @@ final class ScreenCaptureController {
     /// Poppo のキーボードの出入りの合図 (keyboardVisibilityEvent) を受け取った時に呼ぶ。
     /// 出た・出ている合図を受け取ってから、引っ込んだ合図を受け取るか、最後に出た・出ている合図を受け取ってから keyboardShownSignalTimeout 秒経つまでは、
     /// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。止めている間に届いた映像は、最後の 1 枚だけを持つ。
-    /// 引っ込んだ合図を受け取った時は、前に読んだ画面と発言の記憶を捨て (キーボードを引っ込めたら、同じ画面でも訳し直すため)、その後に届いた映像から読む。
-    /// 止めている間に届いた映像 (キーボードが映っている見込みがある) は、引っ込んでから screenReadingInterval 秒のうちに新しい映像が届かなかった時だけ読む
-    /// (keyboardHeldFrameFallbackAt)。キーボードの文面が映っていた時は、キーボードに出した訳文と一致する発言を見送る既存の判定が、翻訳へ進むのを止める。
+    /// 引っ込んだ合図を受け取った時は、止めている間に届いた映像を捨て (キーボードが映っている見込みがあるため)、前に読んだ画面と発言の記憶も捨てる
+    /// (キーボードを引っ込めたら、同じ画面でも訳し直すため)。その後に届いた映像から読む。
     /// 引っ込んだ合図が届かず keyboardShownSignalTimeout 秒経った時は、持っている最後の映像を読む (readSkippedFrame)。取り込み中でない時も、出ているかどうかは覚える
     func handle(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
         switch keyboardVisibilityEvent {
@@ -267,7 +262,7 @@ final class ScreenCaptureController {
         case .disappeared:
             lastKeyboardShownSignalAt = nil
             forgetReadScreenContents()
-            keyboardHeldFrameFallbackAt = skippedFrame.map { _ in now().addingTimeInterval(screenReadingInterval) }
+            skippedFrame = nil
         }
     }
 
@@ -282,7 +277,6 @@ final class ScreenCaptureController {
         lastImageMadeAt = nil
         forgetReadScreenContents()
         skippedFrame = nil
-        keyboardHeldFrameFallbackAt = nil
     }
 
     /// 今の取り込みで読んだ画面の中身について覚えていること (画面の画素の並び・翻訳を試した発言の原文と、その時に選ばれていたもの) を捨てる。
@@ -299,16 +293,12 @@ final class ScreenCaptureController {
     /// 取り込み中に、画面の絵が入った映像を 1 枚受け取るたびに呼ぶ。その映像の画面を今読むか、見送るかを決める。
     /// receivedAt は映像を受け取った時刻、makeImage はその映像を画像にする処理 (ScreenCaptureSource.onFrameImage と同じ)。
     /// 電池と発熱を抑えるため、前の読み取りが途中の間と、前に画像にしてから 2 秒経つまでは、画像にせず見送る。
-    /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) も、画像にせず見送る。引っ込んだ後に届いた映像は、出ている間に見送った映像の代わりに読む。
+    /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) も、画像にせず見送る (引っ込んだ合図を受け取ると、出ている間に見送った映像は捨てる)。
     /// 見送った映像は最後の 1 枚だけを持ち、読める時になってから読む (見送った後に画面が変わらなくなっても、最後の画面を読むため)。
     /// 取り込み中でない時は何もしない
     private func readScreenIfNeeded(receivedAt: Date, makeImage: @escaping () throws -> CGImage) {
         guard status == .capturing else {
             return
-        }
-        // 引っ込んだ後に新しい映像が届いたため、キーボードが出ている間に見送った映像を代わりに読む必要は無くなった
-        if secondsUntilKeyboardPauseEnds() <= 0 {
-            keyboardHeldFrameFallbackAt = nil
         }
         let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(screenReadingInterval).timeIntervalSince(receivedAt) } ?? 0
         guard readingTask == nil, secondsUntilNextImage <= 0, secondsUntilKeyboardPauseEnds() <= 0 else {
@@ -326,8 +316,7 @@ final class ScreenCaptureController {
 
     /// 見送った映像 (skippedFrame) を、読める時まで待ってから読む。secondsUntilNextImage は、次に映像を画像にしてよい時までの秒数 (0 以下なら待たない)。
     /// 待った後、Poppo のキーボードが出ている間と途中の読み取りがある間と、前に画像にしてから 2 秒経つまでは、どれも無くなるまで待つ。
-    /// 引っ込んだ合図の後は、新しい映像を待つ間 (keyboardHeldFrameFallbackAt) も待つ。
-    /// 待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時は、何も読まない
+    /// 待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時と、引っ込んだ合図で見送った映像を捨てた時は、何も読まない
     private func readSkippedFrame(secondsUntilNextImage: TimeInterval) async {
         // 途中の読み取りを待つ間にキーボードの合図が届くことがあり、キーボードを待つ間に引っ込んだ後の映像で読み取りが始まることがあるため、
         // どれかを待ち終えるたびに全部を確かめ直す。
@@ -339,13 +328,7 @@ final class ScreenCaptureController {
         // 本番の wait (Task.sleep) と時刻 (Date()) では、待つ間に端末の時計が戻った時だけ通る
         var isClockStalled = secondsUntilNextImage > 0 ? !(await waitAndCheckClockAdvanced(seconds: secondsUntilNextImage)) : false
         while status == .capturing {
-            if !isClockStalled,
-                case let keyboardPauseSeconds = max(
-                    secondsUntilKeyboardPauseEnds(),
-                    keyboardHeldFrameFallbackAt.map { $0.timeIntervalSince(now()) } ?? 0
-                ),
-                keyboardPauseSeconds > 0
-            {
+            if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
                 isClockStalled = !(await waitAndCheckClockAdvanced(seconds: min(keyboardPauseSeconds, keyboardShownSignalInterval)))
             } else if let readingTask {
                 await readingTask.value
@@ -361,7 +344,6 @@ final class ScreenCaptureController {
             }
         }
         skippedFrameTask = nil
-        keyboardHeldFrameFallbackAt = nil
         guard status == .capturing, let skippedFrame else {
             return
         }
