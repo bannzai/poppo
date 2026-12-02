@@ -328,15 +328,12 @@ final class ScreenCaptureController {
     /// 待った後、Poppo のキーボードが出ている間と途中の読み取りがある間と、前に画像にしてから 2 秒経つまでは、どれも無くなるまで待つ。
     /// 待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時 (引っ込んだ合図で読んだ時を含む) は、何も読まない
     private func readSkippedFrame(secondsUntilNextImage: TimeInterval) async {
-        if secondsUntilNextImage > 0 {
-            await wait(secondsUntilNextImage)
-        }
         // 途中の読み取りを待つ間にキーボードの合図が届くことがあり、キーボードを待つ間に引っ込んだ合図で画像にして読み取りが始まることがあるため、
         // どれかを待ち終えるたびに全部を確かめ直す。
         // 出ている合図が届くと止める時間が延びるため、待つ秒数は待つたびに今の時刻から数え直す。
         // keyboardShownSignalInterval ごとに区切るのは、引っ込んだ合図で読んだ後に残る、この待ちを長く続けないため
         // 待っても時刻が進まなかった後は、時刻で待つのをやめる (録画を流し終えた後の開発者メニューの再生の wait のように、待たずに戻る wait で回り続けないため)
-        var isClockStalled = false
+        var isClockStalled = secondsUntilNextImage > 0 ? !(await waitAndCheckClockAdvanced(seconds: secondsUntilNextImage)) : false
         while status == .capturing {
             if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
                 isClockStalled = !(await waitAndCheckClockAdvanced(seconds: min(keyboardPauseSeconds, keyboardShownSignalInterval)))

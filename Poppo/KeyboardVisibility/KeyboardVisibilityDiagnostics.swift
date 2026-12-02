@@ -1,7 +1,7 @@
 import Foundation
 import notify
 
-/// キーボードの出入りの合図 1 種類 (出た・引っ込んだのどちらか) を、本体アプリが受け取った記録
+/// キーボードの出入りの合図 1 種類 (出た・出ている・引っ込んだのどれか) を、本体アプリが受け取った記録
 struct KeyboardVisibilityEventDiagnostics: Codable, Equatable {
     /// 受け取った回数
     var receivedCount = 0
@@ -53,7 +53,7 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
     }
 }
 
-/// キーボードの出入りの診断の記録。Poppo のキーボードが出た・引っ込んだ合図を、本体アプリが何回・最後にいつ受け取ったかを残す。
+/// キーボードの出入りの診断の記録。Poppo のキーボードが出た・出ている・引っ込んだ合図を、本体アプリが何回・最後にいつ受け取ったかを残す。
 /// 実機で「本体アプリが背面にいる間も、キーボードの出入りを知れるか」を確かめるために使う。
 /// 取り込みの診断の記録 (ScreenCaptureDiagnostics) と違い、取り込みを始めても消さない (取り込みの前に、本体アプリの入力欄で出入りを確かめるため)
 struct KeyboardVisibilityDiagnostics: Codable, Equatable {
