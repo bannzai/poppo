@@ -702,6 +702,12 @@ struct DebugMenuView: View {
                 )
                 .accessibilityIdentifier("debug_keyboard_appeared")
                 DebugKeyboardVisibilityEventRow(
+                    title: "キーボードが出ている合図",
+                    // 一度も受け取っていない時 (記録が nil) は 0 回と出す
+                    eventDiagnostics: keyboardVisibilityRecorder.diagnostics.shown ?? KeyboardVisibilityEventDiagnostics()
+                )
+                .accessibilityIdentifier("debug_keyboard_shown")
+                DebugKeyboardVisibilityEventRow(
                     title: "キーボードが引っ込んだ合図",
                     eventDiagnostics: keyboardVisibilityRecorder.diagnostics.disappeared
                 )
@@ -726,7 +732,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "キーボードの出入りの診断の記録")
             } footer: {
-                Text(verbatim: "Poppo のキーボードが出た・引っ込んだ時にキーボードから届いた合図の回数と最後の時刻。覆う範囲は、キーボードが出た後と出ている間に大きさが変わった時に届いた、キーボードが測った値 (point。画面の上端から測る) の最後の 1 回。記録は端末に残し、本体アプリを起動し直しても続きから数える。下の入力欄で Poppo のキーボードに切り替えると確かめられる")
+                Text(verbatim: "Poppo のキーボードが出た・引っ込んだ時と、出ている間 \(Int(keyboardShownSignalInterval)) 秒ごとにキーボードから届いた合図の回数と最後の時刻。覆う範囲は、キーボードが出た後と出ている間に大きさが変わった時に届いた、キーボードが測った値 (point。画面の上端から測る) の最後の 1 回。記録は端末に残し、本体アプリを起動し直しても続きから数える。下の入力欄で Poppo のキーボードに切り替えると確かめられる")
             }
             Section {
                 NavigationLink {

@@ -1,7 +1,7 @@
 import Foundation
 import notify
 
-/// キーボードの出入りの合図 1 種類 (出た・引っ込んだのどちらか) を、本体アプリが受け取った記録
+/// キーボードの出入りの合図 1 種類 (出た・出ている・引っ込んだのどれか) を、本体アプリが受け取った記録
 struct KeyboardVisibilityEventDiagnostics: Codable, Equatable {
     /// 受け取った回数
     var receivedCount = 0
@@ -53,12 +53,15 @@ struct KeyboardCoverageDiagnostics: Codable, Equatable {
     }
 }
 
-/// キーボードの出入りの診断の記録。Poppo のキーボードが出た・引っ込んだ合図を、本体アプリが何回・最後にいつ受け取ったかを残す。
+/// キーボードの出入りの診断の記録。Poppo のキーボードが出た・出ている・引っ込んだ合図を、本体アプリが何回・最後にいつ受け取ったかを残す。
 /// 実機で「本体アプリが背面にいる間も、キーボードの出入りを知れるか」を確かめるために使う。
 /// 取り込みの診断の記録 (ScreenCaptureDiagnostics) と違い、取り込みを始めても消さない (取り込みの前に、本体アプリの入力欄で出入りを確かめるため)
 struct KeyboardVisibilityDiagnostics: Codable, Equatable {
     /// キーボードが出た合図の記録
     var appeared = KeyboardVisibilityEventDiagnostics()
+    /// キーボードが出ている合図 (出ている間、一定の間隔で届く) の記録。一度も受け取っていない時は nil
+    /// (Optional にしているのは、この記録を足す前に保存した記録のファイルを読めるようにするため)
+    var shown: KeyboardVisibilityEventDiagnostics?
     /// キーボードが引っ込んだ合図の記録
     var disappeared = KeyboardVisibilityEventDiagnostics()
     /// キーボードが画面を覆う範囲の合図の記録。一度も受け取っていない時は nil
@@ -71,6 +74,12 @@ struct KeyboardVisibilityDiagnostics: Codable, Equatable {
         case .appeared:
             appeared.receivedCount += 1
             appeared.lastReceivedAt = date
+        case .shown:
+            // 一度も受け取っていない時 (nil) は、受け取った回数 0 の記録から数え始める
+            var shownDiagnostics = shown ?? KeyboardVisibilityEventDiagnostics()
+            shownDiagnostics.receivedCount += 1
+            shownDiagnostics.lastReceivedAt = date
+            shown = shownDiagnostics
         case .disappeared:
             disappeared.receivedCount += 1
             disappeared.lastReceivedAt = date
@@ -99,7 +108,7 @@ func keyboardVisibilityDiagnosticsFileURL() -> URL? {
     #endif
 }
 
-/// キーボードから届く出入りの合図を受け取り、診断の記録に足して保存する。開発者メニューはこれの diagnostics を表示する。
+/// キーボードから届く出入りの合図を受け取り、診断の記録に足して保存し、onKeyboardVisibilityEvent に渡す。開発者メニューはこれの diagnostics を表示する。
 /// 合図の受け取りの登録 (notify_register_dispatch の token) を持ち続けるため class にしている
 @Observable
 final class KeyboardVisibilityRecorder {
@@ -120,6 +129,9 @@ final class KeyboardVisibilityRecorder {
     private let now: () -> Date
     /// 合図の受け取りの登録の token。受け取りを始めていない間は空
     private var notifyTokens: [Int32] = []
+    /// 出入りの合図を受け取るたびに、その種類を渡して呼ぶ処理。本体アプリは、取り込んだ画面の読み取りを止める・再開するのに使う。
+    /// 診断の記録 (保存は DEBUG ビルドだけ) と違い、どのビルドでも呼ぶ
+    @ObservationIgnored var onKeyboardVisibilityEvent: ((KeyboardVisibilityEvent) -> Void)?
 
     /// fileURL は記録を置く場所 (nil なら保存しない)、notificationName は合図の種類ごとの Darwin notification の名前、
     /// coverageNotificationName は覆う範囲の合図の Darwin notification の名前、
@@ -141,11 +153,12 @@ final class KeyboardVisibilityRecorder {
         diagnostics = fileURL.flatMap { loadKeyboardVisibilityDiagnostics(fileURL: $0) } ?? KeyboardVisibilityDiagnostics()
     }
 
-    /// keyboardVisibilityEvent の合図を今の時刻に受け取ったことを記録に足し、fileURL があれば保存する。
-    /// 保存できなかった時は、エラーの説明を saveFailureDescription に入れる (記録は増やしたまま)
+    /// keyboardVisibilityEvent の合図を今の時刻に受け取ったことを記録に足し、fileURL があれば保存し、onKeyboardVisibilityEvent に渡す。
+    /// 保存できなかった時は、エラーの説明を saveFailureDescription に入れる (記録は増やしたまま。onKeyboardVisibilityEvent にも渡す)
     func record(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
         diagnostics.record(keyboardVisibilityEvent: keyboardVisibilityEvent, date: now())
         saveDiagnostics()
+        onKeyboardVisibilityEvent?(keyboardVisibilityEvent)
     }
 
     /// 覆う範囲の合図を今の時刻に受け取り、状態の値を読んだ結果が readStatus と state (読めなかった時は nil) だったことを記録に足し、fileURL があれば保存する

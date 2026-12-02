@@ -40,6 +40,16 @@
           }
         }
       }
+    },
+    "Retranslate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再翻訳"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

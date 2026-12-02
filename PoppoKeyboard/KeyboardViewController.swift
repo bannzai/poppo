@@ -10,6 +10,8 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardCoverageNotifyToken: Int32?
     /// 今の表示で最後に送った覆う範囲。同じ値を送り直さないために持つ。引っ込んだ時に nil に戻し、出るたびに最低 1 回は送る
     private var lastPostedKeyboardCoverage: KeyboardCoverage?
+    /// 出ている間に、出ている合図 (KeyboardVisibilityEvent.shown) を送り続ける timer。出た時に作り、引っ込んだ時に止める。出ていない間は nil
+    private var keyboardShownSignalTimer: Timer?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -32,13 +34,26 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         postKeyboardVisibilitySignal(keyboardVisibilityEvent: .appeared)
+        keyboardShownSignalTimer?.invalidate()
+        // assumeIsolated: timer を main の run loop に置くため、block は main thread で呼ばれる
+        let keyboardShownSignalTimer = Timer(timeInterval: keyboardShownSignalInterval, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                _ = postDarwinNotification(notificationName: KeyboardVisibilityEvent.shown.darwinNotificationName)
+            }
+        }
+        // .common: 既定のモードだけに置くと、キーボードの中の一覧を指で動かしている間 (run loop が tracking のモード) は呼ばれず、
+        // 出ている合図が途絶えて本体アプリが間隔の 3 倍で読み取りを再開するため
+        RunLoop.main.add(keyboardShownSignalTimer, forMode: .common)
+        self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // timer は run loop が持ち続けるため、止めないと引っ込んだ後も出ている合図を送り続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
             notify_cancel(keyboardCoverageNotifyToken)
         }
+        keyboardShownSignalTimer?.invalidate()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -48,6 +63,8 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        keyboardShownSignalTimer?.invalidate()
+        keyboardShownSignalTimer = nil
         postKeyboardVisibilitySignal(keyboardVisibilityEvent: .disappeared)
         lastPostedKeyboardCoverage = nil
     }
@@ -73,12 +90,10 @@ final class KeyboardViewController: UIInputViewController {
         hostingController.rootView = keyboardView()
     }
 
-    /// キーボードが出た・引っ込んだことを、本体アプリへの合図として送る。
-    /// 受け取って記録するのは開発者メニューのあるビルドの本体アプリだけのため、送るのも DEBUG の条件でコンパイルしたビルドだけにする
+    /// キーボードが出た・引っ込んだことを、本体アプリへの合図として送る。本体アプリはこの合図で、取り込んだ画面の読み取りを止める・再開するため、
+    /// 利用者に配るビルドでも送る
     private func postKeyboardVisibilitySignal(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
-        #if DEBUG
         postDarwinNotification(notificationName: keyboardVisibilityEvent.darwinNotificationName)
-        #endif
     }
 
     /// キーボードが画面を覆う範囲を測り、今の表示で最後に送った値と違う時だけ、Darwin notification の状態の値に置いて本体アプリへの合図を送る。
@@ -122,7 +137,8 @@ final class KeyboardViewController: UIInputViewController {
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
             latestReadingFileURL: latestReadingFileURL(),
-            onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) }
+            onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
+            onRetranslate: { [weak self] in self?.dismissKeyboard() }
         )
     }
 }
