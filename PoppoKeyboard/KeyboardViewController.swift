@@ -38,7 +38,7 @@ final class KeyboardViewController: UIInputViewController {
         // assumeIsolated: scheduledTimer は呼んだ thread (main) の run loop に timer を置くため、block は main thread で呼ばれる
         keyboardShownSignalTimer = Timer.scheduledTimer(withTimeInterval: keyboardShownSignalInterval, repeats: true) { _ in
             MainActor.assumeIsolated {
-                postDarwinNotification(notificationName: KeyboardVisibilityEvent.shown.darwinNotificationName)
+                _ = postDarwinNotification(notificationName: KeyboardVisibilityEvent.shown.darwinNotificationName)
             }
         }
     }
