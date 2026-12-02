@@ -815,6 +815,45 @@ private let otherChatLines = [
     #expect(reader.recognitionCallCount == 1)
 }
 
+/// 見送った映像が途中の読み取りの終わるのを待っている間にキーボードが出た時は、読み取りが終わった後も、キーボードが出ている間は読まないこと
+@Test func screenReadingKeepsSkippedFramePausedWhenKeyboardAppearsDuringReading() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let latestReadingFileURL = temporaryFileURL()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: latestReadingFileURL, diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    let imageReadWhileKeyboardIsShown = try makeScreenImage(gray: 0.5)
+    var recognitionCallCountsWhileWaiting: [Int] = []
+    reader.onWait = {
+        recognitionCallCountsWhileWaiting.append(reader.recognitionCallCount)
+        clock.now = clock.now.addingTimeInterval(reader.waitedSeconds.last ?? 0)
+        guard reader.waitedSeconds.count == 1 else {
+            return
+        }
+        // 見送った映像を待っている間にキーボードが引っ込み、その映像の読み取りが始まる。
+        // 読み取りの途中で次の映像が届き、キーボードがもう一度出る
+        controller.handle(keyboardVisibilityEvent: .disappeared)
+        reader.onRecognize = {
+            reader.onRecognize = nil
+            source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1002.5)) { imageReadWhileKeyboardIsShown }
+            controller.handle(keyboardVisibilityEvent: .appeared)
+        }
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.waitedSeconds == [2, 2, 2, 2])
+    #expect(recognitionCallCountsWhileWaiting == [0, 1, 1, 1])
+    #expect(reader.recognitionCallCount == 2)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1002.5))
+}
+
 /// キーボードが出ている間に取り込みが止まった時は、止めている間に届いた映像を読まずに待つのをやめること
 @Test func screenReadingStopsWaitingForKeyboardWhenCaptureStops() async throws {
     let source = FakeScreenCaptureSource()
