@@ -880,7 +880,7 @@ private let otherChatLines = [
         controller.handle(keyboardVisibilityEvent: .disappeared)
         reader.onRecognize = {
             reader.onRecognize = nil
-            source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001.6)) {
+            source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001.5)) {
                 makeImageTimes.append(clock.now)
                 return try makeScreenImage(gray: 0.5)
             }
