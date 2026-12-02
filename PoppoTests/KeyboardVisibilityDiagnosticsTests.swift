@@ -37,6 +37,19 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
     #expect(diagnostics.disappeared == KeyboardVisibilityEventDiagnostics(receivedCount: 1, lastReceivedAt: Date(timeIntervalSinceReferenceDate: 150)))
 }
 
+/// 出ている合図は、出た・引っ込んだの合図と別に数え、一度も受け取っていない時は記録が無いこと
+@Test func keyboardVisibilityDiagnosticsCountsShownSignalSeparately() {
+    var diagnostics = KeyboardVisibilityDiagnostics()
+    #expect(diagnostics.shown == nil)
+
+    diagnostics.record(keyboardVisibilityEvent: .shown, date: Date(timeIntervalSinceReferenceDate: 100))
+    diagnostics.record(keyboardVisibilityEvent: .shown, date: Date(timeIntervalSinceReferenceDate: 102))
+
+    #expect(diagnostics.shown == KeyboardVisibilityEventDiagnostics(receivedCount: 2, lastReceivedAt: Date(timeIntervalSinceReferenceDate: 102)))
+    #expect(diagnostics.appeared.receivedCount == 0)
+    #expect(diagnostics.disappeared.receivedCount == 0)
+}
+
 /// 一度も合図を受け取っていない記録は、どちらも 0 回で時刻が無いこと
 @Test func keyboardVisibilityDiagnosticsStartsEmpty() {
     let diagnostics = KeyboardVisibilityDiagnostics()
@@ -134,6 +147,27 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 
     #expect(recorder.diagnostics.appeared.receivedCount == 1)
     #expect(recorder.diagnostics.disappeared.receivedCount == 1)
+}
+
+/// 受け取った出入りの合図を、受け取った順に onKeyboardVisibilityEvent へ渡すこと (本体アプリは、これで取り込んだ画面の読み取りを止める・再開する)。
+/// 記録を保存しない (DEBUG 以外のビルドの) recorder でも渡すこと
+@Test func keyboardVisibilityRecorderPassesReceivedSignalsToHandler() async {
+    let notificationName = uniqueKeyboardVisibilityNotificationName()
+    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
+    var handledEvents: [KeyboardVisibilityEvent] = []
+    recorder.onKeyboardVisibilityEvent = { handledEvents.append($0) }
+    recorder.startReceivingSignals()
+    defer {
+        recorder.stopReceivingSignals()
+    }
+
+    for keyboardVisibilityEvent in [KeyboardVisibilityEvent.appeared, .shown, .disappeared] {
+        #expect(postDarwinNotification(notificationName: notificationName(keyboardVisibilityEvent)))
+        // 1 つずつ届くのを待ってから次を送る。名前の違う合図は、届く順が送った順になるとは限らないため
+        await waitForKeyboardVisibilityDiagnostics(recorder: recorder) { _ in handledEvents.last == keyboardVisibilityEvent }
+    }
+
+    #expect(handledEvents == [.appeared, .shown, .disappeared])
 }
 
 /// 受け取りを 2 回始めても、1 つの合図を 2 回数えないこと

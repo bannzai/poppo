@@ -1,11 +1,16 @@
 import Foundation
 import notify
 
-/// Poppo のキーボードが出た・引っ込んだことの合図の種類。
-/// キーボード拡張が Darwin notification で送り、本体アプリが受け取る。この合図は通知の名前だけで、画面から読んだ文字や入力欄の内容は載せない (覆う範囲の数は KeyboardCoverage で別に送る)
+/// Poppo のキーボードが出た・出ている・引っ込んだことの合図の種類。
+/// キーボード拡張が Darwin notification で送り、本体アプリが受け取る。本体アプリは、出た・出ている合図を受け取ってから引っ込んだ合図を受け取るまで、
+/// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。
+/// この合図は通知の名前だけで、画面から読んだ文字や入力欄の内容は載せない (覆う範囲の数は KeyboardCoverage で別に送る)
 enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
     /// キーボードが出た (キーボードの viewWillAppear)
     case appeared
+    /// キーボードが出ている。出ている間、keyboardShownSignalInterval 秒ごとに送る。
+    /// 引っ込んだ合図を本体アプリが取りこぼした時に、この合図が途絶えたことで読み取りを再開させるため
+    case shown
     /// キーボードが引っ込んだ (キーボードの viewDidDisappear)
     case disappeared
 
@@ -15,6 +20,11 @@ enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
         "com.bannzai.poppo.keyboard-visibility.\(rawValue)"
     }
 }
+
+/// キーボードが出ている間に、出ている合図 (KeyboardVisibilityEvent.shown) を送る間隔 (秒)。
+/// 2: 本体アプリが取り込んだ画面を読む間隔 (ScreenCaptureController.swift の screenReadingInterval の 2 秒) と同じにし、
+/// 引っ込んだ合図を取りこぼした時に、読み取りを止めておく時間をその数倍に収めるため
+let keyboardShownSignalInterval: TimeInterval = 2
 
 /// notificationName の Darwin notification を送る。端末内の、その名前を受け取る登録をしたプロセスに届く。
 /// 送れたかどうか (notify_post の結果) を返し、送れなかった時も例外は投げない

@@ -17,6 +17,12 @@ enum ScreenCaptureStatus: Equatable {
 /// 返信案を作る段まで進み、モデルが返信案を 1 つも返さなかった時に、診断の記録に書く失敗の説明
 private let noReplySuggestionsFailureDescription = "返信案が 1 つも作られなかった"
 
+/// キーボードが出た・出ている合図を最後に受け取ってから、引っ込んだ合図が届かなくても、取り込んだ画面の読み取りを再開するまでの秒数。
+/// 合図は取りこぼすことがある (SDK の usr/include/notify.h: 「Notifications may be coalesced in some cases.」) ため、
+/// 引っ込んだ合図だけに頼ると読み取りが止まったままになる。出ている合図はキーボードが出ている間 keyboardShownSignalInterval 秒ごとに届くため、
+/// 3 倍: 出ている合図が 2 回続けて届かなくても止めたままにし、キーボードが消えて合図が途絶えた時は 6 秒で再開する見積もり (実機では測っていない)
+private let keyboardShownSignalTimeout = keyboardShownSignalInterval * 3
+
 /// 取り込みの状態と診断の記録を持ち、取り込みの実体 (ScreenCaptureSource) の出来事で状態を移す。
 /// 画面はこの状態を見て、同意の画面・取り込み中の表示・停止の操作を出す
 @Observable
@@ -97,6 +103,9 @@ final class ScreenCaptureController {
     private var skippedFrame: (receivedAt: Date, makeImage: () throws -> CGImage)?
     /// 見送った映像 (skippedFrame) を、読める時まで待ってから読む処理。待っていない間は nil。テストは、この値を待って見送った映像の扱いが終わったことを知る
     @ObservationIgnored private(set) var skippedFrameTask: Task<Void, Never>?
+    /// Poppo のキーボードが出た・出ている合図を最後に受け取った時刻。引っ込んだ合図を受け取った後と、一度も受け取っていない時は nil。
+    /// この時刻から keyboardShownSignalTimeout 秒経つまでは、取り込んだ画面を読まない。取り込みの回をまたいで持つ (キーボードの出入りは取り込みと関係なく起きるため)
+    private var lastKeyboardShownSignalAt: Date?
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、now は今の時刻を返す処理。
@@ -240,33 +249,69 @@ final class ScreenCaptureController {
         }
     }
 
+    /// Poppo のキーボードの出入りの合図 (keyboardVisibilityEvent) を受け取った時に呼ぶ。
+    /// 出た・出ている合図を受け取ってから、引っ込んだ合図を受け取るか、最後に出た・出ている合図を受け取ってから keyboardShownSignalTimeout 秒経つまでは、
+    /// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。止めている間に届いた映像は、最後の 1 枚だけを持つ。
+    /// 引っ込んだ合図を受け取った時は、前に読んだ画面と発言の記憶を捨て (キーボードを引っ込めたら、同じ画面でも訳し直すため)、
+    /// 持っている最後の映像を読める時ならすぐ読む。取り込み中でない時も、出ているかどうかは覚える
+    func handle(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
+        switch keyboardVisibilityEvent {
+        case .appeared, .shown:
+            lastKeyboardShownSignalAt = now()
+        case .disappeared:
+            lastKeyboardShownSignalAt = nil
+            forgetReadScreenContents()
+            // ?? true: まだ画像にしていない取り込みでは、間隔を空ける前の画像が無いため、すぐ読んでよい
+            guard status == .capturing, readingTask == nil, let skippedFrame,
+                lastImageMadeAt.map({ now().timeIntervalSince($0) >= screenReadingInterval }) ?? true
+            else {
+                return
+            }
+            self.skippedFrame = nil
+            readScreenIfChanged(
+                receivedAt: skippedFrame.receivedAt,
+                imageMadeAt: max(now(), skippedFrame.receivedAt),
+                makeImage: skippedFrame.makeImage
+            )
+        }
+    }
+
+    /// キーボードが出ているとみなして、取り込んだ画面を読まずにいる残りの秒数を返す。読んでよい時は 0 以下
+    private func secondsUntilKeyboardPauseEnds() -> TimeInterval {
+        lastKeyboardShownSignalAt.map { $0.addingTimeInterval(keyboardShownSignalTimeout).timeIntervalSince(now()) } ?? 0
+    }
+
     /// 今の取り込みで読んだ画面について覚えていること (画像にした時刻・画面の画素の並び・翻訳を試した発言の原文・見送った映像) を捨てる。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に呼び、前の取り込みで読んだ内容を残さない
     private func forgetReadScreens() {
         lastImageMadeAt = nil
+        forgetReadScreenContents()
+        skippedFrame = nil
+    }
+
+    /// 今の取り込みで読んだ画面の中身について覚えていること (画面の画素の並び・翻訳を試した発言の原文と、その時に選ばれていたもの) を捨てる。
+    /// 捨てた後は、前と同じ画面・同じ発言でも読み直して訳し直す
+    private func forgetReadScreenContents() {
         lastScreenFingerprint = nil
         lastChatReadingSelection = nil
         lastScreenChatReadingMethod = nil
         lastTriedMessageTexts = nil
         lastTriedReadingSelection = nil
         lastTriedChatReadingMethod = nil
-        skippedFrame = nil
     }
 
     /// 取り込み中に、画面の絵が入った映像を 1 枚受け取るたびに呼ぶ。その映像の画面を今読むか、見送るかを決める。
     /// receivedAt は映像を受け取った時刻、makeImage はその映像を画像にする処理 (ScreenCaptureSource.onFrameImage と同じ)。
     /// 電池と発熱を抑えるため、前の読み取りが途中の間と、前に画像にしてから 2 秒経つまでは、画像にせず見送る。
+    /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) も、画像にせず見送る。
     /// 見送った映像は最後の 1 枚だけを持ち、読める時になってから読む (見送った後に画面が変わらなくなっても、最後の画面を読むため)。
     /// 取り込み中でない時は何もしない
     private func readScreenIfNeeded(receivedAt: Date, makeImage: @escaping () throws -> CGImage) {
         guard status == .capturing else {
             return
         }
-        // 2 秒: 映像は 1 秒に何十枚も届くため、そのたびに画像にして比べない。
-        // 新しい発言が届いてからキーボードを開くまでの間 (アプリの切り替えや入力欄を押す操作に数秒かかる) に読み終える間隔として置いた見積もりで、
-        // 実機の電池と発熱では測っていない (documents/DIRECTION.md「決めたこと」)
-        let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(2).timeIntervalSince(receivedAt) } ?? 0
-        guard readingTask == nil, secondsUntilNextImage <= 0 else {
+        let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(screenReadingInterval).timeIntervalSince(receivedAt) } ?? 0
+        guard readingTask == nil, secondsUntilNextImage <= 0, secondsUntilKeyboardPauseEnds() <= 0 else {
             skippedFrame = (receivedAt, makeImage)
             if skippedFrameTask == nil {
                 skippedFrameTask = Task {
@@ -280,10 +325,16 @@ final class ScreenCaptureController {
     }
 
     /// 見送った映像 (skippedFrame) を、読める時まで待ってから読む。secondsUntilNextImage は、次に映像を画像にしてよい時までの秒数 (0 以下なら待たない)。
-    /// 待った後、途中の読み取りが終わるのも待つ。待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時は、何も読まない
+    /// 待った後、Poppo のキーボードが出ている間はさらに待ち、途中の読み取りが終わるのも待つ。
+    /// 待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時 (引っ込んだ合図で読んだ時を含む) は、何も読まない
     private func readSkippedFrame(secondsUntilNextImage: TimeInterval) async {
         if secondsUntilNextImage > 0 {
             await wait(secondsUntilNextImage)
+        }
+        // 出ている合図が届くと止める時間が延び、引っ込んだ合図が届くと止める時間が終わるため、待つ秒数は待つたびに今の時刻から数え直す。
+        // keyboardShownSignalInterval ごとに区切るのは、引っ込んだ合図で読んだ後に残る、この待ちを長く続けないため
+        while status == .capturing, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
+            await wait(min(keyboardPauseSeconds, keyboardShownSignalInterval))
         }
         while let readingTask {
             await readingTask.value
@@ -298,7 +349,7 @@ final class ScreenCaptureController {
             // 見送った映像は受け取った時刻より後に画像にするため、今の時刻を、画像にした時刻とする (前の読み取りが長くかかった後も、
             // 次の映像を画像にするまで 2 秒空ける)。今の時刻が、受け取った時刻や、画像にしてよくなった時刻 (前に画像にした時刻の 2 秒後) より
             // 前になる時 (時計が戻った時) は、後の方の時刻にする
-            imageMadeAt: max(now(), skippedFrame.receivedAt, lastImageMadeAt?.addingTimeInterval(2) ?? skippedFrame.receivedAt),
+            imageMadeAt: max(now(), skippedFrame.receivedAt, lastImageMadeAt?.addingTimeInterval(screenReadingInterval) ?? skippedFrame.receivedAt),
             makeImage: skippedFrame.makeImage
         )
     }
@@ -679,6 +730,12 @@ final class ScreenCaptureController {
         savedLastFrameReceivedAt = diagnostics.lastFrameReceivedAt
     }
 }
+
+/// 取り込み中に、映像を画像にして画面を読む間隔 (秒)。前に画像にしてからこの秒数が経つまでは、次の映像を画像にしない。
+/// 2 秒: 映像は 1 秒に何十枚も届くため、そのたびに画像にして比べない。
+/// 新しい発言が届いてからキーボードを開くまでの間 (アプリの切り替えや入力欄を押す操作に数秒かかる) に読み終える間隔として置いた見積もりで、
+/// 実機の電池と発熱では測っていない (documents/DIRECTION.md「決めたこと」)
+private let screenReadingInterval: TimeInterval = 2
 
 /// 取り込んだ画面を読む時に選ばれていたもの (readingSelection と chatReadingMethod) が、前に読んだ時に選ばれていたもの
 /// (previousReadingSelection と previousChatReadingMethod。まだ読んでいない時は nil) と同じ読み方になるかを返す。

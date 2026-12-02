@@ -8,7 +8,7 @@ struct PoppoApp: App {
         latestReadingFileURL: latestReadingFileURL(),
         diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
     )
-    /// キーボードの出入りと覆う範囲の合図の記録。開発者メニューが表示する。受け取りは DEBUG ビルドでだけ始める
+    /// キーボードの出入りと覆う範囲の合図の受け取りと記録。受け取った出入りの合図を取り込みの状態に渡す。記録は開発者メニューが表示する
     @State private var keyboardVisibilityRecorder = KeyboardVisibilityRecorder(
         fileURL: keyboardVisibilityDiagnosticsFileURL(),
         notificationName: { $0.darwinNotificationName },
@@ -24,10 +24,12 @@ struct PoppoApp: App {
                 .environment(keyboardVisibilityRecorder)
                 .poppoThemed()
                 .task {
-                    // 開いた画面に関わらず起動した時から受け取る (実機で確かめる場面では、本体アプリは背面にいて開発者メニューを開いていないため)
-                    #if DEBUG
+                    // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)。
+                    // 利用者に配るビルドでも受け取り、キーボードが出ている間は取り込んだ画面を読まない
+                    keyboardVisibilityRecorder.onKeyboardVisibilityEvent = { [screenCaptureController] in
+                        screenCaptureController.handle(keyboardVisibilityEvent: $0)
+                    }
                     keyboardVisibilityRecorder.startReceivingSignals()
-                    #endif
                 }
         }
     }

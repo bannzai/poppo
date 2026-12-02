@@ -662,6 +662,185 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
 }
 
+/// Poppo のキーボードが出た合図を受け取ってから引っ込んだ合図を受け取るまでは、届いた映像を画像にせず、文字の読み取り・翻訳・返信案の生成を呼ばないこと。
+/// 引っ込んだ合図を受け取ったら、止めている間に届いた映像のうち最後の 1 枚 (引っ込んだ時の画面) だけを読むこと
+@Test func screenReadingPausesWhileKeyboardIsShownAndReadsLastFrameWhenKeyboardDisappears() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    var firstMakeImageCallCount = 0
+    var lastMakeImageCallCount = 0
+    var callCountsWhileKeyboardIsShown: [Int]?
+    reader.onWait = {
+        reader.onWait = nil
+        callCountsWhileKeyboardIsShown = [reader.recognitionCallCount, reader.translationCallCount, reader.replyGenerationCallCount]
+        controller.handle(keyboardVisibilityEvent: .disappeared)
+    }
+    let firstImage = try makeScreenImage(gray: 0.2)
+    let lastImage = try makeScreenImage(gray: 0.8)
+
+    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) {
+        firstMakeImageCallCount += 1
+        return firstImage
+    }
+    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001.5)) {
+        lastMakeImageCallCount += 1
+        return lastImage
+    }
+    #expect(firstMakeImageCallCount == 0)
+    #expect(lastMakeImageCallCount == 0)
+    await waitUntilIdle(controller: controller)
+
+    #expect(callCountsWhileKeyboardIsShown == [0, 0, 0])
+    #expect(firstMakeImageCallCount == 0)
+    #expect(lastMakeImageCallCount == 1)
+    #expect(reader.recognitionCallCount == 1)
+    #expect(reader.translationCallCount >= 1)
+    #expect(reader.replyGenerationCallCount == 1)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1001.5))
+}
+
+/// 引っ込んだ合図を受け取った後に届いた映像は、待たずに画像にして読むこと
+@Test func screenReadingReadsFrameArrivingAfterKeyboardDisappears() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    controller.handle(keyboardVisibilityEvent: .disappeared)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.waitedSeconds.isEmpty)
+    #expect(reader.recognitionCallCount == 1)
+    #expect(reader.replyGenerationCallCount == 1)
+}
+
+/// 引っ込んだ合図を受け取った後は、キーボードを出す前に読んだのと同じ画面・同じ発言でも、もう一度読んで訳し直すこと
+/// (キーボードの「再翻訳」のボタンでキーボードを引っ込めた時に、その時の画面で訳し直すため)
+@Test func screenReadingTranslatesSameScreenAgainAfterKeyboardDisappears() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    let chatImage = try makeScreenImage(gray: 0.2)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: chatImage)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    controller.handle(keyboardVisibilityEvent: .disappeared)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: chatImage)
+
+    #expect(reader.recognitionCallCount == 2)
+    #expect(reader.replyGenerationCallCount == 2)
+}
+
+/// 引っ込んだ合図が届かなかった時は、最後に出た合図を受け取ってから 6 秒 (出ている合図の間隔 2 秒の 3 倍) 経つと、
+/// 止めている間に届いた最後の映像を読むこと (読み取りが止まったままにならない)
+@Test func screenReadingResumesWhenKeyboardDisappearedSignalIsMissing() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    var recognitionCallCountsWhileWaiting: [Int] = []
+    reader.onWait = {
+        recognitionCallCountsWhileWaiting.append(reader.recognitionCallCount)
+        clock.now = clock.now.addingTimeInterval(reader.waitedSeconds.last ?? 0)
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.waitedSeconds == [2, 2, 1])
+    #expect(recognitionCallCountsWhileWaiting == [0, 0, 0])
+    #expect(reader.recognitionCallCount == 1)
+    #expect(reader.replyGenerationCallCount == 1)
+}
+
+/// キーボードが出ている合図が届き続ける間は、出た合図から 6 秒を過ぎても読まず、最後の出ている合図から 6 秒経ってから読むこと
+@Test func screenReadingStaysPausedWhileKeyboardShownSignalsKeepArriving() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    reader.onWait = {
+        clock.now = clock.now.addingTimeInterval(reader.waitedSeconds.last ?? 0)
+        if clock.now == Date(timeIntervalSinceReferenceDate: 1004) {
+            controller.handle(keyboardVisibilityEvent: .shown)
+        }
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1000, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.waitedSeconds == [2, 2, 2, 2, 2])
+    #expect(clock.now == Date(timeIntervalSinceReferenceDate: 1010))
+    #expect(reader.recognitionCallCount == 1)
+}
+
+/// キーボードが出ている間に取り込みが止まった時は、止めている間に届いた映像を読まずに待つのをやめること
+@Test func screenReadingStopsWaitingForKeyboardWhenCaptureStops() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    reader.onWait = { controller.stop() }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(controller.status == .stopped)
+    #expect(reader.waitedSeconds == [2])
+    #expect(reader.recognitionCallCount == 0)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+}
+
 /// 取り込み中でない時 (始まる前) に届いた映像は、画像にしないこと
 @Test func screenReadingDoesNotMakeImageBeforeCaptureStarts() async throws {
     let source = FakeScreenCaptureSource()

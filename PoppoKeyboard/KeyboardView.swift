@@ -10,6 +10,8 @@ struct KeyboardView: View {
     let latestReadingFileURL: URL?
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
+    /// 「再翻訳」のボタンを押した時に呼ぶ処理。キーボードを引っ込める (引っ込んだ合図で本体アプリが画面の読み取りを再開し、その時の画面で訳し直す)
+    let onRetranslate: () -> Void
 
     var body: some View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果を上書き・削除した時に、開き直さなくても追従させるため。
@@ -20,7 +22,8 @@ struct KeyboardView: View {
                 now: timeline.date,
                 needsInputModeSwitchKey: needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
-                onInsertText: onInsertText
+                onInsertText: onInsertText,
+                onRetranslate: onRetranslate
             )
         }
         // 340: 開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さとして置いた値。
@@ -52,6 +55,8 @@ struct KeyboardContentView: View {
     let onSwitchKeyboard: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
+    /// 「再翻訳」のボタンを押した時に呼ぶ処理
+    let onRetranslate: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -66,6 +71,20 @@ struct KeyboardContentView: View {
                     // ja: 次のキーボード
                     .accessibilityLabel("Next keyboard")
                     .accessibilityIdentifier("keyboard_switch")
+                }
+                // 読み取り結果がある時 (本体アプリが取り込みで画面を読んでいる時) だけ出す。読み取り結果が無い時に押しても、
+                // キーボードが引っ込むだけで訳し直されないため
+                if latestReading != nil {
+                    Button(action: onRetranslate) {
+                        // ja: 再翻訳
+                        Label("Retranslate", systemImage: "arrow.clockwise")
+                            .font(.footnote)
+                            .padding(.horizontal, 10)
+                            .frame(height: 32)
+                            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("keyboard_retranslate")
                 }
                 Spacer()
                 if let latestReading {
