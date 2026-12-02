@@ -29,7 +29,7 @@
 
 simtunnel と webtunnel は、リポジトリの Secrets の `TS_OIDC_CLIENT_ID` と `TS_OIDC_AUDIENCE` で tailnet に参加する (`gh secret list` で確かめる)。2026-11-17 に両方の caller workflow を初めて実行し、次を確かめた。
 
-- simtunnel: iPhone 17 (iOS 27.2) の simulator でアプリが起動し、画面の撮影とタップができた ( https://github.com/bannzai/poppo/actions/runs/44035813671 )。試したのは https://github.com/bannzai/poppo/pull/11 のブランチ (`issue-3`) のアプリ。この回は job の開始から「tailnet へブリッジ」の step の完了まで約 24 分かかり (うち「WebDriverAgent を起動」の step が約 10 分)、`simtunnel up --wait` は 20 分の上限で失敗した。その時点で run は「Tailscale に参加」の step を実行中で、約 4 分後に `simtunnel status <session>` が成功して操作できた。`up --wait` が上限で終わったら、`gh run view <run id>` で run が進んでいることを見てから `status` が成功するのを待つ
+- simtunnel: iPhone 17 (iOS 27.2) の simulator でアプリが起動し、画面の撮影とタップができた ( https://github.com/bannzai/poppo/actions/runs/44035813671 )。試したのは https://github.com/bannzai/poppo/pull/11 のブランチ (`issue-3`) のアプリ。
 - webtunnel: `docs/` の Markdown は変換されずに原文のまま表示され、日本語は文字化けした ( https://github.com/bannzai/poppo/actions/runs/44039659729 )。配信の対象外のファイル (`documents/design/` のモック等) は、runner 上の checkout を `file:///home/runner/work/poppo/poppo/<リポジトリ内のパス>` で開くと描画を確かめられた
 
 ### simulator で確かめられないこと
