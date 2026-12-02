@@ -325,14 +325,14 @@ final class ScreenCaptureController {
     }
 
     /// 見送った映像 (skippedFrame) を、読める時まで待ってから読む。secondsUntilNextImage は、次に映像を画像にしてよい時までの秒数 (0 以下なら待たない)。
-    /// 待った後、Poppo のキーボードが出ている間と途中の読み取りがある間は、どちらも無くなるまで待つ。
+    /// 待った後、Poppo のキーボードが出ている間と途中の読み取りがある間と、前に画像にしてから 2 秒経つまでは、どれも無くなるまで待つ。
     /// 待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時 (引っ込んだ合図で読んだ時を含む) は、何も読まない
     private func readSkippedFrame(secondsUntilNextImage: TimeInterval) async {
         if secondsUntilNextImage > 0 {
             await wait(secondsUntilNextImage)
         }
-        // 途中の読み取りを待つ間にキーボードの合図が届くことがあり、キーボードを待つ間に引っ込んだ合図で読み取りが始まることがあるため、
-        // どちらかを待ち終えるたびに両方を確かめ直す。
+        // 途中の読み取りを待つ間にキーボードの合図が届くことがあり、キーボードを待つ間に引っ込んだ合図で画像にして読み取りが始まることがあるため、
+        // どれかを待ち終えるたびに全部を確かめ直す。
         // 出ている合図が届くと止める時間が延びるため、待つ秒数は待つたびに今の時刻から数え直す。
         // keyboardShownSignalInterval ごとに区切るのは、引っ込んだ合図で読んだ後に残る、この待ちを長く続けないため
         while status == .capturing {
@@ -340,6 +340,10 @@ final class ScreenCaptureController {
                 await wait(min(keyboardPauseSeconds, keyboardShownSignalInterval))
             } else if let readingTask {
                 await readingTask.value
+            } else if let lastImageMadeAt, case let imageIntervalSeconds = lastImageMadeAt.addingTimeInterval(screenReadingInterval).timeIntervalSince(now()),
+                imageIntervalSeconds > 0
+            {
+                await wait(imageIntervalSeconds)
             } else {
                 break
             }

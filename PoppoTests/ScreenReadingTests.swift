@@ -856,6 +856,47 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1001))
 }
 
+/// キーボードを待っている間に引っ込んだ合図で画像にした後は、待っていた方の映像も、その画像から 2 秒経つまで画像にしないこと
+@Test func screenReadingKeepsIntervalAfterKeyboardDisappearsWhileSkippedFrameIsWaiting() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    var makeImageTimes: [Date] = []
+    reader.onWait = {
+        guard reader.waitedSeconds.count == 1 else {
+            clock.now = clock.now.addingTimeInterval(reader.waitedSeconds.last ?? 0)
+            return
+        }
+        // キーボードを待っている間 (1001.5) に引っ込み、見送っていた映像を画像にする。
+        // その読み取りの途中で新しい映像が届き、待っていた方の処理がそれを読む番になる
+        clock.now = Date(timeIntervalSinceReferenceDate: 1001.5)
+        controller.handle(keyboardVisibilityEvent: .disappeared)
+        reader.onRecognize = {
+            reader.onRecognize = nil
+            source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001.6)) {
+                makeImageTimes.append(clock.now)
+                return try makeScreenImage(gray: 0.5)
+            }
+        }
+    }
+
+    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) {
+        makeImageTimes.append(clock.now)
+        return try makeScreenImage(gray: 0.2)
+    }
+    await waitUntilIdle(controller: controller)
+
+    #expect(makeImageTimes == [Date(timeIntervalSinceReferenceDate: 1001.5), Date(timeIntervalSinceReferenceDate: 1003.5)])
+    #expect(reader.waitedSeconds == [2, 2])
+}
+
 /// キーボードが出ている間に取り込みが止まった時は、止めている間に届いた映像を読まずに待つのをやめること
 @Test func screenReadingStopsWaitingForKeyboardWhenCaptureStops() async throws {
     let source = FakeScreenCaptureSource()
