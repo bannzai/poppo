@@ -714,6 +714,38 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1002))
 }
 
+/// 引っ込んだ合図を受け取った後に映像が届かない時も、キーボードが出ている間に届いた映像は読まないこと
+@Test func screenReadingDiscardsFrameSkippedWhileKeyboardIsShownWhenKeyboardDisappears() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.handle(keyboardVisibilityEvent: .appeared)
+    reader.onWait = {
+        reader.onWait = nil
+        controller.handle(keyboardVisibilityEvent: .disappeared)
+    }
+    var makeImageCallCount = 0
+    let whileKeyboardIsShownImage = try makeScreenImage(gray: 0.2)
+
+    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) {
+        makeImageCallCount += 1
+        return whileKeyboardIsShownImage
+    }
+    await waitUntilIdle(controller: controller)
+
+    #expect(makeImageCallCount == 0)
+    #expect(reader.recognitionCallCount == 0)
+}
+
 /// 引っ込んだ合図を受け取った後に届いた映像は、待たずに画像にして読むこと
 @Test func screenReadingReadsFrameArrivingAfterKeyboardDisappears() async throws {
     let source = FakeScreenCaptureSource()
