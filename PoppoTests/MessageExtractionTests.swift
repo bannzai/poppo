@@ -422,7 +422,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 }
 
 /// 時刻だけの行のすぐ上に右端をそろえて積まれた短い印 (吹き出しの横の既読の印) は、どの言語でも発言に含めないこと。
-/// 右端が 1.5% より大きくずれた行と、時刻から離れた行は残す
+/// 右端が 1.5% より大きくずれた行と、時刻から離れた行と、時刻の幅の 2 倍より広い行 (吹き出しの中の右下に時刻がある画面の本文) は残す
 @Test func marksStackedOnTimeAreExcludedInAnyLanguage() {
     /// 左端 minX・上端 minY の位置に、時刻だけの行「9:07」を作る
     func time(minX: Double, minY: Double) -> RecognizedTextLine {
@@ -440,7 +440,11 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "OK", minX: 0.35, minY: 0.405, width: 0.1),
             mark(text: "Read", maxX: 0.32, minY: 0.6), time(minX: 0.235, minY: 0.619),
             mark(text: "Nope", maxX: 0.3, minY: 0.7), time(minX: 0.235, minY: 0.75),
-        ]).map(\.text) == ["Vale", "OK", "Read", "Nope"]
+            RecognizedTextLine(text: "Bonjour, votre vélo est réparé.", boundingBox: CGRect(x: 0.169, y: 0.8, width: 0.131, height: 0.017)),
+            time(minX: 0.235, minY: 0.819),
+            RecognizedTextLine(text: "Merci", boundingBox: CGRect(x: 0.171, y: 0.85, width: 0.129, height: 0.017)),
+            time(minX: 0.235, minY: 0.869),
+        ]).map(\.text) == ["Vale", "OK", "Read", "Nope", "Bonjour, votre vélo est réparé."]
     )
 }
 

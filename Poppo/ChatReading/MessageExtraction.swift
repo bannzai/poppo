@@ -136,16 +136,21 @@ private nonisolated func isIconMark(line: RecognizedTextLine, lines: [Recognized
     return line.text.filter { !$0.isWhitespace }.count <= 2 && !heights.isEmpty && line.boundingBox.height >= 1.5 * heights[heights.count / 2]
 }
 
-/// 行が、時刻だけの行のすぐ上に右端をそろえて積まれた印 (吹き出しの横の既読の印: 「Read」「Leído」「Lu」「既読」) か。
+/// 行が、時刻だけの行のすぐ上に右端をそろえて積まれた、時刻の幅の 2 倍以下の幅の印 (吹き出しの横の既読の印: 「Read」「Leído」「Lu」「既読」) か。
 /// 言語ごとの語の一覧を持たず、時刻との位置の関係で見分ける
 private nonisolated func isMarkStackedOnTime(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     // 0.015: 既読の印と時刻は右端をそろえて 2 段に積まれる。文字認識の枠のぶれとして画面の幅の 1.5% までを同じ右端とみなす。
     // -0.01...0.02: 印のすぐ下 (行間なし) に時刻が来る。枠のぶれで少し重なっても積まれた行とみなす。
-    // スクロールの録画の吹き出しの画面 4 本を Vision で読んだ実測では、右端のずれは 0.5% 以内、印の下端と時刻の上端の間は 0〜0.6% だった
+    // 2.0: 既読の印は時刻と同じくらいの幅の短い語。吹き出しの中の右下に時刻がある画面 (WhatsApp の形) では、時刻のすぐ上に本文の行が右端をそろえて来るため、
+    // 時刻の幅の 2 倍より広い行は印とみなさない (時刻の幅の 2 倍より狭い本文の行、例えば「OK」は、この形の画面では印として除かれる)。
+    // スクロールの録画の吹き出しの画面 4 本を Vision で読んだ実測では、右端のずれは 0.5% 以内、印の下端と時刻の上端の間は 0〜0.6% で、
+    // 印の幅は時刻の幅の 0.53〜1.38 倍だった。静止画の見本の吹き出しの中に時刻がある画面では、時刻の上の本文の行は時刻の幅の 5.1 倍以上だった
+    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47494770999 )
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
     lines.contains {
         isTimeOnly(text: $0.text) && abs($0.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
             && (-0.01...0.02).contains($0.boundingBox.minY - line.boundingBox.maxY)
+            && line.boundingBox.width <= 2.0 * $0.boundingBox.width
     }
 }
 
