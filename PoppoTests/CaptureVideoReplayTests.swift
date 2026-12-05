@@ -368,10 +368,10 @@ private let comparisonTestMessages = [
     )
 }
 
-/// チャットをスクロールする録画 (Discord 風・Slack 風・LINE 風の画面 × 4 つの言語) を取り込みの代わりに流し、翻訳に渡された原文を正解と比べる。
+/// チャットをスクロールする録画 (HTML で描いた Discord 風・Slack 風・LINE 風の画面 × 4 つの言語と、Simulator で描いた全員の発言が左に並ぶ形・吹き出しの形の英語) を取り込みの代わりに流し、翻訳に渡された原文を正解と比べる。
 /// 正解の発言が渡らなかった・発言でない文が渡った・画面の端で切れた発言が渡った・1 つの発言が分かれて渡った・発言した人の違う発言が 1 つにつながって渡った、のどれも 0 であること。
-/// 合わない録画は、記録の knownIssues に合わない内容と理由を書き、既知の不一致として扱う (残っているのは Vision の文字の読み違えで、
-/// 発言の抜き出しでは直せないもの。 https://github.com/bannzai/poppo/issues/107 )。
+/// 合わない録画は、記録の knownIssues に合わない内容と理由を書き、既知の不一致として扱う (残っているのは、Vision の文字の読み違えと、
+/// Simulator の吹き出しの形でナビゲーションバーの下にぼけて重なった行。理由は各記録の knownIssues。 https://github.com/bannzai/poppo/issues/107 )。
 /// 流した結果は、合う録画でも標準出力に出す (CI のログから、形と言語ごとの合わない内容の一覧を作るため)。
 /// 5 分で打ち切る: 録画は 12 秒で、読むのは 2 秒ごとの映像だけのため、simulator で Vision が固まった時に CI の制限時間まで待たない
 @Test(.timeLimit(.minutes(5)), arguments: scrollCaptureVideoSampleFileNames())

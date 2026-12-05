@@ -256,6 +256,18 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             RecognizedTextLine(text: "10:46", boundingBox: CGRect(x: 0.3, y: 0.528, width: 0.08, height: 0.012)),
         ]).map(\.text) == ["See you", "Let's meet\nat noon"]
     )
+    // 左の吹き出しのすぐ下に右の吹き出し (6% より右から始まる行) が続いても、左の吹き出しを見出しとみなさず時刻をつながない。
+    // 6% 以内の右から始まる行が続く時は見出しとみなす (右に 0.07 と 0.03 の行を置く)
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Meet me at the station", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.52, height: 0.02)),
+            RecognizedTextLine(text: "10:45", boundingBox: CGRect(x: 0.62, y: 0.304, width: 0.08, height: 0.012)),
+            RecognizedTextLine(text: "Sure", boundingBox: CGRect(x: 0.15, y: 0.335, width: 0.5, height: 0.02)),
+            RecognizedTextLine(text: "Alice", boundingBox: CGRect(x: 0.1, y: 0.6, width: 0.12, height: 0.02)),
+            RecognizedTextLine(text: "10:47", boundingBox: CGRect(x: 0.24, y: 0.604, width: 0.08, height: 0.012)),
+            RecognizedTextLine(text: "Hello", boundingBox: CGRect(x: 0.13, y: 0.624, width: 0.15, height: 0.02)),
+        ]).map(\.text) == ["Meet me at the station", "Sure", "Alice 10:47\nHello"]
+    )
 }
 
 /// 同じ段にあっても、間が画面の幅の 5% の行はつなぎ、7% 離れた行はつながず別の発言にすること (間の境界 0.06 の両側)
@@ -474,8 +486,9 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 }
 
 /// 時刻だけの行のすぐ上に右端をそろえて積まれた短い印 (吹き出しの横の既読の印) は、どの言語でも発言に含めないこと。
-/// 右端が 1.5% より大きくずれた行と、時刻から離れた行と、時刻の幅の 2 倍より広い行と、横に吹き出しの行が並ばない行
-/// (吹き出しの中の右下に時刻がある画面の本文「Bonjour, …」「Merci」) は残す
+/// 横に吹き出しの行が並ぶ印でも、右端が 1.5% より大きくずれた行 (「Read」は 1.6%、「Done」は 1.4% で境界の両側)、
+/// 時刻の上端との間が 0.02 より大きい行 (「Nope」は 0.021、「Seen」は 0.019 で境界の両側) は残す。
+/// 時刻の幅の 2 倍より広い行と、横に吹き出しの行が並ばない行 (吹き出しの中の右下に時刻がある画面の本文「Bonjour, …」「Merci」) も残す
 @Test func marksStackedOnTimeAreExcludedInAnyLanguage() {
     /// 左端 minX・上端 minY の位置に、時刻だけの行「9:07」を作る
     func time(minX: Double, minY: Double) -> RecognizedTextLine {
@@ -491,13 +504,19 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "Vale", minX: 0.35, minY: 0.205, width: 0.1),
             mark(text: "Lu", maxX: 0.3, minY: 0.4), time(minX: 0.235, minY: 0.419),
             textLine(text: "OK", minX: 0.35, minY: 0.405, width: 0.1),
-            mark(text: "Read", maxX: 0.32, minY: 0.6), time(minX: 0.235, minY: 0.619),
-            mark(text: "Nope", maxX: 0.3, minY: 0.7), time(minX: 0.235, minY: 0.75),
+            mark(text: "Read", maxX: 0.316, minY: 0.6), time(minX: 0.235, minY: 0.619),
+            textLine(text: "Yes", minX: 0.35, minY: 0.605, width: 0.1),
+            mark(text: "Done", maxX: 0.314, minY: 0.65), time(minX: 0.235, minY: 0.669),
+            textLine(text: "Fine", minX: 0.35, minY: 0.655, width: 0.1),
+            mark(text: "Nope", maxX: 0.3, minY: 0.7), time(minX: 0.235, minY: 0.738),
+            textLine(text: "Wait", minX: 0.35, minY: 0.705, width: 0.1),
+            mark(text: "Seen", maxX: 0.3, minY: 0.75), time(minX: 0.235, minY: 0.786),
+            textLine(text: "Go", minX: 0.35, minY: 0.755, width: 0.1),
             RecognizedTextLine(text: "Bonjour, votre vélo est réparé.", boundingBox: CGRect(x: 0.169, y: 0.8, width: 0.131, height: 0.017)),
             time(minX: 0.235, minY: 0.819),
             RecognizedTextLine(text: "Merci", boundingBox: CGRect(x: 0.171, y: 0.85, width: 0.129, height: 0.017)),
             time(minX: 0.235, minY: 0.869),
-        ]).map(\.text) == ["Vale", "OK", "Read", "Nope", "Bonjour, votre vélo est réparé.", "Merci"]
+        ]).map(\.text) == ["Vale", "OK", "Read Yes", "Fine", "Nope Wait", "Go", "Bonjour, votre vélo est réparé.", "Merci"]
     )
 }
 

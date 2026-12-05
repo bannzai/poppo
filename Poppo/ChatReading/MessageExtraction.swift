@@ -29,14 +29,14 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
     )
     .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
     /// 行が名前と時刻の見出しか (時刻で終わり、すぐ下に本文が続く)
-    func isHeaderLine(_ line: RecognizedTextLine) -> Bool {
+    func isHeaderLine(line: RecognizedTextLine) -> Bool {
         isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
     }
     // 一番下の行は、本文が下の帯に隠れた見出しかもしれないため、下に本文が無くても時刻で終われば見出しに数える
     let isHeaded =
         rowLines.filter {
             isInsideChatArea(line: $0)
-                && (isHeaderLine($0) || ($0.boundingBox.minY == rowLines.last(where: isInsideChatArea)?.boundingBox.minY && isMessageHeader(text: $0.text)))
+                && (isHeaderLine(line: $0) || ($0.boundingBox.minY == rowLines.last(where: isInsideChatArea)?.boundingBox.minY && isMessageHeader(text: $0.text)))
         }
         .count >= 2
     let messageLines =
@@ -44,11 +44,11 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
         .enumerated()
         // リアクションの数に似た短い行でも、見出しのすぐ下の行は本文 (「10分」のような短い答え) として残す
         .filter { index, line in
-            !(isHeaded && isReactionCount(text: line.text) && !(index > 0 && isHeaderLine(rowLines[index - 1])))
+            !(isHeaded && isReactionCount(text: line.text) && !(index > 0 && isHeaderLine(line: rowLines[index - 1])))
         }
         .map(\.element)
         .reduce(into: [[RecognizedTextLine]]()) { messageLines, line in
-            if let previousLine = messageLines.last?.last, !(isHeaded && isHeaderLine(line)),
+            if let previousLine = messageLines.last?.last, !(isHeaded && isHeaderLine(line: line)),
                 continuesMessage(previousLine: previousLine, line: line, isHeaded: isHeaded)
             {
                 messageLines[messageLines.count - 1].append(line)
@@ -172,7 +172,7 @@ private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [Recogni
     }
 }
 
-/// lines のうち、line のすぐ下に続き、左右が line と重なる行があるか (名前と時刻の見出しの下の本文)。
+/// lines のうち、line のすぐ下に続き、左右が line と重なり、line とほぼ同じか左から始まる行があるか (名前と時刻の見出しの下の本文)。
 /// 吹き出しの横の送信時刻・時刻で終わる 1 行の発言と、見出しを見分けるために使う
 private nonisolated func hasLineBelow(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     lines.contains {
@@ -181,6 +181,10 @@ private nonisolated func hasLineBelow(line: RecognizedTextLine, lines: [Recogniz
         $0.boundingBox.minY > line.boundingBox.midY
             && $0.boundingBox.minY - line.boundingBox.maxY < 1.0 * max(line.boundingBox.height, $0.boundingBox.height)
             && $0.boundingBox.minX < line.boundingBox.maxX && line.boundingBox.minX < $0.boundingBox.maxX
+            // 0.06: 本文は見出しと左端がそろうか、見出しより左から始まる。アイコンの読み方で見出しの左端が本文より左にずれた画面では、
+            // 本文が 4.8% 右から始まった (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 の Discord 風・日本語)。
+            // 右に寄った吹き出し (利用者の発言) が左の吹き出しのすぐ下に来ても、左の吹き出しを見出しとみなさないための値
+            && $0.boundingBox.minX <= line.boundingBox.minX + 0.06
     }
 }
 
