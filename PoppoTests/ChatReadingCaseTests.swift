@@ -119,9 +119,11 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
     /// 一方の全体が渡った時に、もう一方の見出し行だけが渡ったと数えないため)
     func containsPart(passedText: String, messageIndex: Int) -> Bool {
         let wholeMessageTexts = comparableMessageTexts.indices.filter { containsWhole(passedText: passedText, messageIndex: $0) }.map { comparableMessageTexts[$0] }
+        // 発言でない文を除く前と除いた後のどちらかが発言の一部なら、発言の一部とみなす (発言の中の語が発言でない文 (New) と同じ時、除いた後だけで見ると一部にならないため)
         return passedText.split(separator: "\n").contains { line in
-            let part = comparableText(text: removingNonMessageTexts(line: String(line), nonMessageTexts: nonMessageTexts))
-            return part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
+            [comparableText(text: String(line)), comparableText(text: removingNonMessageTexts(line: String(line), nonMessageTexts: nonMessageTexts))].contains { part in
+                part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
+            }
         }
     }
     /// 原文の行 (line) が発言でない文の行か。発言の全体か 1 行と同じ行は数えない。どれかの発言の一部と同じ行は、発言でない文そのものと同じでない限り数えない
@@ -161,16 +163,22 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
         }.map { sample.messages[$0].text }
         // 全体が 1 つの原文に入らなかった発言は、分かれた原文をつなぐと全体になる時は分かれた発言、ならない時は渡らなかった発言に数える
         for messageIndex in fully where !passedTexts.contains(where: { containsWhole(passedText: $0, messageIndex: messageIndex) }) {
-            if passedTexts.filter({ containsPart(passedText: $0, messageIndex: messageIndex) })
-                .map({ comparablePassedText(passedText: $0, nonMessageTexts: nonMessageTexts) }).joined().contains(comparableMessageTexts[messageIndex])
+            let relatedTexts = passedTexts.filter { containsPart(passedText: $0, messageIndex: messageIndex) }
+            // つなぐ時も、発言でない文を除く前と除いた後のどちらかで全体になれば分かれた発言とみなす (containsWhole と同じ理由)
+            if relatedTexts.map({ comparableText(text: $0) }).joined().contains(comparableMessageTexts[messageIndex])
+                || relatedTexts.map({ comparablePassedText(passedText: $0, nonMessageTexts: nonMessageTexts) }).joined().contains(comparableMessageTexts[messageIndex])
             {
                 split.append(sample.messages[messageIndex].text)
             } else {
                 missing.append(sample.messages[messageIndex].text)
             }
         }
+        // 話し手は、発言でない文を除いた後の原文に全体が入っている発言で数える (前の発言を引用した返信の吹き出しを、引用した発言とつながったと数えないため)
         merged += passedTexts.filter { passedText in
-            Set(sample.messages.indices.filter { containsWhole(passedText: passedText, messageIndex: $0) }.map { sample.messages[$0].speakerName }).count >= 2
+            Set(
+                sample.messages.indices.filter { comparablePassedText(passedText: passedText, nonMessageTexts: nonMessageTexts).contains(comparableMessageTexts[$0]) }
+                    .map { sample.messages[$0].speakerName }
+            ).count >= 2
         }
     }
     /// 同じ文を 1 つにして、見つけた順に返す
@@ -441,6 +449,26 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
 
     #expect(comparison.missingMessageTexts.isEmpty)
     #expect(comparison.nonMessageTextLines.isEmpty)
+    // 引用と返信が 1 つの原文に入っても、話し手の違う発言がつながったとは数えない (CodeRabbit の代わりのレビューの指摘で足した確認)
+    #expect(comparison.mergedOriginalTexts.isEmpty)
+}
+
+/// 発言の中の語が発言でない文 (New) と同じでも、その発言の一部が渡れば、切れた発言・分かれた発言として数えること (CodeRabbit の代わりのレビューの指摘で足したテスト)
+@Test func chatReadingCaseComparisonCountsPartsContainingNonMessageWord() {
+    let message = CaptureVideoSampleMessage(speakerName: "Nora", text: "Did you see the new bakery's website?", isFromUser: false)
+
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [], partly: [0], passedTexts: ["Did you see the new bakery's"])],
+            sample: comparisonTestSample(messages: [message], nonMessageTexts: ["New"])
+        ).cutMessageTexts == [message.text]
+    )
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [0], passedTexts: ["Did you see the new bakery's", "website?"])],
+            sample: comparisonTestSample(messages: [message], nonMessageTexts: ["New"])
+        ).splitMessageTexts == [message.text]
+    )
 }
 
 /// 折り返した発言の行が発言でない文 (New) を語として含んでも、発言でない文の行に数えないこと (CodeRabbit の指摘で足したテスト)
