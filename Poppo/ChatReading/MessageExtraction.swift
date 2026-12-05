@@ -14,7 +14,7 @@ nonisolated struct ExtractedMessage: Sendable {
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
 /// (吹き出しの横の送信時刻を本文につながないため)。
-/// 上下のバーと入力欄にあたる帯にかかる発言と、帯のすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
+/// 上下のバーと入力欄にあたる帯にかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
 /// 名前と時刻の見出しが 2 つ以上ある画面 (Slack・Discord のように全員の発言が左に並ぶ画面) では、見出しから次の見出しの前までを 1 つの発言にし、
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
@@ -93,19 +93,20 @@ nonisolated func isInsideChatArea(line: RecognizedTextLine) -> Bool {
 // iPhone の画面の高さ (約 870pt) に対する入力欄の高さ (約 85pt) からの見積もりで、実際のスクリーンショットでは測っていない
 nonisolated let chatAreaBottomEdge: CGFloat = 0.9
 
-/// 1 つの発言の行 (messageLines) が、発言の並ぶ範囲に収まり、範囲の上端と下端から行の高さの半分以上離れているか。
-/// スクロールの途中や、画面の端で発言の一部が上下のバーに隠れていると、見えている行だけが渡るため、端にかかる発言を除くために使う
+/// 1 つの発言の行 (messageLines) が、発言の並ぶ範囲に収まり、範囲の上端から行の高さの半分以上離れているか。
+/// スクロールの途中や、画面の上端で発言の一部が上のバーに隠れていると、見えている行だけが渡るため、上端にかかる発言を除くために使う。
+/// 下端は範囲に収まるかだけを見る: 一番下の発言 (いちばん新しい発言) は入力欄のすぐ上に止まることが多く、下端から離れていることを求めると、
+/// 全体が見えている一番新しい発言が渡らず、返信案が古い発言に向くため。下の入力欄に隠れて切れた発言は渡ることがある (次の読み取りで全体が渡る)
 nonisolated func isAwayFromChatAreaEdges(messageLines: [RecognizedTextLine]) -> Bool {
-    guard let firstLine = messageLines.first, let lastLine = messageLines.last else {
+    guard let firstLine = messageLines.first else {
         return false
     }
     // 0.5: 端で切れた発言は、見えている行が帯のすぐ際に来る (隠れた行の行間ぶんしか空かない)。行の高さの半分より近い発言を除く。
-    // スクロールの録画 12 本を Vision で読んだ実測では、0.5 で端で切れた発言はすべて除かれ、全体が見えている発言は 1 つも落ちなかった。
-    // 1.0 にすると、全体が見えていて帯の近くにある発言が 7 本で落ちた
-    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 。手元で抜き出しを同じ規則で当てて数えた)
+    // スクロールの録画 12 本を Vision で読んだ実測では、上端で切れた発言は 0.5 ですべて除かれた (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214)。
+    // 試すケースの録画 (#108 で作った 51 本) の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) に手元で当てると、
+    // 上端から 0.5 より近くで全体が見えていた発言が 3 本の 5 つの映像で落ちる。端で切れた発言を渡さない方を優先した
     return messageLines.allSatisfy { isInsideChatArea(line: $0) }
         && firstLine.boundingBox.minY - chatAreaTopEdge >= 0.5 * firstLine.boundingBox.height
-        && chatAreaBottomEdge - lastLine.boundingBox.maxY >= 0.5 * lastLine.boundingBox.height
 }
 
 /// 文字が時刻だけ (例: 「10:42」「10:42 AM」「午後3:41」) か。発言の横や下に出る送信時刻を発言に含めないために使う

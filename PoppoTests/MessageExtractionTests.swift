@@ -399,17 +399,16 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
 }
 
-/// 帯から行の高さの半分 (0.01) より近い発言は、端で切れているかもしれないため返さないこと。
-/// 上は帯から 0.009 の行、下は帯まで 0.009 の行を除き、帯から 0.011 の行は残す (境界の両側)
-@Test func messagesTouchingTopOrBottomEdgeAreExcluded() {
+/// 上の帯から行の高さの半分 (0.01) より近い発言は、端で切れているかもしれないため返さないこと (帯から 0.009 の行を除き、0.011 の行は残す)。
+/// 下は入力欄の帯に収まっていれば、帯のすぐ際 (帯まで 0.001) の一番新しい発言も返すこと
+@Test func messagesTouchingTopEdgeAreExcludedButLatestMessageAtBottomIsKept() {
     #expect(
         extractMessages(lines: [
             textLine(text: "Cut at top", minX: 0.08, minY: 0.129, width: 0.3),
             textLine(text: "Kept near top", minX: 0.6, minY: 0.131, width: 0.3),
             textLine(text: "Middle", minX: 0.08, minY: 0.5, width: 0.2),
-            textLine(text: "Kept near bottom", minX: 0.6, minY: 0.869, width: 0.3),
-            textLine(text: "Cut at bottom", minX: 0.08, minY: 0.871, width: 0.3),
-        ]).map(\.text) == ["Kept near top", "Middle", "Kept near bottom"]
+            textLine(text: "Latest at bottom", minX: 0.08, minY: 0.879, width: 0.3),
+        ]).map(\.text) == ["Kept near top", "Middle", "Latest at bottom"]
     )
 }
 
