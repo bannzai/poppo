@@ -102,6 +102,8 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
     let nonMessageTexts = sample.nonMessageTexts ?? []
     let comparableMessageTexts = sample.messages.map { comparableText(text: $0.text) }
     let comparableNonMessageTexts = Set(nonMessageTexts.map { comparableText(text: $0) })
+    /// 発言の全体と、発言の 1 行ずつを、読み取りの揺れをそろえた形にしたもの
+    let comparableMessageLines = Set(comparableMessageTexts + sample.messages.flatMap { $0.text.split(separator: "\n").map { comparableText(text: String($0)) } })
     /// 原文 (passedText) に、発言 (messageIndex) の全体が入っているか。発言でない文を除く前と除いた後のどちらかに入っていれば入っているとみなす
     /// (引用の文が前の発言と同じ文の時、除いた後だけで見ると、その発言を渡した原文まで渡らなかったと数えるため)
     func containsWhole(passedText: String, messageIndex: Int) -> Bool {
@@ -119,13 +121,16 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
             return part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
         }
     }
-    /// 原文の行 (line) が発言でない文の行か。どれかの発言の一部と同じ行は、発言でない文そのものと同じでない限り数えない
+    /// 原文の行 (line) が発言でない文の行か。発言の全体か 1 行と同じ行は数えない。どれかの発言の一部と同じ行は、発言でない文そのものと同じでない限り数えない
     /// (折り返した発言の行 (「Did you see the new bakery's」) が「New」を含んでいても、引用の文が前の発言と同じ文でも、発言の行を数えないため。
     /// 発言でない文そのものの行 (発言の「bread」の中に「Read」があっても、1 行で渡った「Read」) は数える)。
     /// それ以外で、発言でない文を含む行と、発言でない文を除いて 4 文字以上残り、どの発言の一部でもない行
     func isNonMessageLine(line: String) -> Bool {
         let comparableLine = comparableText(text: line)
-        guard !comparableMessageTexts.contains(where: { $0.contains(comparableLine) }) || comparableNonMessageTexts.contains(comparableLine) else {
+        // 発言の全体か発言の 1 行と同じ行は、発言でない文と同じでも数えない (前の発言を引用した文が、その発言と同じ文の時)
+        guard !comparableMessageLines.contains(comparableLine),
+            !comparableMessageTexts.contains(where: { $0.contains(comparableLine) }) || comparableNonMessageTexts.contains(comparableLine)
+        else {
             return false
         }
         let part = comparableText(text: removingNonMessageTexts(line: line, nonMessageTexts: nonMessageTexts))
