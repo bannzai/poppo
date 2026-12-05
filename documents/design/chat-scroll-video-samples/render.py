@@ -8,7 +8,7 @@
 
 正解の記録 (capture-video-samples.json の要素) は、HTML の発言と発言でない文と文字の行の位置から作る:
 - messages: 録画のどこかで一部でも映る発言。画面の上から下の順 (会話の順)
-- nonMessageTexts: 録画のどこかで全体が映る、発言でない文 (日付や未読の区切り・既読・リアクション・返信の数・引用・リンクの見出し・知らせ)
+- nonMessageTexts: 録画のどこかで全体が映る、発言でない文 (日付や未読の区切り・既読・リアクション・返信の数・引用・リンクの見出し・知らせの行)
 - checkpoints: 映像 1 枚ごとの、全体が映っている発言と一部だけが映っている発言 (messages の添字)。
   controller が読む時刻の見当 (0 秒から READING_INTERVAL 秒ごとと最後の映像) には、その映像の文字の行の正解 (idealLines。文字の読み取りが
   正しく読めた時に返す行) も書く
@@ -381,12 +381,19 @@ def case_record(case: dict, layout: dict, plan: dict, dumps: dict, video_file_na
         "messages": [
             {key: layout["entries"][index][key] for key in ("speakerName", "text", "isFromUser")} for index in shown_messages
         ],
-        # 同じ文 (既読など) は 1 つにする
+        # 同じ文 (既読など) は 1 つにする。知らせ (入力中・新しい発言・通知のバナー) の文は、出ている映像があれば入れる (知らせは覆われないため、出ていれば全体が映る)
         "nonMessageTexts": list(
             dict.fromkeys(
-                layout["entries"][index]["text"]
-                for index in shown
-                if layout["entries"][index]["kind"] == "nonMessage" and any(states[index] == "full" for _, _, states in frames)
+                [
+                    layout["entries"][index]["text"]
+                    for index in shown
+                    if layout["entries"][index]["kind"] == "nonMessage" and any(states[index] == "full" for _, _, states in frames)
+                ]
+                + [
+                    line["text"]
+                    for overlay in dict.fromkeys(overlay for overlay, start, end in plan["overlays"] if any(start <= seconds <= end for seconds, _, _ in frames))
+                    for line in dumps[overlay]
+                ]
             )
         ),
         "checkpoints": checkpoints,

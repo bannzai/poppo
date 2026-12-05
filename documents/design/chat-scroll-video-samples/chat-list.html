@@ -22,12 +22,13 @@
 </head>
 <body>
 <script>
-  // 会話も名前も作ったもので、実在の人・実在の会話ではない
+  // 会話も名前も作ったもので、実在の人・実在の会話ではない。最後の発言の一部は、画面の幅で切れずに全体が映る長さにする
+  // (切れて「…」になると、文字の行の正解 (textLines) に映っていない文字まで入るため)
   const chats = [
     ["Nora Whitfield", "Oh, it might rain, so bring an umbrella.", "9:18 AM", "#f4c7a1"],
     ["lake-trip", "Jonas: Thanks! I'll send the map tonight.", "Yesterday", "#3ba55d"],
-    ["Mika Torres", "Can you review the new mockups before lunch?", "Yesterday", "#eb459e"],
-    ["Book club", "Next month we are reading a mystery novel.", "Tuesday", "#4a90d9"],
+    ["Mika Torres", "Can you review the mockups?", "Yesterday", "#eb459e"],
+    ["Book club", "Next month: a mystery novel.", "Tuesday", "#4a90d9"],
     ["Grandma", "Thank you for the flowers, they are lovely!", "Monday", "#f0b232"],
     ["Running team", "Sunday's run starts at seven by the river.", "12/1/26", "#9b59b6"],
   ];

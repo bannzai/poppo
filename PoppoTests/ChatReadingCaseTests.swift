@@ -48,10 +48,16 @@ struct ChatReadingCaseComparison {
     }
 }
 
-/// 文を、文字の読み取りの揺れをそろえた形にして返す。空白と改行を除き、大文字と小文字・アクセント記号・全角と半角の違いを無くす。
-/// 文字の読み取りは折り返しと空白を変え、アクセント記号を落とすこと (「Inès」を「Ines」) があるため。発言の抜き出しの外れと分けて数える
+/// 文を、文字の読み取りの揺れをそろえた形にして返す。空白と改行と、絵文字・記号 (Unicode の分類が So・Sk の文字と、絵文字を組み立てる異体字セレクタ・ゼロ幅接合子) を除き、
+/// 大文字と小文字・アクセント記号・全角と半角の違いを無くす。文字の読み取りは折り返しと空白を変え、アクセント記号を落とすこと (「Inès」を「Ines」) があり、
+/// 絵文字と記号を文字として読まないため (文字の行の正解も render.py の without_symbols で同じ文字を除く)。発言の抜き出しの外れと分けて数える
 private func comparableText(text: String) -> String {
-    text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { !$0.isWhitespace }
+    text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { character in
+        !character.isWhitespace
+            && !character.unicodeScalars.allSatisfy {
+                [.otherSymbol, .modifierSymbol].contains($0.properties.generalCategory) || $0.properties.isVariationSelector || $0 == "\u{200D}"
+            }
+    }
 }
 
 /// 原文の行を空白で区切った語 (word) が、空白を含まない発言でない文 (nonMessageText) と、読み取りの揺れをそろえた形で一致するか
@@ -95,8 +101,7 @@ private func comparablePassedText(passedText: String, nonMessageTexts: [String])
 func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureVideoSample) -> ChatReadingCaseComparison {
     let nonMessageTexts = sample.nonMessageTexts ?? []
     let comparableMessageTexts = sample.messages.map { comparableText(text: $0.text) }
-    /// 発言の全体と、発言の 1 行ずつを、読み取りの揺れをそろえた形にしたもの
-    let comparableMessageLines = Set(comparableMessageTexts + sample.messages.flatMap { $0.text.split(separator: "\n").map { comparableText(text: String($0)) } })
+    let comparableNonMessageTexts = Set(nonMessageTexts.map { comparableText(text: $0) })
     /// 原文 (passedText) に、発言 (messageIndex) の全体が入っているか。発言でない文を除く前と除いた後のどちらかに入っていれば入っているとみなす
     /// (引用の文が前の発言と同じ文の時、除いた後だけで見ると、その発言を渡した原文まで渡らなかったと数えるため)
     func containsWhole(passedText: String, messageIndex: Int) -> Bool {
@@ -114,11 +119,13 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
             return part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
         }
     }
-    /// 原文の行 (line) が発言でない文の行か。どれかの発言の 1 行や全体と同じ行は数えない (引用の文が前の発言と同じ文の時に、その発言の行を数えないため。
-    /// 発言の一部と同じなだけの短い行 (「bread」の中の「Read」) は数える)。
+    /// 原文の行 (line) が発言でない文の行か。どれかの発言の一部と同じ行は、発言でない文そのものと同じでない限り数えない
+    /// (折り返した発言の行 (「Did you see the new bakery's」) が「New」を含んでいても、引用の文が前の発言と同じ文でも、発言の行を数えないため。
+    /// 発言でない文そのものの行 (発言の「bread」の中に「Read」があっても、1 行で渡った「Read」) は数える)。
     /// それ以外で、発言でない文を含む行と、発言でない文を除いて 4 文字以上残り、どの発言の一部でもない行
     func isNonMessageLine(line: String) -> Bool {
-        guard !comparableMessageLines.contains(comparableText(text: line)) else {
+        let comparableLine = comparableText(text: line)
+        guard !comparableMessageTexts.contains(where: { $0.contains(comparableLine) }) || comparableNonMessageTexts.contains(comparableLine) else {
             return false
         }
         let part = comparableText(text: removingNonMessageTexts(line: line, nonMessageTexts: nonMessageTexts))
@@ -243,7 +250,7 @@ func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String)
 }
 
 /// 試すケースの録画の、controller が読む時刻の見当の映像ごとに、文字の行の正解 (文字の読み取りが正しく読めた時に返す行) から発言を抜き出し、正解と比べる。
-/// 本物の Vision で外れたケースが、この経路でも外れるなら、外れの原因は文字の読み取りではなく発言の抜き出しの決まりにある (実機でも同じに外れる)。
+/// 本物の Vision で外れたケースが、この経路でも外れるなら、外れの原因は文字の読み取りではなく発言の抜き出しの決まりにある (この画面の配置では、文字の読み取りの精度によらず外れる)。
 /// 合わないケースの扱いは chatReadingCaseVideoPassesShownMessagesToTranslation と同じで、記録の knownIssuesWithIdealLines を使う
 @Test(arguments: chatReadingCaseFileNames())
 func chatReadingCaseIdealLinesPassShownMessages(videoFileName: String) throws {
@@ -426,6 +433,29 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
 
     #expect(comparison.missingMessageTexts.isEmpty)
     #expect(comparison.nonMessageTextLines.isEmpty)
+}
+
+/// 折り返した発言の行が発言でない文 (New) を語として含んでも、発言でない文の行に数えないこと (CodeRabbit の指摘で足したテスト)
+@Test func chatReadingCaseComparisonKeepsWrappedMessageLineWithNonMessageWord() {
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [0], passedTexts: ["Did you see the new bakery's\nwebsite?"])],
+            sample: comparisonTestSample(
+                messages: [CaptureVideoSampleMessage(speakerName: "Nora", text: "Did you see the new bakery's website?", isFromUser: false)],
+                nonMessageTexts: ["New"]
+            )
+        ).matches
+    )
+}
+
+/// 絵文字を含む発言は、絵文字を読まなかった原文でも全体が渡ったとみなすこと (文字の読み取りは絵文字を読まないため。CodeRabbit の指摘で足したテスト)
+@Test func chatReadingCaseComparisonIgnoresEmojiInMessages() {
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [0], passedTexts: ["Bonjour tout le monde"])],
+            sample: comparisonTestSample(messages: [CaptureVideoSampleMessage(speakerName: "Nora", text: "Bonjour 🙂 tout le monde 👍🏽", isFromUser: false)])
+        ).matches
+    )
 }
 
 /// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと

@@ -39326,7 +39326,8 @@
     ],
     "nonMessageTexts": [
       "👍 2",
-      "🎉 3"
+      "🎉 3",
+      "Aiko Brandt is typing…"
     ],
     "checkpoints": [
       {
@@ -46774,7 +46775,10 @@
     "nonMessageTexts": [
       "👍 2",
       "3 replies",
-      "🎉 3"
+      "🎉 3",
+      "Slack · now",
+      "Mika Torres",
+      "Can you review the new mockups before lunch?"
     ],
     "checkpoints": [
       {
@@ -47108,10 +47112,10 @@
             "height": 0.0176
           },
           {
-            "text": "Can you review the new mockups before lunch?",
+            "text": "Can you review the mockups?",
             "x": 0.2037,
             "y": 0.385,
-            "width": 0.7963,
+            "width": 0.5368,
             "height": 0.0211
           },
           {
@@ -47129,10 +47133,10 @@
             "height": 0.0176
           },
           {
-            "text": "Next month we are reading a mystery novel.",
+            "text": "Next month: a mystery novel.",
             "x": 0.2037,
             "y": 0.4707,
-            "width": 0.7873,
+            "width": 0.5235,
             "height": 0.0211
           },
           {
@@ -52781,7 +52785,8 @@
     "nonMessageTexts": [
       "👍 2",
       "3 replies",
-      "🎉 3"
+      "🎉 3",
+      "Aiko Brandt is typing…"
     ],
     "checkpoints": [
       {
@@ -54162,7 +54167,8 @@
       }
     ],
     "nonMessageTexts": [
-      "Read"
+      "Read",
+      "Nora Whitfield is typing…"
     ],
     "checkpoints": [
       {
@@ -55661,7 +55667,8 @@
     "nonMessageTexts": [
       "December 5, 2026",
       "👍 2",
-      "🎉 3"
+      "🎉 3",
+      "↓ 1 new message"
     ],
     "checkpoints": [
       {
@@ -57007,7 +57014,8 @@
       "Today",
       "👍 2",
       "3 replies",
-      "🎉 3"
+      "🎉 3",
+      "↓ 1 new message"
     ],
     "checkpoints": [
       {
@@ -58374,7 +58382,8 @@
     ],
     "nonMessageTexts": [
       "Today",
-      "Read"
+      "Read",
+      "↓ 1 new message"
     ],
     "checkpoints": [
       {

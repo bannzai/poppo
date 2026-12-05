@@ -50,7 +50,7 @@
 `PoppoTests/ChatReadingCaseTests.swift` の 2 つのテストが、ケースごとに確かめる。
 
 - `chatReadingCaseVideoPassesShownMessagesToTranslation`: 録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` で流し (文字の読み取りは本物の Vision)、読み取りごとに、翻訳に渡された原文をその映像の正解と比べる
-- `chatReadingCaseIdealLinesPassShownMessages`: 読む時刻の見当の映像ごとに、文字の行の正解 (`idealLines`。文字の読み取りが正しく読めた時に返す行) を `extractMessages(lines:)` に渡し、同じように比べる。本物の Vision で外れたケースがこちらでも外れるなら、外れの原因は発言の抜き出しの決まりにあり、実機でも同じに外れる。こちらで合って Vision で外れるなら、原因は文字の読み取り (実機の Vision で変わり得る) にある
+- `chatReadingCaseIdealLinesPassShownMessages`: 読む時刻の見当の映像ごとに、文字の行の正解 (`idealLines`。文字の読み取りが正しく読めた時に返す行) を `extractMessages(lines:)` に渡し、同じように比べる。本物の Vision で外れたケースがこちらでも外れるなら、外れの原因は発言の抜き出しの決まりにある (この画面の配置では、文字の読み取りの精度によらず外れる。本物のアプリの配置で同じに外れるかは確かめていない)。こちらで合って Vision で外れるなら、原因は文字の読み取り (実機の Vision で変わり得る) にある
 
 ### 作り方と録り直し
 
