@@ -138,11 +138,14 @@ private func compareScrollCaptureVideoReplay(translatedMessageTexts: [[String]],
     let nonMessageTexts = sample.nonMessageTexts ?? []
     let allMessages = sample.messages + (sample.partlyShownMessages ?? [])
     /// 原文 (originalText) の行のうち、発言でない文を除いて 4 文字以上残り、message の一部になっているものがあるか。
-    /// 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため
+    /// 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため。
+    /// 同じ原文に全体が入っている別の発言の一部でもある行は数えない (同じ人が同じ時刻に書いた 2 つの発言は見出し行が同じで、
+    /// 一方の全体が渡った時に、もう一方の見出し行だけが渡ったと数えないため)
     func containsPart(originalText: String, message: CaptureVideoSampleMessage) -> Bool {
-        originalText.split(separator: "\n").contains { line in
+        let fullyContainedMessageTexts = allMessages.map { comparableText(text: $0.text) }.filter { comparableText(text: originalText).contains($0) }
+        return originalText.split(separator: "\n").contains { line in
             let part = comparableText(text: removingNonMessageTexts(line: String(line), nonMessageTexts: nonMessageTexts))
-            return part.count >= 4 && comparableText(text: message.text).contains(part)
+            return part.count >= 4 && comparableText(text: message.text).contains(part) && !fullyContainedMessageTexts.contains { $0.contains(part) }
         }
     }
     /// 1 回の読み取りの原文 (texts) に、一部だけが渡された発言と、その原文をつないだ形に発言の全体が入るか
@@ -258,6 +261,25 @@ private let comparisonTestMessages = [
 
     #expect(comparison.cutMessageTexts == [comparisonTestMessages[1].text])
     #expect(comparison.splitMessageTexts == [comparisonTestMessages[2].text])
+}
+
+/// 同じ人が同じ時刻に書いた 2 つの発言 (見出し行が同じ) の一方の全体だけが渡った時は、もう一方を切れた発言として返さないこと。
+/// もう一方の本文の一部が渡った時は、切れた発言として返すこと
+@Test func scrollCaptureVideoComparisonIgnoresSharedHeadingLine() {
+    let messages = [
+        CaptureVideoSampleMessage(speakerName: "Jonas Pike", text: "Jonas Pike 6:01 PM\nIs everyone still in for the lake trip?", isFromUser: false),
+        CaptureVideoSampleMessage(speakerName: "Jonas Pike", text: "Jonas Pike 6:01 PM\nThe second weekend of June.", isFromUser: false),
+    ]
+
+    #expect(
+        compareScrollCaptureVideoReplay(translatedMessageTexts: [[messages[1].text]], sample: comparisonTestSample(messages: messages)).cutMessageTexts.isEmpty
+    )
+    #expect(
+        compareScrollCaptureVideoReplay(
+            translatedMessageTexts: [[messages[1].text, "Is everyone still in"]],
+            sample: comparisonTestSample(messages: messages)
+        ).cutMessageTexts == [messages[0].text]
+    )
 }
 
 /// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと
