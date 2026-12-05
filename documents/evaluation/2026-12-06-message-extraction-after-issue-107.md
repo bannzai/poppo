@@ -1,0 +1,99 @@
+# 発言の抜き出しを直した後の、試すケースの結果 (2026-12-06)
+
+スクロールの途中で一部が欠けた発言や発言でない文字を翻訳に渡さないように、発言の抜き出し (`Poppo/ChatReading/MessageExtraction.swift`) を直した ( https://github.com/bannzai/poppo/issues/107 )。この文書は、直す前 (main の 2026-12-05 の結果。`2026-12-05-chat-reading-test-matrix.md`) と直した後の数、残った外れと原因の見当を置く。試すケースの録画の既知の不一致 (`PoppoTests/CaptureVideoSamples/capture-video-samples.json` の `knownIssues`・`knownIssuesWithIdealLines`) はこの文書を指す。
+
+## 結論
+
+- 正解と合ったケースは、本物の Vision の経路で 51 本中 2 本から 14 本、文字の行の正解の経路で 3 本から 18 本になった
+- 5 つの外れの数の合計は、どちらの経路でも減った。合計が増えたケースは無い
+
+| 外れ | vision 直す前 | vision 直した後 | ideal 直す前 | ideal 直した後 |
+| --- | --- | --- | --- | --- |
+| 正解の発言が渡らない | 51 | 39 | 13 | 8 |
+| 発言でない文が渡る | 212 | 143 | 155 | 104 |
+| 画面の端で切れた・覆われた発言が渡る | 40 | 8 | 31 | 11 |
+| 1 つの発言が分かれて渡る | 37 | 0 | 28 | 1 |
+| 発言した人の違う発言が 1 つにつながって渡る | 78 | 2 | 109 | 2 |
+
+## 直したこと
+
+- 全員の発言が左に並ぶ画面 (名前と時刻の見出しが 2 つ以上ある画面) では、見出しの前で発言を分ける。見出しの見えない一番上の本文と、本文の見えない一番下の見出し、リアクションの数、発言の下の返信の数を渡さない
+- 上のバーから行の高さの半分より近い発言は、端で切れているかもしれないため渡さない (下の入力欄の側は、一番新しい発言を落とさないため帯に収まるかだけを見る)
+- 時刻のすぐ上に積まれた既読の印 (どの言語でも)、アイコンの丸、グループの吹き出しの上の名前を、位置と大きさで見分ける
+- 同じ発言の続きとみなす行間を、高い方の行の高さより小さい時にした (低く読まれた吹き出しの短い 2 行目で、吹き出しが分かれていたため)
+
+## 残った外れ
+
+| 外れ方 | 出たケース | 原因の見当 |
+| --- | --- | --- |
+| チャットでない画面の文字がすべて渡る | トークの一覧・ホーム画面 | 抜き出しの決まり (この issue の範囲外。直していない) |
+| 発言の間の要素 (引用・リンクの見出し・知らせ・「(edited)」) が渡る | 発言の間の要素を並べたケース | 抜き出しの決まり (この issue の範囲外。直していない) |
+| 引用付きの返信の吹き出しで、引用と返信が 1 つの発言として渡り、引用した人の発言とつながって数えられる | LINE 風のスペイン語・フランス語の発言の間の要素のケース | 抜き出しの決まり (1 つの吹き出しを 1 つの発言として渡している) |
+| キーボードを出した画面で、キーボードのキーの文字が渡る | キーボードを出したケース | 抜き出しの決まり (下の帯の位置は入力欄だけの画面の見積もり) |
+| 上のバーのすぐ下 (行の高さの半分より近く) や上の帯にかかって全体が見えている発言が渡らない | スクロールの Discord 風のスペイン語・LINE 風のスペイン語とフランス語・続けて届く発言 | 抜き出しの決まり (端で切れた発言を渡さない方を優先した) |
+| 文字の読み違えで発言の全体が渡らない | Discord 風・Slack 風の日本語、知らせの文字が重なった行、Simulator の全員の発言が左に並ぶ形 | 文字の読み取り |
+
+## ケースごとの数
+
+数は「正解の発言が渡らなかった / 発言でない文が渡った / 端で切れた・覆われた発言が渡った / 分かれて渡った / つながって渡った」。ケースの名前は録画のファイル名から `capture-video-` と `.mp4` を除いたもの。`sim-scroll-*` は Simulator で撮った録画 (`PoppoTests/CaptureVideoSamples/README.md`「Simulator で描いた画面の録画」)。直す前の数は `2026-12-05-chat-reading-test-matrix.md` の表。
+
+| ケース | vision | ideal | 原因の見当 |
+| --- | --- | --- | --- |
+| scroll-bubble-green-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| scroll-bubble-green-french | 0 / 0 / 0 / 0 / 0 | 1 / 1 / 1 / 0 / 0 | 抜き出しの決まり |
+| scroll-bubble-green-japanese | 2 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| scroll-bubble-green-spanish | 1 / 0 / 0 / 0 / 0 | 1 / 1 / 0 / 0 / 0 | 抜き出しの決まり |
+| scroll-thread-dark-english | 1 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| scroll-thread-dark-french | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 | 抜き出しの決まり |
+| scroll-thread-dark-japanese | 4 / 4 / 1 / 0 / 0 | 0 / 0 / 1 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-dark-spanish | 3 / 0 / 0 / 0 / 0 | 2 / 0 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-light-english | 1 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| scroll-thread-light-french | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| scroll-thread-light-japanese | 6 / 12 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| scroll-thread-light-spanish | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-banner-thread-light-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-burst-bubble-green-english | 0 / 2 / 1 / 0 / 0 | 1 / 1 / 1 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-burst-thread-dark-english | 0 / 1 / 1 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-burst-thread-light-english | 2 / 3 / 1 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-chat-list-english | 0 / 17 / 0 / 0 / 0 | 0 / 17 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-draft-bubble-green-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-draft-thread-dark-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-draft-thread-light-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-group-bubble-group-english | 0 / 2 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-group-bubble-group-french | 0 / 3 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-group-bubble-group-japanese | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-group-bubble-group-spanish | 0 / 2 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-home-english | 0 / 12 / 0 / 0 / 0 | 0 / 12 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-inserted-reply-bubble-green-japanese | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-keyboard-scroll-bubble-green-english | 1 / 3 / 1 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-keyboard-scroll-bubble-green-japanese | 0 / 4 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-keyboard-scroll-thread-dark-english | 0 / 3 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-keyboard-scroll-thread-light-english | 0 / 4 / 1 / 0 / 0 | 0 / 2 / 1 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-large-text-bubble-green-english | 1 / 1 / 0 / 0 / 0 | 1 / 1 / 0 / 1 / 0 | 抜き出しの決まり |
+| case-large-text-thread-dark-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-large-text-thread-light-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
+| case-midway-bubble-green-english | 2 / 1 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-midway-thread-dark-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 3 / 0 / 0 | 抜き出しの決まり |
+| case-midway-thread-light-english | 2 / 1 / 0 / 0 / 0 | 0 / 0 / 2 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-pill-bubble-green-english | 0 / 1 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| case-pill-thread-dark-english | 1 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| case-pill-thread-light-english | 1 / 2 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| case-rich-bubble-green-english | 0 / 2 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-rich-bubble-green-french | 0 / 3 / 0 / 0 / 1 | 0 / 3 / 0 / 0 / 1 | 抜き出しの決まり |
+| case-rich-bubble-green-japanese | 0 / 3 / 0 / 0 / 0 | 0 / 3 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-rich-bubble-green-spanish | 0 / 3 / 0 / 0 / 1 | 0 / 3 / 0 / 0 / 1 | 抜き出しの決まり |
+| case-rich-thread-dark-english | 1 / 5 / 0 / 0 / 0 | 0 / 5 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-rich-thread-dark-french | 1 / 6 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-rich-thread-dark-japanese | 3 / 9 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-rich-thread-dark-spanish | 1 / 6 / 0 / 0 / 0 | 1 / 6 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-rich-thread-light-english | 1 / 5 / 0 / 0 / 0 | 0 / 5 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-rich-thread-light-french | 0 / 6 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-rich-thread-light-japanese | 3 / 8 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
+| case-rich-thread-light-spanish | 1 / 6 / 0 / 0 / 0 | 1 / 6 / 0 / 0 / 0 | 抜き出しの決まり |
+| sim-scroll-bubble-english | 0 / 1 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+| sim-scroll-thread-english | 1 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
+
+## 測り方
+
+- 直す前: https://github.com/bannzai/poppo/actions/runs/47532299160 (main の commit `7b3ac41`)。直した後: https://github.com/bannzai/poppo/actions/runs/47559320145 (commit `25582c4`)。表は `python3 documents/design/chat-scroll-video-samples/report.py <ログ>` で作った
+- 上の外れの合計は、直す前の 51 本 (Simulator の 2 本を除く) で数えた
