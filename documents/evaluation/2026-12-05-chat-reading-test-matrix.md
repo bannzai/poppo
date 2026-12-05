@@ -6,7 +6,7 @@
 
 - 正解と合ったのは、本物の Vision の経路で 51 本中 2 本 (グループの LINE 風の日本語・返信案を入れた直後の LINE 風の日本語)、文字の行の正解の経路で 3 本 (その 2 本と、LINE 風の日本語のスクロール)。外れの大半は、文字の正解の行を渡しても同じに外れるため、文字の読み取り (Vision) ではなく発言の抜き出しの決まりが原因と見られる。決まりが原因の外れは、この画面の配置では文字の読み取りの精度によらず起きる。本物のチャットアプリの画面の配置 (行の間隔・名前と時刻の並び・既読の位置) でも同じに起きるかは確かめていない (発言のつながりは行の間隔と左端の位置で決まるため、配置が違えば変わり得る)
 - 外れ方は下の 8 種類。数が多く、利用者に見える影響が大きいのは、Discord 風・Slack 風の画面で別の人の発言が 1 つにつながること (翻訳が誰の発言か分からなくなる) と、トークの一覧・ホーム画面で画面の文字がすべて翻訳に渡ること (チャットでない画面の文字がキーボードに出る) の 2 つ
-- CI を 3 回 (commit `836386a` で 2 回、`1462c89` で 1 回。この間に変えたのは比べ方だけ) 流し、51 本すべてで翻訳に渡った原文が一字一句同じだった (回によって変わるケースは無い)
+- CI を 4 回 (commit `836386a` で 2 回、`1462c89` と `dae22e9` で 1 回ずつ。この間に変えた録画はトークの一覧の 1 本だけ) 流し、ほかの 50 本は翻訳に渡った原文が 4 回とも一字一句同じだった (回によって変わるケースは無い)
 
 ## 外れ方の種類
 
@@ -34,7 +34,7 @@
 
 ## ケースごとの数
 
-数は「正解の発言が渡らなかった / 発言でない文が渡った / 端で切れた・覆われた発言が渡った / 分かれて渡った / つながって渡った」。vision は本物の Vision の経路、ideal は文字の行の正解の経路。commit `1462c89` (比べ方の最後の修正の後) の CI の結果。ケースの中身は `PoppoTests/CaptureVideoSamples/README.md`「試すケース」。
+数は「正解の発言が渡らなかった / 発言でない文が渡った / 端で切れた・覆われた発言が渡った / 分かれて渡った / つながって渡った」。vision は本物の Vision の経路、ideal は文字の行の正解の経路。commit `dae22e9` (比べ方の最後の修正と main の取り込みの後) の CI の結果。ケースの中身は `PoppoTests/CaptureVideoSamples/README.md`「試すケース」。
 
 | ケース | vision | ideal | 原因の見当 |
 | --- | --- | --- | --- |
@@ -42,22 +42,22 @@
 | scroll-bubble-green-french | 1 / 7 / 2 / 4 / 0 | 1 / 5 / 2 / 4 / 0 | 抜き出しの決まり・文字の読み取り |
 | scroll-bubble-green-japanese | 2 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
 | scroll-bubble-green-spanish | 0 / 10 / 0 / 7 / 0 | 0 / 6 / 0 / 5 / 0 | 抜き出しの決まり・文字の読み取り |
-| scroll-thread-dark-english | 0 / 0 / 2 / 0 / 8 | 0 / 0 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
-| scroll-thread-dark-french | 0 / 0 / 0 / 0 / 5 | 0 / 0 / 1 / 0 / 6 | 抜き出しの決まり |
-| scroll-thread-dark-japanese | 10 / 14 / 1 / 0 / 6 | 0 / 0 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
-| scroll-thread-dark-spanish | 2 / 0 / 0 / 0 / 11 | 2 / 0 / 0 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
-| scroll-thread-light-english | 2 / 1 / 2 / 0 / 2 | 0 / 0 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
-| scroll-thread-light-french | 0 / 1 / 0 / 0 / 2 | 0 / 1 / 0 / 0 / 6 | 抜き出しの決まり |
-| scroll-thread-light-japanese | 7 / 13 / 0 / 0 / 10 | 0 / 0 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
-| scroll-thread-light-spanish | 0 / 1 / 2 / 0 / 5 | 0 / 1 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
-| case-banner-thread-light-english | 0 / 0 / 1 / 0 / 0 | 0 / 0 / 1 / 0 / 3 | 抜き出しの決まり |
+| scroll-thread-dark-english | 0 / 2 / 1 / 0 / 8 | 0 / 2 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-dark-french | 0 / 2 / 0 / 0 / 5 | 0 / 2 / 1 / 0 / 6 | 抜き出しの決まり |
+| scroll-thread-dark-japanese | 9 / 11 / 1 / 4 / 6 | 0 / 2 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-dark-spanish | 2 / 2 / 0 / 0 / 11 | 2 / 2 / 0 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-light-english | 2 / 1 / 2 / 0 / 2 | 0 / 2 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-light-french | 0 / 1 / 0 / 0 / 2 | 0 / 3 / 0 / 0 / 6 | 抜き出しの決まり |
+| scroll-thread-light-japanese | 7 / 18 / 0 / 0 / 10 | 0 / 2 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| scroll-thread-light-spanish | 0 / 1 / 2 / 0 / 5 | 0 / 3 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| case-banner-thread-light-english | 0 / 0 / 1 / 0 / 0 | 0 / 2 / 1 / 0 / 3 | 抜き出しの決まり |
 | case-burst-bubble-green-english | 1 / 6 / 1 / 1 / 0 | 1 / 5 / 1 / 1 / 0 | 抜き出しの決まり・文字の読み取り |
-| case-burst-thread-dark-english | 0 / 1 / 2 / 0 / 7 | 0 / 1 / 1 / 0 / 5 | 抜き出しの決まり・文字の読み取り |
-| case-burst-thread-light-english | 2 / 3 / 2 / 1 / 2 | 0 / 1 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
+| case-burst-thread-dark-english | 0 / 3 / 2 / 0 / 7 | 0 / 3 / 1 / 0 / 5 | 抜き出しの決まり・文字の読み取り |
+| case-burst-thread-light-english | 2 / 3 / 2 / 1 / 2 | 0 / 3 / 1 / 0 / 6 | 抜き出しの決まり・文字の読み取り |
 | case-chat-list-english | 0 / 17 / 0 / 0 / 0 | 0 / 17 / 0 / 0 / 0 | 抜き出しの決まり |
 | case-draft-bubble-green-english | 1 / 4 / 0 / 1 / 0 | 1 / 4 / 0 / 1 / 0 | 抜き出しの決まり |
-| case-draft-thread-dark-english | 0 / 1 / 0 / 0 / 3 | 0 / 0 / 1 / 0 / 2 | 抜き出しの決まり・文字の読み取り |
-| case-draft-thread-light-english | 0 / 0 / 1 / 0 / 1 | 0 / 0 / 1 / 0 / 3 | 抜き出しの決まり |
+| case-draft-thread-dark-english | 0 / 3 / 0 / 0 / 3 | 0 / 2 / 1 / 0 / 2 | 抜き出しの決まり・文字の読み取り |
+| case-draft-thread-light-english | 0 / 0 / 1 / 0 / 1 | 0 / 2 / 1 / 0 / 3 | 抜き出しの決まり |
 | case-group-bubble-group-english | 0 / 5 / 0 / 2 / 0 | 0 / 5 / 0 / 2 / 0 | 抜き出しの決まり |
 | case-group-bubble-group-french | 0 / 6 / 0 / 2 / 0 | 0 / 5 / 0 / 2 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-group-bubble-group-japanese | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
@@ -66,18 +66,18 @@
 | case-inserted-reply-bubble-green-japanese | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
 | case-keyboard-scroll-bubble-green-english | 2 / 8 / 0 / 1 / 0 | 1 / 7 / 0 / 2 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-keyboard-scroll-bubble-green-japanese | 0 / 4 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
-| case-keyboard-scroll-thread-dark-english | 0 / 3 / 0 / 0 / 5 | 0 / 2 / 0 / 0 / 4 | 抜き出しの決まり・文字の読み取り |
-| case-keyboard-scroll-thread-light-english | 0 / 4 / 1 / 0 / 0 | 0 / 2 / 1 / 0 / 4 | 抜き出しの決まり・文字の読み取り |
+| case-keyboard-scroll-thread-dark-english | 0 / 4 / 0 / 0 / 5 | 0 / 5 / 0 / 0 / 4 | 抜き出しの決まり・文字の読み取り |
+| case-keyboard-scroll-thread-light-english | 0 / 5 / 1 / 0 / 0 | 0 / 5 / 1 / 0 / 4 | 抜き出しの決まり |
 | case-large-text-bubble-green-english | 2 / 4 / 0 / 1 / 0 | 1 / 1 / 0 / 1 / 0 | 抜き出しの決まり・文字の読み取り |
-| case-large-text-thread-dark-english | 0 / 0 / 1 / 0 / 1 | 0 / 0 / 1 / 0 / 2 | 抜き出しの決まり |
-| case-large-text-thread-light-english | 0 / 0 / 1 / 0 / 0 | 0 / 0 / 1 / 0 / 2 | 抜き出しの決まり |
+| case-large-text-thread-dark-english | 0 / 1 / 1 / 0 / 1 | 0 / 1 / 1 / 0 / 2 | 抜き出しの決まり |
+| case-large-text-thread-light-english | 0 / 0 / 1 / 0 / 0 | 0 / 1 / 1 / 0 / 2 | 抜き出しの決まり |
 | case-midway-bubble-green-english | 3 / 4 / 3 / 2 / 0 | 1 / 2 / 3 / 1 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-midway-thread-dark-english | 0 / 0 / 6 / 0 / 2 | 0 / 0 / 6 / 0 / 3 | 抜き出しの決まり |
 | case-midway-thread-light-english | 1 / 2 / 5 / 0 / 1 | 0 / 0 / 5 / 0 / 3 | 抜き出しの決まり・文字の読み取り |
 | case-pill-bubble-green-english | 1 / 7 / 1 / 2 / 0 | 1 / 6 / 0 / 2 / 0 | 抜き出しの決まり・文字の読み取り |
-| case-pill-thread-dark-english | 0 / 1 / 1 / 0 / 6 | 0 / 0 / 0 / 0 / 5 | 抜き出しの決まり・文字の読み取り |
-| case-pill-thread-light-english | 2 / 2 / 2 / 0 / 1 | 0 / 0 / 0 / 0 / 4 | 抜き出しの決まり・文字の読み取り |
-| case-rich-bubble-green-english | 0 / 4 / 0 / 1 / 0 | 0 / 4 / 0 / 1 / 0 | 抜き出しの決まり |
+| case-pill-thread-dark-english | 0 / 3 / 1 / 0 / 6 | 0 / 2 / 0 / 0 / 5 | 抜き出しの決まり・文字の読み取り |
+| case-pill-thread-light-english | 2 / 2 / 2 / 0 / 1 | 0 / 2 / 0 / 0 / 4 | 抜き出しの決まり・文字の読み取り |
+| case-rich-bubble-green-english | 0 / 3 / 0 / 1 / 0 | 0 / 3 / 0 / 1 / 0 | 抜き出しの決まり |
 | case-rich-bubble-green-french | 1 / 3 / 0 / 0 / 0 | 1 / 3 / 0 / 0 / 0 | 抜き出しの決まり |
 | case-rich-bubble-green-japanese | 0 / 3 / 0 / 0 / 1 | 0 / 3 / 0 / 0 / 1 | 抜き出しの決まり |
 | case-rich-bubble-green-spanish | 0 / 4 / 0 / 1 / 0 | 0 / 4 / 0 / 1 / 0 | 抜き出しの決まり |
@@ -94,5 +94,5 @@
 
 - ケースは `documents/design/chat-scroll-video-samples/render.py` が作る (51 本の録画と正解の記録。作り方は `PoppoTests/CaptureVideoSamples/README.md`「試すケース」)
 - テストは `PoppoTests/ChatReadingCaseTests.swift` の 2 つ (本物の Vision の経路と文字の行の正解の経路)。数え方は同じ README の「比べ方」
-- CI: 回によって変わるかの比べは https://github.com/bannzai/poppo/actions/runs/47498262477 ・ https://github.com/bannzai/poppo/actions/runs/47512201468 (commit `836386a`)・ https://github.com/bannzai/poppo/actions/runs/47521318599 (commit `1462c89`) の、ケースごとの翻訳に渡った原文を比べた。表の数は https://github.com/bannzai/poppo/actions/runs/47521318599 で、`python3 documents/design/chat-scroll-video-samples/report.py <ログ>` で作った
+- CI: 回によって変わるかの比べは https://github.com/bannzai/poppo/actions/runs/47498262477 ・ https://github.com/bannzai/poppo/actions/runs/47512201468 (commit `836386a`)・ https://github.com/bannzai/poppo/actions/runs/47521318599 (commit `1462c89`) の、ケースごとの翻訳に渡った原文を比べた。表の数は https://github.com/bannzai/poppo/actions/runs/47527146399 (commit `dae22e9`) で、`python3 documents/design/chat-scroll-video-samples/report.py <ログ>` で作った
 - 51 本を流すテストは、本物の Vision の経路が合計約 250〜310 秒 (3 回の実行)、文字の行の正解の経路が約 11〜16 秒だった
