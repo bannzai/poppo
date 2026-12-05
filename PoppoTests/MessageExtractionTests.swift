@@ -406,17 +406,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 }
 
 /// 見出しのある画面で、見出しの見えない一番上の本文 (見出しが上の帯に隠れた発言) と、本文の見えない一番下の見出しを返さないこと。
-/// 一番下の見出しは本文が隠れていても見出しに数え、見出しのある発言が 1 つだけの画面でも見出しのある画面として扱う。
 /// 見出しの無い画面の一番上の発言は返す
 @Test func topBodyWithoutHeaderAndBottomHeaderWithoutBodyAreExcludedInHeadedChat() {
-    #expect(
-        extractMessages(lines: [
-            textLine(text: "rest of an earlier message", minX: 0.15, minY: 0.15, width: 0.5),
-            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
-            textLine(text: "Hello", minX: 0.15, minY: 0.324, width: 0.15),
-            textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.84, width: 0.28),
-        ]).map(\.text) == ["Alice 10:42 AM\nHello"]
-    )
     #expect(
         extractMessages(lines: [
             textLine(text: "rest of an earlier message", minX: 0.15, minY: 0.15, width: 0.5),
@@ -448,6 +439,29 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "Room 12", minX: 0.15, minY: 0.424, width: 0.15),
             textLine(text: "5 more minutes", minX: 0.15, minY: 0.448, width: 0.25),
         ]).map(\.text) == ["Alice 10:42 AM\nBring 3 tents", "Bob 10:45 AM\nRoom 12\n5 more minutes"]
+    )
+}
+
+/// 吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) が 1 つと、時刻で終わる 1 行の発言が一番下にある画面を、
+/// 見出しのある画面として扱わず、一番上と一番下の発言を落とさないこと (見出しとみなす行が 1 つだけのため)
+@Test func singleWrappedBubbleEndingWithTimeDoesNotMakeHeadedChat() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Hi there", minX: 0.08, minY: 0.2, width: 0.3),
+            textLine(text: "Meet at 10:45", minX: 0.08, minY: 0.3, width: 0.3),
+            textLine(text: "near the gate", minX: 0.08, minY: 0.324, width: 0.3),
+            textLine(text: "See you at 11:00", minX: 0.08, minY: 0.5, width: 0.3),
+        ]).map(\.text) == ["Hi there", "Meet at 10:45\nnear the gate", "See you at 11:00"]
+    )
+}
+
+/// 入力欄の段に丸ごと入る文言は、左端が最後の発言とそろっていても発言にまとめず、最後の発言を落とさないこと
+@Test func inputFieldTextAlignedWithLastMessageDoesNotDropIt() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Last message", minX: 0.08, minY: 0.865, width: 0.3),
+            textLine(text: "Message #general", minX: 0.08, minY: 0.901, width: 0.4),
+        ]).map(\.text) == ["Last message"]
     )
 }
 

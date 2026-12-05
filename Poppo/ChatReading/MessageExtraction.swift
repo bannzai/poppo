@@ -20,7 +20,10 @@ nonisolated struct ExtractedMessage: Sendable {
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
 nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessage] {
     let keptLines = lines.filter {
-        !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
+        // 上のバーと入力欄の段に丸ごと入る行は先に除く: 左端がそろう入力欄の文言 (「Message #general」) が最後の発言の続きにまとめられ、
+        // 帯にかかる発言として発言ごと落ちないようにするため。帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う
+        $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
+            && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
             && !isMarkStackedOnTime(line: $0, lines: lines)
     }
     let rowLines = linesWithHeaderTimes(
@@ -32,13 +35,9 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
     func isHeaderLine(line: RecognizedTextLine) -> Bool {
         isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
     }
-    // 一番下の行は、本文が下の帯に隠れた見出しかもしれないため、下に本文が無くても時刻で終われば見出しに数える
-    let isHeaded =
-        rowLines.filter {
-            isInsideChatArea(line: $0)
-                && (isHeaderLine(line: $0) || ($0.boundingBox.minY == rowLines.last(where: isInsideChatArea)?.boundingBox.minY && isMessageHeader(text: $0.text)))
-        }
-        .count >= 2
+    // 2: 見出しが 1 つだけの画面は、吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) と見分けられないため、
+    // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る
+    let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
     let messageLines =
         rowLines
         .enumerated()
