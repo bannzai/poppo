@@ -96,7 +96,7 @@ nonisolated let chatAreaBottomEdge: CGFloat = 0.9
 /// 1 つの発言の行 (messageLines) が、発言の並ぶ範囲に収まり、範囲の上端から行の高さの半分以上離れているか。
 /// スクロールの途中や、画面の上端で発言の一部が上のバーに隠れていると、見えている行だけが渡るため、上端にかかる発言を除くために使う。
 /// 下端は範囲に収まるかだけを見る: 一番下の発言 (いちばん新しい発言) は入力欄のすぐ上に止まることが多く、下端から離れていることを求めると、
-/// 全体が見えている一番新しい発言が渡らず、返信案が古い発言に向くため。下の入力欄に隠れて切れた発言は渡ることがある (次の読み取りで全体が渡る)
+/// 全体が見えている一番新しい発言が渡らず、返信案が古い発言に向くため。下の入力欄に隠れて切れた発言は渡ることがある (スクロールが続けば、全体が映った映像で全体が渡る。画面が止まっている間は切れたまま渡る)
 nonisolated func isAwayFromChatAreaEdges(messageLines: [RecognizedTextLine]) -> Bool {
     guard let firstLine = messageLines.first else {
         return false

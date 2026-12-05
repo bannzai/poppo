@@ -290,6 +290,24 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
             "¿Probamos la panadería\nnueva\ncerca de la estación?",
         ]
     )
+    // 境界の外側: 下の本文が名前より 0.045 右から始まる行 (0.04 を超える) と、高さが前の行の 0.87 倍の行 (0.85 以上) は名前とみなさず、前の吹き出しの続きにする。
+    // 内側の 0.035 右・0.84 倍の行は名前とみなして分ける
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "First bubble line", minX: 0.1, minY: 0.2, width: 0.5, height: 0.025),
+            textLine(text: "Far name", minX: 0.1, minY: 0.236, width: 0.1, height: 0.0164),
+            textLine(text: "body far right", minX: 0.145, minY: 0.264, width: 0.5, height: 0.025),
+            textLine(text: "Second bubble line", minX: 0.1, minY: 0.4, width: 0.5, height: 0.025),
+            textLine(text: "Tall name", minX: 0.1, minY: 0.436, width: 0.1, height: 0.02175),
+            textLine(text: "body below tall", minX: 0.12, minY: 0.468, width: 0.5, height: 0.025),
+            textLine(text: "Third bubble line", minX: 0.1, minY: 0.6, width: 0.5, height: 0.025),
+            textLine(text: "Near name", minX: 0.1, minY: 0.636, width: 0.1, height: 0.021),
+            textLine(text: "body near right", minX: 0.135, minY: 0.666, width: 0.5, height: 0.025),
+        ]).map(\.text) == [
+            "First bubble line\nFar name", "body far right", "Second bubble line\nTall name\nbody below tall", "Third bubble line",
+            "Near name\nbody near right",
+        ]
+    )
 }
 
 /// 吹き出しのすぐ右に同じ段で並ぶ送信時刻は、1 行の吹き出しでも複数行の吹き出しの最後の行でも、本文につながず除くこと
@@ -386,8 +404,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
 }
 
-/// 画面の上のバー (相手やチャンネルの名前) と下の入力欄にあたる帯の行は発言に含めず、帯から行の高さの半分以上離れた行は残すこと
-/// (上は 0.12 より上の 0.11 と、帯から 0.01 離れた 0.13。下は 0.9 にかかる 0.885 と、帯から 0.015 離れた下端 0.885)
+/// 画面の上のバー (相手やチャンネルの名前) と下の入力欄にあたる帯にかかる行は発言に含めないこと。
+/// 上は 0.12 より上の 0.11 の行を除き、帯から行の高さの半分 (0.01) 離れた 0.13 の行は残す。下は 0.9 にかかる 0.885 の行を除き、帯に収まる下端 0.885 の行は残す
 @Test func linesInTopAndBottomBarsAreExcluded() {
     #expect(
         extractMessages(lines: [
