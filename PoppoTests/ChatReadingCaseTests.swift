@@ -95,6 +95,8 @@ private func comparablePassedText(passedText: String, nonMessageTexts: [String])
 func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureVideoSample) -> ChatReadingCaseComparison {
     let nonMessageTexts = sample.nonMessageTexts ?? []
     let comparableMessageTexts = sample.messages.map { comparableText(text: $0.text) }
+    /// 発言の全体と、発言の 1 行ずつを、読み取りの揺れをそろえた形にしたもの
+    let comparableMessageLines = Set(comparableMessageTexts + sample.messages.flatMap { $0.text.split(separator: "\n").map { comparableText(text: String($0)) } })
     /// 原文 (passedText) に、発言 (messageIndex) の全体が入っているか。発言でない文を除く前と除いた後のどちらかに入っていれば入っているとみなす
     /// (引用の文が前の発言と同じ文の時、除いた後だけで見ると、その発言を渡した原文まで渡らなかったと数えるため)
     func containsWhole(passedText: String, messageIndex: Int) -> Bool {
@@ -112,10 +114,11 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
             return part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
         }
     }
-    /// 原文の行 (line) が発言でない文の行か。行の全体がどれかの発言の一部の行は数えない (引用の文が前の発言と同じ文の時に、その発言の行を数えないため)。
+    /// 原文の行 (line) が発言でない文の行か。どれかの発言の 1 行や全体と同じ行は数えない (引用の文が前の発言と同じ文の時に、その発言の行を数えないため。
+    /// 発言の一部と同じなだけの短い行 (「bread」の中の「Read」) は数える)。
     /// それ以外で、発言でない文を含む行と、発言でない文を除いて 4 文字以上残り、どの発言の一部でもない行
     func isNonMessageLine(line: String) -> Bool {
-        guard !comparableMessageTexts.contains(where: { $0.contains(comparableText(text: line)) }) else {
+        guard !comparableMessageLines.contains(comparableText(text: line)) else {
             return false
         }
         let part = comparableText(text: removingNonMessageTexts(line: line, nonMessageTexts: nonMessageTexts))
@@ -333,6 +336,13 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
 /// 発言でない文を含む行と、どの発言の一部でもない 4 文字以上の行 (キーボードのキー・入力欄の文・通知のバナー等) を、発言でない文の行として返すこと。
 /// 空白を含まない文 (Read) は語の全体と一致した時だけ数え、3 文字以下で発言の一部でない行は数えないこと。同じ行は 1 つにすること
 @Test func chatReadingCaseComparisonFindsNonMessageLines() {
+    // 発言の一部と同じなだけの短い行 (発言の「bread」の中の「Read」) は、1 行で渡った時に発言でない文として数える (CodeRabbit の代わりのレビューの指摘で足した確認)
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [1], passedTexts: ["Sure, I heard their bread is great.\nRead"])],
+            sample: comparisonTestSample(nonMessageTexts: ["Read"])
+        ).nonMessageTextLines == ["Read"]
+    )
     #expect(
         compareChatReadingCase(
             readings: [
