@@ -257,7 +257,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
         ]).map(\.text) == ["See you", "Let's meet\nat noon"]
     )
     // 左の吹き出しのすぐ下に右の吹き出し (6% より右から始まる行) が続いても、左の吹き出しを見出しとみなさず時刻をつながない。
-    // 6% 以内の右から始まる行が続く時は見出しとみなす (右に 0.07 と 0.03 の行を置く)
+    // 6% 以内の右から始まる行が続く時は見出しとみなす (右に 0.07 と 0.05 の行を置き、境界の両側にする)
     #expect(
         extractMessages(lines: [
             RecognizedTextLine(text: "Meet me at the station", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.52, height: 0.02)),
@@ -265,8 +265,11 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             RecognizedTextLine(text: "Sure", boundingBox: CGRect(x: 0.15, y: 0.335, width: 0.5, height: 0.02)),
             RecognizedTextLine(text: "Alice", boundingBox: CGRect(x: 0.1, y: 0.6, width: 0.12, height: 0.02)),
             RecognizedTextLine(text: "10:47", boundingBox: CGRect(x: 0.24, y: 0.604, width: 0.08, height: 0.012)),
-            RecognizedTextLine(text: "Hello", boundingBox: CGRect(x: 0.13, y: 0.624, width: 0.15, height: 0.02)),
-        ]).map(\.text) == ["Meet me at the station", "Sure", "Alice 10:47\nHello"]
+            RecognizedTextLine(text: "Hello", boundingBox: CGRect(x: 0.15, y: 0.624, width: 0.15, height: 0.02)),
+            RecognizedTextLine(text: "Bob", boundingBox: CGRect(x: 0.1, y: 0.7, width: 0.12, height: 0.02)),
+            RecognizedTextLine(text: "10:48", boundingBox: CGRect(x: 0.24, y: 0.704, width: 0.08, height: 0.012)),
+            RecognizedTextLine(text: "Hi", boundingBox: CGRect(x: 0.1, y: 0.724, width: 0.1, height: 0.02)),
+        ]).map(\.text) == ["Meet me at the station", "Sure", "Alice 10:47\nHello", "Bob 10:48\nHi"]
     )
 }
 
@@ -488,7 +491,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 /// 時刻だけの行のすぐ上に右端をそろえて積まれた短い印 (吹き出しの横の既読の印) は、どの言語でも発言に含めないこと。
 /// 横に吹き出しの行が並ぶ印でも、右端が 1.5% より大きくずれた行 (「Read」は 1.6%、「Done」は 1.4% で境界の両側)、
 /// 時刻の上端との間が 0.02 より大きい行 (「Nope」は 0.021、「Seen」は 0.019 で境界の両側) は残す。
-/// 時刻の幅の 2 倍より広い行と、横に吹き出しの行が並ばない行 (吹き出しの中の右下に時刻がある画面の本文「Bonjour, …」「Merci」) も残す
+/// 横に吹き出しの行が並んでも時刻の幅の 2 倍より広い行 (「Long mark」は 2.1 倍) と、横に吹き出しの行が並ばない行
+/// (吹き出しの中の右下に時刻がある画面の本文「Bonjour, …」「Merci」) も残す
 @Test func marksStackedOnTimeAreExcludedInAnyLanguage() {
     /// 左端 minX・上端 minY の位置に、時刻だけの行「9:07」を作る
     func time(minX: Double, minY: Double) -> RecognizedTextLine {
@@ -512,11 +516,14 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "Wait", minX: 0.35, minY: 0.705, width: 0.1),
             mark(text: "Seen", maxX: 0.3, minY: 0.75), time(minX: 0.235, minY: 0.786),
             textLine(text: "Go", minX: 0.35, minY: 0.755, width: 0.1),
+            RecognizedTextLine(text: "Long mark", boundingBox: CGRect(x: 0.163, y: 0.55, width: 0.137, height: 0.017)),
+            time(minX: 0.235, minY: 0.569),
+            textLine(text: "Next", minX: 0.33, minY: 0.555, width: 0.1),
             RecognizedTextLine(text: "Bonjour, votre vélo est réparé.", boundingBox: CGRect(x: 0.169, y: 0.8, width: 0.131, height: 0.017)),
             time(minX: 0.235, minY: 0.819),
             RecognizedTextLine(text: "Merci", boundingBox: CGRect(x: 0.171, y: 0.85, width: 0.129, height: 0.017)),
             time(minX: 0.235, minY: 0.869),
-        ]).map(\.text) == ["Vale", "OK", "Read Yes", "Fine", "Nope Wait", "Go", "Bonjour, votre vélo est réparé.", "Merci"]
+        ]).map(\.text) == ["Vale", "OK", "Long mark Next", "Read Yes", "Fine", "Nope Wait", "Go", "Bonjour, votre vélo est réparé.", "Merci"]
     )
 }
 
