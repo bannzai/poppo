@@ -94,48 +94,187 @@ private nonisolated func scrollCaptureVideoSampleFileNames() -> [String] {
     #expect(!scrollCaptureVideoSampleFileNames().isEmpty)
 }
 
-/// 録画を流して翻訳に渡された原文を、録画の正解の記録と比べた結果。数え方は CaptureVideoSamples/README.md「比べ方」
+/// 録画を流して翻訳に渡された原文を、録画の正解の記録と比べた結果。数え方は CaptureVideoSamples/README.md「比べ方」。
+/// どの項目も、同じ文は 1 つにして、見つけた順に並べる
 private struct ScrollCaptureVideoComparison {
-    /// 正解の発言 (画面が止まっている間に全体が映る発言) の文のうち、翻訳に渡されたどの原文にも入っていなかったもの。正解の順
+    /// 正解の発言 (画面が止まっている間に全体が映る発言) の文のうち、翻訳に渡されたどの原文にも全体が入っていなかったもの
     let missingMessageTexts: [String]
-    /// 翻訳に渡された原文の行のうち、発言でない文 (日付の区切り・既読・リアクション・返信の数) が入っていたもの。渡された順
+    /// 翻訳に渡された原文の行のうち、発言でない文 (日付の区切り・既読・リアクション・返信の数) が入っていたもの
     let nonMessageTextLines: [String]
-    /// 翻訳に渡された原文のうち、どの発言の全体も含まず、発言の一部だけを含むもの (画面の端で切れた発言を読んだもの)。渡された順
+    /// 発言の文のうち、ある読み取りで、一部だけが翻訳に渡され、その読み取りの原文をつないでも全体にならなかったもの (画面の端で切れた発言を読んだもの)
     let cutMessageTexts: [String]
+    /// 発言の文のうち、ある読み取りで、複数の原文に分かれて翻訳に渡されたもの (分かれた原文をつなぐと全体になる)
+    let splitMessageTexts: [String]
+    /// 翻訳に渡された原文のうち、発言した人の違う 2 つ以上の発言の全体が 1 つに入っていたもの
+    let mergedOriginalTexts: [String]
 }
 
-/// 翻訳に渡された原文 (translatedMessageTexts) を、チャットをスクロールする録画の正解の記録 (sample) と比べる
+/// 文を、文字の読み取りの揺れをそろえた形にして返す。空白と改行を除き、大文字と小文字・アクセント記号・全角と半角の違いを無くす。
+/// 文字の読み取りは折り返しと空白を変え、アクセント記号を落とすこと (「Inès」を「Ines」) があるため。発言の抜き出しの外れと分けて数える
+private func comparableText(text: String) -> String {
+    text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { !$0.isWhitespace }
+}
+
+/// 原文の行 (line) が、発言でない文 (nonMessageTexts) を含むかを返す。
+/// 空白を含む文 (「3 respuestas」等) は行の一部に含まれれば、空白を含まない文 (Read・既読・Lu 等) は行を空白で区切った語と一致すれば含むとみなす
+/// (「Read」が「bread」の一部に一致したものを数えないため)
+private func containsNonMessageText(line: String, nonMessageTexts: [String]) -> Bool {
+    nonMessageTexts.contains { nonMessageText in
+        nonMessageText.contains(" ")
+            ? comparableText(text: line).contains(comparableText(text: nonMessageText))
+            : line.split(separator: " ").contains { $0 == nonMessageText }
+    }
+}
+
+/// 原文の行 (line) から、発言でない文 (nonMessageTexts) を取り除いて返す。既読のように発言の行につながって読まれた文を除いて、発言の一部かを見るため
+private func removingNonMessageTexts(line: String, nonMessageTexts: [String]) -> String {
+    nonMessageTexts.filter { $0.contains(" ") }.reduce(line.split(separator: " ").filter { !nonMessageTexts.contains(String($0)) }.joined(separator: " ")) {
+        $0.replacingOccurrences(of: $1, with: "")
+    }
+}
+
+/// 翻訳に渡された原文 (translatedMessageTexts。1 つの配列が 1 回の読み取り) を、チャットをスクロールする録画の正解の記録 (sample) と比べる
 private func compareScrollCaptureVideoReplay(translatedMessageTexts: [[String]], sample: CaptureVideoSample) -> ScrollCaptureVideoComparison {
-    let originalTexts = translatedMessageTexts.flatMap { $0 }
-    let strippedOriginalTexts = originalTexts.map { textWithoutWhitespaces(text: $0) }
-    let allMessageTexts = (sample.messages + (sample.partlyShownMessages ?? [])).map { textWithoutWhitespaces(text: $0.text) }
     let nonMessageTexts = sample.nonMessageTexts ?? []
+    let allMessages = sample.messages + (sample.partlyShownMessages ?? [])
+    /// 原文 (originalText) の行のうち、発言でない文を除いて 4 文字以上残り、message の一部になっているものがあるか。
+    /// 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため
+    func containsPart(originalText: String, message: CaptureVideoSampleMessage) -> Bool {
+        originalText.split(separator: "\n").contains { line in
+            let part = comparableText(text: removingNonMessageTexts(line: String(line), nonMessageTexts: nonMessageTexts))
+            return part.count >= 4 && comparableText(text: message.text).contains(part)
+        }
+    }
+    /// 1 回の読み取りの原文 (texts) に、一部だけが渡された発言と、その原文をつないだ形に発言の全体が入るか
+    func partlyPassedMessages(texts: [String]) -> [(message: CaptureVideoSampleMessage, isCoveredByJoinedTexts: Bool)] {
+        allMessages.compactMap { message in
+            let relatedTexts = texts.filter { containsPart(originalText: $0, message: message) }
+            guard !texts.contains(where: { comparableText(text: $0).contains(comparableText(text: message.text)) }), !relatedTexts.isEmpty else { return nil }
+            let joinedText = relatedTexts.map { text in
+                comparableText(text: text.split(separator: "\n").map { removingNonMessageTexts(line: String($0), nonMessageTexts: nonMessageTexts) }.joined())
+            }.joined()
+            return (message, joinedText.contains(comparableText(text: message.text)))
+        }
+    }
+    let originalTexts = translatedMessageTexts.flatMap { $0 }
+    let partlyPassed = translatedMessageTexts.flatMap { partlyPassedMessages(texts: $0) }
+    /// 同じ文を 1 つにして、見つけた順に返す
+    func unique(_ texts: [String]) -> [String] {
+        texts.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
     return ScrollCaptureVideoComparison(
         missingMessageTexts: sample.messages.map(\.text).filter { messageText in
-            !strippedOriginalTexts.contains { $0.contains(textWithoutWhitespaces(text: messageText)) }
+            !originalTexts.contains { comparableText(text: $0).contains(comparableText(text: messageText)) }
         },
-        nonMessageTextLines: originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { line in
-            nonMessageTexts.contains { nonMessageText in
-                // 4 文字より短い文 (既読・Lu など) は、発言の語の一部に一致しないよう、空白で区切った語の全体と一致した時だけ数える
-                textWithoutWhitespaces(text: nonMessageText).count >= 4
-                    ? textWithoutWhitespaces(text: line).contains(textWithoutWhitespaces(text: nonMessageText))
-                    : line.split(separator: " ").contains { $0 == nonMessageText }
+        nonMessageTextLines: unique(
+            originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { containsNonMessageText(line: $0, nonMessageTexts: nonMessageTexts) }
+        ),
+        cutMessageTexts: unique(partlyPassed.filter { !$0.isCoveredByJoinedTexts }.map(\.message.text)),
+        splitMessageTexts: unique(partlyPassed.filter(\.isCoveredByJoinedTexts).map(\.message.text)),
+        mergedOriginalTexts: unique(
+            originalTexts.filter { originalText in
+                Set(allMessages.filter { comparableText(text: originalText).contains(comparableText(text: $0.text)) }.map(\.speakerName)).count >= 2
             }
-        },
-        cutMessageTexts: originalTexts.filter { originalText in
-            let strippedOriginalText = textWithoutWhitespaces(text: originalText)
-            // 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため
-            return !allMessageTexts.contains { strippedOriginalText.contains($0) }
-                && originalText.split(separator: "\n").contains { line in
-                    let strippedLine = textWithoutWhitespaces(text: String(line))
-                    return strippedLine.count >= 4 && allMessageTexts.contains { $0.contains(strippedLine) }
-                }
-        }
+        )
+    )
+}
+
+/// 比べ方のテストに使う、チャットをスクロールする録画の正解の記録。録画のファイルは無い
+private func comparisonTestSample(messages: [CaptureVideoSampleMessage], partlyShownMessages: [CaptureVideoSampleMessage] = [], nonMessageTexts: [String] = []) -> CaptureVideoSample {
+    CaptureVideoSample(
+        videoFileName: "capture-video-scroll-comparison-test.mp4",
+        recording: "比べ方のテストのための記録",
+        messages: messages,
+        partlyShownMessages: partlyShownMessages,
+        nonMessageTexts: nonMessageTexts,
+        knownIssues: nil
+    )
+}
+
+/// 比べ方のテストに使う発言 (相手の 2 人と利用者)
+private let comparisonTestMessages = [
+    CaptureVideoSampleMessage(speakerName: "Inès Garnier", text: "Inès Garnier 18:01\nJe pense que oui !", isFromUser: false),
+    CaptureVideoSampleMessage(speakerName: "Nora", text: "Sure, I heard their bread is great.", isFromUser: false),
+    CaptureVideoSampleMessage(speakerName: "Me", text: "I saw a long line there on Monday.", isFromUser: true),
+]
+
+/// 正解の発言がすべて 1 つずつ渡り、発言でない文が渡らない時は、どの項目も空になること。
+/// 文字の読み取りの揺れ (折り返し・空白・アクセント記号の脱落・大文字と小文字) は同じ文とみなすこと
+@Test func scrollCaptureVideoComparisonIgnoresRecognitionVariations() {
+    let comparison = compareScrollCaptureVideoReplay(
+        translatedMessageTexts: [["Ines Garnier 18:01\nJe pense que oui!", "Sure, I heard their\nbread is great.", "i saw a long line there on Monday."]],
+        sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["Read"])
+    )
+
+    #expect(comparison.missingMessageTexts.isEmpty)
+    #expect(comparison.nonMessageTextLines.isEmpty)
+    #expect(comparison.cutMessageTexts.isEmpty)
+    #expect(comparison.splitMessageTexts.isEmpty)
+    #expect(comparison.mergedOriginalTexts.isEmpty)
+}
+
+/// どの原文にも全体が入っていない正解の発言を、渡らなかった発言として返すこと。録画のどこかで端が切れたままの発言 (partlyShownMessages) は返さないこと
+@Test func scrollCaptureVideoComparisonFindsMissingMessages() {
+    #expect(
+        compareScrollCaptureVideoReplay(
+            translatedMessageTexts: [[comparisonTestMessages[0].text], [comparisonTestMessages[2].text]],
+            sample: comparisonTestSample(
+                messages: comparisonTestMessages,
+                partlyShownMessages: [CaptureVideoSampleMessage(speakerName: "Nora", text: "See you then.", isFromUser: false)]
+            )
+        ).missingMessageTexts
+            == [comparisonTestMessages[1].text]
+    )
+}
+
+/// 発言でない文を含む行を返すこと。空白を含まない文 (Read) は語の全体と一致した時だけ、空白を含む文 (3 replies) は行の一部に含まれれば数えること。
+/// 同じ行は 1 つにすること
+@Test func scrollCaptureVideoComparisonFindsNonMessageTextLines() {
+    #expect(
+        compareScrollCaptureVideoReplay(
+            translatedMessageTexts: [
+                ["Sure, I heard their bread is great.", "I saw a long line there on\nRead Monday."],
+                ["Ines Garnier 18:01\nJe pense que oui !\n3 replies", "I saw a long line there on\nRead Monday."],
+            ],
+            sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["Read", "3 replies"])
+        ).nonMessageTextLines
+            == ["Read Monday.", "3 replies"]
+    )
+}
+
+/// 1 回の読み取りで発言の一部だけが渡り、その読み取りの原文をつないでも全体にならない発言を、画面の端で切れた発言として返すこと。
+/// 分かれた原文をつなぐと全体になる発言 (間に入った発言でない文を除く) は、分かれて渡った発言として返し、切れた発言として返さないこと。
+/// 4 文字より短い行は発言の一部とみなさないこと
+@Test func scrollCaptureVideoComparisonSeparatesCutAndSplitMessages() {
+    let comparison = compareScrollCaptureVideoReplay(
+        translatedMessageTexts: [
+            // 発言の後半が画面の下端で切れた
+            ["Sure, I heard their"],
+            // 1 つの吹き出しの行が 2 つの原文に分かれ、後の行に既読がつながった。「•2」はリアクションを読んだ短い行
+            ["I saw a long line there on", "Read Monday.", "•2"],
+        ],
+        sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["Read"])
+    )
+
+    #expect(comparison.cutMessageTexts == [comparisonTestMessages[1].text])
+    #expect(comparison.splitMessageTexts == [comparisonTestMessages[2].text])
+}
+
+/// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと
+@Test func scrollCaptureVideoComparisonFindsMergedMessagesOfDifferentSpeakers() {
+    let secondNoraMessage = CaptureVideoSampleMessage(speakerName: "Nora", text: "They also sell coffee beans.", isFromUser: false)
+    let mergedText = "\(comparisonTestMessages[1].text)\n\(comparisonTestMessages[2].text)"
+    #expect(
+        compareScrollCaptureVideoReplay(
+            translatedMessageTexts: [[comparisonTestMessages[0].text, mergedText, "\(comparisonTestMessages[1].text)\n\(secondNoraMessage.text)"]],
+            sample: comparisonTestSample(messages: comparisonTestMessages + [secondNoraMessage])
+        ).mergedOriginalTexts
+            == [mergedText]
     )
 }
 
 /// チャットをスクロールする録画 (Discord 風・Slack 風・LINE 風の画面 × 4 つの言語) を取り込みの代わりに流し、翻訳に渡された原文を正解と比べる。
-/// 正解の発言が渡らなかった・発言でない文が渡った・画面の端で切れた発言が渡った、のどれも 0 であること。
+/// 正解の発言が渡らなかった・発言でない文が渡った・画面の端で切れた発言が渡った・1 つの発言が分かれて渡った・発言した人の違う発言が 1 つにつながって渡った、のどれも 0 であること。
 /// 今の作りで合わない録画は、記録の knownIssues に合わない内容を書き、既知の不一致として扱う (発言の抜き出しは直さず、直し方は owner が決める。
 /// https://github.com/bannzai/poppo/issues/105 )。
 /// 流した結果は、合う録画でも標準出力に出す (CI のログから、形と言語ごとの合わない内容の一覧を作るため)。
@@ -151,6 +290,8 @@ func scrollCaptureVideoPassesShownMessagesToTranslation(videoFileName: String) a
         正解の発言が渡らなかった: \(comparison.missingMessageTexts.count) \(comparison.missingMessageTexts)
         発言でない文が渡った: \(comparison.nonMessageTextLines.count) \(comparison.nonMessageTextLines)
         画面の端で切れた発言が渡った: \(comparison.cutMessageTexts.count) \(comparison.cutMessageTexts)
+        1 つの発言が分かれて渡った: \(comparison.splitMessageTexts.count) \(comparison.splitMessageTexts)
+        発言した人の違う発言が 1 つにつながって渡った: \(comparison.mergedOriginalTexts.count) \(comparison.mergedOriginalTexts)
         翻訳に渡された原文:
         \(result.translatedMessageTexts.enumerated().map { "  \($0.offset + 1) 回目: \($0.element)" }.joined(separator: "\n"))
         """
@@ -164,6 +305,8 @@ func scrollCaptureVideoPassesShownMessagesToTranslation(videoFileName: String) a
         #expect(comparison.missingMessageTexts.isEmpty, Comment(rawValue: report))
         #expect(comparison.nonMessageTextLines.isEmpty, Comment(rawValue: report))
         #expect(comparison.cutMessageTexts.isEmpty, Comment(rawValue: report))
+        #expect(comparison.splitMessageTexts.isEmpty, Comment(rawValue: report))
+        #expect(comparison.mergedOriginalTexts.isEmpty, Comment(rawValue: report))
     }
     if let knownIssues = sample.knownIssues {
         withKnownIssue(Comment(rawValue: "\(knownIssues) (https://github.com/bannzai/poppo/issues/105)"), isIntermittent: false, expectMatches)
