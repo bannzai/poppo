@@ -2980,7 +2980,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。スクロールの途中で画面の上端・下端で切れた発言も、そのまま翻訳に渡る。"
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る (2 件)・発言した人の違う発言が 1 つにつながって渡る (8 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-dark-japanese.mp4",
@@ -5936,7 +5937,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。スクロールの途中で画面の上端・下端で切れた発言も、そのまま翻訳に渡る。名前の読み違え (「森川遥」を「森川選」「森川造」) と、アイコンの丸を「●」として読んだ行が見出しと本文を別の原文に分け、正解の発言 3 つ (先頭の 18:01 の 2 つと、新しく足された 18:18 の発言) の全体が渡らない。"
+    "knownIssues": "正解の発言が渡らない (10 件)・発言でない文が渡る (14 件)・画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-dark-spanish.mp4",
@@ -8856,7 +8858,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。スクロールの途中で画面の上端・下端で切れた発言も、そのまま翻訳に渡る。"
+    "knownIssues": "正解の発言が渡らない (2 件)・発言した人の違う発言が 1 つにつながって渡る (11 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (2 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-dark-french.mp4",
@@ -11803,7 +11806,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。"
+    "knownIssues": "発言した人の違う発言が 1 つにつながって渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-english.mp4",
@@ -14817,7 +14821,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。スクロールの途中で画面の上端・下端で切れた発言も、そのまま翻訳に渡る。新しく足された発言 (Jonas Pike 6:18 PM) の全体が渡らない。"
+    "knownIssues": "正解の発言が渡らない (2 件)・発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (2 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-japanese.mp4",
@@ -17823,7 +17828,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。スクロールの途中で画面の上端・下端で切れた発言も、そのまま翻訳に渡る。リアクション (「•2」) が発言の行に入り、18:16 の発言の全体が渡らない。"
+    "knownIssues": "正解の発言が渡らない (7 件)・発言でない文が渡る (13 件)・発言した人の違う発言が 1 つにつながって渡る (10 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-spanish.mp4",
@@ -20837,7 +20843,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。スクロールの途中で画面の上端・下端で切れた発言も、そのまま翻訳に渡る。返信の数 (「3 respuestas」) が発言の文として渡る。"
+    "knownIssues": "発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (2 件)・発言した人の違う発言が 1 つにつながって渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-french.mp4",
@@ -23860,7 +23867,8 @@
         ]
       }
     ],
-    "knownIssues": "見出し行 (名前と時刻) が続く発言者の違う発言が、1 つの発言につながって翻訳に渡る (発言の抜き出しが、左に並ぶ発言の見出し行を区切りにしていない)。返信の数 (「3 réponses」) が発言の文として渡る。"
+    "knownIssues": "発言でない文が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-english.mp4",
@@ -27139,7 +27147,8 @@
         ]
       }
     ],
-    "knownIssues": "利用者の吹き出しの既読 (Read) が吹き出しの行の頭につながって読まれ、発言の文として渡る。既読と同じ高さの行で吹き出しが 2 つの原文に分かれ、利用者の発言の全体が渡らない (発言の抜き出しで既読を除くのは「既読」だけ)。"
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (7 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-japanese.mp4",
@@ -30490,7 +30499,8 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (2 件)・発言でない文が渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-spanish.mp4",
@@ -33711,7 +33721,8 @@
         ]
       }
     ],
-    "knownIssues": "利用者の吹き出しの既読 (Leído) が吹き出しの行の頭につながって読まれ、発言の文として渡る。既読と同じ高さの行で吹き出しが 2 つの原文に分かれ、利用者の発言の全体が渡らない (発言の抜き出しで既読を除くのは「既読」だけ)。"
+    "knownIssues": "発言でない文が渡る (10 件)・1 つの発言が分かれて渡る (7 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (6 件)・1 つの発言が分かれて渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-french.mp4",
@@ -36955,7 +36966,8 @@
         ]
       }
     ],
-    "knownIssues": "利用者の吹き出しの既読 (Lu) が吹き出しの行の頭につながって読まれ、発言の文として渡る。既読と同じ高さの行で吹き出しが 2 つの原文に分かれ、利用者の発言の全体が渡らない (発言の抜き出しで既読を除くのは「既読」だけ)。スクロールの途中で画面の端で切れた吹き出しも渡る。"
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (7 件)・画面の端で切れた・覆われた発言が渡る (2 件)・1 つの発言が分かれて渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (5 件)・画面の端で切れた・覆われた発言が渡る (2 件)・1 つの発言が分かれて渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-english.mp4",
@@ -37193,7 +37205,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (5 件)・発言した人の違う発言が 1 つにつながって渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-home-english.mp4",
@@ -37327,7 +37341,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (13 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (13 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-bubble-green-english.mp4",
@@ -39224,7 +39240,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (2 件)・発言でない文が渡る (8 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (7 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-dark-english.mp4",
@@ -40576,7 +40594,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (2 件)・発言した人の違う発言が 1 つにつながって渡る (7 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-english.mp4",
@@ -40821,7 +40841,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (5 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-japanese.mp4",
@@ -41059,7 +41081,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (3 件)・発言でない文が渡る (9 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-spanish.mp4",
@@ -41311,7 +41335,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-french.mp4",
@@ -41556,7 +41582,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-japanese.mp4",
@@ -41787,7 +41815,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (3 件)・発言でない文が渡る (8 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-spanish.mp4",
@@ -42032,7 +42062,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-french.mp4",
@@ -42277,7 +42309,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (6 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-english.mp4",
@@ -42522,7 +42556,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-japanese.mp4",
@@ -42746,7 +42782,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-spanish.mp4",
@@ -42991,7 +43029,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-french.mp4",
@@ -43236,7 +43276,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-group-bubble-group-english.mp4",
@@ -43562,7 +43604,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (5 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (5 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-group-bubble-group-japanese.mp4",
@@ -44214,7 +44258,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (5 件)・1 つの発言が分かれて渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (5 件)・1 つの発言が分かれて渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-group-bubble-group-french.mp4",
@@ -44540,7 +44586,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (6 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (5 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-large-text-thread-dark-english.mp4",
@@ -44777,7 +44825,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-large-text-thread-light-english.mp4",
@@ -45015,7 +45065,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-large-text-bubble-green-english.mp4",
@@ -45328,7 +45380,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (2 件)・発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (1 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-draft-thread-dark-english.mp4",
@@ -45631,7 +45685,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-draft-thread-light-english.mp4",
@@ -45942,7 +45998,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-draft-bubble-green-english.mp4",
@@ -46286,7 +46344,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (4 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-inserted-reply-bubble-green-japanese.mp4",
@@ -46948,7 +47008,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-chat-list-english.mp4",
@@ -47145,7 +47207,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (17 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (17 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-thread-dark-english.mp4",
@@ -48942,7 +49006,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (3 件)・発言した人の違う発言が 1 つにつながって渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (2 件)・発言した人の違う発言が 1 つにつながって渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-thread-light-english.mp4",
@@ -50740,7 +50806,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (4 件)・画面の端で切れた・覆われた発言が渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (2 件)・画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-bubble-green-japanese.mp4",
@@ -52626,7 +52694,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-light-english.mp4",
@@ -54007,7 +54077,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (2 件)・発言でない文が渡る (3 件)・画面の端で切れた・覆われた発言が渡る (2 件)・1 つの発言が分かれて渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-burst-bubble-green-english.mp4",
@@ -55492,7 +55564,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)・画面の端で切れた・覆われた発言が渡る (1 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (5 件)・画面の端で切れた・覆われた発言が渡る (1 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-pill-thread-dark-english.mp4",
@@ -56835,7 +56909,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "発言でない文が渡る (1 件)・画面の端で切れた・覆われた発言が渡る (1 件)・発言した人の違う発言が 1 つにつながって渡る (6 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言した人の違う発言が 1 つにつながって渡る (5 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-pill-thread-light-english.mp4",
@@ -58207,7 +58283,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (2 件)・発言でない文が渡る (2 件)・画面の端で切れた・覆われた発言が渡る (2 件)・発言した人の違う発言が 1 つにつながって渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言した人の違う発言が 1 つにつながって渡る (4 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-pill-bubble-green-english.mp4",
@@ -59708,7 +59786,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (7 件)・画面の端で切れた・覆われた発言が渡る (1 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (6 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-midway-thread-dark-english.mp4",
@@ -60977,7 +61057,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (6 件)・発言した人の違う発言が 1 つにつながって渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-midway-thread-light-english.mp4",
@@ -62257,7 +62339,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (1 件)・発言でない文が渡る (2 件)・画面の端で切れた・覆われた発言が渡る (5 件)・発言した人の違う発言が 1 つにつながって渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る (5 件)・発言した人の違う発言が 1 つにつながって渡る (3 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-midway-bubble-green-english.mp4",
@@ -63602,6 +63686,8 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "正解の発言が渡らない (3 件)・発言でない文が渡る (4 件)・画面の端で切れた・覆われた発言が渡る (3 件)・1 つの発言が分かれて渡る (2 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "正解の発言が渡らない (1 件)・発言でない文が渡る (2 件)・画面の端で切れた・覆われた発言が渡る (3 件)・1 つの発言が分かれて渡る (1 件)。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   }
 ]
