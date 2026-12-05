@@ -113,7 +113,8 @@ nonisolated func isTimeOnly(text: String) -> Bool {
 }
 
 /// 文字が「既読」だけ (例: 「既読」「既読 2」) か。利用者の吹き出しの横に出る既読の印を発言に含めないために使う。
-/// 位置では見分けない: 吹き出しの横の印は、吹き出しの幅によって左右の位置が変わるため
+/// この判定は語だけで見て位置を見ない (吹き出しの横の印は、吹き出しの幅によって左右の位置が変わるため)。
+/// 「Read」「Leído」のような語によらない既読の印は、時刻との位置の関係で isMarkStackedOnTime(line:lines:) が見分ける
 private nonisolated func isReadReceipt(text: String) -> Bool {
     text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/既読(\s?\d+)?/#) != nil
 }
@@ -162,17 +163,14 @@ private nonisolated func isIconMark(line: RecognizedTextLine, lines: [Recognized
 /// アイコンの丸と既読の印は、すぐ横に名前や吹き出しの行が並ぶ。大きく描かれた絵文字 1 つの発言や、吹き出しの中の短い本文は横に何も並ばないため、
 /// それらをアイコンや印と取り違えないために使う
 private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [RecognizedTextLine], minY: CGFloat, maxY: CGFloat) -> Bool {
-    // 0.06: 名前と時刻を同じ段とみなす間 (continuesRow(leftLine:line:)) と同じ。
-    // スクロールの録画 12 本と静止画の見本 6 枚を Vision で読んだ実測では、アイコンと名前の間、既読の印と吹き出しの間は、どれも画面の幅の 3% 以内だった
-    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 ・ https://github.com/bannzai/poppo/actions/runs/47494770999 )
     lines.contains {
         // 既読の印 (「既読」の語か、時刻の上に右端をそろえて積まれた行) は横の行に数えない: 利用者の大きな絵文字 1 つの発言の横に既読の印が並んでも、
         // 絵文字をアイコンとみなさないため
         $0.boundingBox != line.boundingBox && !isTimeOnly(text: $0.text) && !isReadReceipt(text: $0.text)
             && !isStackedOnTime(line: $0, lines: lines)
             && $0.boundingBox.minY < maxY && $0.boundingBox.maxY > minY
-            && ((0...0.06).contains($0.boundingBox.minX - line.boundingBox.maxX)
-                || (0...0.06).contains(line.boundingBox.minX - $0.boundingBox.maxX))
+            && ((0...sameRowMaxGap).contains($0.boundingBox.minX - line.boundingBox.maxX)
+                || (0...sameRowMaxGap).contains(line.boundingBox.minX - $0.boundingBox.maxX))
     }
 }
 
@@ -180,10 +178,9 @@ private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [Recogni
 /// 吹き出しの横の送信時刻・時刻で終わる 1 行の発言と、見出しを見分けるために使う
 private nonisolated func hasLineBelow(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     lines.contains {
-        // midY: 文字認識の枠のぶれで見出しと本文の枠が少し重なっても (CI の実測で 0.01% の重なり)、下に続く行とみなす。line 自身と上の行は除く。
-        // 1.0: 同じ発言の続きとみなす行間と同じ (continuesMessage(previousLine:line:isHeaded:))
+        // midY: 文字認識の枠のぶれで見出しと本文の枠が少し重なっても (CI の実測で 0.01% の重なり)、下に続く行とみなす。line 自身と上の行は除く
         $0.boundingBox.minY > line.boundingBox.midY
-            && $0.boundingBox.minY - line.boundingBox.maxY < 1.0 * max(line.boundingBox.height, $0.boundingBox.height)
+            && $0.boundingBox.minY - line.boundingBox.maxY < sameMessageMaxGapRatio * max(line.boundingBox.height, $0.boundingBox.height)
             && $0.boundingBox.minX < line.boundingBox.maxX && line.boundingBox.minX < $0.boundingBox.maxX
             // 0.06: 本文は見出しと左端がそろうか、見出しより左から始まる。アイコンの読み方で見出しの左端が本文より左にずれた画面では、
             // 本文が 4.8% 右から始まった (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 の Discord 風・日本語)。
@@ -209,16 +206,12 @@ private nonisolated func linesWithHeaderTimes(rowLines: [RecognizedTextLine], ti
 /// 行が、時刻だけの行のすぐ上に右端をそろえて積まれ、すぐ横に吹き出しの行が並ぶ、時刻の幅の 2 倍以下の幅の印 (吹き出しの横の既読の印: 「Read」「Leído」「Lu」「既読」) か。
 /// 言語ごとの語の一覧を持たず、時刻との位置の関係で見分ける
 private nonisolated func isMarkStackedOnTime(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.015: 既読の印と時刻は右端をそろえて 2 段に積まれる。文字認識の枠のぶれとして画面の幅の 1.5% までを同じ右端とみなす。
-    // -0.01...0.02: 印のすぐ下 (行間なし) に時刻が来る。枠のぶれで少し重なっても積まれた行とみなす。
     // 2.0: 既読の印は時刻と同じくらいの幅の短い語。吹き出しの中の右下に時刻がある画面 (WhatsApp の形) では、時刻のすぐ上に本文の行が右端をそろえて来るため、
     // 時刻の幅の 2 倍より広い行は印とみなさない。それより狭い本文 (「OK」「Merci」) は、横に吹き出しの行が並ばないことで印と見分ける (hasLineBeside)。
-    // スクロールの録画の吹き出しの画面 4 本を Vision で読んだ実測では、右端のずれは 0.5% 以内、印の下端と時刻の上端の間は 0〜0.6% で、
-    // 印の幅は時刻の幅の 0.53〜1.38 倍だった。静止画の見本の吹き出しの中に時刻がある画面では、時刻の上の本文の行は時刻の幅の 5.1 倍以上だった
+    // スクロールの録画の吹き出しの画面 4 本を Vision で読んだ実測では、印の幅は時刻の幅の 0.53〜1.38 倍だった。静止画の見本の吹き出しの中に時刻がある画面では、時刻の上の本文の行は時刻の幅の 5.1 倍以上だった
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 ・ https://github.com/bannzai/poppo/actions/runs/47494770999 )
     lines.contains {
-        isTimeOnly(text: $0.text) && abs($0.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
-            && (-0.01...0.02).contains($0.boundingBox.minY - line.boundingBox.maxY)
+        isStacked(line: line, timeLine: $0)
             && line.boundingBox.width <= 2.0 * $0.boundingBox.width
             && hasLineBeside(line: line, lines: lines, minY: line.boundingBox.minY, maxY: $0.boundingBox.maxY)
     }
@@ -226,11 +219,17 @@ private nonisolated func isMarkStackedOnTime(line: RecognizedTextLine, lines: [R
 
 /// 行が、時刻だけの行のすぐ上に右端をそろえて積まれているか (幅と横の行は見ない)。横に並ぶ行が既読の印かを見分けるために使う
 private nonisolated func isStackedOnTime(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.015・-0.01...0.02: isMarkStackedOnTime(line:lines:) と同じ
-    lines.contains {
-        isTimeOnly(text: $0.text) && abs($0.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
-            && (-0.01...0.02).contains($0.boundingBox.minY - line.boundingBox.maxY)
-    }
+    lines.contains { isStacked(line: line, timeLine: $0) }
+}
+
+/// line が、時刻だけの行 timeLine のすぐ上に右端をそろえて積まれているか
+private nonisolated func isStacked(line: RecognizedTextLine, timeLine: RecognizedTextLine) -> Bool {
+    // 0.015: 既読の印と時刻は右端をそろえて 2 段に積まれる。文字認識の枠のぶれとして画面の幅の 1.5% までを同じ右端とみなす。
+    // -0.01...0.02: 印のすぐ下 (行間なし) に時刻が来る。枠のぶれで少し重なっても積まれた行とみなす。
+    // スクロールの録画の吹き出しの画面 4 本を Vision で読んだ実測では、右端のずれは 0.5% 以内、印の下端と時刻の上端の間は 0〜0.6% だった
+    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
+    isTimeOnly(text: timeLine.text) && abs(timeLine.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
+        && (-0.01...0.02).contains(timeLine.boundingBox.minY - line.boundingBox.maxY)
 }
 
 /// 行が、画面の左右の中央にあるか。日付の区切り (「Today」「今日」) のように、発言の並びの外に置かれる行を発言に含めないために使う
@@ -261,29 +260,39 @@ private nonisolated func linesJoinedInSameRow(lines: [RecognizedTextLine]) -> [R
         }
 }
 
+/// 横に並ぶ 2 行を同じ段とみなす間の上限 (画像の幅を 1 とした値)。名前と時刻の間 (continuesRow(leftLine:line:)) と、
+/// アイコン・既読の印とすぐ横の行の間 (hasLineBeside(line:lines:minY:maxY:)) に使う
+// 0.06: 名前と時刻の間は空白 1〜2 文字ぶん (見本の HTML では 8px の余白と空白 1 文字で約 12px、画面の幅の約 3%)。枠のぶれを見て 2 倍までを続きとみなす。
+// 左右に分かれた吹き出しのように、離れて並ぶ行をつながないための値。
+// スクロールの録画 12 本と静止画の見本 6 枚を Vision で読んだ実測では、アイコンと名前の間、既読の印と吹き出しの間は、どれも画面の幅の 3% 以内だった
+// (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 ・ https://github.com/bannzai/poppo/actions/runs/47494770999 )
+nonisolated let sameRowMaxGap: CGFloat = 0.06
+
+/// 上下に続く 2 行を同じ発言の続きとみなす行間の上限 (高い方の行の高さに対する倍率)。continuesMessage(previousLine:line:isHeaded:) と、
+/// 見出しの下に本文が続くかの判定 (hasLineBelow(line:lines:)) に使う
+// 1.0: 同じ発言の中の行間は行の高さより小さく、別の人の発言の間は行の高さより大きく空く。
+// スクロールの録画 12 本を Vision で読んだ実測では、同じ発言の中の行間は高い方の行の高さの 0.84 倍以下、見出しの無い所の別の人の発言の間は 1.3 倍以上だった
+// (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
+nonisolated let sameMessageMaxGapRatio: CGFloat = 1.0
+
 /// 行が、左にある行と同じ段の続き (すぐ右に並ぶ) か
 nonisolated func continuesRow(leftLine: RecognizedTextLine, line: RecognizedTextLine) -> Bool {
     // 0.5: 名前と時刻は文字の大きさが違っても同じ段に並び、枠の上下の中心が近い。次の段の行は中心が行の高さ以上ずれるため、
     // 低い方の行の高さの半分までを同じ段とみなす。
-    // 0.06: 名前と時刻の間は空白 1〜2 文字ぶん (見本の HTML では 8px の余白と空白 1 文字で約 12px、画面の幅の約 3%)。枠のぶれを見て 2 倍までを続きとみなす。
-    // 左右に分かれた吹き出しのように、離れて並ぶ行をつながないための値。
     // -0.02: 枠のぶれで隣の行と少し重なっても続きとみなす。大きく重なる行 (別の段の行) はつながない。
     // どれも見本の画像の元の HTML (documents/design/chat-screen-samples/) の配置からの見積もり。
     // 見本の画像を Vision で読んだ実測では、名前と時刻の 4 組の間は -0.5%〜2.3%、上下の中心のずれは低い方の行の高さの 15% 以内だった
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/45587820896 )
     abs(line.boundingBox.midY - leftLine.boundingBox.midY) <= 0.5 * min(leftLine.boundingBox.height, line.boundingBox.height)
-        && (-0.02...0.06).contains(line.boundingBox.minX - leftLine.boundingBox.maxX)
+        && (-0.02...sameRowMaxGap).contains(line.boundingBox.minX - leftLine.boundingBox.maxX)
 }
 
 /// 上下に続く 2 行が、同じ発言の続きか。isHeaded は、名前と時刻の見出しが 2 つ以上ある画面か。
 /// 見出しのある画面では、見出しのすぐ下の本文を、左端がそろっていなくても見出しの続きとする (アイコンの読み方で見出しの左端がずれるため)
 nonisolated func continuesMessage(previousLine: RecognizedTextLine, line: RecognizedTextLine, isHeaded: Bool) -> Bool {
-    // 1.0: 同じ発言の中の行間は行の高さより小さく、別の人の発言の間は行の高さより大きく空く。
     // 高い方の行の高さと比べるのは、吹き出しの短い 2 行目 (「grano.」) の枠が低く読まれ、低い方と比べると同じ発言を分けてしまうため。
-    // スクロールの録画 12 本を Vision で読んだ実測では、同じ発言の中の行間は高い方の行の高さの 0.84 倍以下、見出しの無い所の別の人の発言の間は 1.3 倍以上だった
-    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )。
     // 0.04: 同じ発言の行は左端がそろうため、文字認識の枠のぶれとして画面の幅の 4% までを同じ左端とみなす。見積もりで、実際のスクリーンショットでは測っていない
-    line.boundingBox.minY - previousLine.boundingBox.maxY < 1.0 * max(previousLine.boundingBox.height, line.boundingBox.height)
+    line.boundingBox.minY - previousLine.boundingBox.maxY < sameMessageMaxGapRatio * max(previousLine.boundingBox.height, line.boundingBox.height)
         && ((isHeaded && isMessageHeader(text: previousLine.text))
             || abs(line.boundingBox.minX - previousLine.boundingBox.minX) <= 0.04)
 }

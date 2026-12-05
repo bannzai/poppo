@@ -4,9 +4,9 @@ import Testing
 @testable import Poppo
 
 /// テスト用に、文字と位置 (左上が原点。画像の幅と高さを 1 とした値) から、読み取った 1 行を作る
-private func textLine(text: String, minX: Double, minY: Double, width: Double) -> RecognizedTextLine {
+private func textLine(text: String, minX: Double, minY: Double, width: Double, height: Double = 0.02) -> RecognizedTextLine {
     // 高さ 0.02: iPhone の画面 (高さ約 870pt) で、本文の 1 行 (約 17pt) にあたる値
-    RecognizedTextLine(text: text, boundingBox: CGRect(x: minX, y: minY, width: width, height: 0.02))
+    RecognizedTextLine(text: text, boundingBox: CGRect(x: minX, y: minY, width: width, height: height))
 }
 
 /// 吹き出しで並ぶチャット (相手は左、利用者は右) から、発言を 1 つずつ抜き出し、利用者自身の発言を見分けること。
@@ -241,6 +241,34 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "See you", minX: 0.08, minY: 0.4, width: 0.2),
             RecognizedTextLine(text: "10:45", boundingBox: CGRect(x: 0.4, y: 0.41, width: 0.08, height: 0.012)),
         ]).map(\.text) == ["Alice 10:42 AM\nHello", "See you"]
+    )
+}
+
+/// 同じ発言の続きとみなす行間は高い方の行の高さより小さいこと: 高さ 0.02 どうしで行間 0.018 (0.9 倍) の 2 行は 1 つの発言にし、
+/// 低く読まれた短い 2 行目 (高さ 0.012) も、上の行 (高さ 0.02) との行間 0.015 なら同じ発言にする (低い方の高さと比べると分かれる)
+@Test func linesWithinTallerLineHeightContinueMessage() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "There is a market", minX: 0.08, minY: 0.3, width: 0.4),
+            textLine(text: "near the river", minX: 0.08, minY: 0.338, width: 0.3),
+            textLine(text: "They have bread and", minX: 0.08, minY: 0.5, width: 0.4),
+            textLine(text: "coffee.", minX: 0.08, minY: 0.535, width: 0.1, height: 0.012),
+        ]).map(\.text) == ["There is a market\nnear the river", "They have bread and\ncoffee."]
+    )
+}
+
+/// 見出しのある画面で、見出しのすぐ下でない行は、数字を含み空白を除いて 4 文字以下 (「Rm12」) ならリアクションとして除き、
+/// 5 文字 (「Gate5」) なら本文として残すこと (4 文字の境界の両側)
+@Test func reactionCountBoundaryIsFourCharacters() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Meet me at", minX: 0.15, minY: 0.224, width: 0.3),
+            textLine(text: "Gate5", minX: 0.15, minY: 0.248, width: 0.1),
+            textLine(text: "Rm12", minX: 0.15, minY: 0.272, width: 0.1),
+            textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.4, width: 0.3),
+            textLine(text: "OK", minX: 0.15, minY: 0.424, width: 0.1),
+        ]).map(\.text) == ["Alice 10:42 AM\nMeet me at\nGate5", "Bob 10:45 AM\nOK"]
     )
 }
 
