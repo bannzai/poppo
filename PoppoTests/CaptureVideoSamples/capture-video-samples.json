@@ -11806,7 +11806,6 @@
         ]
       }
     ],
-    "knownIssues": "発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
     "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
@@ -27146,9 +27145,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-japanese.mp4",
@@ -36966,7 +36963,6 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
     "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
@@ -39241,8 +39237,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-dark-english.mp4",
@@ -40596,7 +40591,6 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
     "knownIssuesWithIdealLines": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
@@ -44826,9 +44820,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-large-text-thread-light-english.mp4",
@@ -45066,9 +45058,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-large-text-bubble-green-english.mp4",
@@ -45687,7 +45677,6 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
     "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
@@ -46345,9 +46334,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-inserted-reply-bubble-green-japanese.mp4",
@@ -52699,8 +52686,7 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-light-english.mp4",
@@ -56917,8 +56903,7 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-pill-thread-light-english.mp4",
@@ -58292,8 +58277,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-pill-bubble-green-english.mp4",
@@ -59796,8 +59780,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-midway-thread-dark-english.mp4",
@@ -61067,7 +61050,6 @@
         ]
       }
     ],
-    "knownIssues": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
     "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
@@ -63705,62 +63687,62 @@
     "messages": [
       {
         "speakerName": "Alice Moreau",
-        "text": "Morning! Did everyone get the agenda for today's sync?",
+        "text": "Alice Moreau 10:30 AM\nMorning! Did everyone get the agenda for today's sync?",
         "isFromUser": false
       },
       {
         "speakerName": "Ben Carter",
-        "text": "Got it, thanks. I added two items about the release.",
+        "text": "Ben Carter 10:31 AM\nGot it, thanks. I added two items about the release.",
         "isFromUser": false
       },
       {
         "speakerName": "Chloe Park",
-        "text": "Can we move the sync to 3 PM? I have a dentist appointment.",
+        "text": "Chloe Park 10:32 AM\nCan we move the sync to 3 PM? I have a dentist appointment.",
         "isFromUser": false
       },
       {
         "speakerName": "Alice Moreau",
-        "text": "Sure, 3 PM works for me.",
+        "text": "Alice Moreau 10:33 AM\nSure, 3 PM works for me.",
         "isFromUser": false
       },
       {
         "speakerName": "Ben Carter",
-        "text": "Same here. I will update the invite.",
+        "text": "Ben Carter 10:34 AM\nSame here. I will update the invite.",
         "isFromUser": false
       },
       {
         "speakerName": "Daniel Weber",
-        "text": "Quick question: is the staging server down for anyone else?",
+        "text": "Daniel Weber 10:35 AM\nQuick question: is the staging server down for anyone else?",
         "isFromUser": false
       },
       {
         "speakerName": "Chloe Park",
-        "text": "It was restarted a few minutes ago. Try again now.",
+        "text": "Chloe Park 10:36 AM\nIt was restarted a few minutes ago. Try again now.",
         "isFromUser": false
       },
       {
         "speakerName": "Daniel Weber",
-        "text": "Works now, thank you!",
+        "text": "Daniel Weber 10:37 AM\nWorks now, thank you!",
         "isFromUser": false
       },
       {
         "speakerName": "Alice Moreau",
-        "text": "Reminder: please review the design doc before Friday.",
+        "text": "Alice Moreau 10:38 AM\nReminder: please review the design doc before Friday.",
         "isFromUser": false
       },
       {
         "speakerName": "Ben Carter",
-        "text": "I left a few comments on the second section.",
+        "text": "Ben Carter 10:39 AM\nI left a few comments on the second section.",
         "isFromUser": false
       },
       {
         "speakerName": "Chloe Park",
-        "text": "Thanks, I will reply to them this afternoon.",
+        "text": "Chloe Park 10:40 AM\nThanks, I will reply to them this afternoon.",
         "isFromUser": false
       },
       {
         "speakerName": "Daniel Weber",
-        "text": "Does anyone want to grab lunch together?",
+        "text": "Daniel Weber 10:41 AM\nDoes anyone want to grab lunch together?",
         "isFromUser": false
       }
     ],
@@ -64459,7 +64441,8 @@
           9
         ],
         "partlyShownMessageIndices": [
-          1
+          1,
+          10
         ]
       },
       {
@@ -64475,7 +64458,8 @@
           9
         ],
         "partlyShownMessageIndices": [
-          1
+          1,
+          10
         ]
       },
       {
@@ -64491,7 +64475,8 @@
           9
         ],
         "partlyShownMessageIndices": [
-          1
+          1,
+          10
         ],
         "idealLines": [
           {
@@ -64712,7 +64697,8 @@
           9
         ],
         "partlyShownMessageIndices": [
-          1
+          1,
+          10
         ]
       },
       {
@@ -66145,7 +66131,8 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "一番下で止めた映像で、Vision が「I left a few comments on the」の先頭の「I」を読み落とし (「left a few comments on the」)、その発言の文が正解と合わず、正解の発言が渡らなかった発言として数えられる。見出しと 2 行の本文はそろって 1 つの発言として渡っていて、文字の読み落としは発言の抜き出しでは直せない (https://github.com/bannzai/poppo/issues/107)。"
   },
   {
     "videoFileName": "capture-video-sim-scroll-bubble-english.mp4",
@@ -68229,6 +68216,7 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "150pt 下へ動かした位置の映像で、一番上の吹き出しの 1 行目 (「There is a food market near the river」) の上半分が、iOS 27 のナビゲーションバーの下にぼかして重なる。その行の上端は画面の高さの 0.132 で、発言の並ぶ範囲の上端 (0.12) から行の高さの半分より離れているため、端で切れた発言として除けず、Vision がぼけた文字を「Inere is a rood market near the river」と読んで渡る (端で切れた発言と、発言でない文の行に数えられる)。上端を下げると静止画の見本の一番上の発言 (上端 0.135) が落ち、行の高さで見分けると吹き出しの短い 2 行目 (低く読まれる) が落ちるため、この issue では直さない (https://github.com/bannzai/poppo/issues/107)。"
   }
 ]

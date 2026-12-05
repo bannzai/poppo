@@ -80,15 +80,24 @@ nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
 }
 
 /// Simulator で描いた画面のスクロールの録画の記録が、その画面に出す発言 (debugChatScrollThreadMessages・debugChatScrollBubbleMessages) と一致すること。
+/// 全員の発言が左に並ぶ形の記録の文は、試すケースの書き方 (CaptureVideoSamples/README.md「記録の書き方」) に合わせて、名前と時刻の見出し行を先頭に入れる。
 /// 画面の発言を変えた時に、録画を撮り直す必要があることを知らせるため (録画には変える前の発言が映っている)
-@Test(arguments: [
-    ("capture-video-sim-scroll-thread-english.mp4", debugChatScrollThreadMessages),
-    ("capture-video-sim-scroll-bubble-english.mp4", debugChatScrollBubbleMessages),
-])
-func simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages(videoFileName: String, screenMessages: [DebugChatScreenMessage]) throws {
+@Test func simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages() throws {
+    let samples = try captureVideoSamples()
     #expect(
-        try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName }).messages
-            == screenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
+        try #require(samples.first { $0.videoFileName == "capture-video-sim-scroll-thread-english.mp4" }).messages
+            == debugChatScrollThreadMessages.enumerated().map { index, message in
+                CaptureVideoSampleMessage(
+                    speakerName: message.speakerName,
+                    text: "\(message.speakerName) \(debugChatThreadMessageTime(index: index))\n\(message.text)",
+                    isFromUser: message.isFromUser
+                )
+            },
+        "スクロールを録る画面の発言を変えた時は、録画を撮り直して記録を直す (手順は CaptureVideoSamples/README.md)"
+    )
+    #expect(
+        try #require(samples.first { $0.videoFileName == "capture-video-sim-scroll-bubble-english.mp4" }).messages
+            == debugChatScrollBubbleMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
         "スクロールを録る画面の発言を変えた時は、録画を撮り直して記録を直す (手順は CaptureVideoSamples/README.md)"
     )
 }

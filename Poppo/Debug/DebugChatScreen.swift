@@ -94,6 +94,12 @@ nonisolated let debugChatScrollBubbleMessages = [
     DebugChatScreenMessage(speakerName: debugChatScreenUserName, text: "See you!", isFromUser: true, translatedText: "またね！"),
 ]
 
+/// 全員の発言が左に並ぶ形 (DebugChatScreenLayout.thread) の画面で、上から index 番目 (0 から) の発言の見出しに出す時刻
+nonisolated func debugChatThreadMessageTime(index: Int) -> String {
+    // 10:30 から 1 分ずつ: 発言ごとに違う時刻を出し、名前と時刻の見出しの形にするため。どの時刻でも見出しの形は同じ
+    "10:\(30 + index) AM"
+}
+
 /// 開発用のチャットの画面の会話に対する返信案。キーボードに出す読み取り結果の返信案として保存する
 nonisolated let debugChatScreenReplySuggestions = [
     ReplySuggestion(text: "Great, see you at the station!", meaning: "いいですね、駅で会いましょう！"),
@@ -171,8 +177,7 @@ struct DebugChatScreenView: View {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Text(verbatim: message.speakerName)
                                         .bold()
-                                    // 10:30 から 1 分ずつ: 発言ごとに違う時刻を出し、名前と時刻の見出しの形にするため。どの時刻でも見出しの形は同じ
-                                    Text(verbatim: "10:\(30 + index) AM")
+                                    Text(verbatim: debugChatThreadMessageTime(index: index))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }

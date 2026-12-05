@@ -64,7 +64,7 @@
 
 ファイル名が `capture-video-sim-scroll-<画面の形>-english.mp4` の 2 本は、HTML ではなく iOS の Simulator が描いた画面 (iOS の文字の形・大きさ) で同じ確かめをするための録画 ( https://github.com/bannzai/poppo/issues/107 )。記録に `checkpoints` があるため、上の 2 つのテストが試すケースと同じに比べる。`render.py` は作らず、全部を作り直す時も消さない。
 
-画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ内容 (見出し行を含めない本文だけ) にし、テスト `simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages` が一致を確かめる。発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。
+画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ発言にし (全員の発言が左に並ぶ形は、試すケースと同じに名前と時刻の見出し行を先頭に入れる)、テスト `simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages` が一致を確かめる。発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。
 
 `simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず途中で切れたため (2026-12-05 の実測)、動画は止めた画面のスクリーンショットから作る。慣性で動いている間のぶれた映像は入らない:
 

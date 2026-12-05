@@ -272,6 +272,26 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
 }
 
+/// グループのチャットで、吹き出しの上に出る小さな字の名前は、すぐ上の別の人の吹き出しとの行間が行の高さより狭くても、前の吹き出しにつながず
+/// 名前の下の吹き出しと 1 つの発言にすること。吹き出しの中で低く読まれた短い行 (左端が下の行とそろう) は前の行の続きのままにする
+@Test func groupSpeakerNameStartsNewMessage() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "早瀬 陸", minX: 0.143, minY: 0.24, width: 0.1, height: 0.0164),
+            textLine(text: "コテージを予約するか、テント", minX: 0.163, minY: 0.274, width: 0.57, height: 0.0253),
+            textLine(text: "にするか決めよう。", minX: 0.163, minY: 0.299, width: 0.37, height: 0.0253),
+            textLine(text: "小野 蒼", minX: 0.143, minY: 0.3365, width: 0.1, height: 0.0164),
+            textLine(text: "テントの方が楽しそうだと思い", minX: 0.163, minY: 0.3702, width: 0.57, height: 0.0253),
+            textLine(text: "¿Probamos la panadería", minX: 0.158, minY: 0.6, width: 0.47, height: 0.0223),
+            textLine(text: "nueva", minX: 0.164, minY: 0.631, width: 0.12, height: 0.0131),
+            textLine(text: "cerca de la estación?", minX: 0.164, minY: 0.649, width: 0.41, height: 0.023),
+        ]).map(\.text) == [
+            "早瀬 陸\nコテージを予約するか、テント\nにするか決めよう。", "小野 蒼\nテントの方が楽しそうだと思い",
+            "¿Probamos la panadería\nnueva\ncerca de la estación?",
+        ]
+    )
+}
+
 /// 吹き出しのすぐ右に同じ段で並ぶ送信時刻は、1 行の吹き出しでも複数行の吹き出しの最後の行でも、本文につながず除くこと
 /// (下に本文が続く行の右の時刻だけを見出しにつなぐため)
 @Test func timeBesideBubbleIsNotJoinedIntoBody() {

@@ -50,7 +50,8 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
         .map(\.element)
         .reduce(into: [[RecognizedTextLine]]()) { messageLines, line in
             if let previousLine = messageLines.last?.last, !(isHeaded && isHeaderLine(line: line)),
-                continuesMessage(previousLine: previousLine, line: line, isHeaded: isHeaded)
+                continuesMessage(previousLine: previousLine, line: line, isHeaded: isHeaded),
+                !(!isHeaded && isGroupSpeakerName(line: line, previousLine: previousLine, lines: rowLines))
             {
                 messageLines[messageLines.count - 1].append(line)
             } else {
@@ -274,6 +275,23 @@ nonisolated let sameRowMaxGap: CGFloat = 0.06
 // スクロールの録画 12 本を Vision で読んだ実測では、同じ発言の中の行間は高い方の行の高さの 0.84 倍以下、見出しの無い所の別の人の発言の間は 1.3 倍以上だった
 // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
 nonisolated let sameMessageMaxGapRatio: CGFloat = 1.0
+
+/// 吹き出しの画面で、line が、グループのチャットの吹き出しの上に出る発言した人の名前 (「早瀬 陸」) か。
+/// 名前は本文より小さい字で、すぐ上の吹き出し (previousLine) の下に行の高さより狭い間で来るため、行間だけでは前の吹き出しの続きと見分けられない。
+/// 本文より低く、すぐ下に、名前より少し右から始まる高い行 (名前の下の吹き出しの本文) が続く行を名前とみなす
+private nonisolated func isGroupSpeakerName(line: RecognizedTextLine, previousLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    // 0.85: 名前の字は本文より小さい。グループの吹き出しの見本 4 本の文字の行の正解では、名前の行の高さは本文の行の 0.74 倍だった。
+    // 0.01...0.04: 吹き出しの本文は、名前より吹き出しの余白ぶん右から始まる (同じ見本で 2%)。吹き出しの中で低く読まれた短い行 (「nueva」) は、
+    // 下の行と左端がそろう (スクロールの録画の Vision の読み取りで 0%) ため、名前とみなさない
+    // (見本: capture-video-case-group-bubble-group-*.mp4 の idealLines。CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
+    line.boundingBox.height < 0.85 * previousLine.boundingBox.height
+        && lines.contains {
+            $0.boundingBox.minY > line.boundingBox.midY
+                && $0.boundingBox.minY - line.boundingBox.maxY < sameMessageMaxGapRatio * max(line.boundingBox.height, $0.boundingBox.height)
+                && $0.boundingBox.minX < line.boundingBox.maxX && line.boundingBox.minX < $0.boundingBox.maxX
+                && (0.01...0.04).contains($0.boundingBox.minX - line.boundingBox.minX) && $0.boundingBox.height > line.boundingBox.height
+        }
+}
 
 /// 行が、左にある行と同じ段の続き (すぐ右に並ぶ) か
 nonisolated func continuesRow(leftLine: RecognizedTextLine, line: RecognizedTextLine) -> Bool {
