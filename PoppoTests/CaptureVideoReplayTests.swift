@@ -178,7 +178,7 @@ private func compareScrollCaptureVideoReplay(translatedMessageTexts: [[String]],
     let originalTexts = translatedMessageTexts.flatMap { $0 }
     let partlyPassed = translatedMessageTexts.flatMap { partlyPassedMessages(texts: $0) }
     /// 同じ文を 1 つにして、見つけた順に返す
-    func unique(_ texts: [String]) -> [String] {
+    func unique(texts: [String]) -> [String] {
         texts.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
     return ScrollCaptureVideoComparison(
@@ -186,12 +186,12 @@ private func compareScrollCaptureVideoReplay(translatedMessageTexts: [[String]],
             !originalTexts.contains { comparableText(text: $0).contains(comparableText(text: messageText)) }
         },
         nonMessageTextLines: unique(
-            originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { containsNonMessageText(line: $0, nonMessageTexts: nonMessageTexts) }
+            texts: originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { containsNonMessageText(line: $0, nonMessageTexts: nonMessageTexts) }
         ),
-        cutMessageTexts: unique(partlyPassed.filter { !$0.isCoveredByJoinedTexts }.map(\.message.text)),
-        splitMessageTexts: unique(partlyPassed.filter(\.isCoveredByJoinedTexts).map(\.message.text)),
+        cutMessageTexts: unique(texts: partlyPassed.filter { !$0.isCoveredByJoinedTexts }.map(\.message.text)),
+        splitMessageTexts: unique(texts: partlyPassed.filter(\.isCoveredByJoinedTexts).map(\.message.text)),
         mergedOriginalTexts: unique(
-            originalTexts.filter { originalText in
+            texts: originalTexts.filter { originalText in
                 Set(allMessages.filter { comparableText(text: originalText).contains(comparableText(text: $0.text)) }.map(\.speakerName)).count >= 2
             }
         )
@@ -367,7 +367,7 @@ func scrollCaptureVideoPassesShownMessagesToTranslation(videoFileName: String) a
     let comparison = compareScrollCaptureVideoReplay(translatedMessageTexts: result.translatedMessageTexts, sample: sample)
     let report = """
         [scroll-capture-video] \(videoFileName)
-        読み取りの回数: \(result.translatedMessageTexts.count)、キーボードの判定で止めた回数: \(result.diagnostics?.reading.shownLatestReadingCount ?? -1)
+        読み取りの回数: \(result.translatedMessageTexts.count)、キーボードの判定で止めた回数: \(result.diagnostics.map { String($0.reading.shownLatestReadingCount) } ?? "診断の記録が無い")
         正解の発言が渡らなかった: \(comparison.missingMessageTexts.count) \(comparison.missingMessageTexts)
         発言でない文が渡った: \(comparison.nonMessageTextLines.count) \(comparison.nonMessageTextLines)
         画面の端で切れた発言が渡った: \(comparison.cutMessageTexts.count) \(comparison.cutMessageTexts)

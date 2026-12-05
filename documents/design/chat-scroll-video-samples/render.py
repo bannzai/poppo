@@ -173,7 +173,6 @@ def overlaps(entry: dict, top: float, bottom: float) -> bool:
 def sample_record(style: str, language: str, layout: dict, offsets: dict[str, float], video_file_name: str) -> dict:
     """録画の見本の正解の記録 (capture-video-samples.json の 1 要素。knownIssues を除く) を返す"""
     still = list(offsets.values())
-    shown_top, shown_bottom = offsets["scrolled_up"], offsets["after_new_message"] + VIEWPORT_HEIGHT
 
     def message(entry: dict) -> dict:
         """HTML の発言の位置 (entry) から、記録に書く発言 (発言者の名前・文・利用者自身の発言か) を返す"""
@@ -194,7 +193,7 @@ def sample_record(style: str, language: str, layout: dict, offsets: dict[str, fl
         "partlyShownMessages": [
             message(entry)
             for entry in messages
-            if entry not in fully_shown and overlaps(entry, shown_top, shown_bottom)
+            if entry not in fully_shown and overlaps(entry, offsets["scrolled_up"], offsets["after_new_message"] + VIEWPORT_HEIGHT)
         ],
         # 同じ文 (既読など) は 1 つにする
         "nonMessageTexts": list(
