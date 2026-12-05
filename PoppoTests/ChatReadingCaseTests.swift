@@ -1,0 +1,448 @@
+#if DEBUG
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import Poppo
+
+// 試すケースの録画 (CaptureVideoSamples/ の、記録に checkpoints がある録画) を使い、画面から読んで翻訳に渡す発言が正解と合うかを確かめるテスト。
+// ケースの作り方・数え方・結果の読み方は CaptureVideoSamples/README.md「試すケース」
+
+/// 試すケースの録画のファイル名。記録に checkpoints があるもの。
+/// テストの引数を決める時に読むため、読めない時は空を返し、chatReadingCaseSamplesExist が失敗して知らせる
+private nonisolated func chatReadingCaseFileNames() -> [String] {
+    ((try? captureVideoSamples()) ?? []).filter { $0.checkpoints != nil }.map(\.videoFileName)
+}
+
+/// 試すケースの録画の記録が読めること。読めないと、録画を流して比べるテストの引数が空になり、何も確かめずに通るため
+@Test func chatReadingCaseSamplesExist() {
+    #expect(!chatReadingCaseFileNames().isEmpty)
+}
+
+/// 1 回の読み取りで翻訳に渡された原文と、その時の正解
+struct ChatReadingCaseReading {
+    /// 読んだ映像の正解
+    let checkpoint: CaptureVideoSampleCheckpoint
+    /// 発言の翻訳に渡された原文。翻訳へ進まなかった読み取り (発言が無い・前と同じ) は nil
+    let passedTexts: [String]?
+}
+
+/// 翻訳に渡された原文を、ケースの正解と比べた結果。数え方は CaptureVideoSamples/README.md「比べ方」。
+/// どの項目も、同じ文は 1 つにして、見つけた順に並べる
+struct ChatReadingCaseComparison {
+    /// 読んだ時に全体が映っていた発言の文のうち、その読み取りで全体が翻訳に渡らず、分かれて渡ってもいないもの
+    /// (翻訳へ進まなかった読み取りでは、前に翻訳した時に全体が映っていなかった発言)
+    let missingMessageTexts: [String]
+    /// 翻訳に渡された原文の行のうち、発言でない文を含むもの・どの発言の一部でもない 4 文字以上のもの
+    let nonMessageTextLines: [String]
+    /// 読んだ時に一部だけが映っていた (端で切れた・知らせに覆われた) 発言のうち、一部が翻訳に渡ったもの
+    let cutMessageTexts: [String]
+    /// 読んだ時に全体が映っていた発言のうち、1 つの原文に全体が入らず、複数の原文に分かれて渡ったもの (分かれた原文をつなぐと全体になる)
+    let splitMessageTexts: [String]
+    /// 翻訳に渡された原文のうち、発言した人の違う 2 つ以上の発言の全体が 1 つに入っていたもの
+    let mergedOriginalTexts: [String]
+
+    /// 5 つの項目がすべて空か
+    var matches: Bool {
+        missingMessageTexts.isEmpty && nonMessageTextLines.isEmpty && cutMessageTexts.isEmpty && splitMessageTexts.isEmpty && mergedOriginalTexts.isEmpty
+    }
+}
+
+/// 文を、文字の読み取りの揺れをそろえた形にして返す。空白と改行を除き、大文字と小文字・アクセント記号・全角と半角の違いを無くす。
+/// 文字の読み取りは折り返しと空白を変え、アクセント記号を落とすこと (「Inès」を「Ines」) があるため。発言の抜き出しの外れと分けて数える
+private func comparableText(text: String) -> String {
+    text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { !$0.isWhitespace }
+}
+
+/// 原文の行を空白で区切った語 (word) が、空白を含まない発言でない文 (nonMessageText) と、読み取りの揺れをそろえた形で一致するか
+private func isNonMessageWord(word: Substring, nonMessageText: String) -> Bool {
+    !nonMessageText.contains(" ") && comparableText(text: String(word)) == comparableText(text: nonMessageText)
+}
+
+/// 原文の行 (line) が、発言でない文 (nonMessageTexts) を含むかを返す。どれも読み取りの揺れをそろえた形 (comparableText) で比べる。
+/// 空白を含む文 (「3 respuestas」等) は行の一部に含まれれば、空白を含まない文 (Read・既読・Lu 等) は行を空白で区切った語と一致すれば含むとみなす
+/// (「Read」が「bread」の一部に一致したものを数えないため)
+private func containsNonMessageText(line: String, nonMessageTexts: [String]) -> Bool {
+    nonMessageTexts.contains { nonMessageText in
+        nonMessageText.contains(" ")
+            ? comparableText(text: line).contains(comparableText(text: nonMessageText))
+            : line.split(separator: " ").contains { isNonMessageWord(word: $0, nonMessageText: nonMessageText) }
+    }
+}
+
+/// 原文の行 (line) から、発言でない文 (nonMessageTexts) を取り除いて返す。既読・編集済みの印・引用のように発言の行につながって読まれた文を除いて、発言の一部かを見るため。
+/// 語の境界と照合の仕方は containsNonMessageText と同じで、大文字と小文字・アクセント記号・全角と半角の違いを無視し、空白を含む文は空白の有無も無視する
+/// (「3 replies」が「3replies」と読まれても取り除くため)。返す文は大文字と小文字・アクセント記号・全角と半角をそろえた形で、comparableText に通して使う
+private func removingNonMessageTexts(line: String, nonMessageTexts: [String]) -> String {
+    nonMessageTexts.filter { $0.contains(" ") }.reduce(
+        line.split(separator: " ").filter { word in !nonMessageTexts.contains { isNonMessageWord(word: word, nonMessageText: $0) } }.joined(separator: " ")
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    ) { text, nonMessageText in
+        text.replacingOccurrences(
+            of: comparableText(text: nonMessageText).map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s*"),
+            with: "",
+            options: .regularExpression
+        )
+    }
+}
+
+/// 原文 (passedText) の行ごとに発言でない文を取り除いてつなぎ、読み取りの揺れをそろえた形にして返す。発言の全体が入っているかを見るために使う
+private func comparablePassedText(passedText: String, nonMessageTexts: [String]) -> String {
+    comparableText(text: passedText.split(separator: "\n").map { removingNonMessageTexts(line: String($0), nonMessageTexts: nonMessageTexts) }.joined())
+}
+
+/// 翻訳に渡された原文 (readings。読んだ順) を、ケースの正解の記録 (sample) と比べる
+func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureVideoSample) -> ChatReadingCaseComparison {
+    let nonMessageTexts = sample.nonMessageTexts ?? []
+    let comparableMessageTexts = sample.messages.map { comparableText(text: $0.text) }
+    /// 発言の全体と、発言の 1 行ずつを、読み取りの揺れをそろえた形にしたもの
+    let comparableMessageLines = Set(comparableMessageTexts + sample.messages.flatMap { $0.text.split(separator: "\n").map { comparableText(text: String($0)) } })
+    /// 原文 (passedText) に、発言 (messageIndex) の全体が入っているか。発言でない文を除く前と除いた後のどちらかに入っていれば入っているとみなす
+    /// (引用の文が前の発言と同じ文の時、除いた後だけで見ると、その発言を渡した原文まで渡らなかったと数えるため)
+    func containsWhole(passedText: String, messageIndex: Int) -> Bool {
+        comparableText(text: passedText).contains(comparableMessageTexts[messageIndex])
+            || comparablePassedText(passedText: passedText, nonMessageTexts: nonMessageTexts).contains(comparableMessageTexts[messageIndex])
+    }
+    /// 原文 (passedText) の行のうち、発言でない文を除いて 4 文字以上残り、発言 (messageIndex) の一部になっているものがあるか。
+    /// 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため。
+    /// 同じ原文に全体が入っている別の発言の一部でもある行は数えない (同じ人が同じ時刻に書いた 2 つの発言は見出し行が同じで、
+    /// 一方の全体が渡った時に、もう一方の見出し行だけが渡ったと数えないため)
+    func containsPart(passedText: String, messageIndex: Int) -> Bool {
+        let wholeMessageTexts = comparableMessageTexts.indices.filter { containsWhole(passedText: passedText, messageIndex: $0) }.map { comparableMessageTexts[$0] }
+        return passedText.split(separator: "\n").contains { line in
+            let part = comparableText(text: removingNonMessageTexts(line: String(line), nonMessageTexts: nonMessageTexts))
+            return part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
+        }
+    }
+    /// 原文の行 (line) が発言でない文の行か。どれかの発言の 1 行や全体と同じ行は数えない (引用の文が前の発言と同じ文の時に、その発言の行を数えないため。
+    /// 発言の一部と同じなだけの短い行 (「bread」の中の「Read」) は数える)。
+    /// それ以外で、発言でない文を含む行と、発言でない文を除いて 4 文字以上残り、どの発言の一部でもない行
+    func isNonMessageLine(line: String) -> Bool {
+        guard !comparableMessageLines.contains(comparableText(text: line)) else {
+            return false
+        }
+        let part = comparableText(text: removingNonMessageTexts(line: line, nonMessageTexts: nonMessageTexts))
+        return containsNonMessageText(line: line, nonMessageTexts: nonMessageTexts) || (part.count >= 4 && !comparableMessageTexts.contains { $0.contains(part) })
+    }
+    var missing: [String] = []
+    var nonMessageLines: [String] = []
+    var cut: [String] = []
+    var split: [String] = []
+    var merged: [String] = []
+    for (index, reading) in readings.enumerated() {
+        let fully = reading.checkpoint.fullyShownMessageIndices
+        guard let passedTexts = reading.passedTexts else {
+            // 翻訳へ進まなかった読み取りは、キーボードに前の読み取り結果が残る。前に翻訳した時に全体が映っていた発言は出ているため数えない
+            // 前に翻訳した読み取りが無い時は、キーボードに何も出ていないため、映っている発言をすべて数える
+            missing += fully.filter { messageIndex in
+                !(readings[..<index].last { $0.passedTexts != nil }?.checkpoint.fullyShownMessageIndices ?? []).contains(messageIndex)
+            }.map { sample.messages[$0].text }
+            continue
+        }
+        nonMessageLines += passedTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { isNonMessageLine(line: $0) }
+        cut += reading.checkpoint.partlyShownMessageIndices.filter { messageIndex in
+            !passedTexts.contains { containsWhole(passedText: $0, messageIndex: messageIndex) }
+                && passedTexts.contains { containsPart(passedText: $0, messageIndex: messageIndex) }
+        }.map { sample.messages[$0].text }
+        // 全体が 1 つの原文に入らなかった発言は、分かれた原文をつなぐと全体になる時は分かれた発言、ならない時は渡らなかった発言に数える
+        for messageIndex in fully where !passedTexts.contains(where: { containsWhole(passedText: $0, messageIndex: messageIndex) }) {
+            if passedTexts.filter({ containsPart(passedText: $0, messageIndex: messageIndex) })
+                .map({ comparablePassedText(passedText: $0, nonMessageTexts: nonMessageTexts) }).joined().contains(comparableMessageTexts[messageIndex])
+            {
+                split.append(sample.messages[messageIndex].text)
+            } else {
+                missing.append(sample.messages[messageIndex].text)
+            }
+        }
+        merged += passedTexts.filter { passedText in
+            Set(sample.messages.indices.filter { containsWhole(passedText: passedText, messageIndex: $0) }.map { sample.messages[$0].speakerName }).count >= 2
+        }
+    }
+    /// 同じ文を 1 つにして、見つけた順に返す
+    func unique(texts: [String]) -> [String] {
+        texts.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+    return ChatReadingCaseComparison(
+        missingMessageTexts: unique(texts: missing),
+        nonMessageTextLines: unique(texts: nonMessageLines),
+        cutMessageTexts: unique(texts: cut),
+        splitMessageTexts: unique(texts: split),
+        mergedOriginalTexts: unique(texts: merged)
+    )
+}
+
+/// 比べた結果を、CI のログから結果の表を作れる形の文にして返す。1 行目は `[reading-case] ` で始まる機械で読む行
+/// (documents/design/chat-scroll-video-samples/report.py が読む)、2 行目からは合わない内容の詳しい文と、翻訳に渡された原文
+private func chatReadingCaseReport(path: String, videoFileName: String, readings: [ChatReadingCaseReading], comparison: ChatReadingCaseComparison, extra: String) -> String {
+    """
+    [reading-case] path=\(path) file=\(videoFileName) readings=\(readings.count) translated=\(readings.filter { $0.passedTexts != nil }.count) \
+    missing=\(comparison.missingMessageTexts.count) nonMessage=\(comparison.nonMessageTextLines.count) cut=\(comparison.cutMessageTexts.count) \
+    split=\(comparison.splitMessageTexts.count) merged=\(comparison.mergedOriginalTexts.count) \(extra)
+      正解の発言が渡らなかった: \(comparison.missingMessageTexts)
+      発言でない文が渡った: \(comparison.nonMessageTextLines)
+      画面の端で切れた・覆われた発言が渡った: \(comparison.cutMessageTexts)
+      1 つの発言が分かれて渡った: \(comparison.splitMessageTexts)
+      発言した人の違う発言が 1 つにつながって渡った: \(comparison.mergedOriginalTexts)
+    \(readings.map { "  \($0.checkpoint.seconds) 秒: \($0.passedTexts.map { "\($0)" } ?? "(翻訳へ進まなかった)")" }.joined(separator: "\n"))
+    """
+}
+
+/// 比べた結果が合うこと。knownIssues がある時は既知の不一致として扱う (合うようになった時に失敗して、記録の直し忘れを知らせる)
+private func expectMatches(comparison: ChatReadingCaseComparison, knownIssues: String?, report: String) {
+    let expectations = {
+        #expect(comparison.missingMessageTexts.isEmpty, Comment(rawValue: report))
+        #expect(comparison.nonMessageTextLines.isEmpty, Comment(rawValue: report))
+        #expect(comparison.cutMessageTexts.isEmpty, Comment(rawValue: report))
+        #expect(comparison.splitMessageTexts.isEmpty, Comment(rawValue: report))
+        #expect(comparison.mergedOriginalTexts.isEmpty, Comment(rawValue: report))
+    }
+    if let knownIssues {
+        withKnownIssue(Comment(rawValue: "\(knownIssues) (https://github.com/bannzai/poppo/issues/105)"), isIntermittent: false, expectations)
+    } else {
+        expectations()
+    }
+}
+
+/// 録画の映像の時刻 (seconds) に一番近い映像の正解
+private func nearestCheckpoint(seconds: Double, checkpoints: [CaptureVideoSampleCheckpoint]) -> CaptureVideoSampleCheckpoint? {
+    checkpoints.min { abs($0.seconds - seconds) < abs($1.seconds - seconds) }
+}
+
+/// 試すケースの録画を取り込みの代わりに流し (文字の読み取りは本物の Vision)、読み取りごとに翻訳に渡された原文を、その映像の正解と比べる。
+/// 5 つの項目 (渡らなかった・発言でない文・切れた発言・分かれた発言・つながった発言) がどれも 0 であること。
+/// 今の作りで合わないケースは、記録の knownIssues に合わない内容を書き、既知の不一致として扱う (発言の抜き出しは直さず、直し方は owner が決める。
+/// https://github.com/bannzai/poppo/issues/105 )。結果は合うケースでも標準出力に出す (CI のログから結果の表を作るため)。
+/// 5 分で打ち切る: 録画は長くても 12 秒で、読むのは 2 秒ごとの映像だけのため、simulator で Vision が固まった時に CI の制限時間まで待たない
+@Test(.timeLimit(.minutes(5)), arguments: chatReadingCaseFileNames())
+func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String) async throws {
+    let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
+    let checkpoints = try #require(sample.checkpoints)
+    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: videoFileName), latestReadingFileURL: temporaryFileURL())
+    let readings = try result.readingFrameSeconds.map { seconds in
+        ChatReadingCaseReading(
+            checkpoint: try #require(nearestCheckpoint(seconds: seconds, checkpoints: checkpoints)),
+            passedTexts: result.translatedFrameSeconds.firstIndex(of: seconds).map { result.translatedMessageTexts[$0] }
+        )
+    }
+    let comparison = compareChatReadingCase(readings: readings, sample: sample)
+    let report = chatReadingCaseReport(
+        path: "vision",
+        videoFileName: videoFileName,
+        readings: readings,
+        comparison: comparison,
+        extra: "shownLatestReading=\(result.diagnostics.map { String($0.reading.shownLatestReadingCount) } ?? "診断の記録が無い")"
+    )
+    print(report)
+
+    // 録画を流す仕組みが正しく動いたかは、既知の不一致に含めない
+    #expect(result.diagnostics?.stopReason == nil, Comment(rawValue: report))
+    // 開発用のチャットの画面の読み取り結果 (流し始める前に置くもの) の文がケースの画面に無いため、キーボードの判定で読み取りを止めないはず
+    #expect(result.diagnostics?.reading.shownLatestReadingCount == 0, Comment(rawValue: report))
+    #expect(!readings.isEmpty, Comment(rawValue: report))
+    expectMatches(comparison: comparison, knownIssues: sample.knownIssues, report: report)
+}
+
+/// 試すケースの録画の、controller が読む時刻の見当の映像ごとに、文字の行の正解 (文字の読み取りが正しく読めた時に返す行) から発言を抜き出し、正解と比べる。
+/// 本物の Vision で外れたケースが、この経路でも外れるなら、外れの原因は文字の読み取りではなく発言の抜き出しの決まりにある (実機でも同じに外れる)。
+/// 合わないケースの扱いは chatReadingCaseVideoPassesShownMessagesToTranslation と同じで、記録の knownIssuesWithIdealLines を使う
+@Test(arguments: chatReadingCaseFileNames())
+func chatReadingCaseIdealLinesPassShownMessages(videoFileName: String) throws {
+    let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
+    let readings = try #require(sample.checkpoints).filter { $0.idealLines != nil }.map { checkpoint in
+        ChatReadingCaseReading(
+            checkpoint: checkpoint,
+            passedTexts: extractMessages(
+                // filter で idealLines のある映像だけにしているため、空になることは無い
+                lines: (checkpoint.idealLines ?? []).map {
+                    RecognizedTextLine(text: $0.text, boundingBox: CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height))
+                }
+            ).map(\.text)
+        )
+    }
+    let comparison = compareChatReadingCase(readings: readings, sample: sample)
+    let report = chatReadingCaseReport(path: "ideal", videoFileName: videoFileName, readings: readings, comparison: comparison, extra: "")
+    print(report)
+
+    #expect(!readings.isEmpty, Comment(rawValue: report))
+    expectMatches(comparison: comparison, knownIssues: sample.knownIssuesWithIdealLines, report: report)
+}
+
+// MARK: - 比べ方のテスト
+
+/// 比べ方のテストに使う発言 (相手の 2 人と利用者)
+private let comparisonTestMessages = [
+    CaptureVideoSampleMessage(speakerName: "Inès Garnier", text: "Inès Garnier 18:01\nJe pense que oui !", isFromUser: false),
+    CaptureVideoSampleMessage(speakerName: "Nora", text: "Sure, I heard their bread is great.", isFromUser: false),
+    CaptureVideoSampleMessage(speakerName: "Me", text: "I saw a long line there on Monday.", isFromUser: true),
+]
+
+/// 比べ方のテストに使う、ケースの正解の記録。録画のファイルは無い
+private func comparisonTestSample(messages: [CaptureVideoSampleMessage] = comparisonTestMessages, nonMessageTexts: [String] = []) -> CaptureVideoSample {
+    CaptureVideoSample(
+        videoFileName: "capture-video-case-comparison-test.mp4",
+        recording: "比べ方のテストのための記録",
+        messages: messages,
+        nonMessageTexts: nonMessageTexts,
+        checkpoints: [],
+        knownIssues: nil,
+        knownIssuesWithIdealLines: nil
+    )
+}
+
+/// 比べ方のテストに使う、1 回の読み取り。fully と partly は全体が映る発言と一部だけが映る発言の添字、passedTexts は翻訳に渡された原文
+private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts: [String]?) -> ChatReadingCaseReading {
+    ChatReadingCaseReading(
+        checkpoint: CaptureVideoSampleCheckpoint(seconds: 0, fullyShownMessageIndices: fully, partlyShownMessageIndices: partly, idealLines: nil),
+        passedTexts: passedTexts
+    )
+}
+
+/// 正解の発言がすべて 1 つずつ渡り、発言でない文が渡らない時は、どの項目も空になること。
+/// 文字の読み取りの揺れ (折り返し・空白・アクセント記号の脱落・大文字と小文字) は同じ文とみなすこと
+@Test func chatReadingCaseComparisonIgnoresRecognitionVariations() {
+    #expect(
+        compareChatReadingCase(
+            readings: [
+                comparisonTestReading(
+                    fully: [0, 1, 2],
+                    passedTexts: ["Ines Garnier 18:01\nJe pense que oui!", "Sure, I heard their\nbread is great.", "i saw a long line there on Monday."]
+                )
+            ],
+            sample: comparisonTestSample(nonMessageTexts: ["Read"])
+        ).matches
+    )
+}
+
+/// 読んだ時に全体が映っていた発言だけを、渡らなかった発言として数えること。映っていなかった発言は数えないこと。
+/// 翻訳へ進まなかった読み取りでは、前に翻訳した時に全体が映っていなかった発言だけを数えること
+@Test func chatReadingCaseComparisonFindsMissingMessagesPerReading() {
+    #expect(
+        compareChatReadingCase(
+            readings: [
+                comparisonTestReading(fully: [0, 1], passedTexts: [comparisonTestMessages[0].text]),
+                comparisonTestReading(fully: [0, 1], passedTexts: nil),
+                comparisonTestReading(fully: [0, 1, 2], passedTexts: nil),
+            ],
+            sample: comparisonTestSample()
+        ).missingMessageTexts == [comparisonTestMessages[1].text, comparisonTestMessages[2].text]
+    )
+    // 最初の読み取りで翻訳へ進まなかった時は、映っていた発言をすべて数える
+    #expect(
+        compareChatReadingCase(readings: [comparisonTestReading(fully: [1], passedTexts: nil)], sample: comparisonTestSample()).missingMessageTexts
+            == [comparisonTestMessages[1].text]
+    )
+}
+
+/// 発言でない文を含む行と、どの発言の一部でもない 4 文字以上の行 (キーボードのキー・入力欄の文・通知のバナー等) を、発言でない文の行として返すこと。
+/// 空白を含まない文 (Read) は語の全体と一致した時だけ数え、3 文字以下で発言の一部でない行は数えないこと。同じ行は 1 つにすること
+@Test func chatReadingCaseComparisonFindsNonMessageLines() {
+    // 発言の一部と同じなだけの短い行 (発言の「bread」の中の「Read」) は、1 行で渡った時に発言でない文として数える (CodeRabbit の代わりのレビューの指摘で足した確認)
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [1], passedTexts: ["Sure, I heard their bread is great.\nRead"])],
+            sample: comparisonTestSample(nonMessageTexts: ["Read"])
+        ).nonMessageTextLines == ["Read"]
+    )
+    #expect(
+        compareChatReadingCase(
+            readings: [
+                comparisonTestReading(
+                    fully: [1, 2],
+                    passedTexts: [
+                        "Sure, I heard their bread is great.", "I saw a long line there on\nRead Monday.", "Q W E R T Y", "Aa", "Draft reply text",
+                    ]
+                ),
+                comparisonTestReading(fully: [2], passedTexts: ["I saw a long line there on\nRead Monday."]),
+            ],
+            sample: comparisonTestSample(nonMessageTexts: ["Read"])
+        ).nonMessageTextLines == ["Read Monday.", "Q W E R T Y", "Draft reply text"]
+    )
+}
+
+/// 読んだ時に一部だけが映っていた発言の一部が渡ったものを、切れた発言として返すこと。全体が映っていた発言が分かれて渡ったものは、分かれた発言として返すこと。
+/// 間に入った発言でない文 (Read・空白を落として読まれた 3 replies) は除いてつなぐこと
+@Test func chatReadingCaseComparisonSeparatesCutAndSplitMessages() {
+    let comparison = compareChatReadingCase(
+        readings: [
+            comparisonTestReading(
+                fully: [2],
+                partly: [1],
+                passedTexts: ["Sure, I heard their", "I saw a long line there on", "Read 3replies Monday."]
+            )
+        ],
+        sample: comparisonTestSample(nonMessageTexts: ["Read", "3 replies"])
+    )
+
+    #expect(comparison.cutMessageTexts == [comparisonTestMessages[1].text])
+    #expect(comparison.splitMessageTexts == [comparisonTestMessages[2].text])
+    #expect(comparison.missingMessageTexts.isEmpty)
+}
+
+/// 同じ人が同じ時刻に書いた 2 つの発言 (見出し行が同じ) の一方の全体だけが渡った時は、もう一方を切れた発言として返さないこと。
+/// 4 文字より短い行は発言の一部とみなさないこと
+@Test func chatReadingCaseComparisonIgnoresSharedHeadingAndShortLines() {
+    let messages = [
+        CaptureVideoSampleMessage(speakerName: "Jonas Pike", text: "Jonas Pike 6:01 PM\nIs everyone still in for the lake trip?", isFromUser: false),
+        CaptureVideoSampleMessage(speakerName: "Jonas Pike", text: "Jonas Pike 6:01 PM\nThe second weekend of June.", isFromUser: false),
+    ]
+
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [1], partly: [0], passedTexts: [messages[1].text, "Is"])],
+            sample: comparisonTestSample(messages: messages)
+        ).cutMessageTexts.isEmpty
+    )
+    #expect(
+        compareChatReadingCase(
+            readings: [comparisonTestReading(fully: [1], partly: [0], passedTexts: [messages[1].text, "Is everyone still in"])],
+            sample: comparisonTestSample(messages: messages)
+        ).cutMessageTexts == [messages[0].text]
+    )
+}
+
+/// 編集済みの印や引用のように発言につながって読まれた発言でない文を除いて、発言の全体が入っているかを見ること (渡らなかった発言として数えないこと)
+@Test func chatReadingCaseComparisonRemovesNonMessageTextsBeforeWholeCheck() {
+    let comparison = compareChatReadingCase(
+        readings: [comparisonTestReading(fully: [1], passedTexts: ["Nora: Did you see it?\nSure, I heard their bread is great. (EDITED)"])],
+        sample: comparisonTestSample(nonMessageTexts: ["Nora: Did you see it?", "(edited)"])
+    )
+
+    #expect(comparison.missingMessageTexts.isEmpty)
+    #expect(comparison.nonMessageTextLines == ["Nora: Did you see it?", "Sure, I heard their bread is great. (EDITED)"])
+}
+
+/// 引用の文が前の発言と同じ文の時 (吹き出しの画面で前の発言を引用した時)、その発言の全体だけを渡した原文は、渡らなかった発言にも発言でない文の行にも数えないこと。
+/// 引用を含む吹き出しの原文は、引用を除いて全体が入っていれば渡らなかった発言に数えないこと (Codex のレビューの指摘で足したテスト)
+@Test func chatReadingCaseComparisonKeepsMessageEqualToQuote() {
+    let comparison = compareChatReadingCase(
+        readings: [
+            comparisonTestReading(
+                fully: [1, 2],
+                passedTexts: [comparisonTestMessages[1].text, "\(comparisonTestMessages[1].text)\n\(comparisonTestMessages[2].text)"]
+            )
+        ],
+        sample: comparisonTestSample(nonMessageTexts: [comparisonTestMessages[1].text])
+    )
+
+    #expect(comparison.missingMessageTexts.isEmpty)
+    #expect(comparison.nonMessageTextLines.isEmpty)
+}
+
+/// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと
+@Test func chatReadingCaseComparisonFindsMergedMessagesOfDifferentSpeakers() {
+    let secondNoraMessage = CaptureVideoSampleMessage(speakerName: "Nora", text: "They also sell coffee beans.", isFromUser: false)
+    let mergedText = "\(comparisonTestMessages[1].text)\n\(comparisonTestMessages[2].text)"
+
+    #expect(
+        compareChatReadingCase(
+            readings: [
+                comparisonTestReading(
+                    fully: [0, 1, 2, 3],
+                    passedTexts: [comparisonTestMessages[0].text, mergedText, "\(comparisonTestMessages[1].text)\n\(secondNoraMessage.text)"]
+                )
+            ],
+            sample: comparisonTestSample(messages: comparisonTestMessages + [secondNoraMessage])
+        ).mergedOriginalTexts == [mergedText]
+    )
+}
+#endif

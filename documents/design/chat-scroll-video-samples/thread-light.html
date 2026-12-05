@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="../chat-screen-samples/common.css">
 <link rel="stylesheet" href="scroll-sample.css">
 <style>
+  :root { --overlay-background: #fff; --overlay-color: #1d1c1d; }
   body { background: #fff; color: #1d1c1d; }
   .nav { border-bottom: 1px solid #e8e8e8; }
   .messages { padding: 12px 0; }
@@ -24,20 +25,23 @@
   .input .field { border: 1px solid #c4c4c4; color: #8a8a8a; }
 </style>
 <script src="conversations.js"></script>
+<script src="case-conversations.js"></script>
 <script src="scroll-sample.js"></script>
 </head>
 <body>
 <script>
-  const language = new URLSearchParams(location.hash.slice(1)).get("lang");
-  const conversation = groupConversations[language];
+  const language = sampleParameters.get("lang");
+  const conversation = conversationOfVariant(groupConversations[language], "group", language, sampleParameters.get("conversation") ?? "base");
   const labels = screenLabels[language];
   const colors = ["#4a154b", "#2eb67d", "#e01e5a"];
   renderScrollSample({
     title: `# ${conversation.channel}`,
     placeholder: labels.threadLightPlaceholder(conversation.channel),
     items: conversation.items,
+    typingName: conversation.speakers[1],
+    caseLabels: caseLabels[language],
     renderItem: (item, index, messages) =>
-      renderThreadItem({ item, index, messages, conversation, time: labels.threadLightTime, dateText: labels.today, replies: labels.replies, colors }),
+      renderThreadItem({ item, index, messages, conversation, time: labels.threadLightTime, dateText: labels.today, replies: labels.replies, colors, labels: caseLabels[language] }),
   });
 </script>
 </body>
