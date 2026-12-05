@@ -1238,7 +1238,8 @@
       }
     ],
     "partlyShownMessages": [],
-    "nonMessageTexts": []
+    "nonMessageTexts": [],
+    "knownIssues": "一番下で止めた映像で、Vision が「I left a few comments on the」の先頭の「I」を読み落とし (「left a few comments on the」)、その発言の文が正解と合わないため、画面の端で切れた発言として数えられる。発言は見出しと 2 行の本文がそろって 1 つの発言として渡っていて、文字の読み落としは発言の抜き出しでは直せない (https://github.com/bannzai/poppo/issues/107)。"
   },
   {
     "videoFileName": "capture-video-scroll-sim-bubble-english.mp4",
