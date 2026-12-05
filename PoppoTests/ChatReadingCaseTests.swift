@@ -99,7 +99,10 @@ private func comparablePassedText(passedText: String, nonMessageTexts: [String])
 
 /// 翻訳に渡された原文 (readings。読んだ順) を、ケースの正解の記録 (sample) と比べる
 func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureVideoSample) -> ChatReadingCaseComparison {
-    let nonMessageTexts = sample.nonMessageTexts ?? []
+    // 絵文字と記号を除くと文字 (Letter) が残らない発言でない文 (リアクションの「👍 2」は「2」になる) は使わない。
+    // 数字だけの文は発言の中の数字 (「6:02」「2 pm」) にも一致し、発言の一部を消したり、発言の行を発言でない文と数えたりするため。
+    // 読み違えたリアクションの行 (「哈2」) は、4 文字より短い行を数えない決まりで数えない
+    let nonMessageTexts = (sample.nonMessageTexts ?? []).filter { comparableText(text: $0).contains(where: \.isLetter) }
     let comparableMessageTexts = sample.messages.map { comparableText(text: $0.text) }
     let comparableNonMessageTexts = Set(nonMessageTexts.map { comparableText(text: $0) })
     /// 発言の全体と、発言の 1 行ずつを、読み取りの揺れをそろえた形にしたもの
@@ -461,6 +464,24 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
             sample: comparisonTestSample(messages: [CaptureVideoSampleMessage(speakerName: "Nora", text: "Bonjour 🙂 tout le monde 👍🏽", isFromUser: false)])
         ).matches
     )
+}
+
+/// リアクション (「👍 2」) のように、絵文字を除くと数字だけになる発言でない文は使わないこと。
+/// 発言の中の数字が消えて、分かれた発言・切れた発言を数え落とさないこと。数字だけの短い行を発言でない文の行に数えないこと (総合レビューの上限の後のレビューの指摘で足したテスト)
+@Test func chatReadingCaseComparisonIgnoresDigitOnlyNonMessageTexts() {
+    let messages = [
+        CaptureVideoSampleMessage(speakerName: "Sam Rivera", text: "Sam Rivera 6:02 PM\nNice, I'll bring the snacks.", isFromUser: false),
+        CaptureVideoSampleMessage(speakerName: "Nora", text: "Let's meet at 2 pm near the lake house.", isFromUser: false),
+    ]
+    let comparison = compareChatReadingCase(
+        readings: [comparisonTestReading(fully: [0], partly: [1], passedTexts: ["Sam Rivera 6:02 PM", "Nice, I'll bring the snacks.", "Let's meet at 2 pm", "12", "2"])],
+        sample: comparisonTestSample(messages: messages, nonMessageTexts: ["👍 2", "🎉 3"])
+    )
+
+    #expect(comparison.splitMessageTexts == [messages[0].text])
+    #expect(comparison.missingMessageTexts.isEmpty)
+    #expect(comparison.cutMessageTexts == [messages[1].text])
+    #expect(comparison.nonMessageTextLines.isEmpty)
 }
 
 /// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと
