@@ -42557,8 +42557,8 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-japanese.mp4",
@@ -42783,8 +42783,8 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-spanish.mp4",
