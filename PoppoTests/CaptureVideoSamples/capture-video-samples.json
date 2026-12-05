@@ -2980,8 +2980,7 @@
         ]
       }
     ],
-    "knownIssues": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-dark-japanese.mp4",
@@ -14820,8 +14819,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-japanese.mp4",
@@ -17827,8 +17825,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-spanish.mp4",
@@ -20841,9 +20838,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-french.mp4",
@@ -23865,9 +23860,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-english.mp4",
@@ -39237,7 +39230,8 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・1 つの発言が分かれて渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "キーボードを出した画面で、キーボードの「return」のキーの文字が、発言の並ぶ範囲の下端 (画像の高さの 0.9) より上にあり、一番下の発言の後ろに発言として渡る (発言でない文の行に数えられる)。下端の帯の位置は入力欄だけの画面の見積もりで、キーボードが出ている画面の高さは見ていない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-dark-english.mp4",
@@ -40591,7 +40585,8 @@
         ]
       }
     ],
-    "knownIssuesWithIdealLines": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssuesWithIdealLines": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssues": "一番下の発言のすぐ下に出る入力中の知らせ (「Aiko Brandt is typing...」) が、本物の Vision の読み取りで一番下の発言と同じ発言にまとめられ、発言でない文の行に数えられる。同じ読み取りで、発言の一部だけが渡った発言にも数えられる。知らせは発言の並ぶ範囲の下端の帯の上にあり、位置では一番下の発言の続きと見分けられない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-english.mp4",
@@ -45676,8 +45671,7 @@
           }
         ]
       }
-    ],
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-draft-thread-light-english.mp4",
@@ -45988,9 +45982,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-draft-bubble-green-english.mp4",
@@ -46999,9 +46991,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-chat-list-english.mp4",
@@ -52686,7 +52676,8 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
+    "knownIssuesWithIdealLines": "キーボードを出した画面で、キーボードの「return」のキーの文字が、発言の並ぶ範囲の下端 (画像の高さの 0.9) より上にあり、一番下の発言の後ろに発言として渡る (発言でない文の行に数えられる)。下端の帯の位置は入力欄だけの画面の見積もりで、キーボードが出ている画面の高さは見ていない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-light-english.mp4",
@@ -64438,11 +64429,11 @@
           6,
           7,
           8,
-          9
+          9,
+          10
         ],
         "partlyShownMessageIndices": [
-          1,
-          10
+          1
         ]
       },
       {
@@ -64455,11 +64446,11 @@
           6,
           7,
           8,
-          9
+          9,
+          10
         ],
         "partlyShownMessageIndices": [
-          1,
-          10
+          1
         ]
       },
       {
@@ -64472,11 +64463,11 @@
           6,
           7,
           8,
-          9
+          9,
+          10
         ],
         "partlyShownMessageIndices": [
-          1,
-          10
+          1
         ],
         "idealLines": [
           {
@@ -64669,7 +64660,7 @@
             "height": 0.0161
           },
           {
-            "text": "Thanks, will reply to them this afternoon.",
+            "text": "Thanks, I will reply to them this afternoon.",
             "x": 0.1514,
             "y": 0.8706,
             "width": 0.7666,
@@ -64694,11 +64685,11 @@
           6,
           7,
           8,
-          9
+          9,
+          10
         ],
         "partlyShownMessageIndices": [
-          1,
-          10
+          1
         ]
       },
       {
