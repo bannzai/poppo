@@ -95,9 +95,11 @@ private func comparablePassedText(passedText: String, nonMessageTexts: [String])
 func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureVideoSample) -> ChatReadingCaseComparison {
     let nonMessageTexts = sample.nonMessageTexts ?? []
     let comparableMessageTexts = sample.messages.map { comparableText(text: $0.text) }
-    /// 原文 (passedText) に、発言 (messageIndex) の全体が入っているか
+    /// 原文 (passedText) に、発言 (messageIndex) の全体が入っているか。発言でない文を除く前と除いた後のどちらかに入っていれば入っているとみなす
+    /// (引用の文が前の発言と同じ文の時、除いた後だけで見ると、その発言を渡した原文まで渡らなかったと数えるため)
     func containsWhole(passedText: String, messageIndex: Int) -> Bool {
-        comparablePassedText(passedText: passedText, nonMessageTexts: nonMessageTexts).contains(comparableMessageTexts[messageIndex])
+        comparableText(text: passedText).contains(comparableMessageTexts[messageIndex])
+            || comparablePassedText(passedText: passedText, nonMessageTexts: nonMessageTexts).contains(comparableMessageTexts[messageIndex])
     }
     /// 原文 (passedText) の行のうち、発言でない文を除いて 4 文字以上残り、発言 (messageIndex) の一部になっているものがあるか。
     /// 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため。
@@ -110,8 +112,12 @@ func compareChatReadingCase(readings: [ChatReadingCaseReading], sample: CaptureV
             return part.count >= 4 && comparableMessageTexts[messageIndex].contains(part) && !wholeMessageTexts.contains { $0.contains(part) }
         }
     }
-    /// 原文の行 (line) が発言でない文の行か。発言でない文を含む行と、発言でない文を除いて 4 文字以上残り、どの発言の一部でもない行
+    /// 原文の行 (line) が発言でない文の行か。行の全体がどれかの発言の一部の行は数えない (引用の文が前の発言と同じ文の時に、その発言の行を数えないため)。
+    /// それ以外で、発言でない文を含む行と、発言でない文を除いて 4 文字以上残り、どの発言の一部でもない行
     func isNonMessageLine(line: String) -> Bool {
+        guard !comparableMessageTexts.contains(where: { $0.contains(comparableText(text: line)) }) else {
+            return false
+        }
         let part = comparableText(text: removingNonMessageTexts(line: line, nonMessageTexts: nonMessageTexts))
         return containsNonMessageText(line: line, nonMessageTexts: nonMessageTexts) || (part.count >= 4 && !comparableMessageTexts.contains { $0.contains(part) })
     }
@@ -393,6 +399,23 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
 
     #expect(comparison.missingMessageTexts.isEmpty)
     #expect(comparison.nonMessageTextLines == ["Nora: Did you see it?", "Sure, I heard their bread is great. (EDITED)"])
+}
+
+/// 引用の文が前の発言と同じ文の時 (吹き出しの画面で前の発言を引用した時)、その発言の全体だけを渡した原文は、渡らなかった発言にも発言でない文の行にも数えないこと。
+/// 引用を含む吹き出しの原文は、引用を除いて全体が入っていれば渡らなかった発言に数えないこと (Codex のレビューの指摘で足したテスト)
+@Test func chatReadingCaseComparisonKeepsMessageEqualToQuote() {
+    let comparison = compareChatReadingCase(
+        readings: [
+            comparisonTestReading(
+                fully: [1, 2],
+                passedTexts: [comparisonTestMessages[1].text, "\(comparisonTestMessages[1].text)\n\(comparisonTestMessages[2].text)"]
+            )
+        ],
+        sample: comparisonTestSample(nonMessageTexts: [comparisonTestMessages[1].text])
+    )
+
+    #expect(comparison.missingMessageTexts.isEmpty)
+    #expect(comparison.nonMessageTextLines.isEmpty)
 }
 
 /// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと
