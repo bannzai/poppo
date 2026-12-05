@@ -2,6 +2,7 @@
 import AVFoundation
 import CoreMedia
 import Foundation
+import ImageIO
 import Testing
 
 @testable import Poppo
@@ -11,6 +12,15 @@ private nonisolated final class ProbeBundleLocator {}
 
 @Test(.timeLimit(.minutes(20)))
 func probeDumpScrollVideos() async throws {
+    for name in ["bubble-blue-english", "bubble-green-japanese", "bubble-time-inside-french", "thread-dark-spanish", "thread-light-english", "thread-light-japanese"] {
+        let url = try #require(Bundle(for: ProbeBundleLocator.self).url(forResource: "chat-screen-sample-\(name).png", withExtension: nil))
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let lines = try await recognizeTextLines(image: image)
+        let data = try JSONSerialization.data(withJSONObject: ["name": "static-" + name, "frames": [["t": 0.0, "lines": lines.map { ["text": $0.text, "x": $0.boundingBox.minX, "y": $0.boundingBox.minY, "w": $0.boundingBox.width, "h": $0.boundingBox.height] }]]])
+        print("[probe-dump] \(data.base64EncodedString())")
+    }
+    if ProcessInfo.processInfo.environment["PROBE_STATIC_ONLY"] == nil { return }
     let bundle = Bundle(for: ProbeBundleLocator.self)
     let names = [
         "thread-dark-english", "thread-dark-japanese", "thread-dark-spanish", "thread-dark-french",
