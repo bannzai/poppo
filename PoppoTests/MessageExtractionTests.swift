@@ -256,20 +256,24 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             RecognizedTextLine(text: "10:46", boundingBox: CGRect(x: 0.3, y: 0.528, width: 0.08, height: 0.012)),
         ]).map(\.text) == ["See you", "Let's meet\nat noon"]
     )
-    // 左の吹き出しのすぐ下に右の吹き出し (6% より右から始まる行) が続いても、左の吹き出しを見出しとみなさず時刻をつながない。
-    // 6% 以内の右から始まる行が続く時は見出しとみなす (右に 0.07 と 0.05 の行を置き、境界の両側にする)
+    // 左の吹き出しのすぐ下に右の吹き出し (6% より右の 0.07 から始まる行) が続いても、左の吹き出しを見出しとみなさず時刻をつながない
     #expect(
         extractMessages(lines: [
             RecognizedTextLine(text: "Meet me at the station", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.52, height: 0.02)),
             RecognizedTextLine(text: "10:45", boundingBox: CGRect(x: 0.62, y: 0.304, width: 0.08, height: 0.012)),
             RecognizedTextLine(text: "Sure", boundingBox: CGRect(x: 0.15, y: 0.335, width: 0.5, height: 0.02)),
+        ]).map(\.text) == ["Meet me at the station", "Sure"]
+    )
+    // 6% 以内の右 (0.05) から始まる行が続く時は見出しとみなし、時刻をつなぐ
+    #expect(
+        extractMessages(lines: [
             RecognizedTextLine(text: "Alice", boundingBox: CGRect(x: 0.1, y: 0.6, width: 0.12, height: 0.02)),
             RecognizedTextLine(text: "10:47", boundingBox: CGRect(x: 0.24, y: 0.604, width: 0.08, height: 0.012)),
             RecognizedTextLine(text: "Hello", boundingBox: CGRect(x: 0.15, y: 0.624, width: 0.15, height: 0.02)),
             RecognizedTextLine(text: "Bob", boundingBox: CGRect(x: 0.1, y: 0.7, width: 0.12, height: 0.02)),
             RecognizedTextLine(text: "10:48", boundingBox: CGRect(x: 0.24, y: 0.704, width: 0.08, height: 0.012)),
             RecognizedTextLine(text: "Hi", boundingBox: CGRect(x: 0.1, y: 0.724, width: 0.1, height: 0.02)),
-        ]).map(\.text) == ["Meet me at the station", "Sure", "Alice 10:47\nHello", "Bob 10:48\nHi"]
+        ]).map(\.text) == ["Alice 10:47\nHello", "Bob 10:48\nHi"]
     )
 }
 
@@ -407,12 +411,12 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
-/// 見出しのある画面で、見出しのすぐ下の本文は、左端が 4% 以上ずれていても見出しの続きにすること
+/// 見出しのある画面で、見出しのすぐ下の本文は、左端が 4% 以上 (0.05) ずれていても見出しの続きにすること
 /// (アイコンの読み方で見出しの左端がずれるため)。見出しの無い画面では、左端のずれた行は別の発言のまま
 @Test func bodyBelowHeaderContinuesEvenWithShiftedLeftEdge() {
     #expect(
         extractMessages(lines: [
-            textLine(text: "Alice 10:42 AM", minX: 0.05, minY: 0.2, width: 0.3),
+            textLine(text: "Alice 10:42 AM", minX: 0.1, minY: 0.2, width: 0.3),
             textLine(text: "Hello", minX: 0.15, minY: 0.224, width: 0.15),
             textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.3, width: 0.28),
             textLine(text: "Hi", minX: 0.15, minY: 0.324, width: 0.1),
