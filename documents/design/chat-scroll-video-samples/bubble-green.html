@@ -7,12 +7,15 @@
 <link rel="stylesheet" href="../chat-screen-samples/common.css">
 <link rel="stylesheet" href="scroll-sample.css">
 <style>
+  :root { --overlay-background: #8cabd9; --overlay-color: #2c3f5c; }
   body { background: #8cabd9; color: #111; }
   .messages { padding: 10px 12px; gap: 12px; }
   .row { display: flex; align-items: flex-end; gap: 6px; }
   .row.user { flex-direction: row-reverse; }
   .avatar { width: 34px; height: 34px; border-radius: 17px; background: #f4c7a1; align-self: flex-start; flex: none; }
-  .bubble { max-width: 250px; padding: 8px 12px; border-radius: 18px; font-size: 16px; line-height: 21px; background: #fff; }
+  .column { display: flex; flex-direction: column; max-width: 250px; }
+  .sender { font-size: 12px; color: #2c3f5c; margin: 0 0 2px 4px; }
+  .bubble { padding: 8px 12px; border-radius: 18px; font-size: 16px; line-height: 21px; background: #fff; }
   .row.user .bubble { background: #8de055; }
   .time { font-size: 11px; line-height: 14px; color: #2c3f5c; text-align: right; }
   .row:not(.user) .time { text-align: left; }
@@ -21,18 +24,22 @@
   .input .field { background: #f1f1f4; color: #9a9aa0; }
 </style>
 <script src="conversations.js"></script>
+<script src="case-conversations.js"></script>
 <script src="scroll-sample.js"></script>
 </head>
 <body>
 <script>
-  const language = new URLSearchParams(location.hash.slice(1)).get("lang");
-  const conversation = directConversations[language];
+  const language = sampleParameters.get("lang");
+  const conversation = conversationOfVariant(directConversations[language], "direct", language, sampleParameters.get("conversation") ?? "base");
   const labels = screenLabels[language];
   renderScrollSample({
     title: conversation.partner,
     placeholder: "Aa",
     items: conversation.items,
-    renderItem: (item, index, messages) => renderBubbleItem({ item, messages, conversation, labels }),
+    typingName: conversation.partner,
+    caseLabels: caseLabels[language],
+    renderItem: (item, index, messages) =>
+      renderBubbleItem({ item, messages, speakerName: conversation.partner, showsSpeakerName: false, labels, caseLabels: caseLabels[language] }),
   });
 </script>
 </body>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>chat-list</title>
+<!-- チャットアプリのトークの一覧に似せた画面 (英語)。相手の名前・最後の発言の一部・時刻が並ぶ。発言を読む画面ではないため、翻訳に渡すものは無いのが正解 -->
+<link rel="stylesheet" href="../chat-screen-samples/common.css">
+<style>
+  body { background: #fff; color: #111; }
+  .header { height: 52px; padding: 6px 16px; font-size: 30px; font-weight: 700; flex: none; }
+  .search { margin: 0 16px 8px; height: 36px; border-radius: 10px; background: #eeeef0; color: #8a8a8e; display: flex; align-items: center; padding: 0 10px; flex: none; }
+  .chat { display: flex; padding: 10px 16px; gap: 12px; border-bottom: 1px solid #eee; }
+  .chat .avatar { width: 52px; height: 52px; border-radius: 26px; flex: none; }
+  .chat .main { flex: 1; min-width: 0; }
+  .chat .top { display: flex; justify-content: space-between; }
+  .chat .name { font-weight: 600; }
+  .chat .when { font-size: 13px; color: #8a8a8e; }
+  .chat .preview { font-size: 15px; color: #6b6b70; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs { margin-top: auto; height: 83px; border-top: 1px solid #ddd; display: flex; justify-content: space-around; padding-top: 10px; font-size: 11px; color: #8a8a8e; flex: none; }
+</style>
+<script src="scroll-sample.js"></script>
+</head>
+<body>
+<script>
+  // 会話も名前も作ったもので、実在の人・実在の会話ではない。最後の発言の一部は、画面の幅で切れずに全体が映る長さにする
+  // (切れて「…」になると、文字の行の正解 (textLines) に映っていない文字まで入るため)
+  const chats = [
+    ["Nora Whitfield", "Oh, it might rain, so bring an umbrella.", "9:18 AM", "#f4c7a1"],
+    ["lake-trip", "Jonas: Thanks! I'll send the map tonight.", "Yesterday", "#3ba55d"],
+    ["Mika Torres", "Can you review the mockups?", "Yesterday", "#eb459e"],
+    ["Book club", "Next month: a mystery novel.", "Tuesday", "#4a90d9"],
+    ["Grandma", "Thank you for the flowers, they are lovely!", "Monday", "#f0b232"],
+    ["Running team", "Sunday's run starts at seven by the river.", "12/1/26", "#9b59b6"],
+  ];
+  const status = element("div", "status");
+  status.append(element("span", "", "9:41"), element("span", "", "5G"));
+  document.body.append(status, element("div", "header", "Chats"), element("div", "search", "Search"));
+  chats.forEach(([name, preview, when, color]) => {
+    const chat = element("div", "chat");
+    const avatar = element("div", "avatar");
+    avatar.style.background = color;
+    const main = element("div", "main");
+    const top = element("div", "top");
+    top.append(element("span", "name", name), element("span", "when", when));
+    main.append(top, element("div", "preview", preview));
+    chat.append(avatar, main);
+    document.body.append(chat);
+  });
+  const tabs = element("div", "tabs");
+  ["Chats", "Calls", "Contacts", "Settings"].forEach((tab) => tabs.append(element("span", "", tab)));
+  document.body.append(tabs);
+  if (sampleParameters.get("dump") === "1") appendJSONScript("lines", textLines());
+</script>
+</body>
+</html>
