@@ -115,21 +115,29 @@ private func comparableText(text: String) -> String {
     text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).filter { !$0.isWhitespace }
 }
 
-/// 原文の行 (line) が、発言でない文 (nonMessageTexts) を含むかを返す。
+/// 原文の行を空白で区切った語 (word) が、空白を含まない発言でない文 (nonMessageText) と、読み取りの揺れをそろえた形で一致するか
+private func isNonMessageWord(word: Substring, nonMessageText: String) -> Bool {
+    !nonMessageText.contains(" ") && comparableText(text: String(word)) == comparableText(text: nonMessageText)
+}
+
+/// 原文の行 (line) が、発言でない文 (nonMessageTexts) を含むかを返す。どれも読み取りの揺れをそろえた形 (comparableText) で比べる。
 /// 空白を含む文 (「3 respuestas」等) は行の一部に含まれれば、空白を含まない文 (Read・既読・Lu 等) は行を空白で区切った語と一致すれば含むとみなす
 /// (「Read」が「bread」の一部に一致したものを数えないため)
 private func containsNonMessageText(line: String, nonMessageTexts: [String]) -> Bool {
     nonMessageTexts.contains { nonMessageText in
         nonMessageText.contains(" ")
             ? comparableText(text: line).contains(comparableText(text: nonMessageText))
-            : line.split(separator: " ").contains { $0 == nonMessageText }
+            : line.split(separator: " ").contains { isNonMessageWord(word: $0, nonMessageText: nonMessageText) }
     }
 }
 
-/// 原文の行 (line) から、発言でない文 (nonMessageTexts) を取り除いて返す。既読のように発言の行につながって読まれた文を除いて、発言の一部かを見るため
+/// 原文の行 (line) から、発言でない文 (nonMessageTexts) を取り除いて返す。既読のように発言の行につながって読まれた文を除いて、発言の一部かを見るため。
+/// 語の境界と照合の仕方は containsNonMessageText と同じで、大文字と小文字・アクセント記号・全角と半角の違いを無視する
 private func removingNonMessageTexts(line: String, nonMessageTexts: [String]) -> String {
-    nonMessageTexts.filter { $0.contains(" ") }.reduce(line.split(separator: " ").filter { !nonMessageTexts.contains(String($0)) }.joined(separator: " ")) {
-        $0.replacingOccurrences(of: $1, with: "")
+    nonMessageTexts.filter { $0.contains(" ") }.reduce(
+        line.split(separator: " ").filter { word in !nonMessageTexts.contains { isNonMessageWord(word: word, nonMessageText: $0) } }.joined(separator: " ")
+    ) {
+        $0.replacingOccurrences(of: $1, with: "", options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
     }
 }
 
@@ -305,6 +313,19 @@ private let comparisonTestMessages = [
             sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["3 replies"])
         ).splitMessageTexts == [comparisonTestMessages[1].text]
     )
+}
+
+/// 発言でない文がアクセント記号を落として・大文字と小文字を変えて読まれた時も (Leído を Leido、Read を READ)、発言でない文として数え、
+/// 取り除いて分かれた発言として返すこと
+@Test func scrollCaptureVideoComparisonMatchesNonMessageTextsWithRecognitionVariations() {
+    let comparison = compareScrollCaptureVideoReplay(
+        translatedMessageTexts: [["Sure, I heard their", "Leido bread is great.", "I saw a long line there on", "READ Monday."]],
+        sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["Leído", "Read"])
+    )
+
+    #expect(comparison.nonMessageTextLines == ["Leido bread is great.", "READ Monday."])
+    #expect(comparison.splitMessageTexts == [comparisonTestMessages[1].text, comparisonTestMessages[2].text])
+    #expect(comparison.cutMessageTexts.isEmpty)
 }
 
 /// 発言した人の違う 2 つ以上の発言の全体が入った原文を、つながって渡った原文として返すこと。同じ人の 2 つの発言が入った原文は返さないこと
