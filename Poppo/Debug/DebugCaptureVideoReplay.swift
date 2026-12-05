@@ -191,7 +191,8 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
         diagnosticsFileURL: nil,
         now: { clock.now },
         recognizeTextLines: { image in
-            // controller は映像を画像にしてすぐに文字を読むため、最後に画像にした映像が読んでいる映像
+            // controller は映像を画像にしてすぐに文字を読むため、最後に画像にした映像が読んでいる映像。
+            // 画像にした映像が無いのに文字を読むことは今の controller では無い。もし起きた時は、時計 (最後に渡した映像の時刻) を読んだ映像の時刻の見当にする
             recorder.readingFrameSeconds.append((source.lastImageFrameDate ?? clock.now).timeIntervalSinceReferenceDate)
             return try await recognizeTextLines(image: image)
         },
@@ -202,7 +203,8 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
                 return texts.map { replyText in debugChatScreenReplySuggestions.first { $0.text == replyText }?.meaning ?? replyText }
             }
             recorder.translatedMessageTexts.append(texts)
-            // 翻訳は、その読み取りで文字を読んだすぐ後に呼ばれるため、最後に文字を読んだ映像の時刻がこの原文の映像の時刻
+            // 翻訳は、その読み取りで文字を読んだすぐ後に呼ばれるため、最後に文字を読んだ映像の時刻がこの原文の映像の時刻。
+            // 文字を読む前に翻訳が呼ばれることは今の controller では無い。もし起きた時は、時計 (最後に渡した映像の時刻) を見当にする
             recorder.translatedFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
             return texts.map { debugChatScreenTranslatedText(originalText: $0) }
         },
