@@ -31,9 +31,15 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
         timeLines: keptLines.filter { isTimeOnly(text: $0.text) }
     )
     .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
-    /// 行が名前と時刻の見出しか (時刻で終わり、すぐ下に本文が続く)
-    func isHeaderLine(line: RecognizedTextLine) -> Bool {
+    /// 行が見出しの候補か (時刻で終わり、すぐ下に本文が続く)
+    func isHeaderCandidate(line: RecognizedTextLine) -> Bool {
         isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
+    }
+    /// 行が名前と時刻の見出しか。見出しの候補のうち、すぐ上に別の候補が無い行 (見出しのすぐ下に見出しは来ないため、
+    /// 本文の 1 行目が時刻で終わって折り返した行「Let's meet at 10:45」を見出しとみなさない)
+    func isHeaderLine(line: RecognizedTextLine) -> Bool {
+        isHeaderCandidate(line: line)
+            && !rowLines.contains { $0.boundingBox != line.boundingBox && isHeaderCandidate(line: $0) && hasLineBelow(line: $0, lines: [line]) }
     }
     // 2: 見出しが 1 つだけの画面は、吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) と見分けられないため、
     // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る

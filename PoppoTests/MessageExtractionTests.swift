@@ -392,6 +392,19 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
+/// 見出しのある画面で、見出しのすぐ下の本文の 1 行目が時刻で終わって折り返していても、見出しとみなさず同じ発言にすること
+@Test func firstBodyLineEndingWithTimeIsNotHeaderInHeadedChat() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Let's meet at 10:45", minX: 0.15, minY: 0.224, width: 0.3),
+            textLine(text: "near the gate", minX: 0.15, minY: 0.248, width: 0.3),
+            textLine(text: "Bob 10:50 AM", minX: 0.15, minY: 0.4, width: 0.3),
+            textLine(text: "Sure", minX: 0.15, minY: 0.424, width: 0.1),
+        ]).map(\.text) == ["Alice 10:42 AM\nLet's meet at 10:45\nnear the gate", "Bob 10:50 AM\nSure"]
+    )
+}
+
 /// 見出しのある画面で、見出しのすぐ下の本文は、左端が 4% 以上ずれていても見出しの続きにすること
 /// (アイコンの読み方で見出しの左端がずれるため)。見出しの無い画面では、左端のずれた行は別の発言のまま
 @Test func bodyBelowHeaderContinuesEvenWithShiftedLeftEdge() {
