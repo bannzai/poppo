@@ -132,12 +132,18 @@ private func containsNonMessageText(line: String, nonMessageTexts: [String]) -> 
 }
 
 /// 原文の行 (line) から、発言でない文 (nonMessageTexts) を取り除いて返す。既読のように発言の行につながって読まれた文を除いて、発言の一部かを見るため。
-/// 語の境界と照合の仕方は containsNonMessageText と同じで、大文字と小文字・アクセント記号・全角と半角の違いを無視する
+/// 語の境界と照合の仕方は containsNonMessageText と同じで、大文字と小文字・アクセント記号・全角と半角の違いを無視し、空白を含む文は空白の有無も無視する
+/// (「3 replies」が「3replies」と読まれても取り除くため)。返す文は大文字と小文字・アクセント記号・全角と半角をそろえた形で、comparableText に通して使う
 private func removingNonMessageTexts(line: String, nonMessageTexts: [String]) -> String {
     nonMessageTexts.filter { $0.contains(" ") }.reduce(
         line.split(separator: " ").filter { word in !nonMessageTexts.contains { isNonMessageWord(word: word, nonMessageText: $0) } }.joined(separator: " ")
-    ) {
-        $0.replacingOccurrences(of: $1, with: "", options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    ) { text, nonMessageText in
+        text.replacingOccurrences(
+            of: comparableText(text: nonMessageText).map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s*"),
+            with: "",
+            options: .regularExpression
+        )
     }
 }
 
@@ -305,11 +311,18 @@ private let comparisonTestMessages = [
     )
 }
 
-/// 空白を含む発言でない文 (3 replies) が発言の行につながって渡った時も、取り除いて分かれた発言として返し、切れた発言として返さないこと
+/// 空白を含む発言でない文 (3 replies) が発言の行につながって渡った時も (空白を落として読まれた時も)、取り除いて分かれた発言として返し、切れた発言として返さないこと
 @Test func scrollCaptureVideoComparisonRemovesNonMessageTextsWithSpacesFromParts() {
     #expect(
         compareScrollCaptureVideoReplay(
             translatedMessageTexts: [["Sure, I heard their", "3 replies bread is great."]],
+            sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["3 replies"])
+        ).splitMessageTexts == [comparisonTestMessages[1].text]
+    )
+    // 空白を落として読まれた時も取り除くこと
+    #expect(
+        compareScrollCaptureVideoReplay(
+            translatedMessageTexts: [["Sure, I heard their", "3replies bread is great."]],
             sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["3 replies"])
         ).splitMessageTexts == [comparisonTestMessages[1].text]
     )
