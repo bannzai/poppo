@@ -1,6 +1,6 @@
 # チャットの画面の画像の見本
 
-読み取りの処理 (`Poppo/ChatReading/TextRecognition.swift` の `recognizeTextLines(image:)` と `Poppo/ChatReading/MessageExtraction.swift` の `extractMessages(lines:)`) を、チャットアプリの画面の画像で確かめるための見本の置き場。`PoppoTests/ChatScreenSampleTests.swift` が、ここの画像を 1 枚ずつ読ませ、抜き出した発言が記録と一致することを `make test` (PR の CI) で確かめる。
+読み取りの処理 (`Poppo/ChatReading/TextRecognition.swift` の `recognizeTextLines(image:)` と `Poppo/ChatReading/MessageExtraction.swift` の `extractMessages(lines:)`) を、チャットアプリの画面の画像で確かめるための見本の置き場。`PoppoTests/ChatScreenSampleTests.swift` が、ここの画像を 1 枚ずつ読ませ、抜き出した発言が記録と一致することを `make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。
 
 ## 記録
 

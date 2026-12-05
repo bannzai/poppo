@@ -2,7 +2,7 @@
 
 画面の取り込み (ScreenCaptureKit) の代わりに、チャットの画面を録画した動画を、取り込みの後段 (`Poppo/ScreenCapture/ScreenCaptureController.swift` の映像の間引き・画素の比較・キーボードの判定・`Poppo/ChatReading/` の読み取りと発言の抜き出し) に流し、翻訳に回る文言を確かめるための見本の置き場。simulator では取り込みが始まらないため (AGENTS.md「simulator で確かめられないこと」)、取り込みの代わりに録画を流す。
 
-`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (PR の CI) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。
+`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。
 
 - 画面の正解の発言 (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScreenMessages`) が、すべて翻訳に渡されること
 - 翻訳に渡された原文に、Poppo のキーボードに出ていた文 (訳文・返信案の文・返信案の意味) が入らないこと
@@ -27,68 +27,79 @@
 
 `simtunnel record --mp4` は simulator の画面の JPEG を並べて mp4 にするため、実機の取り込みの映像と、画質・解像度・映像の間隔が違う。controller は前に画像にしてから 2 秒経つまで映像を見送るため、録画の映像の時刻 (`ffprobe` で確かめる) が実際の時間とずれていると、読む映像の数が実機と変わる。
 
-## チャットをスクロールする録画
+## 試すケース
 
-ファイル名が `capture-video-scroll-<画面の形>-<言語>.mp4` の録画は、作った会話をチャットアプリの画面に似せて描き、スクロールと新しい発言の動きを付けた動画 ( https://github.com/bannzai/poppo/issues/105 )。画面の形は 3 つ (`thread-dark`: Discord 風の、全員の発言が左に並ぶ暗い画面、`thread-light`: Slack 風の、全員の発言が左に並ぶ明るい画面、`bubble-green`: LINE 風の、吹き出しが左右に並び、時刻と既読が付く画面) で、それぞれに英語・日本語・スペイン語・フランス語の会話がある。会話も名前も作ったもので、実在の人・実在の会話ではない。
+ファイル名が `capture-video-scroll-` か `capture-video-case-` で始まる録画は、作った会話をチャットアプリの画面に似せて描き、動き (スクロール・新しい発言・知らせ) を付けた動画 ( https://github.com/bannzai/poppo/issues/105 )。会話も名前も作ったもので、実在の人・実在の会話ではない。止まった 1 枚の画面のケースも、取り込みと同じ経路で流すため 1 枚だけの動画にしてある。
 
-`PoppoTests/CaptureVideoReplayTests.swift` の `scrollCaptureVideoPassesShownMessagesToTranslation` が、録画ごとに `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` で流し、翻訳に渡された原文を記録の正解と比べる。
+どのケースを作るかは `documents/design/chat-scroll-video-samples/render.py` の `CASES` が正で、軸は次のとおり。
+
+| 軸 | ケース (ファイル名の `<形>` は `thread-dark`: Discord 風・`thread-light`: Slack 風・`bubble-green`: LINE 風) |
+| --- | --- |
+| スクロールと新しい発言 | `scroll-<形>-<言語>` (形 3 つ × 英語・日本語・スペイン語・フランス語)。12.3 秒: 一番下 → 会話の先頭までスクロール → 一番下へ戻る → 新しい発言が足される |
+| 発言の間の要素 | `case-rich-<形>-<言語>`: 参加・取り消しの知らせ、未読の区切り、引用、リンクの見出し、編集済みの印、絵文字だけの発言、長い発言 |
+| グループの吹き出し | `case-group-bubble-group-<言語>`: 相手の吹き出しの上に名前が出る |
+| 大きな文字 | `case-large-text-<形>-english`: 発言の並ぶ範囲を 1.35 倍 |
+| 入力欄の文 | `case-draft-<形>-english`: 書きかけの文。`case-inserted-reply-bubble-green-japanese`: 返信案をタップして入れた直後 |
+| 通知のバナー | `case-banner-thread-light-english`: 別のチャットの通知が上に出ている |
+| チャットでない画面 | `case-chat-list-english` (トークの一覧)・`case-home-english` (ホーム画面)。翻訳に渡すものは無いのが正解 |
+| キーボード | `case-keyboard-scroll-<形>-english` と `bubble-green` の日本語: キーボードを出して発言の並ぶ範囲が狭い画面でスクロールする |
+| 続けて届く発言 | `case-burst-<形>-english`: 2 秒の間に 3 つの発言が届き、入力中の知らせが出る |
+| 上へ戻っている間の新しい発言 | `case-pill-<形>-english`: 新しい発言の知らせが出て、その後に下へスクロールする |
+| 止まった画面の端で切れる発言 | `case-midway-<形>-english`: 何行にも折り返す発言が、止まった画面の上端と下端で切れる |
+
+`PoppoTests/ChatReadingCaseTests.swift` の 2 つのテストが、ケースごとに確かめる。
+
+- `chatReadingCaseVideoPassesShownMessagesToTranslation`: 録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` で流し (文字の読み取りは本物の Vision)、読み取りごとに、翻訳に渡された原文をその映像の正解と比べる
+- `chatReadingCaseIdealLinesPassShownMessages`: 読む時刻の見当の映像ごとに、文字の行の正解 (`idealLines`。文字の読み取りが正しく読めた時に返す行) を `extractMessages(lines:)` に渡し、同じように比べる。本物の Vision で外れたケースがこちらでも外れるなら、外れの原因は発言の抜き出しの決まりにある (この画面の配置では、文字の読み取りの精度によらず外れる。本物のアプリの配置で同じに外れるかは確かめていない)。こちらで合って Vision で外れるなら、原因は文字の読み取り (実機の Vision で変わり得る) にある
 
 ### 作り方と録り直し
 
-`python3 documents/design/chat-scroll-video-samples/render.py` で、12 本の録画と `capture-video-samples.json` の記録をまとめて作り直す (前提: macOS の Google Chrome と ffmpeg。同じ HTML からは同じ名前のファイルを上書きするため、何度実行してもよい)。会話は `documents/design/chat-scroll-video-samples/conversations.js`、画面の形はそのディレクトリの HTML にある。
+`python3 documents/design/chat-scroll-video-samples/render.py [ケースの名前の一部 ...]` で、録画と `capture-video-samples.json` の記録を作り直す (引数を省くと全部。前提: macOS の Google Chrome と ffmpeg。同じ HTML からは同じ名前のファイルを上書きするため、何度実行してもよい。`CASES` から消したケースの記録と録画は、引数を省いた時に消える)。会話は `documents/design/chat-scroll-video-samples/conversations.js` と `case-conversations.js`、画面の形はそのディレクトリの HTML にある。
 
-`render.py` は、HTML を headless の Chrome で描いた絵 (上のバーと入力欄の絵と、発言の並ぶ範囲の中身を縦に全部描いた絵) を、ffmpeg で時刻ごとに位置を変えて切り出して重ね、mp4 にする。録画の中の動き (12.3 秒):
+`render.py` は、HTML を headless の Chrome で描いた絵 (上のバーと入力欄 (とキーボード) の絵と、発言の並ぶ範囲の中身を縦に全部描いた絵と、知らせの絵) を、ffmpeg で時刻ごとに位置を変えて切り出して重ね、mp4 にする。動きの時刻は `render.py` の `motion_plan` が正。controller は前に絵を読んでから 2 秒経った後に届いた映像を読むため、どの動きも、止まった位置が少なくとも 1 回読まれ、2 秒・4 秒のどれかがスクロールの途中か知らせの出ている間になるようにしてある。
 
-1. 0〜3.5 秒: 一番下を映して止まる
-2. 3.5〜4.5 秒: 会話の先頭まで上へスクロールして止まる
-3. 7.5〜8.5 秒: 一番下へ戻る
-4. 9.5 秒: 新しい発言が下に足されて、発言の並びが上へずれ、終わりまで止まる
-
-controller は前に絵を読んでから 2 秒経った後に届いた映像を読むため、0・2・4・6・8・10・12 秒の映像を読む。止まっている間を 2.5 秒以上にして、どの止まった位置も少なくとも 1 回読まれるようにし、4 秒と 8 秒をスクロールの途中にして、画面の端で発言が切れた映像も読まれるようにしてある。
-
-正解の記録は、HTML の発言と発言でない文の位置から `render.py` が作る (人が画像を見て書くのではない)。`knownIssues` だけは人が書き、作り直しても前の値を残す。
+正解の記録は、HTML の発言・発言でない文・文字の行の位置から `render.py` が作る (人が画像を見て書くのではない)。`knownIssues` と `knownIssuesWithIdealLines` だけは人が書き、作り直しても前の値を残す。
 
 ### Simulator で描いた画面の録画
 
-ファイル名が `capture-video-scroll-sim-<画面の形>-english.mp4` の 2 本は、HTML ではなく iOS の Simulator が描いた画面 (iOS の文字の形・大きさ) で同じ確かめをするための録画 ( https://github.com/bannzai/poppo/issues/107 )。画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ内容にし、テスト (`simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages`) が一致を確かめる。
+ファイル名が `capture-video-sim-scroll-<画面の形>-english.mp4` の 2 本は、HTML ではなく iOS の Simulator が描いた画面 (iOS の文字の形・大きさ) で同じ確かめをするための録画 ( https://github.com/bannzai/poppo/issues/107 )。記録に `checkpoints` があるため、上の 2 つのテストが試すケースと同じに比べる。`render.py` は作らず、全部を作り直す時も消さない。
 
-`simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず途中で切れたため (2026-12-05 の実測)、動画は止めた画面のスクリーンショットから作る:
+画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ内容 (見出し行を含めない本文だけ) にし、テスト `simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages` が一致を確かめる。発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。
+
+`simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず途中で切れたため (2026-12-05 の実測)、動画は止めた画面のスクリーンショットから作る。慣性で動いている間のぶれた映像は入らない:
 
 1. `.github/workflows/simulator-session.yml` で simtunnel のセッションを起動し、オンボーディングを飛ばして開発者メニューから上の画面を開く。オンボーディングと開発者メニューはアニメーションが続き、WDA の既定の設定ではアプリの idle を待つ操作が 60 秒止まって、セッションが WDA の無応答で終わる。先に `shouldWaitForQuiescence: false`・`waitForIdleTimeout: 0` の WDA のセッションを作って使う
 2. 一番上で撮り、1500ms で 150pt ゆっくり下へ動かして (勢いで流れないように) 撮り、一番下へ動かして撮り、150pt 上へ戻して撮る
 3. 撮った 4 枚を、0〜3.6 秒は一番上、3.6〜4.4 秒は下へ動かした位置、4.4〜7.6 秒は一番下、7.6〜8.4 秒は上へ戻した位置、8.4〜12.2 秒は一番上の順に 5 fps で並べ、ffmpeg (libx264、crf 28、yuv420p) で mp4 にする
-
-発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。そのため `partlyShownMessages` は空にする。
+4. `checkpoints` は 4 枚を macOS の Vision で読んだ行から作る。発言の文が、上のナビゲーションバーと下の入力欄の段の間 (画像の高さの 0.135〜0.9) に映る行で全部そろう発言を全体が映る発言、一部だけが読める発言を一部だけが映る発言にする。`idealLines` は 2 秒ごとの映像に、読んだ行をそのまま置き、読み違えた文字 (バーの下にぼけて重なった行・保存のボタン) だけを正しい文に直す
 
 ### 実機の取り込みの映像との違い
-
-HTML で描いた 12 本の値。Simulator で描いた 2 本は、解像度が 1206×2622 (iPhone 17 の Simulator の画面のまま)、描き方が iOS の文字と部品で、スクロールは止めた画面だけを並べている (上の「Simulator で描いた画面の録画」)。
 
 - 映像の間隔: 5 fps (0.2 秒ごと)。実機の取り込みの映像の間隔は確かめていない。controller が読むのは 2 秒ごとの映像なので、読む映像の時刻は変わらない
 - 解像度: 1178×2556。iPhone 17 の画面 (1179×2556) から右端の 1px を落とした (H.264 の yuv420p は幅が偶数でないと書き出せないため)
 - 画質: H.264 (crf 28) で圧縮してあり、文字の輪郭に圧縮のにじみがある。実機の取り込みの映像は圧縮されていない画素で届く
-- 描き方: Chrome で描いた HTML で、本物のチャットアプリの画面ではない。文字の形 (フォント)・余白・色は似せただけ
+- 描き方: Chrome で描いた HTML で、本物のチャットアプリ・本物のキーボード・本物のホーム画面ではない。文字の形 (フォント)・余白・色は似せただけ
 - スクロール: 位置を時刻の式で動かすだけで、慣性・はね返り・スクロールバーは無い
-
-1 本の大きさは約 160〜210 KB (2026-12-05 の作り直しの実測)。
 
 ### 記録の書き方
 
-- `messages`: 画面が止まっている 3 つの位置 (一番下・会話の先頭・新しい発言が足された後の一番下) のどれかで、全体が発言の並ぶ範囲に映る発言。画面の上から下の順。書き方は `PoppoTests/ChatScreenSamples/README.md`「記録」と同じ (名前と時刻の見出し行は発言の先頭に残す。同じ人が続けて書いた発言は見出しが付かず、本文だけ)。Simulator で描いた 2 本は、止まる位置が一番上と一番下の 2 つで、`messages` は画面に出す発言の一覧と同じ本文だけにする (見出し行を含めない。上の「Simulator で描いた画面の録画」)
-- `partlyShownMessages`: 録画のどこかで映るが、止まっている間に全体が映ることの無い発言 (画面の上端・下端で切れたままの発言)
-- `nonMessageTexts`: 止まっている間に全体が映る、発言でない文 (日付の区切り・既読・リアクション・返信の数)。同じ文は 1 つにする
-- `knownIssues`: 今の作りで正解と合わない内容。テストはこの録画の比べた結果を既知の不一致として扱い、合うようになった時に失敗して消し忘れを知らせる
+- `messages`: 録画のどこかで一部でも映る発言。会話の順。書き方は `PoppoTests/ChatScreenSamples/README.md`「記録」と同じ (名前と時刻の見出し行は発言の先頭に残す。同じ人が続けて書いた発言は見出しが付かず、本文だけ)。引用・リンクの見出し・編集済みの印は発言の文に入れない
+- `nonMessageTexts`: 録画のどこかで全体が映る、発言でない文 (日付や未読の区切り・既読・リアクション・返信の数・引用・リンクの見出し・編集済みの印・参加や取り消しの知らせ)。同じ文は 1 つにする
+- `checkpoints`: 映像 1 枚ごとの `fullyShownMessageIndices` (全体が映り、知らせに覆われていない発言) と `partlyShownMessageIndices` (端で切れた・知らせに覆われた発言)。どちらも `messages` の添字。読む時刻の見当 (0 秒から 2 秒ごとと最後の映像) には `idealLines` (文字の行の正解) も書く。文字の行は、文字を直接持つ要素ごとに見た目の 1 行を 1 行にしたもの (見出しの名前と時刻は 1 行、吹き出しと横の時刻は別の行)
+- `knownIssues` と `knownIssuesWithIdealLines`: 今の作りで正解と合わない内容 (本物の Vision の経路と、文字の行の正解の経路)。テストはその経路の比べた結果を既知の不一致として扱い、合うようになった時に失敗して消し忘れを知らせる
 
 ### 比べ方
 
-テストは、翻訳に渡された原文 (`translateTexts` に渡された文。読み取りごとの発言の文) を集め、次の 5 つを数える。どれも、空白と改行を除き、大文字と小文字・アクセント記号・全角と半角の違いを無くした形で比べる (文字の読み取りが折り返し・空白を変え、アクセント記号を落とす (「Inès」を「Ines」) ことがあるため。発言の抜き出しの外れと分けて数える)。
+読み取りごとに、翻訳に渡された原文 (`translateTexts` に渡された文) を、その映像の正解と比べて次の 5 つを数える。どれも、空白と改行を除き、大文字と小文字・アクセント記号・全角と半角の違いを無くした形で比べる (文字の読み取りが折り返し・空白を変え、アクセント記号を落とす (「Inès」を「Ines」) ことがあるため。発言の抜き出しの外れと分けて数える)。発言の全体が入っているかは、原文の行から発言でない文 (`nonMessageTexts`) を除いてから見る (編集済みの印や引用がつながって読まれても、発言が渡らなかったとは数えない。つながって読まれた行は「発言でない文が渡った」に数える)。
 
-- 正解の発言が渡らなかった: `messages` の文のうち、渡されたどの原文にも全体が含まれないもの
-- 発言でない文が渡った: 渡された原文の行のうち、`nonMessageTexts` の文を含むもの。空白を含まない文 (Read・既読・Lu 等) は、行を空白で区切った語と一致した時だけ数える (「Read」が「bread」の一部に一致したものを数えないため)。空白を含む文 (「3 replies」等) は行の一部に含まれれば数える
-- 画面の端で切れた発言が渡った: ある読み取りで、発言 (`messages` と `partlyShownMessages`) の一部だけが渡り、その読み取りの原文をつないでも全体にならなかったもの。発言の一部とみなすのは、発言でない文を除いて 4 文字以上残る行だけ (時刻・数字の短い行が、たまたま発言の一部に一致したものを数えないため)。同じ原文に全体が入っている別の発言の一部でもある行は数えない (同じ人が同じ時刻に書いた 2 つの発言は見出し行が同じため)。スクロールの途中で読んだ映像の、端で切れた発言はここに入る
-- 1 つの発言が分かれて渡った: ある読み取りで、発言の全体が 1 つの原文に入らず、複数の原文に分かれて渡ったもの (分かれた原文をつなぐと全体になる)
+- 正解の発言が渡らなかった: 読んだ時に全体が映っていた発言のうち、全体が 1 つの原文に入らず、分かれて渡ってもいないもの。翻訳へ進まなかった読み取り (発言が無い・前と同じ) では、前に翻訳した時に全体が映っていなかった発言 (キーボードに出ていない発言) を数える
+- 発言でない文が渡った: 渡された原文の行のうち、`nonMessageTexts` の文を含むものと、発言でない文を除いて 4 文字以上残りどの発言の一部でもないもの (キーボードのキー・入力欄の文・通知のバナー・トークの一覧の文・読み違えた行)。空白を含まない文 (Read・既読・Lu 等) は、行を空白で区切った語と一致した時だけ数える (「Read」が「bread」の一部に一致したものを数えないため)
+- 画面の端で切れた・覆われた発言が渡った: 読んだ時に一部だけが映っていた発言のうち、全体は入らず、発言でない文を除いて 4 文字以上残る行が発言の一部になっているもの (時刻・数字の短い行が、たまたま発言の一部に一致したものを数えないため)。同じ原文に全体が入っている別の発言の一部でもある行は数えない (同じ人が同じ時刻に書いた 2 つの発言は見出し行が同じため)
+- 1 つの発言が分かれて渡った: 読んだ時に全体が映っていた発言のうち、全体が 1 つの原文に入らず、その一部を含む原文をつなぐと全体になるもの
 - 発言した人の違う発言が 1 つにつながって渡った: 渡された原文のうち、発言した人の違う 2 つ以上の発言の全体が入ったもの
 
-翻訳に渡されるのは発言の文だけのため、発言者の取り違えは、見出し行 (名前と時刻) が発言の先頭に入っているかと、つながって渡った発言でだけ確かめる。Simulator で描いた全員の発言が左に並ぶ形の録画は、記録に見出し行を含めないため、見出し行が発言の先頭に入っているかは確かめず、つながって渡った発言 (`speakerName` の違う 2 つの発言の全体が 1 つの原文に入ったもの) でだけ確かめる。吹き出しの画面の `isFromUser` の取り違えは、このテストでは確かめない。
+文字の行の正解の経路は、読む時刻の見当の映像ごとに必ず抜き出しの結果を比べる (本物の Vision の経路と違い、前と同じ発言の時に翻訳へ進まない扱いを再現しない)。同じ止まった画面を 2 回読む時は 2 回とも比べるが、同じ文は 1 つにして数えるため、数の差はほぼ出ない。
 
-`knownIssues` を書いた録画は、5 つのどれかが 0 でなければ通り、すべて 0 になると失敗する (`withKnownIssue` の `isIntermittent: false`)。合わない内容の種類や数が変わったことは確かめない (文字の読み取りの結果は simulator の Vision の版で変わり得て、数を固定すると直していない所でも落ちるため)。変わったかは、テストが標準出力に出す録画ごとの結果 (`[scroll-capture-video]` で始まる行) を CI のログで見る。
+翻訳に渡されるのは発言の文だけのため、発言者の取り違えは、見出し行 (名前と時刻) が発言の先頭に入っているかと、つながって渡った発言でだけ確かめる。吹き出しの画面の `isFromUser` の取り違えは確かめない。
+
+`knownIssues` を書いたケースは、5 つのどれかが 0 でなければ通り、すべて 0 になると失敗する (`withKnownIssue` の `isIntermittent: false`)。合わない内容の種類や数が変わったことは確かめない (文字の読み取りの結果は simulator の Vision の版で変わり得て、数を固定すると直していない所でも落ちるため)。変わったかは、テストが標準出力に出すケースごとの結果 (`[reading-case]` で始まる行) を CI のログで見る。結果の表は `python3 documents/design/chat-scroll-video-samples/report.py <CI のログ>` で作る。

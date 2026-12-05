@@ -2,3 +2,35 @@
 /* content・measure: 発言の並ぶ範囲の中身を、画面の高さで切らずに縦に全部描く (render.py がこの絵を切り出して動かす) */
 html.content-mode, html.content-mode body, html.measure-mode, html.measure-mode body { height: auto; overflow: visible; }
 html.content-mode .messages, html.measure-mode .messages { flex: none; overflow: visible; }
+/* overlay: 重ねる知らせだけを透明な背景に描く */
+html.overlay-mode, html.overlay-mode body { background: transparent !important; }
+html.overlay-mode body { position: relative; }
+
+/* キーボードを出した時の入力欄 (高さ 52) とキーボード (高さ 336)。render.py の KEYBOARD_INPUT_HEIGHT・KEYBOARD_HEIGHT と同じにする。
+   iPhone のキーボード (候補の行 44・4 段のキー・下の余白) に似せた値 */
+.input.with-keyboard { height: 52px; }
+.input .field.draft { color: inherit !important; }
+.keyboard { height: 336px; flex: none; background: #d1d4da; color: #000; padding: 0 3px; }
+.keyboard .suggestions { height: 44px; display: flex; justify-content: space-around; align-items: center; font-size: 16px; color: #222; }
+.keyboard .keys { display: flex; justify-content: center; gap: 6px; margin-top: 12px; }
+.keyboard .key { width: 33px; height: 42px; border-radius: 5px; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; box-shadow: 0 1px 0 #898a8d; }
+.keyboard .key.wide { width: auto; flex: 1; max-width: 190px; font-size: 16px; padding: 0 8px; }
+
+/* 発言の間に出す要素: 参加・取り消しの知らせ、未読の区切り、引用、リンクの見出し、編集済みの印 */
+.system { align-self: center; margin: 8px 16px; font-size: 13px; color: #8a8d93; text-align: center; }
+.unread { color: #e0393e !important; }
+.unread::before, .unread::after { border-color: #e0393e !important; }
+.quote { border-left: 3px solid #9aa0a6; padding-left: 8px; margin: 2px 0 4px; font-size: 14px; opacity: 0.8; }
+.edited { font-size: 12px; opacity: 0.6; }
+.link-card { margin-top: 6px; border-left: 3px solid #4a90d9; padding: 4px 8px; border-radius: 4px; background: rgba(127, 127, 127, 0.12); }
+.link-title { font-weight: 600; font-size: 14px; }
+.link-domain { font-size: 12px; opacity: 0.7; }
+
+/* 重ねる知らせ。入力欄 (高さ 85) のすぐ上に出す */
+.overlay-typing { position: absolute; left: 0; right: 0; bottom: 85px; height: 26px; padding: 4px 16px 0; font-size: 13px; font-weight: 600; background: var(--overlay-background, #fff); color: var(--overlay-color, #555); }
+.overlay-pill-row { position: absolute; left: 0; right: 0; bottom: 97px; height: 34px; display: flex; justify-content: center; }
+.overlay-pill { background: #2f7cf6; color: #fff; border-radius: 17px; padding: 7px 16px; font-size: 14px; font-weight: 600; }
+.overlay-banner { position: absolute; left: 8px; right: 8px; top: 8px; height: 88px; border-radius: 20px; background: rgba(245, 245, 247, 0.97); color: #111; padding: 10px 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
+.banner-app { font-size: 12px; color: #666; }
+.banner-title { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.banner-body { font-size: 15px; }

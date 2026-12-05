@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>home</title>
+<!-- iPhone のホーム画面に似せた画面 (英語)。アプリのアイコンと名前が並ぶ。チャットではないため、翻訳に渡すものは無いのが正解 -->
+<link rel="stylesheet" href="../chat-screen-samples/common.css">
+<style>
+  body { background: linear-gradient(#3a6ea5, #8e5ea2); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); row-gap: 22px; padding: 24px 22px; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; }
+  .icon { width: 62px; height: 62px; border-radius: 14px; background: rgba(255, 255, 255, 0.85); }
+  .widget { margin: 12px 22px 0; height: 150px; border-radius: 22px; background: rgba(255, 255, 255, 0.25); padding: 16px; font-size: 15px; }
+  .widget .big { font-size: 34px; font-weight: 300; }
+  .dock { margin: auto 12px 24px; height: 92px; border-radius: 30px; background: rgba(255, 255, 255, 0.3); flex: none; }
+</style>
+<script src="scroll-sample.js"></script>
+</head>
+<body>
+<script>
+  const status = element("div", "status");
+  status.append(element("span", "", "9:41"), element("span", "", "5G"));
+  const widget = element("div", "widget");
+  widget.append(element("div", "", "Saturday, December 5"), element("div", "big", "14°"), element("div", "", "Partly Cloudy · H:16° L:9°"));
+  const grid = element("div", "grid");
+  ["Messages", "Calendar", "Photos", "Camera", "Mail", "Clock", "Maps", "Weather", "Notes", "Reminders", "Music", "Settings"].forEach((name) => {
+    const app = element("div", "app");
+    app.append(element("div", "icon"), element("span", "", name));
+    grid.append(app);
+  });
+  document.body.append(status, widget, grid, element("div", "dock"));
+  if (sampleParameters.get("dump") === "1") appendJSONScript("lines", textLines());
+</script>
+</body>
+</html>
