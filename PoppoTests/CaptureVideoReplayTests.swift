@@ -6,11 +6,11 @@ import Testing
 
 /// テストのバンドル (録画の見本が入っている) を `Bundle(for:)` で引くための型。
 /// テストは本体アプリの中で動き、`Bundle.main` は本体アプリを指すため、テストのバンドルにある class が要る
-private final class CaptureVideoSampleBundleLocator {}
+private nonisolated final class CaptureVideoSampleBundleLocator {}
 
 /// 録画の見本の置き場 (CaptureVideoSamples/) にあるファイル (fileName) の、テストのバンドルの中の場所。無い時はテストを失敗にする。
 /// 録り方と記録の書き方は CaptureVideoSamples/README.md
-private func captureVideoSampleFileURL(fileName: String) throws -> URL {
+private nonisolated func captureVideoSampleFileURL(fileName: String) throws -> URL {
     try #require(
         Bundle(for: CaptureVideoSampleBundleLocator.self).url(forResource: fileName, withExtension: nil),
         "テストのバンドルに \(fileName) がありません"
@@ -18,7 +18,7 @@ private func captureVideoSampleFileURL(fileName: String) throws -> URL {
 }
 
 /// 録画の見本ごとの記録 (CaptureVideoSamples/capture-video-samples.json の 1 要素)
-private struct CaptureVideoSample: Decodable {
+private nonisolated struct CaptureVideoSample: Decodable {
     /// 録画のファイル名
     let videoFileName: String
     /// 録った時の画面と手順
@@ -37,7 +37,7 @@ private struct CaptureVideoSample: Decodable {
 }
 
 /// 録画の画面に映っている 1 つの発言
-private struct CaptureVideoSampleMessage: Decodable, Equatable {
+private nonisolated struct CaptureVideoSampleMessage: Decodable, Equatable {
     /// 発言した人の名前
     let speakerName: String
     /// 発言の文
@@ -47,7 +47,7 @@ private struct CaptureVideoSampleMessage: Decodable, Equatable {
 }
 
 /// 録画の見本の記録 (CaptureVideoSamples/capture-video-samples.json) をすべて読んで返す
-private func captureVideoSamples() throws -> [CaptureVideoSample] {
+private nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
     try JSONDecoder().decode([CaptureVideoSample].self, from: Data(contentsOf: try captureVideoSampleFileURL(fileName: "capture-video-samples.json")))
 }
 
@@ -85,7 +85,7 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
 
 /// チャットをスクロールする録画の見本のファイル名。ファイル名が capture-video-scroll- で始まる記録 (作り方は CaptureVideoSamples/README.md)。
 /// テストの引数を決める時に読むため、読めない時は空を返し、scrollCaptureVideoSamplesExist が失敗して知らせる
-private func scrollCaptureVideoSampleFileNames() -> [String] {
+private nonisolated func scrollCaptureVideoSampleFileNames() -> [String] {
     ((try? captureVideoSamples()) ?? []).map(\.videoFileName).filter { $0.hasPrefix("capture-video-scroll-") }
 }
 
