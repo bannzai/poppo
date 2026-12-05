@@ -153,10 +153,12 @@ private func compareScrollCaptureVideoReplay(translatedMessageTexts: [[String]],
         allMessages.compactMap { message in
             let relatedTexts = texts.filter { containsPart(originalText: $0, message: message) }
             guard !texts.contains(where: { comparableText(text: $0).contains(comparableText(text: message.text)) }), !relatedTexts.isEmpty else { return nil }
-            let joinedText = relatedTexts.map { text in
-                comparableText(text: text.split(separator: "\n").map { removingNonMessageTexts(line: String($0), nonMessageTexts: nonMessageTexts) }.joined())
-            }.joined()
-            return (message, joinedText.contains(comparableText(text: message.text)))
+            return (
+                message,
+                relatedTexts.map { text in
+                    comparableText(text: text.split(separator: "\n").map { removingNonMessageTexts(line: String($0), nonMessageTexts: nonMessageTexts) }.joined())
+                }.joined().contains(comparableText(text: message.text))
+            )
         }
     }
     let originalTexts = translatedMessageTexts.flatMap { $0 }
@@ -279,6 +281,29 @@ private let comparisonTestMessages = [
             translatedMessageTexts: [[messages[1].text, "Is everyone still in"]],
             sample: comparisonTestSample(messages: messages)
         ).cutMessageTexts == [messages[0].text]
+    )
+}
+
+/// 4 文字以上の行は発言の一部とみなし、3 文字以下の行は発言の一部に一致しても切れた発言と数えないこと (時刻・数字の短い行を数えないため)
+@Test func scrollCaptureVideoComparisonCountsOnlyLinesOfFourOrMoreCharactersAsParts() {
+    let messages = [CaptureVideoSampleMessage(speakerName: "Nora", text: "See you at noon.", isFromUser: false)]
+
+    #expect(
+        compareScrollCaptureVideoReplay(translatedMessageTexts: [["See"]], sample: comparisonTestSample(messages: messages)).cutMessageTexts.isEmpty
+    )
+    #expect(
+        compareScrollCaptureVideoReplay(translatedMessageTexts: [["Seey"]], sample: comparisonTestSample(messages: messages)).cutMessageTexts
+            == [messages[0].text]
+    )
+}
+
+/// 空白を含む発言でない文 (3 replies) が発言の行につながって渡った時も、取り除いて分かれた発言として返し、切れた発言として返さないこと
+@Test func scrollCaptureVideoComparisonRemovesNonMessageTextsWithSpacesFromParts() {
+    #expect(
+        compareScrollCaptureVideoReplay(
+            translatedMessageTexts: [["Sure, I heard their", "3 replies bread is great."]],
+            sample: comparisonTestSample(messages: comparisonTestMessages, nonMessageTexts: ["3 replies"])
+        ).splitMessageTexts == [comparisonTestMessages[1].text]
     )
 }
 

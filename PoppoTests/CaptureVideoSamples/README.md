@@ -2,7 +2,7 @@
 
 画面の取り込み (ScreenCaptureKit) の代わりに、チャットの画面を録画した動画を、取り込みの後段 (`Poppo/ScreenCapture/ScreenCaptureController.swift` の映像の間引き・画素の比較・キーボードの判定・`Poppo/ChatReading/` の読み取りと発言の抜き出し) に流し、翻訳に回る文言を確かめるための見本の置き場。simulator では取り込みが始まらないため (AGENTS.md「simulator で確かめられないこと」)、取り込みの代わりに録画を流す。
 
-`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、次の 2 つを `make test` (PR の CI) で確かめる。
+`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (PR の CI) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。
 
 - 画面の正解の発言 (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScreenMessages`) が、すべて翻訳に渡されること
 - 翻訳に渡された原文に、Poppo のキーボードに出ていた文 (訳文・返信案の文・返信案の意味) が入らないこと
@@ -13,7 +13,7 @@
 
 ## 記録
 
-録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。`messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする。テスト (`captureVideoSampleRecordMatchesDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。
+録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。開発用のチャットの画面の録画の `messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする (チャットをスクロールする録画の書き方は「チャットをスクロールする録画 › 記録の書き方」)。テスト (`captureVideoSampleRecordMatchesDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。
 
 ## 録り方
 
@@ -67,10 +67,14 @@ controller は前に絵を読んでから 2 秒経った後に届いた映像を
 
 ### 比べ方
 
-テストは、翻訳に渡された原文 (`translateTexts` に渡された文。読み取りごとの発言の文) を集め、次の 3 つを数える。どれも空白と改行を除いた形で比べる (文字の読み取りの折り返しと空白の揺れをそろえるため)。
+テストは、翻訳に渡された原文 (`translateTexts` に渡された文。読み取りごとの発言の文) を集め、次の 5 つを数える。どれも、空白と改行を除き、大文字と小文字・アクセント記号・全角と半角の違いを無くした形で比べる (文字の読み取りが折り返し・空白を変え、アクセント記号を落とす (「Inès」を「Ines」) ことがあるため。発言の抜き出しの外れと分けて数える)。
 
-- 正解の発言が渡らなかった: `messages` の文のうち、渡されたどの原文にも含まれないもの
-- 発言でない文が渡った: 渡された原文の行のうち、`nonMessageTexts` の文を含むもの。4 文字より短い文 (既読・Lu 等) は、行を空白で区切った語と一致した時だけ数える (発言の語の一部に一致したものを数えないため)
-- 画面の端で切れた発言が渡った: 渡された原文のうち、どの発言 (`messages` と `partlyShownMessages`) の全体も含まず、4 文字以上の行が発言の一部になっているもの。スクロールの途中で読んだ映像の、端で切れた発言はここに入る。見出し行だけが本文と別の発言に分かれたものもここに入る
+- 正解の発言が渡らなかった: `messages` の文のうち、渡されたどの原文にも全体が含まれないもの
+- 発言でない文が渡った: 渡された原文の行のうち、`nonMessageTexts` の文を含むもの。空白を含まない文 (Read・既読・Lu 等) は、行を空白で区切った語と一致した時だけ数える (「Read」が「bread」の一部に一致したものを数えないため)。空白を含む文 (「3 replies」等) は行の一部に含まれれば数える
+- 画面の端で切れた発言が渡った: ある読み取りで、発言 (`messages` と `partlyShownMessages`) の一部だけが渡り、その読み取りの原文をつないでも全体にならなかったもの。発言の一部とみなすのは、発言でない文を除いて 4 文字以上残る行だけ (時刻・数字の短い行が、たまたま発言の一部に一致したものを数えないため)。同じ原文に全体が入っている別の発言の一部でもある行は数えない (同じ人が同じ時刻に書いた 2 つの発言は見出し行が同じため)。スクロールの途中で読んだ映像の、端で切れた発言はここに入る
+- 1 つの発言が分かれて渡った: ある読み取りで、発言の全体が 1 つの原文に入らず、複数の原文に分かれて渡ったもの (分かれた原文をつなぐと全体になる)
+- 発言した人の違う発言が 1 つにつながって渡った: 渡された原文のうち、発言した人の違う 2 つ以上の発言の全体が入ったもの
 
-翻訳に渡されるのは発言の文だけのため、発言者の取り違えは、見出し行 (名前と時刻) が発言の先頭に入っているかでだけ確かめる。吹き出しの画面の `isFromUser` の取り違えは、このテストでは確かめない。
+翻訳に渡されるのは発言の文だけのため、発言者の取り違えは、見出し行 (名前と時刻) が発言の先頭に入っているかと、つながって渡った発言でだけ確かめる。吹き出しの画面の `isFromUser` の取り違えは、このテストでは確かめない。
+
+`knownIssues` を書いた録画は、5 つのどれかが 0 でなければ通り、すべて 0 になると失敗する (`withKnownIssue` の `isIntermittent: false`)。合わない内容の種類や数が変わったことは確かめない (文字の読み取りの結果は simulator の Vision の版で変わり得て、数を固定すると直していない所でも落ちるため)。変わったかは、テストが標準出力に出す録画ごとの結果 (`[scroll-capture-video]` で始まる行) を CI のログで見る。
