@@ -398,8 +398,10 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "rest of an earlier message", minX: 0.15, minY: 0.15, width: 0.5),
             textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
             textLine(text: "Hello", minX: 0.15, minY: 0.324, width: 0.15),
+            textLine(text: "Carol 10:44 AM", minX: 0.15, minY: 0.5, width: 0.3),
+            textLine(text: "Hi", minX: 0.15, minY: 0.524, width: 0.1),
             textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.84, width: 0.28),
-        ]).map(\.text) == ["Alice 10:42 AM\nHello"]
+        ]).map(\.text) == ["Alice 10:42 AM\nHello", "Carol 10:44 AM\nHi"]
     )
     #expect(
         extractMessages(lines: [
@@ -422,6 +424,33 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "Room 12", minX: 0.15, minY: 0.424, width: 0.15),
             textLine(text: "5 more minutes", minX: 0.15, minY: 0.448, width: 0.25),
         ]).map(\.text) == ["Alice 10:42 AM\nBring 3 tents", "Bob 10:45 AM\nRoom 12\n5 more minutes"]
+    )
+}
+
+/// 時刻で終わる 1 行の発言 (「Let's meet at 10:45」) は、すぐ下に本文が続かないため見出しとみなさないこと。
+/// 吹き出しの画面にそうした発言が 2 つあっても、見出しのある画面として一番上の発言を落とさない
+@Test func messagesEndingWithTimeAreNotHeadersWithoutBodyBelow() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Let's meet at 10:45", minX: 0.08, minY: 0.3, width: 0.4),
+            textLine(text: "See you at 11:00", minX: 0.08, minY: 0.5, width: 0.4),
+            textLine(text: "Bye", minX: 0.08, minY: 0.6, width: 0.2),
+        ]).map(\.text) == ["Let's meet at 10:45", "See you at 11:00", "Bye"]
+    )
+}
+
+/// 見出しのある画面で、見出しのすぐ下の短い本文 (「10分」「5 minutes」) は、リアクションの数や返信の数に似ていても本文として残すこと
+@Test func shortBodyRightBelowHeaderIsKeptInHeadedChat() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "10分", minX: 0.15, minY: 0.224, width: 0.1),
+            textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.3, width: 0.3),
+            textLine(text: "5 minutes", minX: 0.15, minY: 0.324, width: 0.2),
+            textLine(text: "Carol 10:46 AM", minX: 0.15, minY: 0.4, width: 0.3),
+            textLine(text: "Sure", minX: 0.15, minY: 0.424, width: 0.1),
+            textLine(text: "•2", minX: 0.15, minY: 0.45, width: 0.05),
+        ]).map(\.text) == ["Alice 10:42 AM\n10分", "Bob 10:45 AM\n5 minutes", "Carol 10:46 AM\nSure"]
     )
 }
 

@@ -27,13 +27,22 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
         rowLines: linesJoinedInSameRow(lines: keptLines.filter { !isTimeOnly(text: $0.text) }),
         timeLines: keptLines.filter { isTimeOnly(text: $0.text) }
     )
-    let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isMessageHeader(text: $0.text) }.count >= 2
+    .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
+    /// 行が名前と時刻の見出しか (時刻で終わり、すぐ下に本文が続く)
+    func isHeaderLine(_ line: RecognizedTextLine) -> Bool {
+        isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
+    }
+    let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine($0) }.count >= 2
     let messageLines =
         rowLines
-        .filter { !(isHeaded && isReactionCount(text: $0.text)) }
-        .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
+        .enumerated()
+        // リアクションの数に似た短い行でも、見出しのすぐ下の行は本文 (「10分」のような短い答え) として残す
+        .filter { index, line in
+            !(isHeaded && isReactionCount(text: line.text) && !(index > 0 && isHeaderLine(rowLines[index - 1])))
+        }
+        .map(\.element)
         .reduce(into: [[RecognizedTextLine]]()) { messageLines, line in
-            if let previousLine = messageLines.last?.last, !(isHeaded && isMessageHeader(text: line.text)),
+            if let previousLine = messageLines.last?.last, !(isHeaded && isHeaderLine(line)),
                 continuesMessage(previousLine: previousLine, line: line, isHeaded: isHeaded)
             {
                 messageLines[messageLines.count - 1].append(line)
@@ -50,13 +59,13 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
 }
 
 /// 名前と時刻の見出しが 2 つ以上ある画面で、上から順に並んだ発言ごとの行 (messageLines) から、発言として返すものだけを返す。
-/// 最後の行が返信の数の発言はその行を除き、見出しで始まらない一番上の発言 (見出しが上の帯に隠れた本文) と、
+/// 見出し・本文に続く最後の行が返信の数の発言はその行を除き、見出しで始まらない一番上の発言 (見出しが上の帯に隠れた本文) と、
 /// 見出しだけの一番下の発言 (本文が下の帯に隠れた見出し) を除く
 private nonisolated func headedMessageLines(messageLines: [[RecognizedTextLine]]) -> [[RecognizedTextLine]] {
     let withoutCounts =
         messageLines
-        .map { $0.last.map { isCountLabel(text: $0.text) } == true ? Array($0.dropLast()) : $0 }
-        .filter { !$0.isEmpty }
+        // 3 行以上 (見出し・本文・返信の数) の時だけ除く: 見出しと 1 行だけの本文 (「5 minutes」) を返信の数と取り違えないため
+        .map { $0.count >= 3 && isCountLabel(text: $0[$0.count - 1].text) ? Array($0.dropLast()) : $0 }
     let withoutTop = withoutCounts.first.map { isMessageHeader(text: $0[0].text) } == false ? Array(withoutCounts.dropFirst()) : withoutCounts
     return withoutTop.last.map { $0.count == 1 && isMessageHeader(text: $0[0].text) } == true ? Array(withoutTop.dropLast()) : withoutTop
 }
@@ -109,7 +118,8 @@ private nonisolated func isThreadReplyCount(text: String) -> Bool {
 }
 
 /// 文字が、名前と時刻の見出し (例: 「Alice 10:42 AM」「森川 遥 今日 18:10」「hoy a las 18:15」) のように時刻で終わるか。
-/// 全員の発言が左に並ぶ画面で、発言の区切りを見分けるために使う。時刻だけの行は、この判定の前に除いてある
+/// 全員の発言が左に並ぶ画面で、発言の区切りを見分けるために使う。時刻で終わる本文 (「Let's meet at 10:45」) と見分けるため、
+/// 発言の区切りにするのは、すぐ下に本文が続く行だけにする (hasLineBelow(line:lines:))
 nonisolated func isMessageHeader(text: String) -> Bool {
     text.trimmingCharacters(in: .whitespaces).firstMatch(of: #/\d{1,2}:\d{2}(\s?[AaPp]\.?\s?[Mm]\.?)?$/#) != nil
 }
@@ -156,18 +166,23 @@ private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [Recogni
     }
 }
 
+/// lines のうち、line のすぐ下に続き、左右が line と重なる行があるか (名前と時刻の見出しの下の本文)。
+/// 吹き出しの横の送信時刻・時刻で終わる 1 行の発言と、見出しを見分けるために使う
+private nonisolated func hasLineBelow(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    lines.contains {
+        // midY: 文字認識の枠のぶれで見出しと本文の枠が少し重なっても (CI の実測で 0.01% の重なり)、下に続く行とみなす。line 自身と上の行は除く。
+        // 1.0: 同じ発言の続きとみなす行間と同じ (continuesMessage(previousLine:line:isHeaded:))
+        $0.boundingBox.minY > line.boundingBox.midY
+            && $0.boundingBox.minY - line.boundingBox.maxY < 1.0 * max(line.boundingBox.height, $0.boundingBox.height)
+            && $0.boundingBox.minX < line.boundingBox.maxX && line.boundingBox.minX < $0.boundingBox.maxX
+    }
+}
+
 /// 段をつないだ行 (rowLines) に、時刻だけの行 (timeLines) を、同じ段のすぐ左にある行のうち、すぐ下に重なる行が続く行 (名前と時刻の見出しの名前) にだけつないで返す。
 /// 吹き出しの横の送信時刻は、吹き出しの最後の行の横に来て下に続く行が無いため、つながずに除かれる
 private nonisolated func linesWithHeaderTimes(rowLines: [RecognizedTextLine], timeLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
     rowLines.map { rowLine in
-        guard
-            rowLines.contains(where: {
-                let gap = $0.boundingBox.minY - rowLine.boundingBox.maxY
-                // 1.0: 同じ発言の続きとみなす行間と同じ (continuesMessage(previousLine:line:isHeaded:))
-                return gap >= 0 && gap < 1.0 * max(rowLine.boundingBox.height, $0.boundingBox.height)
-                    && $0.boundingBox.minX < rowLine.boundingBox.maxX && rowLine.boundingBox.minX < $0.boundingBox.maxX
-            })
-        else {
+        guard hasLineBelow(line: rowLine, lines: rowLines) else {
             return rowLine
         }
         return
