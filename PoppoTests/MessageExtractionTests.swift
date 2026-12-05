@@ -392,16 +392,18 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
-/// 見出しのある画面で、見出しのすぐ下の本文の 1 行目が時刻で終わって折り返していても、見出しとみなさず同じ発言にすること
-@Test func firstBodyLineEndingWithTimeIsNotHeaderInHeadedChat() {
+/// 見出しのある画面で、時刻で終わる本文の行 (「See you at 10:45」) のすぐ下に次の人の見出しが来ても、別の人の発言を 1 つにつながないこと
+/// (時刻で終わる本文の行は見出しとみなされ、発言が分かれて渡る。つながるより外れが軽い側に倒す)
+@Test func bodyLineEndingWithTimeDoesNotJoinNextSpeaker() {
     #expect(
         extractMessages(lines: [
             textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
-            textLine(text: "Let's meet at 10:45", minX: 0.15, minY: 0.224, width: 0.3),
-            textLine(text: "near the gate", minX: 0.15, minY: 0.248, width: 0.3),
-            textLine(text: "Bob 10:50 AM", minX: 0.15, minY: 0.4, width: 0.3),
-            textLine(text: "Sure", minX: 0.15, minY: 0.424, width: 0.1),
-        ]).map(\.text) == ["Alice 10:42 AM\nLet's meet at 10:45\nnear the gate", "Bob 10:50 AM\nSure"]
+            textLine(text: "See you at 10:45", minX: 0.15, minY: 0.224, width: 0.3),
+            textLine(text: "Bob 10:50 AM", minX: 0.15, minY: 0.248, width: 0.3),
+            textLine(text: "Sure", minX: 0.15, minY: 0.272, width: 0.1),
+            textLine(text: "Carol 10:52 AM", minX: 0.15, minY: 0.4, width: 0.3),
+            textLine(text: "OK", minX: 0.15, minY: 0.424, width: 0.1),
+        ]).map(\.text) == ["Alice 10:42 AM", "See you at 10:45", "Bob 10:50 AM\nSure", "Carol 10:52 AM\nOK"]
     )
 }
 
