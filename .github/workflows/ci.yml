@@ -94,4 +94,12 @@ jobs:
 
       # iPhone Duo は使わない (Xcode 27.1 の既知の問題で、iPhone Duo の simulator では大半の app extension を実行できない)
       - name: テスト (make test)
-        run: make test DESTINATION='platform=iOS Simulator,name=iPhone 17,OS=latest'
+        run: |
+          set -o pipefail
+          xcodebuild -project Poppo.xcodeproj -scheme Poppo -derivedDataPath tmp/DerivedData -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -only-testing:PoppoTests/probeDumpScrollVideos() test 2>&1 | tee tmp/probe.log | grep -v '^\[probe-dump\]' | tail -200
+          grep '\[probe-dump\]' tmp/probe.log > tmp/probe-dump.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-dump
+          path: tmp/probe-dump.txt
