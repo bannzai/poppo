@@ -543,7 +543,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 
 /// アイコンの丸を読んだ大きな 1〜2 文字の行 (行の高さの中央値の 1.5 倍以上で、すぐ横に名前の行が並ぶ) は発言に含めないこと。
 /// 同じ大きさでも 3 文字以上の行と、1.5 倍より低い 1〜2 文字の行は残す (本文の行の高さ 0.02 に対し、0.031 と 0.029 で境界の両側を置く)。
-/// 横に何も並ばない大きな 1〜2 文字 (絵文字 1 つの発言) と、横の行から画面の幅の 6% より離れた行も残す (間 0.05 と 0.07 で境界の両側を置く)
+/// 横に何も並ばない大きな 1〜2 文字 (絵文字 1 つの発言)、横に既読の印と時刻だけが並ぶ大きな絵文字 (利用者の発言) と、
+/// 横の行から画面の幅の 6% より離れた行も残す (間 0.05 と 0.07 で境界の両側を置く)
 @Test func iconMarksAreExcluded() {
     /// 左端 minX・上端 minY・幅 width・高さ height の位置に、読み取った 1 行 (text) を作る
     func line(text: String, minX: Double = 0.08, minY: Double, width: Double = 0.1, height: Double) -> RecognizedTextLine {
@@ -558,9 +559,12 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             line(text: "Big", minY: 0.4, height: 0.031), line(text: "Bob", minX: 0.23, minY: 0.405, height: 0.02),
             line(text: "OK", minY: 0.5, height: 0.029), line(text: "Carol", minX: 0.23, minY: 0.505, height: 0.02),
             line(text: "👍", minY: 0.6, height: 0.031),
+            line(text: "❤️", minX: 0.35, minY: 0.65, height: 0.031),
+            RecognizedTextLine(text: "既読", boundingBox: CGRect(x: 0.27, y: 0.65, width: 0.05, height: 0.012)),
+            RecognizedTextLine(text: "10:45", boundingBox: CGRect(x: 0.25, y: 0.664, width: 0.07, height: 0.012)),
             line(text: "■", minY: 0.7, height: 0.031), line(text: "Dave", minX: 0.25, minY: 0.705, height: 0.02),
             line(text: "Last", minY: 0.8, height: 0.02),
-        ]).map(\.text) == ["First", "Second", "Third", "Alice", "Big Bob", "OK Carol", "👍", "■", "Dave", "Last"]
+        ]).map(\.text) == ["First", "Second", "Third", "Alice", "Big Bob", "OK Carol", "👍", "❤️", "■", "Dave", "Last"]
     )
 }
 

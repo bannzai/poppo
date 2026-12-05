@@ -156,7 +156,7 @@ private nonisolated func isIconMark(line: RecognizedTextLine, lines: [Recognized
         && hasLineBeside(line: line, lines: lines, minY: line.boundingBox.minY, maxY: line.boundingBox.maxY)
 }
 
-/// minY から maxY の高さの範囲に、line のすぐ左か右に並ぶ別の行 (時刻だけの行を除く) があるか。
+/// minY から maxY の高さの範囲に、line のすぐ左か右に並ぶ別の行 (時刻だけの行と既読の印を除く) があるか。
 /// アイコンの丸と既読の印は、すぐ横に名前や吹き出しの行が並ぶ。大きく描かれた絵文字 1 つの発言や、吹き出しの中の短い本文は横に何も並ばないため、
 /// それらをアイコンや印と取り違えないために使う
 private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [RecognizedTextLine], minY: CGFloat, maxY: CGFloat) -> Bool {
@@ -164,7 +164,10 @@ private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [Recogni
     // スクロールの録画 12 本と静止画の見本 6 枚を Vision で読んだ実測では、アイコンと名前の間、既読の印と吹き出しの間は、どれも画面の幅の 3% 以内だった
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 ・ https://github.com/bannzai/poppo/actions/runs/47494770999 )
     lines.contains {
-        $0.boundingBox != line.boundingBox && !isTimeOnly(text: $0.text)
+        // 既読の印 (「既読」の語か、時刻の上に右端をそろえて積まれた行) は横の行に数えない: 利用者の大きな絵文字 1 つの発言の横に既読の印が並んでも、
+        // 絵文字をアイコンとみなさないため
+        $0.boundingBox != line.boundingBox && !isTimeOnly(text: $0.text) && !isReadReceipt(text: $0.text)
+            && !isStackedOnTime(line: $0, lines: lines)
             && $0.boundingBox.minY < maxY && $0.boundingBox.maxY > minY
             && ((0...0.06).contains($0.boundingBox.minX - line.boundingBox.maxX)
                 || (0...0.06).contains(line.boundingBox.minX - $0.boundingBox.maxX))
@@ -216,6 +219,15 @@ private nonisolated func isMarkStackedOnTime(line: RecognizedTextLine, lines: [R
             && (-0.01...0.02).contains($0.boundingBox.minY - line.boundingBox.maxY)
             && line.boundingBox.width <= 2.0 * $0.boundingBox.width
             && hasLineBeside(line: line, lines: lines, minY: line.boundingBox.minY, maxY: $0.boundingBox.maxY)
+    }
+}
+
+/// 行が、時刻だけの行のすぐ上に右端をそろえて積まれているか (幅と横の行は見ない)。横に並ぶ行が既読の印かを見分けるために使う
+private nonisolated func isStackedOnTime(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    // 0.015・-0.01...0.02: isMarkStackedOnTime(line:lines:) と同じ
+    lines.contains {
+        isTimeOnly(text: $0.text) && abs($0.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
+            && (-0.01...0.02).contains($0.boundingBox.minY - line.boundingBox.maxY)
     }
 }
 
