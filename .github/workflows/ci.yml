@@ -1,5 +1,8 @@
 name: ci
 
+# build-and-test は macOS の runner を 5 分以上使うため、PR の push では動かさない (ubuntu の job は PR の push で動く)。
+# 次の行の印がある workflow は、auto-merge-pr.sh がマージの前に PR の head で起動して成功を確かめる。手で起動する時: gh workflow run ci.yml --ref <ブランチ>
+# dispatch-before-merge: paths-ignore=\.md$|^docs/|^documents/|^server/
 on:
   pull_request:
   push:
@@ -11,12 +14,13 @@ permissions:
   contents: read
 
 concurrency:
-  # PR は ref ごとに 1 つの group にまとめ、新しい push が来たら前の実行を取り消す。
-  # push と workflow_dispatch は commit ごとに group を分ける。同じ group だと、cancel-in-progress が false でも
+  # PR と workflow_dispatch は ref ごとに 1 つの group にまとめ、同じブランチで新しい実行が来たら前の実行を取り消す
+  # (workflow_dispatch の github.ref は起動したブランチで、PR の refs/pull/<番号>/merge とは別の group になる)。
+  # main への push は commit ごとに group を分ける。同じ group だと、cancel-in-progress が false でも
   # 待機中の実行は次の実行に置き換えられて取り消され、続けて push した時に間の commit の結果が残らないため
   # (https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency )
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   script-tests:
@@ -63,6 +67,7 @@ jobs:
         run: npm test
 
   build-and-test:
+    if: github.event_name != 'pull_request'
     # iOS 27 の SDK と simulator が入っている GitHub-hosted runner は xcode-27 だけ
     # (macos-latest / macos-26 の Xcode は 26 系。https://github.com/actions/runner-images の images/macos/xcode-27-arm64-Readme.md)
     runs-on: xcode-27
@@ -83,7 +88,7 @@ jobs:
         run: make build-ios-device
 
       # TestFlight への配布 (.github/workflows/ios-deploy.yml) は Release 構成でアーカイブする。配布は手動でだけ起動するため、
-      # Release 構成でだけ出るコンパイルエラーを PR の時点で見つける
+      # Release 構成でだけ出るコンパイルエラーをマージの前の手動起動で見つける
       - name: 配布と同じ Release 構成での、実機向けの SDK でのビルド (make build-ios-device CONFIGURATION=Release)
         run: make build-ios-device CONFIGURATION=Release
 

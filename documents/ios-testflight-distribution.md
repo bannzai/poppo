@@ -32,7 +32,7 @@ gh workflow run ios-deploy.yml --ref main
 開発者メニューと診断の記録は `#if DEBUG` のコードで、Release 構成のビルドには入らない。実機での確認 (`documents/DIRECTION.md` の判定基準「実機で、背面の一連の処理が回った回数」) は診断の記録を見て数えるため、`developer_menu=true` で起動した時だけ、Release 構成のまま DEBUG の条件 (`SWIFT_ACTIVE_COMPILATION_CONDITIONS` に `DEBUG`) を足してアーカイブする。
 
 - 入力を指定しない時は入れない。審査に出すビルドには `developer_menu=true` を使わない (`.claude/rules/debug-menu-for-verification.md`: 開発者メニューは App Store 配布のビルドに入れない)
-- この組み合わせ (Release 構成 + DEBUG の条件) がコンパイルできることは、PR の CI (`.github/workflows/ci.yml` の「開発者メニューを入れた Release 構成での、実機向けの SDK でのビルド」) が確かめる。2026-11-18 の run ( https://github.com/bannzai/poppo/actions/runs/44235237358 ) では、この step のコンパイラの引数は `-O -DDEBUG`、入れない Release 構成の step は `-O` だけだった
+- この組み合わせ (Release 構成 + DEBUG の条件) がコンパイルできることは、マージの前の手動起動 (`.github/workflows/ci.yml` の `build-and-test` の「開発者メニューを入れた Release 構成での、実機向けの SDK でのビルド」) が確かめる。2026-11-18 の run ( https://github.com/bannzai/poppo/actions/runs/44235237358 ) では、この step のコンパイラの引数は `-O -DDEBUG`、入れない Release 構成の step は `-O` だけだった
 
 ## ビルド番号とバージョン
 

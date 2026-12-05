@@ -2,7 +2,7 @@
 
 画面の取り込み (ScreenCaptureKit) の代わりに、チャットの画面を録画した動画を、取り込みの後段 (`Poppo/ScreenCapture/ScreenCaptureController.swift` の映像の間引き・画素の比較・キーボードの判定・`Poppo/ChatReading/` の読み取りと発言の抜き出し) に流し、翻訳に回る文言を確かめるための見本の置き場。simulator では取り込みが始まらないため (AGENTS.md「simulator で確かめられないこと」)、取り込みの代わりに録画を流す。
 
-`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (PR の CI) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。
+`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。
 
 - 画面の正解の発言 (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScreenMessages`) が、すべて翻訳に渡されること
 - 翻訳に渡された原文に、Poppo のキーボードに出ていた文 (訳文・返信案の文・返信案の意味) が入らないこと

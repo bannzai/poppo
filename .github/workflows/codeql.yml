@@ -4,6 +4,10 @@
 # default setup を無効にしてから使い、default setup が見ていた GitHub Actions の workflow の解析もここで行う
 name: CodeQL
 
+# Swift の解析の job は macOS の runner を 5 分以上使うため、PR の push では動かさない (references/ci-design.md の 12)。
+# 次の行の印がある workflow は、auto-merge-pr.sh がマージの前に PR の head で起動して成功を確かめる (文書だけの PR を除く)。
+# 手で起動する時: gh workflow run <このファイル名> --ref <ブランチ>
+# dispatch-before-merge: paths-ignore=\.md$
 on:
   pull_request:
   push:
@@ -21,6 +25,7 @@ concurrency:
 
 jobs:
   analyze-swift:
+    if: github.event_name != 'pull_request'
     # CodeQL の Swift の解析は macOS の runner でしか始まらず、macOS 27・Xcode 27 以上には対応していない。
     # macos-latest が macOS 27 に進んでも解析が止まらないよう、版を固定する
     runs-on: macos-26
