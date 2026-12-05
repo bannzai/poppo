@@ -230,7 +230,7 @@ nonisolated func debugChatScreenTranslatedText(originalText: String) -> String {
 }
 
 /// 文から空白と改行を取り除いて返す。文字の読み取りの折り返しと空白の揺れをそろえて比べるために使う
-private nonisolated func textWithoutWhitespaces(text: String) -> String {
+nonisolated func textWithoutWhitespaces(text: String) -> String {
     text.filter { !$0.isWhitespace }
 }
 

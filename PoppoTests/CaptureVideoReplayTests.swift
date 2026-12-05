@@ -23,8 +23,17 @@ private struct CaptureVideoSample: Decodable {
     let videoFileName: String
     /// 録った時の画面と手順
     let recording: String
-    /// 録画の画面に映っている発言。画面の上から下の順
+    /// 録画の画面に映っている発言。画面の上から下の順。
+    /// チャットをスクロールする録画では、画面が止まっている間に全体が映る発言 (書き方は CaptureVideoSamples/README.md)
     let messages: [CaptureVideoSampleMessage]
+    /// 録画のどこかで画面に映るが、全体が映ったまま止まることが無い (画面の端で切れたままの) 発言。画面の上から下の順。
+    /// チャットをスクロールする録画だけに書く
+    let partlyShownMessages: [CaptureVideoSampleMessage]?
+    /// 画面が止まっている間に全体が映る、発言でない文 (日付の区切り・既読・リアクション・返信の数)。チャットをスクロールする録画だけに書く
+    let nonMessageTexts: [String]?
+    /// 今の作りで正解と合わない内容。合わない所が無い録画と、チャットをスクロールする録画でない録画は書かない。
+    /// 書いた録画は、比べるテストが既知の不一致として扱う
+    let knownIssues: String?
 }
 
 /// 録画の画面に映っている 1 つの発言
@@ -37,20 +46,16 @@ private struct CaptureVideoSampleMessage: Decodable, Equatable {
     let isFromUser: Bool
 }
 
+/// 録画の見本の記録 (CaptureVideoSamples/capture-video-samples.json) をすべて読んで返す
+private func captureVideoSamples() throws -> [CaptureVideoSample] {
+    try JSONDecoder().decode([CaptureVideoSample].self, from: Data(contentsOf: try captureVideoSampleFileURL(fileName: "capture-video-samples.json")))
+}
+
 /// 録画の見本の記録が、開発用のチャットの画面に出す発言 (debugChatScreenMessages) と一致すること。
 /// 画面の発言を変えた時に、録画を録り直す必要があることを知らせるため (録画には変える前の発言が映っている)
 @Test func captureVideoSampleRecordMatchesDevChatScreenMessages() throws {
-    let sample = try #require(
-        try JSONDecoder().decode(
-            [CaptureVideoSample].self,
-            from: Data(
-                contentsOf: try captureVideoSampleFileURL(fileName: "capture-video-samples.json")
-            )
-        ).first { $0.videoFileName == "capture-video-dev-chat-with-keyboard.mp4" }
-    )
-
     #expect(
-        sample.messages
+        try #require(try captureVideoSamples().first { $0.videoFileName == "capture-video-dev-chat-with-keyboard.mp4" }).messages
             == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
         "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
     )
@@ -76,6 +81,95 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
     #expect(result.diagnostics?.stopReason == nil, replayedText)
     #expect(comparison.missingMessageTexts.isEmpty, replayedText)
     #expect(comparison.keyboardTextLines.isEmpty, replayedText)
+}
+
+/// チャットをスクロールする録画の見本のファイル名。ファイル名が capture-video-scroll- で始まる記録 (作り方は CaptureVideoSamples/README.md)。
+/// テストの引数を決める時に読むため、読めない時は空を返し、scrollCaptureVideoSamplesExist が失敗して知らせる
+private func scrollCaptureVideoSampleFileNames() -> [String] {
+    ((try? captureVideoSamples()) ?? []).map(\.videoFileName).filter { $0.hasPrefix("capture-video-scroll-") }
+}
+
+/// チャットをスクロールする録画の見本の記録が読めること。読めないと、録画を流して比べるテストの引数が空になり、何も確かめずに通るため
+@Test func scrollCaptureVideoSamplesExist() {
+    #expect(!scrollCaptureVideoSampleFileNames().isEmpty)
+}
+
+/// 録画を流して翻訳に渡された原文を、録画の正解の記録と比べた結果。数え方は CaptureVideoSamples/README.md「比べ方」
+private struct ScrollCaptureVideoComparison {
+    /// 正解の発言 (画面が止まっている間に全体が映る発言) の文のうち、翻訳に渡されたどの原文にも入っていなかったもの。正解の順
+    let missingMessageTexts: [String]
+    /// 翻訳に渡された原文の行のうち、発言でない文 (日付の区切り・既読・リアクション・返信の数) が入っていたもの。渡された順
+    let nonMessageTextLines: [String]
+    /// 翻訳に渡された原文のうち、どの発言の全体も含まず、発言の一部だけを含むもの (画面の端で切れた発言を読んだもの)。渡された順
+    let cutMessageTexts: [String]
+}
+
+/// 翻訳に渡された原文 (translatedMessageTexts) を、チャットをスクロールする録画の正解の記録 (sample) と比べる
+private func compareScrollCaptureVideoReplay(translatedMessageTexts: [[String]], sample: CaptureVideoSample) -> ScrollCaptureVideoComparison {
+    let originalTexts = translatedMessageTexts.flatMap { $0 }
+    let strippedOriginalTexts = originalTexts.map { textWithoutWhitespaces(text: $0) }
+    let allMessageTexts = (sample.messages + (sample.partlyShownMessages ?? [])).map { textWithoutWhitespaces(text: $0.text) }
+    let nonMessageTexts = sample.nonMessageTexts ?? []
+    return ScrollCaptureVideoComparison(
+        missingMessageTexts: sample.messages.map(\.text).filter { messageText in
+            !strippedOriginalTexts.contains { $0.contains(textWithoutWhitespaces(text: messageText)) }
+        },
+        nonMessageTextLines: originalTexts.flatMap { $0.split(separator: "\n").map(String.init) }.filter { line in
+            nonMessageTexts.contains { nonMessageText in
+                // 4 文字より短い文 (既読・Lu など) は、発言の語の一部に一致しないよう、空白で区切った語の全体と一致した時だけ数える
+                textWithoutWhitespaces(text: nonMessageText).count >= 4
+                    ? textWithoutWhitespaces(text: line).contains(textWithoutWhitespaces(text: nonMessageText))
+                    : line.split(separator: " ").contains { $0 == nonMessageText }
+            }
+        },
+        cutMessageTexts: originalTexts.filter { originalText in
+            let strippedOriginalText = textWithoutWhitespaces(text: originalText)
+            // 4 文字: 短い行 (時刻・数字) がたまたま発言の一部に一致したものを数えないため
+            return !allMessageTexts.contains { strippedOriginalText.contains($0) }
+                && originalText.split(separator: "\n").contains { line in
+                    let strippedLine = textWithoutWhitespaces(text: String(line))
+                    return strippedLine.count >= 4 && allMessageTexts.contains { $0.contains(strippedLine) }
+                }
+        }
+    )
+}
+
+/// チャットをスクロールする録画 (Discord 風・Slack 風・LINE 風の画面 × 4 つの言語) を取り込みの代わりに流し、翻訳に渡された原文を正解と比べる。
+/// 正解の発言が渡らなかった・発言でない文が渡った・画面の端で切れた発言が渡った、のどれも 0 であること。
+/// 今の作りで合わない録画は、記録の knownIssues に合わない内容を書き、既知の不一致として扱う (発言の抜き出しは直さず、直し方は owner が決める。
+/// https://github.com/bannzai/poppo/issues/105 )。
+/// 流した結果は、合う録画でも標準出力に出す (CI のログから、形と言語ごとの合わない内容の一覧を作るため)。
+/// 5 分で打ち切る: 録画は 12 秒で、読むのは 2 秒ごとの映像だけのため、simulator で Vision が固まった時に CI の制限時間まで待たない
+@Test(.timeLimit(.minutes(5)), arguments: scrollCaptureVideoSampleFileNames())
+func scrollCaptureVideoPassesShownMessagesToTranslation(videoFileName: String) async throws {
+    let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
+    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: videoFileName), latestReadingFileURL: temporaryFileURL())
+    let comparison = compareScrollCaptureVideoReplay(translatedMessageTexts: result.translatedMessageTexts, sample: sample)
+    let report = """
+        [scroll-capture-video] \(videoFileName)
+        読み取りの回数: \(result.translatedMessageTexts.count)、キーボードの判定で止めた回数: \(result.diagnostics?.reading.shownLatestReadingCount ?? -1)
+        正解の発言が渡らなかった: \(comparison.missingMessageTexts.count) \(comparison.missingMessageTexts)
+        発言でない文が渡った: \(comparison.nonMessageTextLines.count) \(comparison.nonMessageTextLines)
+        画面の端で切れた発言が渡った: \(comparison.cutMessageTexts.count) \(comparison.cutMessageTexts)
+        翻訳に渡された原文:
+        \(result.translatedMessageTexts.enumerated().map { "  \($0.offset + 1) 回目: \($0.element)" }.joined(separator: "\n"))
+        """
+    print(report)
+
+    // 録画を流す仕組みが正しく動いたかは、既知の不一致に含めない
+    #expect(result.diagnostics?.stopReason == nil, Comment(rawValue: report))
+    // 開発用のチャットの画面の読み取り結果 (流し始める前に置くもの) の文が見本の画面に無いため、キーボードの判定で読み取りを止めないはず
+    #expect(result.diagnostics?.reading.shownLatestReadingCount == 0, Comment(rawValue: report))
+    let expectMatches = {
+        #expect(comparison.missingMessageTexts.isEmpty, Comment(rawValue: report))
+        #expect(comparison.nonMessageTextLines.isEmpty, Comment(rawValue: report))
+        #expect(comparison.cutMessageTexts.isEmpty, Comment(rawValue: report))
+    }
+    if let knownIssues = sample.knownIssues {
+        withKnownIssue(Comment(rawValue: "\(knownIssues) (https://github.com/bannzai/poppo/issues/105)"), isIntermittent: false, expectMatches)
+    } else {
+        expectMatches()
+    }
 }
 
 /// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。

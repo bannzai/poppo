@@ -24,5 +24,1149 @@
         "isFromUser": false
       }
     ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-dark-english.mp4",
+    "recording": "Discord に似せた、全員の発言が左に並ぶ暗い画面 (見出しの名前と時刻・本文・リアクション・日付の区切り) に、英語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike Today at 6:01 PM\nIs everyone still in for the lake trip?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera Today at 6:01 PM\nI think so! Which weekend again?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike Today at 6:01 PM\nThe second weekend of June.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt Today at 6:02 PM\nWorks for me, I took Friday off.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera Today at 6:02 PM\nNice, I'll check the parking too.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt Today at 6:02 PM\nYes! I already packed the tent.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera Today at 6:04 PM\nCount me in.\nI can drive if we leave early.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike Today at 6:05 PM\nGreat, let's meet at eight then.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "I'll bring snacks for the road.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt Today at 6:07 PM\nShould we book the cabin or camp?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera Today at 6:09 PM\nCamping sounds more fun to me.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike Today at 6:10 PM\nThe forecast says light rain on Sunday.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt Today at 6:12 PM\nThen let's take the big tarp too.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera Today at 6:13 PM\nI have one in my garage.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike Today at 6:15 PM\nPerfect. Who is buying groceries?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt Today at 6:16 PM\nI can go to the market on Friday.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike Today at 6:18 PM\nThanks! I'll send the map tonight.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "December 5, 2026",
+      "👍 2",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-dark-japanese.mp4",
+    "recording": "Discord に似せた、全員の発言が左に並ぶ暗い画面 (見出しの名前と時刻・本文・リアクション・日付の区切り) に、日本語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 今日 18:01\n週末の湖のキャンプ、みんな参加できそう？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 今日 18:01\nたぶん大丈夫！どの週末だっけ？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 今日 18:01\n6月の第2週の週末だよ。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 今日 18:02\n金曜日は休みを取りました。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 今日 18:02\n駐車場のことも調べておくね。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 今日 18:02\n行けます！テントはもう準備しました。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 今日 18:04\n参加します。\n朝早く出るなら車を出せます。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 今日 18:05\nありがとう、では8時に集合にしよう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "道中のおやつは私が持っていきます。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 今日 18:07\nコテージを予約するか、テントにするか決めよう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 今日 18:09\nテントの方が楽しそうだと思います。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 今日 18:10\n日曜日は小雨の予報が出ています。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 今日 18:12\nそれなら大きなタープも持っていこう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 今日 18:13\nうちの倉庫に一つあります。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 今日 18:15\n助かります。食材は誰が買いに行く？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 今日 18:16\n金曜日に市場へ行けます。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 今日 18:18\nありがとう！今夜地図を送ります。",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "2026年12月5日",
+      "👍 2",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-dark-spanish.mp4",
+    "recording": "Discord に似せた、全員の発言が左に並ぶ暗い画面 (見出しの名前と時刻・本文・リアクション・日付の区切り) に、スペイン語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer hoy a las 18:01\n¿Seguís todos apuntados al viaje al lago?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal hoy a las 18:01\n¡Creo que sí! ¿Qué fin de semana era?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer hoy a las 18:01\nEl segundo fin de semana de junio.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz hoy a las 18:02\nMe viene bien, pedí el viernes libre.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal hoy a las 18:02\nGenial, preguntaré por el aparcamiento.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz hoy a las 18:02\n¡Sí! Ya tengo la tienda preparada.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal hoy a las 18:04\nContad conmigo.\nPuedo conducir si salimos temprano.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer hoy a las 18:05\nGenial, quedamos a las ocho entonces.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Yo llevo algo para picar en el camino.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz hoy a las 18:07\n¿Reservamos la cabaña o acampamos?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal hoy a las 18:09\nAcampar me parece más divertido.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer hoy a las 18:10\nEl pronóstico dice lluvia ligera el domingo.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz hoy a las 18:12\nEntonces llevemos también la lona grande.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal hoy a las 18:13\nTengo una en el garaje.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer hoy a las 18:15\nPerfecto. ¿Quién compra la comida?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz hoy a las 18:16\nPuedo ir al mercado el viernes.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer hoy a las 18:18\n¡Gracias! Esta noche envío el mapa.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "5 de diciembre de 2026",
+      "👍 2",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-dark-french.mp4",
+    "recording": "Discord に似せた、全員の発言が左に並ぶ暗い画面 (見出しの名前と時刻・本文・リアクション・日付の区切り) に、フランス語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel Aujourd'hui à 18:01\nVous êtes toujours partants pour le lac ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier Aujourd'hui à 18:01\nJe pense que oui ! C'était quel week-end ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel Aujourd'hui à 18:01\nLe deuxième week-end de juin.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre Aujourd'hui à 18:02\nÇa me va, j'ai posé mon vendredi.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier Aujourd'hui à 18:02\nSuper, je me renseigne pour le parking.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre Aujourd'hui à 18:02\nOui ! J'ai déjà préparé la tente.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier Aujourd'hui à 18:04\nJe viens aussi.\nJe peux conduire si on part tôt.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel Aujourd'hui à 18:05\nSuper, rendez-vous à huit heures alors.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "J'apporte de quoi grignoter en route.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre Aujourd'hui à 18:07\nOn réserve le chalet ou on campe ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier Aujourd'hui à 18:09\nCamper me semble plus sympa.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel Aujourd'hui à 18:10\nLa météo annonce une petite pluie dimanche.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre Aujourd'hui à 18:12\nAlors prenons aussi la grande bâche.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier Aujourd'hui à 18:13\nJ'en ai une dans mon garage.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel Aujourd'hui à 18:15\nParfait. Qui fait les courses ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre Aujourd'hui à 18:16\nJe peux aller au marché vendredi.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel Aujourd'hui à 18:18\nMerci ! J'envoie la carte ce soir.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "5 décembre 2026",
+      "👍 2",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-light-english.mp4",
+    "recording": "Slack に似せた、全員の発言が左に並ぶ明るい画面 (見出しの名前と時刻・本文・リアクション・返信の数・日付の区切り) に、英語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike 6:01 PM\nIs everyone still in for the lake trip?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera 6:01 PM\nI think so! Which weekend again?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike 6:01 PM\nThe second weekend of June.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt 6:02 PM\nWorks for me, I took Friday off.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera 6:02 PM\nNice, I'll check the parking too.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt 6:02 PM\nYes! I already packed the tent.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera 6:04 PM\nCount me in.\nI can drive if we leave early.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike 6:05 PM\nGreat, let's meet at eight then.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "I'll bring snacks for the road.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt 6:07 PM\nShould we book the cabin or camp?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera 6:09 PM\nCamping sounds more fun to me.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike 6:10 PM\nThe forecast says light rain on Sunday.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt 6:12 PM\nThen let's take the big tarp too.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Sam Rivera",
+        "text": "Sam Rivera 6:13 PM\nI have one in my garage.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike 6:15 PM\nPerfect. Who is buying groceries?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Aiko Brandt",
+        "text": "Aiko Brandt 6:16 PM\nI can go to the market on Friday.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Jonas Pike",
+        "text": "Jonas Pike 6:18 PM\nThanks! I'll send the map tonight.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "Today",
+      "👍 2",
+      "3 replies",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-light-japanese.mp4",
+    "recording": "Slack に似せた、全員の発言が左に並ぶ明るい画面 (見出しの名前と時刻・本文・リアクション・返信の数・日付の区切り) に、日本語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 18:01\n週末の湖のキャンプ、みんな参加できそう？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 18:01\nたぶん大丈夫！どの週末だっけ？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 18:01\n6月の第2週の週末だよ。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 18:02\n金曜日は休みを取りました。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 18:02\n駐車場のことも調べておくね。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 18:02\n行けます！テントはもう準備しました。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 18:04\n参加します。\n朝早く出るなら車を出せます。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 18:05\nありがとう、では8時に集合にしよう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "道中のおやつは私が持っていきます。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 18:07\nコテージを予約するか、テントにするか決めよう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 18:09\nテントの方が楽しそうだと思います。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 18:10\n日曜日は小雨の予報が出ています。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 18:12\nそれなら大きなタープも持っていこう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "小野 蒼",
+        "text": "小野 蒼 18:13\nうちの倉庫に一つあります。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 18:15\n助かります。食材は誰が買いに行く？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "早瀬 陸",
+        "text": "早瀬 陸 18:16\n金曜日に市場へ行けます。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "森川 遥",
+        "text": "森川 遥 18:18\nありがとう！今夜地図を送ります。",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "今日",
+      "👍 2",
+      "3件の返信",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-light-spanish.mp4",
+    "recording": "Slack に似せた、全員の発言が左に並ぶ明るい画面 (見出しの名前と時刻・本文・リアクション・返信の数・日付の区切り) に、スペイン語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer 18:01\n¿Seguís todos apuntados al viaje al lago?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal 18:01\n¡Creo que sí! ¿Qué fin de semana era?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer 18:01\nEl segundo fin de semana de junio.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz 18:02\nMe viene bien, pedí el viernes libre.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal 18:02\nGenial, preguntaré por el aparcamiento.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz 18:02\n¡Sí! Ya tengo la tienda preparada.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal 18:04\nContad conmigo.\nPuedo conducir si salimos temprano.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer 18:05\nGenial, quedamos a las ocho entonces.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Yo llevo algo para picar en el camino.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz 18:07\n¿Reservamos la cabaña o acampamos?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal 18:09\nAcampar me parece más divertido.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer 18:10\nEl pronóstico dice lluvia ligera el domingo.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz 18:12\nEntonces llevemos también la lona grande.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Clara Vidal",
+        "text": "Clara Vidal 18:13\nTengo una en el garaje.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer 18:15\nPerfecto. ¿Quién compra la comida?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Mateo Ruiz",
+        "text": "Mateo Ruiz 18:16\nPuedo ir al mercado el viernes.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lucía Ferrer",
+        "text": "Lucía Ferrer 18:18\n¡Gracias! Esta noche envío el mapa.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "Hoy",
+      "👍 2",
+      "3 respuestas",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-thread-light-french.mp4",
+    "recording": "Slack に似せた、全員の発言が左に並ぶ明るい画面 (見出しの名前と時刻・本文・リアクション・返信の数・日付の区切り) に、フランス語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel 18:01\nVous êtes toujours partants pour le lac ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier 18:01\nJe pense que oui ! C'était quel week-end ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel 18:01\nLe deuxième week-end de juin.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre 18:02\nÇa me va, j'ai posé mon vendredi.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier 18:02\nSuper, je me renseigne pour le parking.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre 18:02\nOui ! J'ai déjà préparé la tente.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier 18:04\nJe viens aussi.\nJe peux conduire si on part tôt.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel 18:05\nSuper, rendez-vous à huit heures alors.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "J'apporte de quoi grignoter en route.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre 18:07\nOn réserve le chalet ou on campe ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier 18:09\nCamper me semble plus sympa.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel 18:10\nLa météo annonce une petite pluie dimanche.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre 18:12\nAlors prenons aussi la grande bâche.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Inès Garnier",
+        "text": "Inès Garnier 18:13\nJ'en ai une dans mon garage.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel 18:15\nParfait. Qui fait les courses ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Hugo Lefèvre",
+        "text": "Hugo Lefèvre 18:16\nJe peux aller au marché vendredi.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Camille Morel",
+        "text": "Camille Morel 18:18\nMerci ! J'envoie la carte ce soir.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "Aujourd'hui",
+      "👍 2",
+      "3 réponses",
+      "🎉 3"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-bubble-green-english.mp4",
+    "recording": "LINE に似せた、吹き出しが左右に並ぶ画面 (吹き出しの横の時刻・利用者の吹き出しの既読・日付の区切り) に、英語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Good morning! Are you free this afternoon?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Morning! I'm free after two.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Want to try the new bakery\nnear the station?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Sure, I heard their bread is great.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "It opened last week.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "I saw a long line there on Monday.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Let's go early to avoid the line.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "They also sell coffee beans.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "My brother loves their croissants.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Let's meet at the ticket gate.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Okay! What time works for you?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "How about half past two?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Perfect, see you then.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "I'll bring the book you lent me.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Thanks, no rush at all.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Nora Whitfield",
+        "text": "Oh, it might rain, so bring an umbrella.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "Today",
+      "Read"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-bubble-green-japanese.mp4",
+    "recording": "LINE に似せた、吹き出しが左右に並ぶ画面 (吹き出しの横の時刻・利用者の吹き出しの既読・日付の区切り) に、日本語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "春野 ひなた",
+        "text": "おはよう！今日の午後って空いてる？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "おはよう！2時以降なら空いてるよ。",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "駅の近くの新しいパン屋さん、\n行ってみない？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "いいね、パンがおいしいって聞いた。",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "先週オープンしたんだって。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "月曜日に長い行列ができてたよ。",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "並ばないように早めに行こう。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "コーヒー豆も売ってるんだって。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "弟がクロワッサンを気に入ってたよ。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "改札の前で待ち合わせしよう。",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "了解！何時がいい？",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "2時半はどう？",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "ばっちり、じゃあまたね。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "借りてた本も持っていくね。",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "ありがとう、急がなくて大丈夫だよ。",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "春野 ひなた",
+        "text": "あ、雨が降るかもだから傘を持ってきてね。",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "今日",
+      "既読"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-bubble-green-spanish.mp4",
+    "recording": "LINE に似せた、吹き出しが左右に並ぶ画面 (吹き出しの横の時刻・利用者の吹き出しの既読・日付の区切り) に、スペイン語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Diego Navarro",
+        "text": "¡Buenos días! ¿Estás libre esta tarde?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "¡Buenas! Estoy libre a partir de las dos.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "¿Probamos la panadería nueva\ncerca de la estación?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Claro, dicen que su pan es buenísimo.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "Abrió la semana pasada.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "El lunes vi una cola muy larga.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "Vamos pronto para no hacer cola.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "También venden café en grano.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "A mi hermano le encantan sus cruasanes.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Quedamos en la entrada de la estación.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "¡Vale! ¿A qué hora te viene bien?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "¿Qué tal a las dos y media?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "Perfecto, nos vemos.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Te llevo el libro que me prestaste.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "Gracias, no hay prisa.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Diego Navarro",
+        "text": "Ah, puede que llueva, lleva paraguas.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "Hoy",
+      "Leído"
+    ]
+  },
+  {
+    "videoFileName": "capture-video-scroll-bubble-green-french.mp4",
+    "recording": "LINE に似せた、吹き出しが左右に並ぶ画面 (吹き出しの横の時刻・利用者の吹き出しの既読・日付の区切り) に、フランス語の作った会話を描き、documents/design/chat-scroll-video-samples/render.py で動画にしたもの (1178x2556、5 fps、12.3 秒)。0〜3.5 秒は一番下を映して止まり、3.5〜4.5 秒で 会話の先頭まで上へスクロールして止まり、7.5〜8.5 秒で一番下へ戻り、9.5 秒に新しい発言が下に足されて、終わりまで止まる",
+    "messages": [
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Bonjour ! Tu es libre cet après-midi ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Salut ! Je suis libre après quatorze heures.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "On essaie la nouvelle boulangerie\nprès de la gare ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Avec plaisir, leur pain est excellent.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Elle a ouvert la semaine dernière.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "J'ai vu une longue file lundi.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Allons-y tôt pour éviter la file.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Ils vendent aussi du café en grains.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Mon frère adore leurs croissants.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Retrouvons-nous devant les guichets.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "D'accord ! Quelle heure te convient ?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Que dirais-tu de quatorze heures trente ?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Parfait, à tout à l'heure.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Je t'apporte le livre que tu m'as prêté.",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Merci, rien ne presse.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Élise Duroc",
+        "text": "Au fait, il risque de pleuvoir, prends un parapluie.",
+        "isFromUser": false
+      }
+    ],
+    "partlyShownMessages": [],
+    "nonMessageTexts": [
+      "Aujourd'hui",
+      "Lu"
+    ]
   }
 ]
