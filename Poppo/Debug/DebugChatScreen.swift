@@ -181,7 +181,7 @@ struct DebugChatScreenView: View {
                     }
                 }
                 .padding()
-            .padding()
+            }
         }
         .safeAreaInset(edge: .bottom) {
             TextField(text: $enteredText) {
