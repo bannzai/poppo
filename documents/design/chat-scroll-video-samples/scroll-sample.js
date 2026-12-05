@@ -175,6 +175,11 @@ function renderMessages(screen, mode) {
   });
 }
 
+/** 文 (text) に文字も数字も無く、絵文字や記号だけか */
+function isSymbolsOnly(text) {
+  return !/[\p{L}\p{N}]/u.test(text);
+}
+
 /** 日付や未読の区切りを描く。区切りの文字は発言でない文 */
 function renderDateDivider(messages, text, className) {
   const divider = element("div", className);
@@ -260,6 +265,12 @@ function renderThreadItem({ item, index, messages, conversation, time, dateText,
   }
   row.append(avatar, body);
   messages.append(row);
+  if (isSymbolsOnly(item.text)) {
+    // 絵文字だけの発言は、文字の読み取りが読めず訳すものも無いため、発言として数えない。見出しが渡った時は発言でない文として数える
+    const head = textElement.querySelector(".head");
+    if (head) nonMessages.push({ text: head.textContent, element: head });
+    return { textElement, rowElement: row, isNew: item.isNew, nonMessages };
+  }
   return {
     // 見出しの行は発言の先頭に入れる (PoppoTests/ChatScreenSamples/README.md の記録の書き方と同じ)
     message: { speakerName, text: continues ? item.text : `${speakerName} ${time(item.time)}\n${item.text}`, isFromUser: false },
@@ -304,6 +315,8 @@ function renderBubbleItem({ item, messages, speakerName, showsSpeakerName, label
   time.append(labels.bubbleTime(item.time));
   row.append(column, time);
   messages.append(row);
+  // 絵文字だけの発言は、文字の読み取りが読めず訳すものも無いため、発言として数えない
+  if (isSymbolsOnly(item.text)) return { textElement: bubble, rowElement: row, isNew: item.isNew, nonMessages };
   return {
     message: { speakerName: item.fromUser ? "Me" : speakerName, text: item.text, isFromUser: !!item.fromUser },
     textElement: bubble,

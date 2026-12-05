@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 # macOS の Google Chrome の既定のインストール先
@@ -265,12 +266,21 @@ def visibility(entry: dict, offset: float, case: dict, plan: dict, seconds: floa
     return "part"
 
 
+def without_symbols(text: str) -> str:
+    """文 (text) から、絵文字と記号 (Unicode の分類が So・Sk の文字と、絵文字を組み立てる異体字セレクタ・ゼロ幅接合子) を除き、前後の空白を落として返す。
+    文字の行の正解は、文字の読み取りが正しく読めた時に返す行で、文字の読み取り (Vision) は絵文字と記号を文字として読まないため"""
+    return "".join(
+        character for character in text
+        if unicodedata.category(character) not in ("So", "Sk") and not ("\ufe00" <= character <= "\ufe0f") and character != "\u200d"
+    ).strip()
+
+
 def normalized_line(line: dict, top_on_screen: float) -> dict:
     """文字の行 (line。CSS の px) を、動画の映像の幅と高さをそれぞれ 1 とし左上を原点にした枠 (RecognizedTextLine の boundingBox と同じ形) にして返す"""
     left = line["left"] * SCALE / VIDEO_WIDTH
     right = min(line["right"] * SCALE / VIDEO_WIDTH, 1)
     return {
-        "text": line["text"],
+        "text": without_symbols(line["text"]),
         "x": round(left, 4),
         "y": round(top_on_screen / SCREEN_HEIGHT, 4),
         "width": round(right - left, 4),
@@ -280,9 +290,9 @@ def normalized_line(line: dict, top_on_screen: float) -> dict:
 
 def ideal_lines(case: dict, plan: dict, dumps: dict, offset: float, seconds: float) -> list[dict]:
     """seconds 秒の映像 (発言の並ぶ範囲の位置は offset) の、文字の行の正解。上のバーと入力欄の行・全体が映る発言の並ぶ範囲の行・出ている知らせの行を、画面の上から下の順に返す。
-    知らせに覆われた行は返さない。dumps は描いた画面ごとの文字の行 (bars・content・知らせの名前 → scroll-sample.js の textLines の値)"""
+    知らせに覆われた行と、絵文字と記号を除くと空になる行は返さない。dumps は描いた画面ごとの文字の行 (bars・content・知らせの名前 → scroll-sample.js の textLines の値)"""
     viewport = viewport_height(case)
-    return [normalized_line(line, top) for top, line in sorted([
+    return [normalized for normalized in (normalized_line(line, top) for top, line in sorted([
         (line["top"], line) for line in dumps["bars"] if not is_covered(line["top"], line["bottom"], plan, seconds)
     ] + [
         (TOP_BARS_HEIGHT + line["top"] - offset, line)
@@ -291,7 +301,7 @@ def ideal_lines(case: dict, plan: dict, dumps: dict, offset: float, seconds: flo
         and not is_covered(TOP_BARS_HEIGHT + line["top"] - offset, TOP_BARS_HEIGHT + line["bottom"] - offset, plan, seconds)
     ] + [
         (line["top"], line) for overlay, start, end in plan["overlays"] if start <= seconds <= end for line in dumps[overlay]
-    ], key=lambda pair: (round(pair[0]), pair[1]["left"]))]
+    ], key=lambda pair: (round(pair[0]), pair[1]["left"]))) if normalized["text"] != ""]
 
 
 def render_case(case: dict) -> dict:
