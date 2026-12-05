@@ -1,0 +1,4 @@
+/* 録画の見本の画面の、描き方 (scroll-sample.js の mode) ごとの違い。画面の枠は ../chat-screen-samples/common.css を使う */
+/* content・measure: 発言の並ぶ範囲の中身を、画面の高さで切らずに縦に全部描く (render.py がこの絵を切り出して動かす) */
+html.content-mode, html.content-mode body, html.measure-mode, html.measure-mode body { height: auto; overflow: visible; }
+html.content-mode .messages, html.measure-mode .messages { flex: none; overflow: visible; }
