@@ -391,8 +391,17 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 }
 
 /// 見出しのある画面で、見出しの見えない一番上の本文 (見出しが上の帯に隠れた発言) と、本文の見えない一番下の見出しを返さないこと。
+/// 一番下の見出しは本文が隠れていても見出しに数え、見出しのある発言が 1 つだけの画面でも見出しのある画面として扱う。
 /// 見出しの無い画面の一番上の発言は返す
 @Test func topBodyWithoutHeaderAndBottomHeaderWithoutBodyAreExcludedInHeadedChat() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "rest of an earlier message", minX: 0.15, minY: 0.15, width: 0.5),
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
+            textLine(text: "Hello", minX: 0.15, minY: 0.324, width: 0.15),
+            textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.84, width: 0.28),
+        ]).map(\.text) == ["Alice 10:42 AM\nHello"]
+    )
     #expect(
         extractMessages(lines: [
             textLine(text: "rest of an earlier message", minX: 0.15, minY: 0.15, width: 0.5),

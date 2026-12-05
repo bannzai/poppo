@@ -32,7 +32,13 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
     func isHeaderLine(_ line: RecognizedTextLine) -> Bool {
         isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
     }
-    let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine($0) }.count >= 2
+    // 一番下の行は、本文が下の帯に隠れた見出しかもしれないため、下に本文が無くても時刻で終われば見出しに数える
+    let isHeaded =
+        rowLines.filter {
+            isInsideChatArea(line: $0)
+                && (isHeaderLine($0) || ($0.boundingBox.minY == rowLines.last(where: isInsideChatArea)?.boundingBox.minY && isMessageHeader(text: $0.text)))
+        }
+        .count >= 2
     let messageLines =
         rowLines
         .enumerated()
