@@ -96,7 +96,7 @@ jobs:
       - name: テスト (make test)
         run: |
           set -o pipefail
-          xcodebuild -project Poppo.xcodeproj -scheme Poppo -derivedDataPath tmp/DerivedData -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -only-testing:PoppoTests/probeDumpScrollVideos() test 2>&1 | tee tmp/probe.log | grep -v '^\[probe-dump\]' | tail -200
+          xcodebuild -project Poppo.xcodeproj -scheme Poppo -derivedDataPath tmp/DerivedData -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' '-only-testing:PoppoTests/probeDumpScrollVideos()' test 2>&1 | tee tmp/probe.log | grep -v '^\[probe-dump\]' | tail -200
           grep '\[probe-dump\]' tmp/probe.log > tmp/probe-dump.txt || true
       - uses: actions/upload-artifact@v4
         if: always()
