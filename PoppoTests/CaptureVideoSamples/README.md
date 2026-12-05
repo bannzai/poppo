@@ -48,6 +48,18 @@ controller は前に絵を読んでから 2 秒経った後に届いた映像を
 
 正解の記録は、HTML の発言と発言でない文の位置から `render.py` が作る (人が画像を見て書くのではない)。`knownIssues` だけは人が書き、作り直しても前の値を残す。
 
+### Simulator で描いた画面の録画
+
+ファイル名が `capture-video-scroll-sim-<画面の形>-english.mp4` の 2 本は、HTML ではなく iOS の Simulator が描いた画面 (iOS の文字の形・大きさ) で同じ確かめをするための録画 ( https://github.com/bannzai/poppo/issues/107 )。画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ内容にし、テスト (`simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages`) が一致を確かめる。
+
+`simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず途中で切れたため (2026-12-05 の実測)、動画は止めた画面のスクリーンショットから作る:
+
+1. `.github/workflows/simulator-session.yml` で simtunnel のセッションを起動し、オンボーディングを飛ばして開発者メニューから上の画面を開く。オンボーディングと開発者メニューはアニメーションが続き、WDA の既定の設定ではアプリの idle を待つ操作が 60 秒止まって、セッションが WDA の無応答で終わる。先に `shouldWaitForQuiescence: false`・`waitForIdleTimeout: 0` の WDA のセッションを作って使う
+2. 一番上で撮り、1500ms で 150pt ゆっくり下へ動かして (勢いで流れないように) 撮り、一番下へ動かして撮り、150pt 上へ戻して撮る
+3. 撮った 4 枚を、0〜3.6 秒は一番上、3.6〜4.4 秒は下へ動かした位置、4.4〜7.6 秒は一番下、7.6〜8.4 秒は上へ戻した位置、8.4〜12.2 秒は一番上の順に 5 fps で並べ、ffmpeg (libx264、crf 28、yuv420p) で mp4 にする
+
+発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。そのため `partlyShownMessages` は空にする。
+
 ### 実機の取り込みの映像との違い
 
 - 映像の間隔: 5 fps (0.2 秒ごと)。実機の取り込みの映像の間隔は確かめていない。controller が読むのは 2 秒ごとの映像なので、読む映像の時刻は変わらない

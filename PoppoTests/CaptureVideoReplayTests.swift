@@ -61,6 +61,20 @@ private nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
     )
 }
 
+/// Simulator で描いた画面のスクロールの録画の記録が、その画面に出す発言 (debugChatScrollThreadMessages・debugChatScrollBubbleMessages) と一致すること。
+/// 画面の発言を変えた時に、録画を撮り直す必要があることを知らせるため (録画には変える前の発言が映っている)
+@Test(arguments: [
+    ("capture-video-scroll-sim-thread-english.mp4", debugChatScrollThreadMessages),
+    ("capture-video-scroll-sim-bubble-english.mp4", debugChatScrollBubbleMessages),
+])
+func simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages(videoFileName: String, screenMessages: [DebugChatScreenMessage]) throws {
+    #expect(
+        try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName }).messages
+            == screenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
+        "スクロールを録る画面の発言を変えた時は、録画を撮り直して記録を直す (手順は CaptureVideoSamples/README.md)"
+    )
+}
+
 /// 開発用のチャットの画面を録画した動画を取り込みの代わりに流すと、画面の正解の発言がすべて翻訳に渡されること。
 /// 翻訳に渡された原文に、キーボードの文 (訳文・返信案の文・返信案の意味) が入らないことも確かめる。
 /// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとの映像だけのため)
