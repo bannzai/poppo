@@ -71,6 +71,9 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
     var afterFrame: (() async -> Void)?
     /// 流している途中の処理。始めていない時は nil。流し終えたことを知るのに待つ
     private(set) var replayTask: Task<Void, Never>?
+    /// 最後に画像にした映像の時刻。まだ画像にしていない時は nil。
+    /// controller は映像を見送った後で画像にすることがあり、画像にした時の時計の時刻が、その映像の時刻とは限らないため控える
+    private(set) var lastImageFrameDate: Date?
 
     /// 流す動画のファイルの場所
     private let videoFileURL: URL
@@ -132,7 +135,10 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
                 let receivedAt = startedAt.addingTimeInterval(CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds)
                 clock.advance(date: receivedAt)
                 onEvent?(.frameReceived(receivedAt))
-                onFrameImage?(receivedAt) { try makeCGImage(pixelBuffer: pixelBuffer) }
+                onFrameImage?(receivedAt) { [weak self] in
+                    self?.lastImageFrameDate = receivedAt
+                    return try makeCGImage(pixelBuffer: pixelBuffer)
+                }
                 await afterFrame?()
             }
             if reader.status == .failed {
@@ -148,6 +154,10 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
 private final class CaptureVideoReplayRecorder {
     /// 発言の翻訳として渡された原文の配列。渡された順
     var translatedMessageTexts: [[String]] = []
+    /// 発言の翻訳に原文を渡した読み取りの、読んだ映像の時刻 (録画の先頭からの秒)。translatedMessageTexts と同じ順
+    var translatedFrameSeconds: [Double] = []
+    /// 文字を読んだ映像の時刻 (録画の先頭からの秒)。読んだ順
+    var readingFrameSeconds: [Double] = []
     /// 偽物の返信案が返した返信の文。この後の翻訳は返信案の意味を作る翻訳で、発言の翻訳として控えない。返信案を返していない時は nil
     var replyTextsWaitingForMeanings: [String]?
 }
@@ -156,6 +166,10 @@ private final class CaptureVideoReplayRecorder {
 struct CaptureVideoReplayResult {
     /// 発言の翻訳として翻訳に渡された原文の配列。渡された順で、1 つの配列が 1 回の画面の読み取りの発言
     let translatedMessageTexts: [[String]]
+    /// translatedMessageTexts のそれぞれを読んだ映像の時刻 (録画の先頭からの秒)。translatedMessageTexts と同じ順
+    let translatedFrameSeconds: [Double]
+    /// 文字を読んだすべての映像の時刻 (録画の先頭からの秒)。読んだ順。翻訳へ進まなかった読み取り (発言が無い・前と同じ) も入る
+    let readingFrameSeconds: [Double]
     /// 流し終えた時の診断の記録 (各段の成功と失敗の数)
     let diagnostics: ScreenCaptureDiagnostics?
     /// 流し終えた時に保存されていた読み取り結果。保存されていなかった時は nil
@@ -176,7 +190,11 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: nil,
         now: { clock.now },
-        recognizeTextLines: { try await recognizeTextLines(image: $0) },
+        recognizeTextLines: { image in
+            // controller は映像を画像にしてすぐに文字を読むため、最後に画像にした映像が読んでいる映像
+            recorder.readingFrameSeconds.append((source.lastImageFrameDate ?? clock.now).timeIntervalSinceReferenceDate)
+            return try await recognizeTextLines(image: image)
+        },
         translateTexts: { texts in
             guard texts != recorder.replyTextsWaitingForMeanings else {
                 recorder.replyTextsWaitingForMeanings = nil
@@ -184,6 +202,8 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
                 return texts.map { replyText in debugChatScreenReplySuggestions.first { $0.text == replyText }?.meaning ?? replyText }
             }
             recorder.translatedMessageTexts.append(texts)
+            // 翻訳は、その読み取りで文字を読んだすぐ後に呼ばれるため、最後に文字を読んだ映像の時刻がこの原文の映像の時刻
+            recorder.translatedFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
             return texts.map { debugChatScreenTranslatedText(originalText: $0) }
         },
         selectedReplyModel: { .onDevice },
@@ -214,6 +234,8 @@ func replayCaptureVideo(videoFileURL: URL, latestReadingFileURL: URL) async thro
     }
     let result = CaptureVideoReplayResult(
         translatedMessageTexts: recorder.translatedMessageTexts,
+        translatedFrameSeconds: recorder.translatedFrameSeconds,
+        readingFrameSeconds: recorder.readingFrameSeconds,
         diagnostics: controller.diagnostics,
         latestReading: loadLatestReading(fileURL: latestReadingFileURL)
     )
