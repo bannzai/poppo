@@ -20,12 +20,12 @@
 
 | 確かめること | 経路 | 補足 |
 | --- | --- | --- |
-| ビルドとユニットテスト | PR の CI (`.github/workflows/ci.yml`。`make build-ios`・`make build-ios-device`・`make test`) | PR を作る前のブランチは `gh workflow run ci.yml --ref <ブランチ>` で流す。runner は `xcode-27` (iOS 27 の SDK と simulator がある GitHub-hosted runner はこれだけ)。`make build-ios-device` は実機向けの SDK での署名なしのビルドで、simulator 向けビルドではコンパイルされないコード (ScreenCaptureKit を使う画面の取り込みの実体) のコンパイルを確かめる |
+| ビルドとユニットテスト | マージの前の手動起動 (`.github/workflows/ci.yml` の `build-and-test`。`make build-ios`・`make build-ios-device`・`make test`) | macOS の runner を 5 分以上使うため PR の push では動かさず、`gh workflow run ci.yml --ref <ブランチ>` で流す。PR は `auto-merge-pr.sh` がマージの前に head で起動して成功を確かめる。runner は `xcode-27` (iOS 27 の SDK と simulator がある GitHub-hosted runner はこれだけ)。`make build-ios-device` は実機向けの SDK での署名なしのビルドで、simulator 向けビルドではコンパイルされないコード (ScreenCaptureKit を使う画面の取り込みの実体) のコンパイルを確かめる |
 | 返信の文を作るサーバーの処理 (`server/`。Genkit の flow) の型検査とテスト | PR の CI (`.github/workflows/ci.yml` の `server-tests`。`npm run typecheck`・`npm test`) | 提供元の API は呼ばず、API キーも使わない。手元での流し方と起動の仕方は `server/README.md` |
 | 本体アプリの画面と、キーボードの表示 | simtunnel (GitHub Actions の runner 上のリモート iOS Simulator)。caller workflow は `.github/workflows/simulator-session.yml` | 動作確認は特別な理由がない限り simtunnel で行う。キーボードに出す内容は、開発者メニューで保存した読み取り結果の見本で確かめる (`.claude/rules/debug-menu-for-verification.md`)。simulator の端末は iPhone Duo を使わない (Xcode 27.1 の既知の問題: 「Running and debugging most app extensions is unavailable in the iPhone Duo Simulator runtime.」) |
 | 紹介ページ・利用規約・プライバシーポリシーの表示 | webtunnel (GitHub Actions の runner 上の Chromium)。caller workflow は `.github/workflows/browser-session.yml` | `docs/` を静的サーバでそのまま配信して開く。今の `docs/` は Markdown だけで、公開時に GitHub Pages (Jekyll) が HTML にした後の表示はこの経路では確かめられない。今の構成では日本語が文字化けし、文の中身も読めない (実行した結果は表の下の webtunnel の項)。紹介ページ (`docs/index.html`) を作る時に、Jekyll でビルドした出力を配信するよう workflow を直す |
 | 取り込み → 読み取り → 翻訳 → 返信案 → キーボードへの表示の通し | 実機 (iOS 27)。「ユーザー作業の一覧」issue の「実機・実環境での確認」に書いて owner に頼む | 下の「simulator で確かめられないこと」のため。実機には TestFlight の内部テストで入れる。配るのは `gh workflow run ios-deploy.yml --ref main -f developer_menu=true` (`.github/workflows/ios-deploy.yml`。`developer_menu=true` で開発者メニューと診断の記録が入る)。2026-11-18 に最初のビルド (1.0.0 のビルド 1) を配り、owner を内部テスターのグループに入れてある。手順は `documents/ios-testflight-distribution.md` |
-| TestFlight へ配るビルドのコンパイル (Release 構成。開発者メニューあり・なし) | PR の CI (`.github/workflows/ci.yml` の Release 構成の 2 つの step) | 配布の workflow は main で手動で起動した時にだけ動くため、Release 構成でだけ出るコンパイルエラーを PR の時点で見つける。署名とアップロードは PR の CI では確かめられない |
+| TestFlight へ配るビルドのコンパイル (Release 構成。開発者メニューあり・なし) | マージの前の手動起動 (`.github/workflows/ci.yml` の `build-and-test` の Release 構成の 2 つの step) | 配布の workflow は main で手動で起動した時にだけ動くため、Release 構成でだけ出るコンパイルエラーをマージの前に見つける。署名とアップロードはこの手動起動では確かめられない |
 
 simtunnel と webtunnel は、リポジトリの Secrets の `TS_OIDC_CLIENT_ID` と `TS_OIDC_AUDIENCE` で tailnet に参加する (`gh secret list` で確かめる)。2026-11-17 に両方の caller workflow を初めて実行し、次を確かめた。
 
@@ -40,7 +40,7 @@ simtunnel と webtunnel は、リポジトリの Secrets の `TS_OIDC_CLIENT_ID`
 
 そのため、取り込み・翻訳・生成に依存しない部分 (読み取った文字から発言を抜き出す処理、読み取り結果の保存と読み出し、画面の表示) は、外から値を渡せる形にしてユニットテストと simtunnel で確かめる。
 
-文字の読み取り (Vision) は simulator で動く。PR の CI の `make test` で、`PoppoTests/ChatScreenSamples/` のチャットの画面の画像の見本を `recognizeTextLines(image:)` と `extractMessages(lines:)` に通している (CI の実測: https://github.com/bannzai/poppo/actions/runs/45577168564 )。実機の Vision と読み取りの結果が同じかは未確認。
+文字の読み取り (Vision) は simulator で動く。`ci.yml` の `build-and-test` の `make test` で、`PoppoTests/ChatScreenSamples/` のチャットの画面の画像の見本を `recognizeTextLines(image:)` と `extractMessages(lines:)` に通している (CI の実測: https://github.com/bannzai/poppo/actions/runs/45577168564 )。実機の Vision と読み取りの結果が同じかは未確認。
 
 ### 開発マシンで実行する時 (最後の手段)
 
