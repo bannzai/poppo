@@ -156,12 +156,14 @@ struct DebugChatScreenView: View {
                 }
                 .padding()
             case .thread:
-                // 16・36・10: Slack・Discord の発言の間隔とアイコンの大きさに近づけ、全員の発言が左に並ぶ画面に近い見た目で読み取りに通すため。
+                // 16・36・10・2・6: Slack・Discord の発言の間隔・アイコンの大きさ・アイコンと本文の間・見出しと本文の間・名前と時刻の間に近づけ、
+                // 全員の発言が左に並ぶ画面に近い見た目で読み取りに通すため。
                 // 値を変えると録画の映像が変わるため、変えた時は録画を録り直す (PoppoTests/CaptureVideoSamples/README.md)
                 VStack(alignment: .leading, spacing: 16) {
                     ForEach(Array(messages.enumerated()), id: \.offset) { index, message in
                         HStack(alignment: .top, spacing: 10) {
-                            // アイコンは文字を入れない丸にする (文字を入れると、アイコンの文字が発言として読まれるため)
+                            // アイコンは文字を入れない丸にする (文字を入れると、アイコンの文字が発言として読まれるため)。
+                            // 0.4: 背景と区別できる薄い色にし、アイコンらしく見せるため。濃さは読み取りに関わらない
                             Circle()
                                 .fill(Color.accentColor.opacity(0.4))
                                 .frame(width: 36, height: 36)
@@ -176,6 +178,7 @@ struct DebugChatScreenView: View {
                                 }
                                 Text(verbatim: message.text)
                             }
+                            // 0: 本文が画面の右端まで届く長さの時に、余白を取らず本文に幅を譲るため
                             Spacer(minLength: 0)
                         }
                     }

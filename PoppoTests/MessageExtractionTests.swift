@@ -244,6 +244,20 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
+/// 吹き出しのすぐ右に同じ段で並ぶ送信時刻は、1 行の吹き出しでも複数行の吹き出しの最後の行でも、本文につながず除くこと
+/// (下に本文が続く行の右の時刻だけを見出しにつなぐため)
+@Test func timeBesideBubbleIsNotJoinedIntoBody() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "See you", minX: 0.08, minY: 0.4, width: 0.2),
+            RecognizedTextLine(text: "10:45", boundingBox: CGRect(x: 0.3, y: 0.404, width: 0.08, height: 0.012)),
+            textLine(text: "Let's meet", minX: 0.08, minY: 0.5, width: 0.2),
+            textLine(text: "at noon", minX: 0.08, minY: 0.524, width: 0.2),
+            RecognizedTextLine(text: "10:46", boundingBox: CGRect(x: 0.3, y: 0.528, width: 0.08, height: 0.012)),
+        ]).map(\.text) == ["See you", "Let's meet\nat noon"]
+    )
+}
+
 /// 同じ段にあっても、間が画面の幅の 5% の行はつなぎ、7% 離れた行はつながず別の発言にすること (間の境界 0.06 の両側)
 @Test func linesInSameRowAreJoinedOnlyWhenGapIsWithinSixPercent() {
     #expect(
@@ -422,7 +436,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 }
 
 /// 時刻だけの行のすぐ上に右端をそろえて積まれた短い印 (吹き出しの横の既読の印) は、どの言語でも発言に含めないこと。
-/// 右端が 1.5% より大きくずれた行と、時刻から離れた行と、時刻の幅の 2 倍より広い行 (吹き出しの中の右下に時刻がある画面の本文) は残す
+/// 右端が 1.5% より大きくずれた行と、時刻から離れた行と、時刻の幅の 2 倍より広い行と、横に吹き出しの行が並ばない行
+/// (吹き出しの中の右下に時刻がある画面の本文「Bonjour, …」「Merci」) は残す
 @Test func marksStackedOnTimeAreExcludedInAnyLanguage() {
     /// 左端 minX・上端 minY の位置に、時刻だけの行「9:07」を作る
     func time(minX: Double, minY: Double) -> RecognizedTextLine {
@@ -444,28 +459,30 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             time(minX: 0.235, minY: 0.819),
             RecognizedTextLine(text: "Merci", boundingBox: CGRect(x: 0.171, y: 0.85, width: 0.129, height: 0.017)),
             time(minX: 0.235, minY: 0.869),
-        ]).map(\.text) == ["Vale", "OK", "Read", "Nope", "Bonjour, votre vélo est réparé."]
+        ]).map(\.text) == ["Vale", "OK", "Read", "Nope", "Bonjour, votre vélo est réparé.", "Merci"]
     )
 }
 
-/// アイコンの丸を読んだ大きな 1〜2 文字の行 (行の高さの中央値の 1.5 倍以上) は発言に含めないこと。
-/// 同じ大きさでも 3 文字以上の行と、1.5 倍より低い 1〜2 文字の行は残す (本文の行の高さ 0.02 に対し、0.031 と 0.029 で境界の両側を置く)
+/// アイコンの丸を読んだ大きな 1〜2 文字の行 (行の高さの中央値の 1.5 倍以上で、すぐ横に名前の行が並ぶ) は発言に含めないこと。
+/// 同じ大きさでも 3 文字以上の行と、1.5 倍より低い 1〜2 文字の行は残す (本文の行の高さ 0.02 に対し、0.031 と 0.029 で境界の両側を置く)。
+/// 横に何も並ばない大きな 1〜2 文字 (絵文字 1 つの発言) と、横の行から画面の幅の 6% より離れた行も残す (間 0.05 と 0.07 で境界の両側を置く)
 @Test func iconMarksAreExcluded() {
-    /// 左端 0.08・上端 minY・高さ height の位置に、読み取った 1 行 (text) を作る
-    func line(text: String, minY: Double, height: Double) -> RecognizedTextLine {
-        RecognizedTextLine(text: text, boundingBox: CGRect(x: 0.08, y: minY, width: 0.3, height: height))
+    /// 左端 minX・上端 minY・幅 width・高さ height の位置に、読み取った 1 行 (text) を作る
+    func line(text: String, minX: Double = 0.08, minY: Double, width: Double = 0.1, height: Double) -> RecognizedTextLine {
+        RecognizedTextLine(text: text, boundingBox: CGRect(x: minX, y: minY, width: width, height: height))
     }
     #expect(
         extractMessages(lines: [
             line(text: "First", minY: 0.15, height: 0.02),
             line(text: "Second", minY: 0.2, height: 0.02),
             line(text: "Third", minY: 0.25, height: 0.02),
-            line(text: "●", minY: 0.3, height: 0.031),
-            line(text: "Big", minY: 0.4, height: 0.031),
-            line(text: "OK", minY: 0.5, height: 0.029),
-            line(text: "Fourth", minY: 0.6, height: 0.02),
-            line(text: "Last", minY: 0.7, height: 0.02),
-        ]).map(\.text) == ["First", "Second", "Third", "Big", "OK", "Fourth", "Last"]
+            line(text: "●", minY: 0.3, height: 0.031), line(text: "Alice", minX: 0.23, minY: 0.305, height: 0.02),
+            line(text: "Big", minY: 0.4, height: 0.031), line(text: "Bob", minX: 0.23, minY: 0.405, height: 0.02),
+            line(text: "OK", minY: 0.5, height: 0.029), line(text: "Carol", minX: 0.23, minY: 0.505, height: 0.02),
+            line(text: "👍", minY: 0.6, height: 0.031),
+            line(text: "■", minY: 0.7, height: 0.031), line(text: "Dave", minX: 0.25, minY: 0.705, height: 0.02),
+            line(text: "Last", minY: 0.8, height: 0.02),
+        ]).map(\.text) == ["First", "Second", "Third", "Alice", "Big Bob", "OK Carol", "👍", "■", "Dave", "Last"]
     )
 }
 

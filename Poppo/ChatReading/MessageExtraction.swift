@@ -12,21 +12,24 @@ nonisolated struct ExtractedMessage: Sendable {
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)。
-/// 同じ段に横に並ぶ行 (名前と、その右の時刻) は 1 行につなぎ、下に続く本文と 1 つの発言にする。
+/// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
+/// (吹き出しの横の送信時刻を本文につながないため)。
 /// 上下のバーと入力欄にあたる帯にかかる発言と、帯のすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
 /// 名前と時刻の見出しが 2 つ以上ある画面 (Slack・Discord のように全員の発言が左に並ぶ画面) では、見出しから次の見出しの前までを 1 つの発言にし、
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
 nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessage] {
-    let rowLines = linesJoinedInSameRow(
-        lines: lines.filter {
-            !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
-                && !isMarkStackedOnTime(line: $0, lines: lines)
-        }
+    let keptLines = lines.filter {
+        !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
+            && !isMarkStackedOnTime(line: $0, lines: lines)
+    }
+    let rowLines = linesWithHeaderTimes(
+        rowLines: linesJoinedInSameRow(lines: keptLines.filter { !isTimeOnly(text: $0.text) }),
+        timeLines: keptLines.filter { isTimeOnly(text: $0.text) }
     )
-    .filter { !isTimeOnly(text: $0.text) }
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isMessageHeader(text: $0.text) }.count >= 2
-    let messageLines = rowLines
+    let messageLines =
+        rowLines
         .filter { !(isHeaded && isReactionCount(text: $0.text)) }
         .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
         .reduce(into: [[RecognizedTextLine]]()) { messageLines, line in
@@ -50,7 +53,8 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
 /// 最後の行が返信の数の発言はその行を除き、見出しで始まらない一番上の発言 (見出しが上の帯に隠れた本文) と、
 /// 見出しだけの一番下の発言 (本文が下の帯に隠れた見出し) を除く
 private nonisolated func headedMessageLines(messageLines: [[RecognizedTextLine]]) -> [[RecognizedTextLine]] {
-    let withoutCounts = messageLines
+    let withoutCounts =
+        messageLines
         .map { $0.last.map { isCountLabel(text: $0.text) } == true ? Array($0.dropLast()) : $0 }
         .filter { !$0.isEmpty }
     let withoutTop = withoutCounts.first.map { isMessageHeader(text: $0[0].text) } == false ? Array(withoutCounts.dropFirst()) : withoutCounts
@@ -127,30 +131,67 @@ private nonisolated func isCountLabel(text: String) -> Bool {
     text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/\d+\s?\p{L}+/#) != nil
 }
 
-/// 行が、アイコンの丸や画像を読んだ文字 (例: 「●」「■」) か。空白を除いて 2 文字以下で、画面の行の高さの中央値の 1.5 倍以上の高さの行をそう見なす
+/// 行が、アイコンの丸や画像を読んだ文字 (例: 「●」「■」) か。空白を除いて 2 文字以下で、画面の行の高さの中央値の 1.5 倍以上の高さで、すぐ横に名前や本文の行が並ぶ行をそう見なす
 private nonisolated func isIconMark(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     let heights = lines.map(\.boundingBox.height).sorted()
     // 1.5: アイコンは本文の 2 行ぶんほどの丸で、読んだ枠も本文の行より高い。
     // スクロールの録画 12 本を Vision で読んだ実測では、アイコンを読んだ行の高さは中央値の 1.89 倍以上、本文の 1〜2 文字の行 (「よ。」「て。」等) は 1.37 倍以下だった
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
     return line.text.filter { !$0.isWhitespace }.count <= 2 && !heights.isEmpty && line.boundingBox.height >= 1.5 * heights[heights.count / 2]
+        && hasLineBeside(line: line, lines: lines, minY: line.boundingBox.minY, maxY: line.boundingBox.maxY)
 }
 
-/// 行が、時刻だけの行のすぐ上に右端をそろえて積まれた、時刻の幅の 2 倍以下の幅の印 (吹き出しの横の既読の印: 「Read」「Leído」「Lu」「既読」) か。
+/// minY から maxY の高さの範囲に、line のすぐ左か右に並ぶ別の行 (時刻だけの行を除く) があるか。
+/// アイコンの丸と既読の印は、すぐ横に名前や吹き出しの行が並ぶ。大きく描かれた絵文字 1 つの発言や、吹き出しの中の短い本文は横に何も並ばないため、
+/// それらをアイコンや印と取り違えないために使う
+private nonisolated func hasLineBeside(line: RecognizedTextLine, lines: [RecognizedTextLine], minY: CGFloat, maxY: CGFloat) -> Bool {
+    // 0.06: 名前と時刻を同じ段とみなす間 (continuesRow(leftLine:line:)) と同じ。
+    // スクロールの録画 12 本と静止画の見本 6 枚を Vision で読んだ実測では、アイコンと名前の間、既読の印と吹き出しの間は、どれも画面の幅の 3% 以内だった
+    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 ・ https://github.com/bannzai/poppo/actions/runs/47494770999 )
+    lines.contains {
+        $0.boundingBox != line.boundingBox && !isTimeOnly(text: $0.text)
+            && $0.boundingBox.minY < maxY && $0.boundingBox.maxY > minY
+            && ((0...0.06).contains($0.boundingBox.minX - line.boundingBox.maxX)
+                || (0...0.06).contains(line.boundingBox.minX - $0.boundingBox.maxX))
+    }
+}
+
+/// 段をつないだ行 (rowLines) に、時刻だけの行 (timeLines) を、同じ段のすぐ左にある行のうち、すぐ下に重なる行が続く行 (名前と時刻の見出しの名前) にだけつないで返す。
+/// 吹き出しの横の送信時刻は、吹き出しの最後の行の横に来て下に続く行が無いため、つながずに除かれる
+private nonisolated func linesWithHeaderTimes(rowLines: [RecognizedTextLine], timeLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    rowLines.map { rowLine in
+        guard
+            rowLines.contains(where: {
+                let gap = $0.boundingBox.minY - rowLine.boundingBox.maxY
+                // 1.0: 同じ発言の続きとみなす行間と同じ (continuesMessage(previousLine:line:isHeaded:))
+                return gap >= 0 && gap < 1.0 * max(rowLine.boundingBox.height, $0.boundingBox.height)
+                    && $0.boundingBox.minX < rowLine.boundingBox.maxX && rowLine.boundingBox.minX < $0.boundingBox.maxX
+            })
+        else {
+            return rowLine
+        }
+        return
+            timeLines
+            .filter { continuesRow(leftLine: rowLine, line: $0) }
+            .reduce(rowLine) { RecognizedTextLine(text: $0.text + " " + $1.text, boundingBox: $0.boundingBox.union($1.boundingBox)) }
+    }
+}
+
+/// 行が、時刻だけの行のすぐ上に右端をそろえて積まれ、すぐ横に吹き出しの行が並ぶ、時刻の幅の 2 倍以下の幅の印 (吹き出しの横の既読の印: 「Read」「Leído」「Lu」「既読」) か。
 /// 言語ごとの語の一覧を持たず、時刻との位置の関係で見分ける
 private nonisolated func isMarkStackedOnTime(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     // 0.015: 既読の印と時刻は右端をそろえて 2 段に積まれる。文字認識の枠のぶれとして画面の幅の 1.5% までを同じ右端とみなす。
     // -0.01...0.02: 印のすぐ下 (行間なし) に時刻が来る。枠のぶれで少し重なっても積まれた行とみなす。
     // 2.0: 既読の印は時刻と同じくらいの幅の短い語。吹き出しの中の右下に時刻がある画面 (WhatsApp の形) では、時刻のすぐ上に本文の行が右端をそろえて来るため、
-    // 時刻の幅の 2 倍より広い行は印とみなさない (時刻の幅の 2 倍より狭い本文の行、例えば「OK」は、この形の画面では印として除かれる)。
+    // 時刻の幅の 2 倍より広い行は印とみなさない。それより狭い本文 (「OK」「Merci」) は、横に吹き出しの行が並ばないことで印と見分ける (hasLineBeside)。
     // スクロールの録画の吹き出しの画面 4 本を Vision で読んだ実測では、右端のずれは 0.5% 以内、印の下端と時刻の上端の間は 0〜0.6% で、
     // 印の幅は時刻の幅の 0.53〜1.38 倍だった。静止画の見本の吹き出しの中に時刻がある画面では、時刻の上の本文の行は時刻の幅の 5.1 倍以上だった
-    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47494770999 )
-    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
+    // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 ・ https://github.com/bannzai/poppo/actions/runs/47494770999 )
     lines.contains {
         isTimeOnly(text: $0.text) && abs($0.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
             && (-0.01...0.02).contains($0.boundingBox.minY - line.boundingBox.maxY)
             && line.boundingBox.width <= 2.0 * $0.boundingBox.width
+            && hasLineBeside(line: line, lines: lines, minY: line.boundingBox.minY, maxY: $0.boundingBox.maxY)
     }
 }
 
