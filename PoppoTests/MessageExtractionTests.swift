@@ -911,11 +911,13 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
 }
 
-/// キーボードの間の段を読み落として、キーの段が 2 段ぶん離れた 2 つだけの時も、キーボードより上の発言を除かないこと
+/// キーボードの間の段を読み落として、キーの段が 2 段ぶん離れた 2 つだけの時も、キーボードより上の発言を除かず、入力欄の文と変換の候補は除くこと
 @Test func messageAboveKeyboardIsKeptWhenMiddleKeyRowIsNotRead() {
     #expect(
         extractMessages(lines: [
             textLine(text: "Sounds good", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Message #general", minX: 0.07, minY: 0.569, width: 0.37),
+            textLine(text: "The", minX: 0.45, minY: 0.623, width: 0.08),
             textLine(text: "Q W E R T Y U I O P", minX: 0.03, minY: 0.688, width: 0.93),
             textLine(text: "Z X C V B N M", minX: 0.18, minY: 0.813, width: 0.65),
         ]).map(\.text) == ["Sounds good"]

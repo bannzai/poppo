@@ -414,9 +414,10 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     }
     // キーの段の間隔は、一番下の 2 段から求める: キーボードは画面の下にあり、上の方にある 1 文字の語が並んだ発言 (「A B C」) をキーの段として
     // 間隔の計算に混ぜないため
-    // 0.07 を上限にする: 間の段を読み落として 2 段ぶんの間隔 (実測の 0.0625 の 2 倍) を 1 段ぶんとみなすと、除く範囲が広がって
-    // キーボードより上の発言まで除くため。実測の間隔 0.0625 より少し大きい値で、ほかの大きさの端末では測っていない
-    let keyRowPitch = min(keyRowTopEdges[keyRowTopEdges.count - 1] - keyRowTopEdges[keyRowTopEdges.count - 2], 0.07)
+    // 一番下の 2 段の間が実測の間隔 (0.0625) の何段ぶんかを丸めて求め、1 段ぶんの間隔に直す: 間の段を読み落として 2 段ぶんの間を 1 段ぶんとみなすと、
+    // 除く範囲が広がってキーボードより上の発言まで除くため。0.0625 は下のコメントの 4 本の実測で、ほかの大きさの端末では測っていない
+    let lastKeyRowGap = keyRowTopEdges[keyRowTopEdges.count - 1] - keyRowTopEdges[keyRowTopEdges.count - 2]
+    let keyRowPitch = lastKeyRowGap / max(1, (lastKeyRowGap / 0.0625).rounded())
     // キーの段の間隔 2 つぶん上までを除く: キーの 1 段目の上には、変換の候補の段と入力欄がキーの段とほぼ同じ間隔で並ぶ。
     // 実測では、キーの段の間隔は 0.0625、1 段目の上端は 0.688、変換の候補は 0.623、入力欄の文は 0.569、最後の発言の下端は 0.536 以下で、
     // 除く範囲の上端は 0.562〜0.563 になった (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
@@ -426,16 +427,20 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     }
 }
 
-/// キーボードの一番上のキーの段の上端 (画像の高さを 1 とした位置) を返す。一番下のキーの段から上へ、同じ間隔 (keyRowPitch) で並ぶ段をたどり、
-/// 間隔が合わなくなった所で止める (それより上の段は、1 文字の語が並んだ発言とみなす)。keyRowTopEdges は、上から下に並んだキーの段の上端で、1 つ以上ある
+/// キーボードの一番上のキーの段の上端 (画像の高さを 1 とした位置) を返す。一番下のキーの段から上へ、段の間隔 (keyRowPitch) の 1〜3 段ぶんの間で並ぶ段をたどり、
+/// 間が合わなくなった所で止める (それより上の段は、1 文字の語が並んだ発言とみなす)。keyRowTopEdges は、上から下に並んだキーの段の上端で、1 つ以上ある
 private nonisolated func keyboardTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat) -> CGFloat {
-    zip(keyRowTopEdges.reversed(), keyRowTopEdges.reversed().dropFirst())
-        // 0.25: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった (linesAboveKeyboard(lines:) のコメントの 4 本)。
-        // Vision の枠のぶれを見て広めにとり、段が 1 つ抜けた間隔 (2 倍) や、離れた発言との間隔を同じ間隔とみなさないための値
-        .prefix { lowerRowTopEdge, upperRowTopEdge in abs((lowerRowTopEdge - upperRowTopEdge) - keyRowPitch) <= 0.25 * keyRowPitch }
-        .last?.1 ?? keyRowTopEdges[keyRowTopEdges.count - 1]
+    let bottomRowTopEdge = keyRowTopEdges[keyRowTopEdges.count - 1]
+    return zip(keyRowTopEdges.reversed(), keyRowTopEdges.reversed().dropFirst())
+        .prefix { lowerRowTopEdge, upperRowTopEdge in
+            // 段の間隔の整数倍との差が 0.25 倍以内: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった
+            // (linesAboveKeyboard(lines:) のコメントの 4 本)。Vision の枠のぶれを見て広めにとり、間の段を読み落とした間 (2〜3 段ぶん) も同じキーボードの段とみなす。
+            // 一番下の段から 3 段ぶんまで: 文字のキーは 3 段 (数字の段があれば 4 段) で、それより上の 1 文字の語が並んだ行は発言とみなすため
+            abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded()) <= 0.25
+                && (0.75...3.25).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
+        }
+        .last?.1 ?? bottomRowTopEdge
 }
-
 
 /// 同じ段の行が、キーボードのキーの段か。Vision はキーを「Q」「W」のような 1 文字の行か、「V B N M」のように空白で区切った 1 行として返す
 private nonisolated func isKeyRow(row: [RecognizedTextLine]) -> Bool {
