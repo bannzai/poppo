@@ -923,3 +923,53 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         ]).map(\.text) == ["Sounds good"]
     )
 }
+
+/// 1 つの行が 2 つに分かれて読まれた時、段をつないだ後の行の途中になる「(edited)」は残すこと
+@Test func editedMarkInsideSentenceIsKeptWhenLineIsReadInTwoParts() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "I (edited)", minX: 0.08, minY: 0.3, width: 0.2),
+            textLine(text: "the doc yesterday", minX: 0.3, minY: 0.3, width: 0.35),
+        ]).map(\.text) == ["I (edited) the doc yesterday"]
+    )
+}
+
+/// 本文の無い見出しは、時刻が「a.m.」の書き方でも、同じ名前の見出しが本文付きで画面にある時は発言に含めないこと
+@Test func headedChatExcludesBodylessHeaderWithDottedMeridiem() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 a.m.", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Count me in", minX: 0.15, minY: 0.224, width: 0.3),
+            textLine(text: "Alice 10:44 a.m.", minX: 0.15, minY: 0.27, width: 0.3),
+            textLine(text: "Bob 10:45 a.m.", minX: 0.15, minY: 0.36, width: 0.28),
+            textLine(text: "Me too", minX: 0.15, minY: 0.384, width: 0.2),
+        ]).map(\.text) == ["Alice 10:42 a.m.\nCount me in", "Bob 10:45 a.m.\nMe too"]
+    )
+}
+
+/// 左の吹き出しと同じ段に右の吹き出しの長い文が 3 組並んでいても (右の行が日付の幅より広い)、トークの一覧の画面とみなさず発言を返すこと
+@Test func alignedBubbleRowsWithWideRightLinesAreNotConversationList() {
+    #expect(
+        !extractMessages(
+            lines: [0.2, 0.35, 0.5].flatMap { minY in
+                [
+                    textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                    textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                    textLine(text: "Yes, I will be there", minX: 0.6, minY: minY, width: 0.35),
+                ]
+            }
+        ).isEmpty
+    )
+}
+
+/// 1 文字の語が並んだ短い行 (横幅が画面の幅の 40% 未満) は、キーの段と同じ間隔で 3 つ並んでいてもキーボードとみなさず、上の発言と一緒に残すこと
+@Test func narrowSingleLetterRowsAreNotKeyboard() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Sounds good", minX: 0.08, minY: 0.5, width: 0.15),
+            textLine(text: "A B C", minX: 0.08, minY: 0.625, width: 0.15),
+            textLine(text: "D E F", minX: 0.08, minY: 0.75, width: 0.15),
+            textLine(text: "G H I", minX: 0.08, minY: 0.813, width: 0.15),
+        ]).map(\.text) == ["Sounds good", "A B C", "D E F", "G H I"]
+    )
+}
