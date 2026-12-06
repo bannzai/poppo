@@ -1089,12 +1089,12 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
 }
 
 /// 吹き出しの画面で、画面の中央にある 1 行だけの発言 (取り消しの知らせ) は、吹き出しの横に送信時刻が出る画面で、横に時刻が無い時だけ発言に含めないこと。
-/// 横に時刻がある時と、時刻が 2 つ未満の画面では残すこと
+/// 横に時刻がある時、時刻が 2 つ未満の画面、左端が画面の幅の 20% より左の時は残すこと
 @Test func centeredNoticeInBubbleChatIsExcludedOnlyWithoutTimeBesideIt() {
     let lines = { (timeMinYs: [Double]) in
         [
             textLine(text: "See you at the gate", minX: 0.16, minY: 0.2, width: 0.4),
-            textLine(text: "Diego unsent a message in this chat.", minX: 0.18, minY: 0.4, width: 0.64),
+            textLine(text: "Diego unsent a message in this chat.", minX: 0.22, minY: 0.4, width: 0.56),
             textLine(text: "Bring an umbrella", minX: 0.16, minY: 0.6, width: 0.4),
         ] + timeMinYs.map { RecognizedTextLine(text: "9:05", boundingBox: CGRect(x: 0.84, y: $0, width: 0.07, height: 0.013)) }
     }
@@ -1105,6 +1105,16 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
     #expect(
         extractMessages(lines: lines([0.21])).map(\.text) == ["See you at the gate", "Diego unsent a message in this chat.", "Bring an umbrella"]
+    )
+    // 左寄せの吹き出しの左端 (画面の幅の 20% 未満) から始まる幅の広い 1 行の吹き出しは、中心が中央で横に時刻が無くても残す
+    #expect(
+        extractMessages(
+            lines: [
+                textLine(text: "See you at the gate", minX: 0.16, minY: 0.2, width: 0.4),
+                textLine(text: "Sure, I will bring the big blue umbrella", minX: 0.16, minY: 0.4, width: 0.68),
+                textLine(text: "Bring an umbrella", minX: 0.16, minY: 0.6, width: 0.4),
+            ] + [0.21, 0.61].map { RecognizedTextLine(text: "9:05", boundingBox: CGRect(x: 0.84, y: $0, width: 0.07, height: 0.013)) }
+        ).map(\.text) == ["See you at the gate", "Sure, I will bring the big blue umbrella", "Bring an umbrella"]
     )
 }
 

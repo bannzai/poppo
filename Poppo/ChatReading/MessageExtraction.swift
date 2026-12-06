@@ -280,14 +280,20 @@ private nonisolated func isStacked(line: RecognizedTextLine, timeLine: Recognize
 /// 見出しのある画面では見出しで始まらないことを、吹き出しの画面では横に送信時刻が無いことを、代わりの手がかりにする。
 /// timeLines は、発言の並ぶ範囲の時刻だけの行
 private nonisolated func isNotice(line: RecognizedTextLine, isHeaded: Bool, timeLines: [RecognizedTextLine]) -> Bool {
-    // 0.02: isCentered(line:) と同じ値。0.15: 発言の左端 (左の余白は約 15%) より左から始まる行は知らせとみなさない。
+    // 0.15: 発言の左端 (左の余白は約 15%) より左から始まる行は知らせとみなさない。
     // 実測では、知らせ 8 つの中心のずれは画面の幅の 0.9% 以内、左端は 0.154〜0.276 だった
     // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-*.mp4)
-    guard abs(line.boundingBox.midX - 0.5) <= 0.02, line.boundingBox.minX >= 0.15 else {
+    guard hasCenteredMidX(line: line), line.boundingBox.minX >= 0.15 else {
         return false
     }
     if isHeaded {
         return !isMessageHeader(text: line.text)
+    }
+    // 0.2: 吹き出しの画面では、左寄せの吹き出しの文の左端 (実測では 0.154〜0.164) から始まる行を知らせとみなさない。
+    // 幅の広い 1 行の吹き出しは中心が中央に来ることがあり、横の時刻を読み落とすと知らせと見分けられないため。
+    // 左端が 0.168 だった日本語の取り消しの知らせ (上の録画の capture-video-case-rich-bubble-green-japanese.mp4) は除けなくなる
+    guard line.boundingBox.minX >= 0.2 else {
+        return false
     }
     // 2 つ以上: 吹き出しの横に送信時刻を出さない画面では、横に時刻が無いことが知らせの手がかりにならないため。
     // 横の時刻: 吹き出しの送信時刻は、吹き出しの最後の行の横か、行の高さぶんまで下に出る (実測では、時刻の中心は最後の行の上端から下端 + 行の高さの 0.8 倍までにあった)
@@ -344,7 +350,8 @@ private nonisolated func quotedLineIndices(
 ) -> Set<Int> {
     Set(
         lines.indices.dropFirst().filter { isHeaderLine(lines[$0 - 1]) && !isHeaderLine(lines[$0]) }.flatMap { firstIndex -> [Int] in
-            // 行の頭の縦の線 (引用の印) は、Vision が「|」「｜」として読むことがある
+            // 行の頭の縦の線 (引用の印) は、Vision が「|」「｜」として読むことがある。
+            // 名前は 2 文字以上: 「A: 」のような 1 文字の書き出し (箇条書きの記号や略号) を名前とみなさないため。日本語の名前は姓だけでも 2 文字ある
             guard
                 let quotedName = lines[firstIndex].text.firstMatch(of: #/^[|｜\s]*([^:：]{2,}?)\s*[:：]/#).map({ String($0.1).filter { !$0.isWhitespace } }),
                 headerNames.contains(where: { $0.hasPrefix(quotedName) })
@@ -386,13 +393,20 @@ private nonisolated func linesRemovingQuoteAboveReply(messageLines: [RecognizedT
 
 /// 行が、画面の左右の中央にあるか。日付の区切り (「Today」「今日」) のように、発言の並びの外に置かれる行を発言に含めないために使う
 private nonisolated func isCentered(line: RecognizedTextLine) -> Bool {
-    // 0.02: 中央に置かれた行の枠の中心は画面の中央に来るため、文字認識の枠のぶれとして画面の幅の 2% までを中央とみなす。
     // 0.25: 発言は左 (アイコンの右。左の余白は約 15%) か右 (右端の近くまで届く) から始まり、左の余白が 25% 以上で中心が中央に来ることは無いため。
     // 画面の幅いっぱいに近い発言の行 (左の余白が小さく、中心がたまたま中央に近い) を除かないための値。
     // どちらも見本の画像の元の HTML (documents/design/chat-screen-samples/) の配置からの見積もり。
     // 見本の画像を Vision で読んだ実測では、日付の区切り 2 つの中心のずれは 0.3% 以内、1 行だけの発言で左の余白が 25% 以上のものの中心のずれは 12% 以上だった
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/45587820896 )
-    abs(line.boundingBox.midX - 0.5) <= 0.02 && line.boundingBox.minX >= 0.25
+    hasCenteredMidX(line: line) && line.boundingBox.minX >= 0.25
+}
+
+/// 行の枠の中心が、画面の左右の中央にあるか。中央に置かれる行 (日付の区切り・発言の間の知らせ) を見分ける isCentered(line:)・isNotice(line:isHeaded:timeLines:) が使う
+private nonisolated func hasCenteredMidX(line: RecognizedTextLine) -> Bool {
+    // 0.02: 中央に置かれた行の枠の中心は画面の中央に来るため、文字認識の枠のぶれとして画面の幅の 2% までを中央とみなす。
+    // 見本の画像を Vision で読んだ実測では日付の区切り 2 つの中心のずれは 0.3% 以内 (isCentered(line:) のコメントの実測)、
+    // 試すケースの録画では知らせ 8 つの中心のずれは 0.9% 以内だった (isNotice(line:isHeaded:timeLines:) のコメントの実測)
+    abs(line.boundingBox.midX - 0.5) <= 0.02
 }
 
 /// 同じ段に横に並ぶ行を、左から順に空白でつないだ 1 行にまとめて返す。ほかの行はそのまま返す。

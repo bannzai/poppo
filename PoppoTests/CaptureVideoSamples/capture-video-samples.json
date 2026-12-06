@@ -42750,7 +42750,9 @@
           }
         ]
       }
-    ]
+    ],
+    "knownIssues": "取り消しの知らせ (「ひなたがメッセージの送信を取り消しました」) が発言でない文として渡る。左端が左寄せの吹き出しの左端に近く (0.168)、幅の広い 1 行の吹き出しと見分けられないため、知らせとして除いていない。内容は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
+    "knownIssuesWithIdealLines": "取り消しの知らせ (「ひなたがメッセージの送信を取り消しました」) が発言でない文として渡る。左端が左寄せの吹き出しの左端に近く (0.168)、幅の広い 1 行の吹き出しと見分けられないため、知らせとして除いていない。内容は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-spanish.mp4",
