@@ -66,12 +66,12 @@
 
 画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ発言にし (全員の発言が左に並ぶ形は、試すケースと同じに名前と時刻の見出し行を先頭に入れる)、テスト `simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages` が一致を確かめる。発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。
 
-`simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず途中で切れたため (2026-12-05 の実測)、動画は止めた画面のスクリーンショットから作る。慣性で動いている間のぶれた映像は入らない:
+録り方 (慣性で動いている間の映像を含めるため、runner の Simulator の録画 (`simctl recordVideo`) を使う。`simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず使えなかった。2026-12-05 の実測):
 
 1. `.github/workflows/simulator-session.yml` で simtunnel のセッションを起動し、オンボーディングを飛ばして開発者メニューから上の画面を開く。オンボーディングと開発者メニューはアニメーションが続き、WDA の既定の設定ではアプリの idle を待つ操作が 60 秒止まって、セッションが WDA の無応答で終わる。先に `shouldWaitForQuiescence: false`・`waitForIdleTimeout: 0` の WDA のセッションを作って使う
-2. 一番上で撮り、1500ms で 150pt ゆっくり下へ動かして (勢いで流れないように) 撮り、一番下へ動かして撮り、150pt 上へ戻して撮る
-3. 撮った 4 枚を、0〜3.6 秒は一番上、3.6〜4.4 秒は下へ動かした位置、4.4〜7.6 秒は一番下、7.6〜8.4 秒は上へ戻した位置、8.4〜12.2 秒は一番上の順に 5 fps で並べ、ffmpeg (libx264、crf 28、yuv420p) で mp4 にする
-4. `checkpoints` は 4 枚を macOS の Vision で読んだ行から作る。発言の文が、上のナビゲーションバーと下の入力欄の段の間 (画像の高さの 0.135〜0.9) に映る行で全部そろう発言を全体が映る発言、一部だけが読める発言を一部だけが映る発言にする。`idealLines` は 2 秒ごとの映像に、読んだ行をそのまま置き、読み違えた文字 (バーの下にぼけて重なった行・保存のボタン) だけを正しい文に直す
+2. `simtunnel agentd <session> record/start '{"slot": 0}'` で録り始め、WDA の swipe で、一番上で止まる → 1500ms で 150pt ゆっくり下へ動かす → 勢いを付けて下へ動かして止まる → 1500ms で 150pt ゆっくり上へ戻す → 勢いを付けて一番上へ戻して止まる、の順に動かす。`record/stop` で止め、`simtunnel record-download <session> <recordingId>` で手元に取り出す
+3. 取り出した動画 (可変の fps) を ffmpeg で 10 fps (libx264、crf 28、yuv420p) にする
+4. `checkpoints` は、映像 0.2 秒ごとを macOS の Vision で読んだ行から作る。発言の文が、上のナビゲーションバーと下の入力欄の段の間 (画像の高さの 0.135〜0.9) に映る行で全部そろう発言を全体が映る発言、一部だけが読める発言を一部だけが映る発言にする (動いている間のぶれで読めなかった発言は、全体が映っていても一部だけが映る発言になる)。`idealLines` は 2 秒ごとの映像に、読んだ行をそのまま置く
 
 ### 実機の取り込みの映像との違い
 
