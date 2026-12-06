@@ -724,3 +724,27 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
         ).map(\.text) == ["Are you free today", "Are you free today"]
     )
 }
+
+/// キーボードより上に 1 文字の語が並んだ発言 (「A B C」) があっても、キーの段として数えず、その発言とキーボードより上の発言を残すこと
+@Test func singleLetterMessageAboveKeyboardIsKept() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "A B C", minX: 0.08, minY: 0.3, width: 0.15),
+            textLine(text: "Sounds good", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Message #general", minX: 0.07, minY: 0.569, width: 0.37),
+            textLine(text: "Q W E R T Y U I O P", minX: 0.03, minY: 0.688, width: 0.93),
+            textLine(text: "A S D F G H J K L", minX: 0.08, minY: 0.75, width: 0.85),
+            textLine(text: "Z X C V B N M", minX: 0.18, minY: 0.813, width: 0.65),
+        ]).map(\.text) == ["A B C", "Sounds good"]
+    )
+}
+
+/// 短い吹き出しの文 (「Hi」) は、すぐ右に小さな送信時刻があっても、アイコンとみなさず発言として残すこと
+@Test func shortBubbleBesideSmallTimeIsKept() {
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Hi", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.05, height: 0.025)),
+            RecognizedTextLine(text: "10:42", boundingBox: CGRect(x: 0.17, y: 0.31, width: 0.08, height: 0.012)),
+        ]).map(\.text) == ["Hi"]
+    )
+}

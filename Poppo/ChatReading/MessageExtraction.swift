@@ -126,7 +126,8 @@ private nonisolated func isIcon(line: RecognizedTextLine, lines: [RecognizedText
     // どちらも試すケースの録画を Vision で読んだ実測 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-scroll-thread-dark-japanese.mp4)
     line.text.trimmingCharacters(in: .whitespaces).count <= 2
         && lines.contains { rightLine in
-            rightLine.boundingBox.height * 1.8 <= line.boundingBox.height
+            // 時刻だけの行は比べない: 「Hi」のような短い吹き出しの右に小さな送信時刻が出る画面で、吹き出しの文をアイコンとみなさないため
+            !isTimeOnly(text: rightLine.text) && rightLine.boundingBox.height * 1.8 <= line.boundingBox.height
                 && (line.boundingBox.minY...line.boundingBox.maxY).contains(rightLine.boundingBox.midY)
                 && continuesRowHorizontally(leftLine: line, line: rightLine)
         }
@@ -230,11 +231,26 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     guard keyRowTopEdges.count >= 2 else {
         return lines
     }
+    // キーの段の間隔は、一番下の 2 段から求める: キーボードは画面の下にあり、上の方にある 1 文字の語が並んだ発言 (「A B C」) をキーの段として
+    // 間隔の計算に混ぜないため
+    let keyRowPitch = keyRowTopEdges[keyRowTopEdges.count - 1] - keyRowTopEdges[keyRowTopEdges.count - 2]
     // キーの段の間隔 2 つぶん上までを除く: キーの 1 段目の上には、変換の候補の段と入力欄がキーの段とほぼ同じ間隔で並ぶ。
     // 実測では、キーの段の間隔は 0.0625、1 段目の上端は 0.688、変換の候補は 0.623、入力欄の文は 0.569、最後の発言の下端は 0.536 以下で、
     // 除く範囲の上端は 0.562〜0.563 になった (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
     // capture-video-case-keyboard-scroll-*.mp4 の 4 本)
-    return lines.filter { $0.boundingBox.maxY <= keyRowTopEdges[0] - 2 * (keyRowTopEdges[1] - keyRowTopEdges[0]) }
+    return lines.filter {
+        $0.boundingBox.maxY <= keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch) - 2 * keyRowPitch
+    }
+}
+
+/// キーボードの一番上のキーの段の上端 (画像の高さを 1 とした位置) を返す。一番下のキーの段から上へ、同じ間隔 (keyRowPitch) で並ぶ段をたどり、
+/// 間隔が合わなくなった所で止める (それより上の段は、1 文字の語が並んだ発言とみなす)。keyRowTopEdges は、上から下に並んだキーの段の上端で、1 つ以上ある
+private nonisolated func keyboardTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat) -> CGFloat {
+    zip(keyRowTopEdges.reversed(), keyRowTopEdges.reversed().dropFirst())
+        // 0.25: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった (linesAboveKeyboard(lines:) のコメントの 4 本)。
+        // Vision の枠のぶれを見て広めにとり、段が 1 つ抜けた間隔 (2 倍) や、離れた発言との間隔を同じ間隔とみなさないための値
+        .prefix { lowerRowTopEdge, upperRowTopEdge in abs((lowerRowTopEdge - upperRowTopEdge) - keyRowPitch) <= 0.25 * keyRowPitch }
+        .last?.1 ?? keyRowTopEdges[keyRowTopEdges.count - 1]
 }
 
 /// 同じ段の行が、キーボードのキーの段か。Vision はキーを「Q」「W」のような 1 文字の行か、「V B N M」のように空白で区切った 1 行として返す
