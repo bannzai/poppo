@@ -13,7 +13,8 @@ nonisolated struct ExtractedMessage: Sendable {
 /// 次の行は発言に含めない: 上下のバーと入力欄にあたる帯の行、キーボードとそのすぐ上の入力欄の行、時刻だけの行、既読の印、スレッドの返信の数、
 /// 編集済みの印、文字として読まれたアイコン、画面の中央に 1 行だけある行 (日付の区切り等)、吹き出しの上の名前だけの行。
 /// 同じ段に横に並ぶ行 (名前と、その右の時刻) は 1 行につなぎ、下に続く本文と 1 つの発言にする。
-/// 名前と時刻の見出しで発言が始まる画面 (Slack・Discord) では、見出しごとに発言を分け、本文の無い見出しと、上のバーに見出しが隠れた先頭の発言は返さない。
+/// 名前と時刻の見出しで発言が始まる画面 (Slack・Discord) では、見出しごとに発言を分け、本文の無い見出し (同じ名前の見出しが、本文付きで画面にあるもの) と、
+/// 上のバーに見出しが隠れた先頭の発言は返さない。
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面 (Slack・Discord) では、すべて相手の発言として返す
 nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessage] {
@@ -30,16 +31,19 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
         .compactMap { lineRemovingEditedMark(line: $0) }
     )
     .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
-    let headingLeftEdge = speakerHeadingLeftEdge(lines: messageLines, timeOnlyLines: timeOnlyLines)
+    let headingLinesWithBody = speakerHeadingLinesWithBody(lines: messageLines, timeOnlyLines: timeOnlyLines)
+    let headingLeftEdge = speakerHeadingLeftEdge(headingLinesWithBody: headingLinesWithBody)
+    let headingNames = Set(headingLinesWithBody.map { speakerHeadingName(line: $0) })
     return messagesRemovingSpeakerNameLabels(
         messages: messagesRemovingHeadingLeftovers(
             messages: messageLines.reduce(into: [[RecognizedTextLine]]()) { messages, line in
                 if let previousLines = messages.last, let previousLine = previousLines.last,
                     headingLeftEdge == nil
                         ? continuesMessage(previousLine: previousLine, line: line)
-                        : !isSpeakerHeading(line: line, timeOnlyLines: timeOnlyLines)
+                        : !isSpeakerHeading(line: line, timeOnlyLines: timeOnlyLines, headingNames: headingNames)
                             && (continuesMessage(previousLine: previousLine, line: line)
-                                || previousLines.count == 1 && isSpeakerHeading(line: previousLine, timeOnlyLines: timeOnlyLines)
+                                || previousLines.count == 1
+                                    && isSpeakerHeading(line: previousLine, timeOnlyLines: timeOnlyLines, headingNames: headingNames)
                                     && followsSpeakerHeading(headingLine: previousLine, line: line))
                 {
                     messages[messages.count - 1].append(line)
@@ -51,7 +55,8 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
             // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
             .filter { !($0.count == 1 && isCentered(line: $0[0])) },
             headingLeftEdge: headingLeftEdge,
-            timeOnlyLines: timeOnlyLines
+            timeOnlyLines: timeOnlyLines,
+            headingNames: headingNames
         )
     )
     .map { ExtractedMessage(text: $0.map(\.text).joined(separator: "\n"), isFromUser: isShiftedRight(lines: $0)) }
@@ -301,34 +306,55 @@ private nonisolated func isAlignedInConversationList(edges: [CGFloat]) -> Bool {
 
 /// 行が、発言した人の名前と時刻の見出し (「Alice 10:42 AM」「luna_verde hoy a las 18:05」) の形か。
 /// 時刻で終わり、その前に文字がある行と、同じ段のすぐ右に時刻だけの行がある行を見出しの形とみなす。
-/// 時刻で終わる本文 (「See you at 10:30」) も見出しの形になるため、見出しとして扱うかは speakerHeadingLeftEdge(lines:timeOnlyLines:) が画面ごとに決める。
+/// 時刻で終わる本文 (「See you at 10:30」) も見出しの形になるため、見出しとして扱うかは isSpeakerHeading(line:timeOnlyLines:headingNames:) が決める。
 /// timeOnlyLines は、発言の並ぶ範囲の時刻だけの行
-private nonisolated func isSpeakerHeading(line: RecognizedTextLine, timeOnlyLines: [RecognizedTextLine]) -> Bool {
+private nonisolated func hasSpeakerHeadingForm(line: RecognizedTextLine, timeOnlyLines: [RecognizedTextLine]) -> Bool {
     // 行の途中から後ろが時刻だけかを見る: Vision は「今日 18:07」の空白を落として「今日18:07」と読むことがあり、空白で区切った語では見分けられないため
     // (実測: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-scroll-thread-dark-japanese.mp4)
     line.text.indices.dropFirst().contains { isTimeOnly(text: String(line.text[$0...])) }
         || timeOnlyLines.contains { continuesRow(leftLine: line, line: $0) }
 }
 
-/// 名前と時刻の見出しで発言が始まる画面 (Slack・Discord) なら、見出しの左端 (画像の幅を 1 とした位置) を返す。そうでない画面では nil を返す。
-/// 下に本文が続く見出しの形の行が、同じ左端に 2 つ以上ある画面を、見出しで発言が始まる画面とみなす。
+/// 見出しの形の行の、時刻より前の文字 (発言した人の名前と、「今日」「Today at」のような日付の語) から空白を除いたものを返す。
+/// 同じ人の見出しどうしを比べるために使う。空白を除くのは、Vision が同じ見出しの空白を読んだり落としたりするため。
+/// 時刻が別の行として読まれた見出し (行の文字が時刻で終わらない) では、行の文字の全体から空白を除いたものを返す
+private nonisolated func speakerHeadingName(line: RecognizedTextLine) -> String {
+    String(line.text[..<(line.text.indices.dropFirst().first { isTimeOnly(text: String(line.text[$0...])) } ?? line.text.endIndex)])
+        .filter { !$0.isWhitespace }
+}
+
+/// 見出しの形の行のうち、すぐ下に見出しの形でない行 (本文) が続くものを返す。
 /// lines は、段をつないで上から下に並べた行。timeOnlyLines は、発言の並ぶ範囲の時刻だけの行
-private nonisolated func speakerHeadingLeftEdge(lines: [RecognizedTextLine], timeOnlyLines: [RecognizedTextLine]) -> CGFloat? {
-    let headingLeftEdges = zip(lines, lines.dropFirst())
+private nonisolated func speakerHeadingLinesWithBody(lines: [RecognizedTextLine], timeOnlyLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    zip(lines, lines.dropFirst())
         .filter { headingLine, bodyLine in
-            isSpeakerHeading(line: headingLine, timeOnlyLines: timeOnlyLines) && !isSpeakerHeading(line: bodyLine, timeOnlyLines: timeOnlyLines)
+            hasSpeakerHeadingForm(line: headingLine, timeOnlyLines: timeOnlyLines) && !hasSpeakerHeadingForm(line: bodyLine, timeOnlyLines: timeOnlyLines)
                 && (continuesMessage(previousLine: headingLine, line: bodyLine) || followsSpeakerHeading(headingLine: headingLine, line: bodyLine))
         }
-        .map(\.0.boundingBox.minX)
+        .map(\.0)
+}
+
+/// 名前と時刻の見出しで発言が始まる画面 (Slack・Discord) なら、見出しの左端 (画像の幅を 1 とした位置) を返す。そうでない画面では nil を返す。
+/// 下に本文が続く見出しの形の行 (headingLinesWithBody) が、同じ左端に 2 つ以上ある画面を、見出しで発言が始まる画面とみなす
+private nonisolated func speakerHeadingLeftEdge(headingLinesWithBody: [RecognizedTextLine]) -> CGFloat? {
     // 2 つ以上: 吹き出しの画面で、時刻で終わる発言の行 (「See you at 10:30」) が 1 つあっても、見出しで始まる画面とみなさないため
     guard
-        headingLeftEdges.indices.contains(where: { index in
-            headingLeftEdges[(index + 1)...].contains { isSameLeftEdge(leftEdge: headingLeftEdges[index], otherLeftEdge: $0) }
+        headingLinesWithBody.indices.contains(where: { index in
+            headingLinesWithBody[(index + 1)...].contains {
+                isSameLeftEdge(leftEdge: headingLinesWithBody[index].boundingBox.minX, otherLeftEdge: $0.boundingBox.minX)
+            }
         })
     else {
         return nil
     }
-    return headingLeftEdges.min()
+    return headingLinesWithBody.map(\.boundingBox.minX).min()
+}
+
+/// 見出しで発言が始まる画面で、行を発言の見出しとして扱うか。見出しの形で、時刻より前の文字が、下に本文が続く見出しのどれか (headingNames) と同じ行を見出しとして扱う。
+/// 本文の最後の行が時刻で終わる時 (「tomorrow at 10:30」) に、その行を見出しとみなして発言から切り離さないため。
+/// 時刻で終わる行が本文の途中にあり、下に本文が続く時は、その行自身が headingNames に入るため見出しとして扱われ、発言がそこで分かれる (見分ける手がかりが無い)
+private nonisolated func isSpeakerHeading(line: RecognizedTextLine, timeOnlyLines: [RecognizedTextLine], headingNames: Set<String>) -> Bool {
+    hasSpeakerHeadingForm(line: line, timeOnlyLines: timeOnlyLines) && headingNames.contains(speakerHeadingName(line: line))
 }
 
 /// 行が、見出しの行のすぐ下に続く本文の最初の行か。見出しで発言が始まる画面で、continuesMessage(previousLine:line:) が続きとみなさない行を見出しにつなぐために使う
@@ -343,20 +369,21 @@ private nonisolated func followsSpeakerHeading(headingLine: RecognizedTextLine, 
 /// 見出しで発言が始まる画面 (headingLeftEdge が nil でない) で、本文の無い見出しだけの発言と、上のバーに見出しが隠れた先頭の発言を除いて返す。
 /// 本文の無い見出しは、文字として読めない発言 (リアクション・画像) の見出しか、本文が下の端の外にある発言の見出しで、翻訳する文が無い。
 /// 見出しの無い先頭の発言は、始まりが上のバーに隠れていて、文の途中からしか読めていない。
-/// headingLeftEdge が nil の時は messages をそのまま返す。messages は上から下に並んだ発言ごとの行
+/// headingLeftEdge が nil の時は messages をそのまま返す。messages は上から下に並んだ発言ごとの行。headingNames は、下に本文が続く見出しの、時刻より前の文字
 private nonisolated func messagesRemovingHeadingLeftovers(
     messages: [[RecognizedTextLine]],
     headingLeftEdge: CGFloat?,
-    timeOnlyLines: [RecognizedTextLine]
+    timeOnlyLines: [RecognizedTextLine],
+    headingNames: Set<String>
 ) -> [[RecognizedTextLine]] {
     guard let headingLeftEdge else {
         return messages
     }
     let messagesWithBody = messages.filter {
-        !($0.count == 1 && isSpeakerHeading(line: $0[0], timeOnlyLines: timeOnlyLines)
+        !($0.count == 1 && isSpeakerHeading(line: $0[0], timeOnlyLines: timeOnlyLines, headingNames: headingNames)
             && isSameLeftEdge(leftEdge: headingLeftEdge, otherLeftEdge: $0[0].boundingBox.minX))
     }
-    guard let firstLine = messagesWithBody.first?.first, !isSpeakerHeading(line: firstLine, timeOnlyLines: timeOnlyLines),
+    guard let firstLine = messagesWithBody.first?.first, !isSpeakerHeading(line: firstLine, timeOnlyLines: timeOnlyLines, headingNames: headingNames),
         isSameLeftEdge(leftEdge: headingLeftEdge, otherLeftEdge: firstLine.boundingBox.minX),
         // 1.5: 見出しが上のバーに隠れた発言の、見えている最初の行は、発言の並ぶ範囲の上端から 1 行と行間ぶんより下には来ない。
         // 画面の途中にある、見出しの無い発言 (同じ人が続けて書いた発言) を除かないための値で、実際のスクリーンショットでは測っていない

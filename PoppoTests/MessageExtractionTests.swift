@@ -357,7 +357,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
-/// 見出しで発言が始まる画面では、上のバーのすぐ下にある見出しの無い行 (始まりが隠れた発言) と、本文の無い見出しを返さず、
+/// 見出しで発言が始まる画面では、上のバーのすぐ下にある見出しの無い行 (始まりが隠れた発言) と、本文の無い見出し (同じ名前の本文付きの見出しが画面にあるもの) を返さず、
 /// 画面の途中にある見出しの無い発言は残すこと
 @Test func headingChatExcludesCutOffFirstMessageAndHeadingWithoutBody() {
     #expect(
@@ -368,8 +368,112 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.24, width: 0.28),
             textLine(text: "Me too", minX: 0.15, minY: 0.264, width: 0.2),
             textLine(text: "See you there", minX: 0.15, minY: 0.4, width: 0.3),
-            textLine(text: "Carol 10:50 AM", minX: 0.15, minY: 0.6, width: 0.3),
+            textLine(text: "Alice 10:50 AM", minX: 0.15, minY: 0.6, width: 0.3),
         ]).map(\.text) == ["Alice 10:42 AM\nCount me in", "Bob 10:45 AM\nMe too", "See you there"]
+    )
+}
+
+/// 見出しで発言が始まる画面で、上のバーのすぐ下にある見出しの無い行は、左端が見出しとそろわない時と、
+/// 発言の並ぶ範囲の上端から行の高さの 1.5 倍より下にある時は、発言として残すこと
+@Test func headingChatKeepsFirstMessageWhenLeftEdgeDiffersOrFarFromTopEdge() {
+    let headingMessages = [
+        textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Count me in", minX: 0.15, minY: 0.224, width: 0.3),
+        textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.27, width: 0.28),
+        textLine(text: "Me too", minX: 0.15, minY: 0.294, width: 0.2),
+    ]
+    #expect(
+        extractMessages(lines: [textLine(text: "and bring the tent", minX: 0.22, minY: 0.125, width: 0.4)] + headingMessages).map(\.text)
+            == ["and bring the tent", "Alice 10:42 AM\nCount me in", "Bob 10:45 AM\nMe too"]
+    )
+    #expect(
+        extractMessages(lines: [textLine(text: "and bring the tent", minX: 0.15, minY: 0.155, width: 0.4)] + headingMessages).map(\.text)
+            == ["and bring the tent", "Alice 10:42 AM\nCount me in", "Bob 10:45 AM\nMe too"]
+    )
+}
+
+/// 見出しで発言が始まる画面で、時刻で終わる本文の最後の行 (時刻より前の文字が、本文付きの見出しのどれとも違う行) は、
+/// 見出しとして切り離さず発言に残すこと。本文の無い見出しも、同じ名前の本文付きの見出しが画面に無い時は残すこと
+@Test func headingChatKeepsTimeEndingLinesWhoseNameMatchesNoHeadingWithBody() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Can we meet", minX: 0.15, minY: 0.224, width: 0.3),
+            textLine(text: "tomorrow at 10:30", minX: 0.15, minY: 0.248, width: 0.35),
+            textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.3, width: 0.28),
+            textLine(text: "Sure", minX: 0.15, minY: 0.324, width: 0.1),
+            textLine(text: "Carol 10:55 AM", minX: 0.15, minY: 0.7, width: 0.3),
+        ]).map(\.text) == ["Alice 10:42 AM\nCan we meet\ntomorrow at 10:30", "Bob 10:45 AM\nSure", "Carol 10:55 AM"]
+    )
+}
+
+/// 既読の印の語 (「Read」) は、右により高い行があっても、左右の間が離れている時と、右の行の上下の範囲から外れている時は、発言として残すこと
+@Test func readReceiptWordIsKeptWhenTallerLineIsFarOrOnAnotherRow() {
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Read", boundingBox: CGRect(x: 0.1, y: 0.207, width: 0.07, height: 0.012)),
+            textLine(text: "Sounds good to me", minX: 0.36, minY: 0.2, width: 0.5),
+        ]).map(\.text) == ["Sounds good to me", "Read"]
+    )
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Read", boundingBox: CGRect(x: 0.25, y: 0.23, width: 0.07, height: 0.012)),
+            textLine(text: "Sounds good to me", minX: 0.36, minY: 0.2, width: 0.5),
+        ]).map(\.text) == ["Sounds good to me", "Read"]
+    )
+}
+
+/// 1 文字の語が 3 つあっても段の語の半分以下の時と、段の語がすべて 1 文字でも 2 つだけの時は、段が 2 つあってもキーボードとみなさず発言として残すこと
+@Test func rowsAreNotKeyRowsWhenSingleLettersAreHalfOrFewerOrOnlyTwo() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "A B C one two three", minX: 0.08, minY: 0.3, width: 0.6),
+            textLine(text: "D E F four five six", minX: 0.08, minY: 0.4, width: 0.6),
+        ]).map(\.text) == ["A B C one two three", "D E F four five six"]
+    )
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "A B", minX: 0.08, minY: 0.3, width: 0.1),
+            textLine(text: "C D", minX: 0.08, minY: 0.4, width: 0.1),
+        ]).map(\.text) == ["A B", "C D"]
+    )
+}
+
+/// 4 つの離れた行が並ぶ段が 2 つあっても、列の位置がそろわない時は、アプリのアイコンの画面とみなさず行を発言として返すこと
+@Test func rowsWithMisalignedColumnsAreNotIconGrid() {
+    #expect(
+        extractMessages(
+            lines: zip(["Messages", "Calendar", "Photos", "Camera"], [0.09, 0.33, 0.56, 0.78]).map { textLine(text: $0, minX: $1, minY: 0.37, width: 0.12) }
+                + zip(["Mail", "Clock", "Maps", "Weather"], [0.03, 0.25, 0.47, 0.69]).map { textLine(text: $0, minX: $1, minY: 0.5, width: 0.12) }
+        ).count == 8
+    )
+}
+
+/// 名前の右端に日付があり下に発言が続く項目が 3 つあっても、名前の左端がそろわない時と、日付の右端がそろわない時は、
+/// トークの一覧の画面とみなさず行を発言として返すこと
+@Test func entriesWithMisalignedNamesOrDatesAreNotConversationList() {
+    let entries = { (nameMinXs: [Double], dateMinXs: [Double]) in
+        zip([0.19, 0.28, 0.37], zip(nameMinXs, dateMinXs)).flatMap { minY, minXs in
+            [
+                textLine(text: "Nora Whitfield", minX: minXs.0, minY: minY, width: 0.25),
+                textLine(text: "Yesterday", minX: minXs.1, minY: minY, width: 0.13),
+                textLine(text: "Can you review the mockups?", minX: minXs.0, minY: minY + 0.024, width: 0.6),
+            ]
+        }
+    }
+    #expect(extractMessages(lines: entries([0.2, 0.25, 0.3], [0.83, 0.83, 0.83])).count == 9)
+    #expect(extractMessages(lines: entries([0.2, 0.2, 0.2], [0.83, 0.8, 0.77])).count == 9)
+}
+
+/// 吹き出しの上の名前だけの行の候補が 2 つあっても、左端が画面の幅の 1% を超えてずれている時は、発言として残すこと
+@Test func speakerNameLabelsWithDifferentLeftEdgesAreKept() {
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+            textLine(text: "Should we book the cabin?", minX: 0.16, minY: 0.234, width: 0.5),
+            RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.155, y: 0.3, width: 0.17, height: 0.013)),
+            textLine(text: "Camping sounds fun", minX: 0.175, minY: 0.334, width: 0.4),
+        ]).map(\.text) == ["Aiko Brandt", "Should we book the cabin?", "Sam Rivera", "Camping sounds fun"]
     )
 }
 
