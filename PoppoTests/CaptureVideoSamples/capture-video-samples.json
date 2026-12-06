@@ -20835,9 +20835,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-french.mp4",
@@ -23859,9 +23857,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-05-chat-reading-test-matrix.md"
+    ]
   },
   {
     "videoFileName": "capture-video-scroll-bubble-green-english.mp4",

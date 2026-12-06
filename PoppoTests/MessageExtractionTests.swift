@@ -190,7 +190,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
 }
 
 /// スレッドの返信の数だけの行は発言の最後の行にせず、返信の数を含む文は発言として残すこと。
-/// 返信の数の書き方 (英語の単数と複数、日本語) ごとに、除く行と、似ているが残す文を並べる
+/// 返信の数の書き方 (英語の単数と複数、スペイン語、フランス語、日本語) ごとに、除く行と、似ているが残す文を並べる
 @Test func threadReplyCountLinesAreExcludedButSentencesWithReplyCountAreKept() {
     #expect(
         extractMessages(lines: [
@@ -198,6 +198,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "3 replies", minX: 0.15, minY: 0.224, width: 0.15),
             textLine(text: "1 reply", minX: 0.15, minY: 0.3, width: 0.12),
             textLine(text: "3件の返信", minX: 0.15, minY: 0.4, width: 0.15),
+            textLine(text: "3 respuestas", minX: 0.15, minY: 0.44, width: 0.15),
+            textLine(text: "1 réponse", minX: 0.15, minY: 0.47, width: 0.15),
             textLine(text: "3 replies so far, thanks", minX: 0.15, minY: 0.5, width: 0.5),
             textLine(text: "1 reply is enough", minX: 0.15, minY: 0.6, width: 0.4),
             textLine(text: "3件の返信がありました", minX: 0.15, minY: 0.7, width: 0.4),

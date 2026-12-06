@@ -100,10 +100,10 @@ private nonisolated func isReadReceipt(line: RecognizedTextLine, lines: [Recogni
     }
 }
 
-/// 文字がスレッドの返信の数だけ (例: 「3 replies」「1 reply」「3件の返信」) か。発言の下に出る返信の数を発言の最後の行にしないために使う。
+/// 文字がスレッドの返信の数だけ (例: 「3 replies」「1 reply」「3 respuestas」「3 réponses」「3件の返信」) か。発言の下に出る返信の数を発言の最後の行にしないために使う。
 /// 位置では見分けない: 返信の数は本文と左端がそろい、行間も本文の行と変わらないため
 private nonisolated func isThreadReplyCount(text: String) -> Bool {
-    text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/\d+\s?(repl(y|ies)|件の返信)/#.ignoresCase()) != nil
+    text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/\d+\s?(repl(y|ies)|respuestas?|réponses?|件の返信)/#.ignoresCase()) != nil
 }
 
 /// 行の末尾の編集済みの印 (「(edited)」「(editado)」「(modifié)」「（編集済み）」) を除いた行を返す。印だけの行は nil を返す。
