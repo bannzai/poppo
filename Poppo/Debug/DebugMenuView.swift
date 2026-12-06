@@ -568,11 +568,23 @@ struct DebugMenuView: View {
             }
             Section {
                 NavigationLink {
-                    DebugChatScreenView()
+                    DebugChatScreenView(messages: debugChatScreenMessages, layout: .bubble)
                 } label: {
                     Text(verbatim: "開発用のチャットの画面を開く")
                 }
                 .accessibilityIdentifier("debug_open_dev_chat_screen")
+                NavigationLink {
+                    DebugChatScreenView(messages: debugChatScrollThreadMessages, layout: .thread)
+                } label: {
+                    Text(verbatim: "スクロールを録る画面を開く (全員の発言が左に並ぶ形)")
+                }
+                .accessibilityIdentifier("debug_open_dev_chat_scroll_thread_screen")
+                NavigationLink {
+                    DebugChatScreenView(messages: debugChatScrollBubbleMessages, layout: .bubble)
+                } label: {
+                    Text(verbatim: "スクロールを録る画面を開く (吹き出しの形)")
+                }
+                .accessibilityIdentifier("debug_open_dev_chat_scroll_bubble_screen")
                 NavigationLink {
                     DebugCaptureVideoReplayView()
                 } label: {

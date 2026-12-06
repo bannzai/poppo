@@ -58,7 +58,7 @@ nonisolated func speakerNames(lines: [RecognizedTextLine]) -> [String] {
                     && !isShiftedRight(lines: [nameLine, timeLine])
             }
                 && chatAreaLines.contains { bodyLine in
-                    bodyLine.boundingBox.minY > nameLine.boundingBox.maxY && continuesMessage(previousLine: nameLine, line: bodyLine)
+                    bodyLine.boundingBox.minY > nameLine.boundingBox.maxY && continuesMessage(previousLine: nameLine, line: bodyLine, isHeaded: false)
                 }
         }
         .sorted { $0.boundingBox.minY < $1.boundingBox.minY }

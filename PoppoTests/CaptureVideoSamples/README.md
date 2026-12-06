@@ -60,6 +60,19 @@
 
 正解の記録は、HTML の発言・発言でない文・文字の行の位置から `render.py` が作る (人が画像を見て書くのではない)。`knownIssues` と `knownIssuesWithIdealLines` だけは人が書き、作り直しても前の値を残す。
 
+### Simulator で描いた画面の録画
+
+ファイル名が `capture-video-sim-scroll-<画面の形>-english.mp4` の 2 本は、HTML ではなく iOS の Simulator が描いた画面 (iOS の文字の形・大きさ) で同じ確かめをするための録画 ( https://github.com/bannzai/poppo/issues/107 )。記録に `checkpoints` があるため、上の 2 つのテストが試すケースと同じに比べる。`render.py` は作らず、全部を作り直す時も消さない。
+
+画面は開発者メニューの「スクロールを録る画面を開く (全員の発言が左に並ぶ形)」「スクロールを録る画面を開く (吹き出しの形)」で開く (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScrollThreadMessages`・`debugChatScrollBubbleMessages`)。記録の `messages` はこの 2 つと同じ発言にし (全員の発言が左に並ぶ形は、試すケースと同じに名前と時刻の見出し行を先頭に入れる)、テスト `simulatorScrollCaptureVideoSampleRecordMatchesScreenMessages` が一致を確かめる。発言の数は、一番上と一番下で止めた時にどの発言もどちらかで全体が映る数にしてある (`debugChatScrollThreadMessages` のコメント)。
+
+録り方 (慣性で動いている間の映像を含めるため、runner の Simulator の録画 (`simctl recordVideo`) を使う。`simtunnel record` の MJPEG は、WDA で画面を動かしている間に 14 秒で 5 フレームしか届かず使えなかった。2026-12-05 の実測):
+
+1. `.github/workflows/simulator-session.yml` で simtunnel のセッションを起動し、オンボーディングを飛ばして開発者メニューから上の画面を開く。オンボーディングと開発者メニューはアニメーションが続き、WDA の既定の設定ではアプリの idle を待つ操作が 60 秒止まって、セッションが WDA の無応答で終わる。先に `shouldWaitForQuiescence: false`・`waitForIdleTimeout: 0` の WDA のセッションを作って使う
+2. `simtunnel agentd <session> record/start '{"slot": 0}'` で録り始め、WDA の swipe で、一番上で止まる → 1500ms で 150pt ゆっくり下へ動かす → 勢いを付けて下へ動かして止まる → 1500ms で 150pt ゆっくり上へ戻す → 勢いを付けて一番上へ戻して止まる、の順に動かす。`record/stop` で止め、`simtunnel record-download <session> <recordingId>` で手元に取り出す
+3. 取り出した動画 (可変の fps) を ffmpeg で 10 fps (libx264、crf 28、yuv420p) にする
+4. `checkpoints` は、映像 0.2 秒ごとを macOS の Vision で読んだ行から作る。発言の文が、上のナビゲーションバーと下の入力欄の段の間 (画像の高さの 0.135〜0.9) に映る行で全部そろう発言を全体が映る発言、一部だけが読める発言を一部だけが映る発言にする (動いている間のぶれで読めなかった発言は、全体が映っていても一部だけが映る発言になる)。`idealLines` は 2 秒ごとの映像に読んだ行を置き、正解の発言の文と食い違う読み違え (ぶれ・バーの下のぼけで読み違えた行) だけを、発言の文の同じ部分に直す
+
 ### 実機の取り込みの映像との違い
 
 - 映像の間隔: 5 fps (0.2 秒ごと)。実機の取り込みの映像の間隔は確かめていない。controller が読むのは 2 秒ごとの映像なので、読む映像の時刻は変わらない
