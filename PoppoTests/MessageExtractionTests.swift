@@ -1109,7 +1109,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
 }
 
 /// 一番下の「...」で終わる行は、左端がほかのどの行より画面の幅の 5% 以上左にある時だけ、入力中の知らせとして発言に含めないこと。
-/// 左端がそろう時、「...」で終わらない時、一番下でない時は残すこと
+/// 左端がそろう時、左端が画面の幅の 10% より右の時、「...」で終わらない時、一番下でない時は残すこと
 @Test func typingNoticeAtBottomIsExcludedOnlyWhenOutdentedAndEndsWithEllipsis() {
     let lines = { (text: String, minX: Double, minY: Double) in
         [
@@ -1123,4 +1123,12 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     #expect(extractMessages(lines: lines("Let me think...", 0.16, 0.7)).map(\.text) == ["See you at the gate", "Bring an umbrella", "Let me think..."])
     #expect(extractMessages(lines: lines("Nora is typing", 0.04, 0.7)).map(\.text) == ["See you at the gate", "Bring an umbrella", "Nora is typing"])
     #expect(extractMessages(lines: lines("Nora is typing...", 0.04, 0.4)).map(\.text) == ["See you at the gate", "Nora is typing...", "Bring an umbrella"])
+    // 上に利用者の右寄せの吹き出しだけが並ぶ画面で、相手の左寄せの発言が「...」で終わっても、左端が画面の端 (10%) より右なら残す
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are you coming tonight?", minX: 0.45, minY: 0.3, width: 0.45),
+            textLine(text: "Yes, leaving now", minX: 0.5, minY: 0.4, width: 0.4),
+            textLine(text: "Okay, see you soon...", minX: 0.16, minY: 0.5, width: 0.4),
+        ]).map(\.text) == ["Are you coming tonight?", "Yes, leaving now", "Okay, see you soon..."]
+    )
 }

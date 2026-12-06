@@ -298,7 +298,7 @@ private nonisolated func isNotice(line: RecognizedTextLine, isHeaded: Bool, time
 }
 
 /// 一番下の行が入力中の知らせ (「Aiko Brandt is typing...」) の時、それを除いて返す。messages は上から下に並んだ発言ごとの行。
-/// 入力中の知らせは入力欄のすぐ上に、発言の左端より左から出る。「...」か「…」で終わり、左端がほかのどの行より左にある一番下の行を、
+/// 入力中の知らせは入力欄のすぐ上に、発言の左端より左の画面の端から出る。「...」か「…」で終わり、左端が画面の端に近く、ほかのどの行より左にある一番下の行を、
 /// 入力中の知らせとみなす (書き方は言語ごとに違うため、語では見分けない)
 private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedTextLine]]) -> [[RecognizedTextLine]] {
     guard let lastLine = messages.last?.last,
@@ -306,7 +306,10 @@ private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedText
         // 0.05: 実測では、入力中の知らせの左端は 0.037〜0.042、発言の行の左端は 0.149 以上で、10% 以上離れていた。
         // 「...」で終わる発言を、文字認識の枠のぶれ (同じ発言の行の左端のずれは 4% まで) で知らせとみなさないための値
         // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-burst-*.mp4 の 3 本)
-        (messages.joined().dropLast().map(\.boundingBox.minX).min() ?? 0) - lastLine.boundingBox.minX >= 0.05
+        (messages.joined().dropLast().map(\.boundingBox.minX).min() ?? 0) - lastLine.boundingBox.minX >= 0.05,
+        // 0.1: 入力中の知らせはアイコンの列より左の画面の端から出る (実測の左端は上の 3 本で 0.037〜0.042)。相手の発言の左端 (左の余白は約 15%) より左だけを見て、
+        // 上に利用者の右寄せの吹き出しだけが並ぶ画面で、「...」で終わる相手の一番新しい発言を知らせとみなさないための値
+        lastLine.boundingBox.minX <= 0.1
     else {
         return messages
     }
