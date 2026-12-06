@@ -233,8 +233,8 @@ private func nearestCheckpoint(seconds: Double, checkpoints: [CaptureVideoSample
 
 /// 試すケースの録画を取り込みの代わりに流し (文字の読み取りは本物の Vision)、読み取りごとに翻訳に渡された原文を、その映像の正解と比べる。
 /// 5 つの項目 (渡らなかった・発言でない文・切れた発言・分かれた発言・つながった発言) がどれも 0 であること。
-/// 今の作りで合わないケースは、記録の knownIssues に合わない内容を書き、既知の不一致として扱う (発言の抜き出しは直さず、直し方は owner が決める。
-/// https://github.com/bannzai/poppo/issues/105 )。結果は合うケースでも標準出力に出す (CI のログから結果の表を作るため)。
+/// 今の作りで合わないケースは、記録の knownIssues に合わない内容を書き、既知の不一致として扱う (残っている外れ方は
+/// documents/evaluation/2026-12-05-chat-reading-test-matrix.md 。 https://github.com/bannzai/poppo/issues/105 )。結果は合うケースでも標準出力に出す (CI のログから結果の表を作るため)。
 /// 5 分で打ち切る: 録画は長くても 12 秒で、読むのは 2 秒ごとの映像だけのため、simulator で Vision が固まった時に CI の制限時間まで待たない
 @Test(.timeLimit(.minutes(5)), arguments: chatReadingCaseFileNames())
 func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String) async throws {
