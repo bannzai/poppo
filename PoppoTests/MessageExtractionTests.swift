@@ -373,22 +373,98 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
-/// 見出しで発言が始まる画面で、上のバーのすぐ下にある見出しの無い行は、左端が見出しとそろわない時と、
-/// 発言の並ぶ範囲の上端から行の高さの 1.5 倍より下にある時は、発言として残すこと
-@Test func headingChatKeepsFirstMessageWhenLeftEdgeDiffersOrFarFromTopEdge() {
+/// 見出しで発言が始まる画面で、上のバーのすぐ下にある見出しの無い行は、同じ名前の見出しが 2 つ以上あり、左端が見出しとそろい、
+/// 発言の並ぶ範囲の上端から行の高さの 1.5 倍以内にある時だけ除くこと。3 つの条件のどれか 1 つだけが外れる時は、発言として残すこと
+@Test func headingChatExcludesFirstMessageOnlyWhenNameRepeatsAndLeftEdgeMatchesAndNearTopEdge() {
     let headingMessages = [
         textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
         textLine(text: "Count me in", minX: 0.15, minY: 0.224, width: 0.3),
         textLine(text: "Bob 10:45 AM", minX: 0.15, minY: 0.27, width: 0.28),
         textLine(text: "Me too", minX: 0.15, minY: 0.294, width: 0.2),
+        textLine(text: "Alice 10:50 AM", minX: 0.15, minY: 0.34, width: 0.3),
+        textLine(text: "See you there", minX: 0.15, minY: 0.364, width: 0.3),
     ]
+    let headingMessageTexts = ["Alice 10:42 AM\nCount me in", "Bob 10:45 AM\nMe too", "Alice 10:50 AM\nSee you there"]
+    #expect(
+        extractMessages(lines: [textLine(text: "and bring the tent", minX: 0.15, minY: 0.125, width: 0.4)] + headingMessages).map(\.text)
+            == headingMessageTexts
+    )
     #expect(
         extractMessages(lines: [textLine(text: "and bring the tent", minX: 0.22, minY: 0.125, width: 0.4)] + headingMessages).map(\.text)
-            == ["and bring the tent", "Alice 10:42 AM\nCount me in", "Bob 10:45 AM\nMe too"]
+            == ["and bring the tent"] + headingMessageTexts
     )
     #expect(
         extractMessages(lines: [textLine(text: "and bring the tent", minX: 0.15, minY: 0.155, width: 0.4)] + headingMessages).map(\.text)
-            == ["and bring the tent", "Alice 10:42 AM\nCount me in", "Bob 10:45 AM\nMe too"]
+            == ["and bring the tent"] + headingMessageTexts
+    )
+    #expect(
+        extractMessages(lines: [textLine(text: "and bring the tent", minX: 0.15, minY: 0.125, width: 0.4)] + headingMessages.prefix(4)).map(\.text)
+            == ["and bring the tent"] + headingMessageTexts.prefix(2)
+    )
+    // 本文の無い見出しは、左端が見出しとそろわない時は残す
+    #expect(
+        extractMessages(lines: headingMessages + [textLine(text: "Alice 10:55 AM", minX: 0.25, minY: 0.6, width: 0.3)]).map(\.text)
+            == headingMessageTexts + ["Alice 10:55 AM"]
+    )
+}
+
+/// 左に並ぶ吹き出しの画面で、時刻で終わる 1 行目を持つ発言が 2 つあっても (見出しの形の行が同じ左端に 2 つある)、
+/// 上のバーのすぐ下にある全体が見えている吹き出しを除かないこと
+@Test func bubblesWithTimeEndingFirstLinesDoNotDropTopBubble() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Good morning", minX: 0.08, minY: 0.125, width: 0.3),
+            textLine(text: "Lets meet at 10:30", minX: 0.08, minY: 0.2, width: 0.4),
+            textLine(text: "in front of the station", minX: 0.08, minY: 0.224, width: 0.45),
+            textLine(text: "Lunch at 12:00", minX: 0.08, minY: 0.3, width: 0.3),
+            textLine(text: "at the cafe", minX: 0.08, minY: 0.324, width: 0.3),
+        ]).map(\.text) == ["Good morning", "Lets meet at 10:30\nin front of the station", "Lunch at 12:00\nat the cafe"]
+    )
+}
+
+/// 高さのある 1〜2 文字の行でも、3 文字以上の時、右の行が離れている時、右の行が上下の範囲に無い時は、アイコンとみなさず発言に残すこと
+@Test func tallShortLineIsKeptWhenLongerOrRightLineIsFarOrOnAnotherRow() {
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "●●●", boundingBox: CGRect(x: 0.04, y: 0.19, width: 0.1, height: 0.05)),
+            textLine(text: "Hello there", minX: 0.15, minY: 0.2, width: 0.3),
+        ]).map(\.text) == ["●●● Hello there"]
+    )
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "●", boundingBox: CGRect(x: 0.04, y: 0.19, width: 0.03, height: 0.05)),
+            textLine(text: "Hello there", minX: 0.2, minY: 0.2, width: 0.3),
+        ]).map(\.text) == ["●", "Hello there"]
+    )
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "●", boundingBox: CGRect(x: 0.04, y: 0.19, width: 0.1, height: 0.05)),
+            textLine(text: "Hello there", minX: 0.15, minY: 0.26, width: 0.3),
+        ]).map(\.text) == ["●", "Hello there"]
+    )
+}
+
+/// 吹き出しの上の名前だけの行の候補にならない形 (2 行ある・下の発言の左端が画面の幅の 4% を超えて右・下の発言との間が行の高さの 2 倍を超える) は、
+/// 同じ左端に 2 つあっても発言として残すこと
+@Test func linesAboveBubblesAreKeptWhenNotSpeakerNameLabelCandidates() {
+    let lines = { (names: [[String]], bubbleMinX: Double, bubbleOffset: Double) in
+        zip(names, [0.2, 0.3]).flatMap { nameLines, minY in
+            nameLines.enumerated().map {
+                RecognizedTextLine(text: $1, boundingBox: CGRect(x: 0.14, y: minY + 0.016 * Double($0), width: 0.18, height: 0.013))
+            } + [textLine(text: "Camping sounds fun", minX: bubbleMinX, minY: minY + bubbleOffset, width: 0.4)]
+        }
+    }
+    #expect(
+        extractMessages(lines: lines([["Aiko", "Brandt"], ["Sam", "Rivera"]], 0.16, 0.05)).map(\.text)
+            == ["Aiko\nBrandt", "Camping sounds fun", "Sam\nRivera", "Camping sounds fun"]
+    )
+    #expect(
+        extractMessages(lines: lines([["Aiko Brandt"], ["Sam Rivera"]], 0.19, 0.034)).map(\.text)
+            == ["Aiko Brandt", "Camping sounds fun", "Sam Rivera", "Camping sounds fun"]
+    )
+    #expect(
+        extractMessages(lines: lines([["Aiko Brandt"], ["Sam Rivera"]], 0.16, 0.045)).map(\.text)
+            == ["Aiko Brandt", "Camping sounds fun", "Sam Rivera", "Camping sounds fun"]
     )
 }
 
@@ -407,8 +483,14 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
-/// 既読の印の語 (「Read」) は、右により高い行があっても、左右の間が離れている時と、右の行の上下の範囲から外れている時は、発言として残すこと
-@Test func readReceiptWordIsKeptWhenTallerLineIsFarOrOnAnotherRow() {
+/// 既読の印の語 (「Read」) は、右により高い行があっても、左右の間が離れている時、右の行の上下の範囲から外れている時、右の行が時刻だけの時は、発言として残すこと
+@Test func readReceiptWordIsKeptWhenTallerLineIsFarOrOnAnotherRowOrTimeOnly() {
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Read", boundingBox: CGRect(x: 0.25, y: 0.207, width: 0.07, height: 0.012)),
+            textLine(text: "10:42", minX: 0.36, minY: 0.2, width: 0.1),
+        ]).map(\.text) == ["Read"]
+    )
     #expect(
         extractMessages(lines: [
             RecognizedTextLine(text: "Read", boundingBox: CGRect(x: 0.1, y: 0.207, width: 0.07, height: 0.012)),
@@ -513,7 +595,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     )
 }
 
-/// 行の末尾の編集済みの印 (半角と全角の括弧) は発言の文から除き、印だけの行は発言に含めず、文の途中の「(edited)」は残すこと
+/// 行の末尾の編集済みの印 (英語・日本語・スペイン語・フランス語。半角と全角の括弧) は発言の文から除き、印だけの行は発言に含めず、文の途中の「(edited)」は残すこと
 @Test func editedMarksAreRemovedFromLineEndsButKeptInsideSentences() {
     #expect(
         extractMessages(lines: [
@@ -521,7 +603,12 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
             textLine(text: "(edited)", minX: 0.08, minY: 0.3, width: 0.1),
             textLine(text: "集合場所を変えました。（編集済み）", minX: 0.08, minY: 0.4, width: 0.6),
             textLine(text: "I (edited) the doc yesterday", minX: 0.08, minY: 0.5, width: 0.5),
-        ]).map(\.text) == ["I moved the meeting point.", "集合場所を変えました。", "I (edited) the doc yesterday"]
+            textLine(text: "Cambié el punto de encuentro. (editado)", minX: 0.08, minY: 0.6, width: 0.6),
+            textLine(text: "J'ai changé le point de rendez-vous. (modifié)", minX: 0.08, minY: 0.7, width: 0.6),
+        ]).map(\.text) == [
+            "I moved the meeting point.", "集合場所を変えました。", "I (edited) the doc yesterday", "Cambié el punto de encuentro.",
+            "J'ai changé le point de rendez-vous.",
+        ]
     )
 }
 

@@ -14,7 +14,7 @@ nonisolated struct ExtractedMessage: Sendable {
 /// 編集済みの印、文字として読まれたアイコン、画面の中央に 1 行だけある行 (日付の区切り等)、吹き出しの上の名前だけの行。
 /// 同じ段に横に並ぶ行 (名前と、その右の時刻) は 1 行につなぎ、下に続く本文と 1 つの発言にする。
 /// 名前と時刻の見出しで発言が始まる画面 (Slack・Discord) では、見出しごとに発言を分け、本文の無い見出し (同じ名前の見出しが、本文付きで画面にあるもの) と、
-/// 上のバーに見出しが隠れた先頭の発言は返さない。
+/// 上のバーに見出しが隠れた先頭の発言 (同じ名前の見出しが画面に 2 つ以上ある時だけ) は返さない。
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面 (Slack・Discord) では、すべて相手の発言として返す
 nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessage] {
@@ -368,7 +368,7 @@ private nonisolated func followsSpeakerHeading(headingLine: RecognizedTextLine, 
 
 /// 見出しで発言が始まる画面 (headingLeftEdge が nil でない) で、本文の無い見出しだけの発言と、上のバーに見出しが隠れた先頭の発言を除いて返す。
 /// 本文の無い見出しは、文字として読めない発言 (リアクション・画像) の見出しか、本文が下の端の外にある発言の見出しで、翻訳する文が無い。
-/// 見出しの無い先頭の発言は、始まりが上のバーに隠れていて、文の途中からしか読めていない。
+/// 見出しの無い先頭の発言は、始まりが上のバーに隠れていて、文の途中からしか読めていない。先頭の発言を除くのは、同じ名前の見出しが画面に 2 つ以上ある時だけにする。
 /// headingLeftEdge が nil の時は messages をそのまま返す。messages は上から下に並んだ発言ごとの行。headingNames は、下に本文が続く見出しの、時刻より前の文字
 private nonisolated func messagesRemovingHeadingLeftovers(
     messages: [[RecognizedTextLine]],
@@ -385,6 +385,13 @@ private nonisolated func messagesRemovingHeadingLeftovers(
     }
     guard let firstLine = messagesWithBody.first?.first, !isSpeakerHeading(line: firstLine, timeOnlyLines: timeOnlyLines, headingNames: headingNames),
         isSameLeftEdge(leftEdge: headingLeftEdge, otherLeftEdge: firstLine.boundingBox.minX),
+        // 同じ名前の見出しが 2 つ以上ある画面だけ: 吹き出しの画面で、時刻で終わる 1 行目を持つ発言 (「Lets meet at 10:30」「Lunch at 12:00」) が 2 つあると
+        // 見出しで始まる画面とみなされ、全体が見えている先頭の吹き出しを除いてしまうため。同じ人の見出しは時刻より前の文字が同じになり、
+        // 時刻で終わる本文の行どうしで同じになることは少ない。試すケースの録画 51 本では、この条件を足しても結果は変わらなかった
+        // (Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 )
+        headingNames.contains(where: { headingName in
+            messages.joined().count { hasSpeakerHeadingForm(line: $0, timeOnlyLines: timeOnlyLines) && speakerHeadingName(line: $0) == headingName } >= 2
+        }),
         // 1.5: 見出しが上のバーに隠れた発言の、見えている最初の行は、発言の並ぶ範囲の上端から 1 行と行間ぶんより下には来ない。
         // 画面の途中にある、見出しの無い発言 (同じ人が続けて書いた発言) を除かないための値で、実際のスクリーンショットでは測っていない
         firstLine.boundingBox.minY - chatAreaTopEdge <= 1.5 * firstLine.boundingBox.height
