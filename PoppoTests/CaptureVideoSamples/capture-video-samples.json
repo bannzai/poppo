@@ -5936,8 +5936,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-scroll-thread-dark-spanish.mp4",
@@ -11804,8 +11803,7 @@
           }
         ]
       }
-    ],
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-scroll-thread-light-english.mp4",
@@ -37330,9 +37328,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-bubble-green-english.mp4",
@@ -39230,8 +39226,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "キーボードを出した画面で、キーボードの「return」のキーの文字が、発言の並ぶ範囲の下端 (画像の高さの 0.9) より上にあり、一番下の発言の後ろに発言として渡る (発言でない文の行に数えられる)。下端の帯の位置は入力欄だけの画面の見積もりで、キーボードが出ている画面の高さは見ていない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-dark-english.mp4",
@@ -40585,8 +40580,8 @@
         ]
       }
     ],
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssues": "一番下の発言のすぐ下に出る入力中の知らせ (「Aiko Brandt is typing...」) が、本物の Vision の読み取りで一番下の発言と同じ発言にまとめられ、発言でない文の行に数えられる。同じ読み取りで、発言の一部だけが渡った発言にも数えられる。知らせは発言の並ぶ範囲の下端の帯の上にあり、位置では一番下の発言の続きと見分けられない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。"
+    "knownIssues": "一番下の発言のすぐ下に出る入力中の知らせ (「Aiko Brandt is typing...」) が、本物の Vision の読み取りで一番下の発言と同じ発言にまとめられ、発言でない文の行に数えられる。同じ読み取りで、発言の一部だけが渡った発言にも数えられる。知らせは発言の並ぶ範囲の下端の帯の上にあり、位置では一番下の発言の続きと見分けられない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。",
+    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-english.mp4",
@@ -43594,9 +43589,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-group-bubble-group-japanese.mp4",
@@ -44248,9 +44241,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-group-bubble-group-french.mp4",
@@ -44577,8 +44568,7 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-large-text-thread-dark-english.mp4",
@@ -47188,9 +47178,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-thread-dark-english.mp4",
@@ -48987,9 +48975,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-thread-light-english.mp4",
@@ -50788,8 +50774,7 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-keyboard-scroll-bubble-green-japanese.mp4",
@@ -52676,8 +52661,7 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "キーボードを出した画面で、キーボードの「return」のキーの文字が、発言の並ぶ範囲の下端 (画像の高さの 0.9) より上にあり、一番下の発言の後ろに発言として渡る (発言でない文の行に数えられる)。下端の帯の位置は入力欄だけの画面の見積もりで、キーボードが出ている画面の高さは見ていない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。"
+    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-burst-thread-light-english.mp4",
@@ -62322,8 +62306,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-midway-bubble-green-english.mp4",

@@ -94,6 +94,59 @@
 | sim-scroll-bubble-english | 0 / 1 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 文字の読み取り |
 | sim-scroll-thread-english | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 合う |
 
+## 残った外れの一部を続けて直した後 (issue #105)
+
+上の「残った外れ」のうち、チャットでない画面・キーボード・グループの名前・「(edited)」を続けて直した ( https://github.com/bannzai/poppo/issues/105 、 https://github.com/bannzai/poppo/pull/115 )。決めた振る舞いは `documents/DIRECTION.md`「決めたこと」の 2026-12-06 の行にある。上の節の「直した後」(commit `25582c4`) と、続けて直した後 (commit `6bfaeec`) を比べる。ケースは 2 本増えて 53 本 (Simulator の録画の 2 本。上の節の数は 51 本ぶん) で、下の表はどちらも 53 本ぶんの数。
+
+| 外れ | vision 前 | vision 後 | ideal 前 | ideal 後 |
+| --- | --- | --- | --- | --- |
+| 正解の発言が渡らない | 40 | 39 | 8 | 8 |
+| 発言でない文が渡る | 144 | 82 | 104 | 47 |
+| 画面の端で切れた・覆われた発言が渡る | 9 | 8 | 11 | 6 |
+| 1 つの発言が分かれて渡る | 0 | 0 | 1 | 1 |
+| 発言した人の違う発言が 1 つにつながって渡る | 2 | 2 | 2 | 2 |
+
+正解と合ったケースは、本物の Vision の経路で 53 本中 14 本から 20 本、文字の行の正解の経路で 20 本から 32 本になった。どの項目も、数が増えたケースは無い。
+
+続けて直したこと:
+
+- アプリのアイコンの名前が格子に並ぶ画面 (ホーム画面) と、トークの一覧の画面からは、発言を 1 つも渡さない
+- キーボードが映っている時は、キーと、その上の変換の候補・入力欄の文を渡さない
+- グループの吹き出しの上の名前だけの行は、同じ左端に 2 つ以上ある時に渡さない
+- 行の末尾の「(edited)」の類と、スレッドの返信の数のスペイン語・フランス語の書き方を渡さない
+- 見出しで発言が始まる画面で、本文の無い見出し (絵文字だけの発言の見出し) は、同じ名前の見出しが本文付きで画面にある時に渡さない
+
+今も残る外れ: 引用・リンクの見出し (題と配信元)・参加や取り消しの知らせ・入力中の知らせ、引用付きの返信の吹き出し、上のバーのすぐ下で全体が見えている発言が渡らないこと、文字の読み違え。
+
+数が変わったケース (数は「正解の発言が渡らなかった / 発言でない文が渡った / 端で切れた・覆われた発言が渡った / 分かれて渡った / つながって渡った」):
+
+| ケース | vision 前 | vision 後 | ideal 前 | ideal 後 |
+| --- | --- | --- | --- | --- |
+| scroll-thread-dark-japanese | 4 / 4 / 1 / 0 / 0 | 4 / 4 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| scroll-thread-dark-french | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| scroll-thread-light-japanese | 6 / 12 / 0 / 0 / 0 | 6 / 11 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-rich-thread-light-english | 1 / 5 / 0 / 0 / 0 | 1 / 3 / 0 / 0 / 0 | 0 / 5 / 0 / 0 / 0 | 0 / 3 / 0 / 0 / 0 |
+| case-home-english | 0 / 12 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 12 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-keyboard-scroll-bubble-green-english | 1 / 3 / 1 / 0 / 0 | 1 / 1 / 1 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-rich-thread-dark-english | 1 / 5 / 0 / 0 / 0 | 1 / 3 / 0 / 0 / 0 | 0 / 5 / 0 / 0 / 0 | 0 / 3 / 0 / 0 / 0 |
+| case-rich-thread-dark-japanese | 3 / 9 / 0 / 0 / 0 | 3 / 7 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 |
+| case-rich-thread-dark-spanish | 1 / 6 / 0 / 0 / 0 | 1 / 5 / 0 / 0 / 0 | 1 / 6 / 0 / 0 / 0 | 1 / 4 / 0 / 0 / 0 |
+| case-rich-thread-dark-french | 1 / 6 / 0 / 0 / 0 | 1 / 4 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 |
+| case-rich-thread-light-japanese | 3 / 8 / 0 / 0 / 0 | 3 / 6 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 |
+| case-rich-thread-light-spanish | 1 / 6 / 0 / 0 / 0 | 1 / 4 / 0 / 0 / 0 | 1 / 6 / 0 / 0 / 0 | 1 / 4 / 0 / 0 / 0 |
+| case-rich-thread-light-french | 0 / 6 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 |
+| case-group-bubble-group-english | 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-group-bubble-group-spanish | 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-group-bubble-group-french | 0 / 3 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-chat-list-english | 0 / 17 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 17 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-keyboard-scroll-thread-dark-english | 0 / 3 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 2 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-keyboard-scroll-thread-light-english | 0 / 4 / 1 / 0 / 0 | 0 / 1 / 1 / 0 / 0 | 0 / 2 / 1 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-keyboard-scroll-bubble-green-japanese | 0 / 4 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 0 / 1 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| case-midway-thread-light-english | 2 / 1 / 0 / 0 / 0 | 2 / 1 / 0 / 0 / 0 | 0 / 0 / 2 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+| sim-scroll-thread-english | 1 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 / 0 |
+
+数は、前が https://github.com/bannzai/poppo/actions/runs/47559320145 、後が https://github.com/bannzai/poppo/actions/runs/47643170541 のログの、ケースごとの結果の行から数えた。
+
 ## 測り方
 
 - 直す前: https://github.com/bannzai/poppo/actions/runs/47532299160 (main の commit `7b3ac41`)。直した後: https://github.com/bannzai/poppo/actions/runs/47559320145 (commit `25582c4`)。表は `python3 documents/design/chat-scroll-video-samples/report.py <ログ>` で作った

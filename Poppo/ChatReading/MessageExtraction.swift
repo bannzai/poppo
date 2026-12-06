@@ -11,14 +11,22 @@ nonisolated struct ExtractedMessage: Sendable {
 
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
-/// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)。
+/// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)、キーボードとそのすぐ上の入力欄の行、
+/// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)。
+/// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
 /// (吹き出しの横の送信時刻を本文につながないため)。
 /// 上下のバーと入力欄にあたる帯にかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
 /// 名前と時刻の見出しが 2 つ以上ある画面 (Slack・Discord のように全員の発言が左に並ぶ画面) では、見出しから次の見出しの前までを 1 つの発言にし、
-/// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、リアクションの数、発言の下の返信の数も返さない。
+/// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
+/// リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
-nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessage] {
+nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [ExtractedMessage] {
+    let lines = linesAboveKeyboard(lines: allLines)
+    guard !showsIconGrid(lines: lines.filter { isInsideChatArea(line: $0) }), !showsConversationList(lines: lines.filter { isInsideChatArea(line: $0) })
+    else {
+        return []
+    }
     let keptLines = lines.filter {
         // 上のバーと入力欄の段に丸ごと入る行は先に除く: 左端がそろう入力欄の文言 (「Message #general」) が最後の発言の続きにまとめられ、
         // 帯にかかる発言として発言ごと落ちないようにするため。帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う
@@ -27,7 +35,8 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
             && !isMarkStackedOnTime(line: $0, lines: lines)
     }
     let rowLines = linesWithHeaderTimes(
-        rowLines: linesJoinedInSameRow(lines: keptLines.filter { !isTimeOnly(text: $0.text) }),
+        // 編集済みの印は段をつないだ後で除く: 1 つの行が分かれて読まれた時に、行の途中の「(edited)」を末尾とみなして除かないため
+        rowLines: linesJoinedInSameRow(lines: keptLines.filter { !isTimeOnly(text: $0.text) }).compactMap { lineRemovingEditedMark(line: $0) },
         timeLines: keptLines.filter { isTimeOnly(text: $0.text) }
     )
     .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
@@ -40,24 +49,36 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
     // 2: 見出しが 1 つだけの画面は、吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) と見分けられないため、
     // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
+    let speakerNameLabels = isHeaded ? [] : speakerNameLabelIndices(lines: rowLines)
+    let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let messageLines =
         rowLines
         .enumerated()
+        .filter { index, line in
+            // 本文の無い見出し (リアクション・画像だけの発言の見出し) は、同じ名前の見出しが本文付きで画面にある時だけ見出しと分かるため、その時だけ除く。
+            // 時刻で終わる本文の行 (「tomorrow at 10:30」) を除かないため
+            !(isHeaded && isMessageHeader(text: line.text) && !isHeaderLine(line: line)
+                && headerNames.contains(messageHeaderName(text: line.text)))
+        }
         // リアクションの数に似た短い行でも、見出しのすぐ下の行は本文 (「10分」のような短い答え) として残す
         .filter { index, line in
             !(isHeaded && isReactionCount(text: line.text) && !(index > 0 && isHeaderLine(line: rowLines[index - 1])))
         }
-        .map(\.element)
-        .reduce(into: [[RecognizedTextLine]]()) { messageLines, line in
-            if let previousLine = messageLines.last?.last, !(isHeaded && isHeaderLine(line: line)),
-                continuesMessage(previousLine: previousLine, line: line, isHeaded: isHeaded),
-                !(!isHeaded && isGroupSpeakerName(line: line, previousLine: previousLine, lines: rowLines))
+        // 名前だけの行 (speakerNameLabels) は、発言にまとめる時はその位置で発言を分け、まとめた後で除く:
+        // 先に除くと、名前を挟んで並ぶ別の人の吹き出しどうしの行間が詰まって見え、1 つの発言につながるため
+        .reduce(into: [[(offset: Int, element: RecognizedTextLine)]]()) { messageLines, indexedLine in
+            if let previousLine = messageLines.last?.last?.element, !(isHeaded && isHeaderLine(line: indexedLine.element)),
+                !speakerNameLabels.contains(indexedLine.offset),
+                continuesMessage(previousLine: previousLine, line: indexedLine.element, isHeaded: isHeaded),
+                !(!isHeaded && isGroupSpeakerName(line: indexedLine.element, previousLine: previousLine, lines: rowLines))
             {
-                messageLines[messageLines.count - 1].append(line)
+                messageLines[messageLines.count - 1].append(indexedLine)
             } else {
-                messageLines.append([line])
+                messageLines.append([indexedLine])
             }
         }
+        .map { $0.filter { !speakerNameLabels.contains($0.offset) }.map(\.element) }
+        .filter { !$0.isEmpty }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     return (isHeaded ? headedMessageLines(messageLines: messageLines) : messageLines)
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
@@ -121,17 +142,28 @@ private nonisolated func isReadReceipt(text: String) -> Bool {
     text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/既読(\s?\d+)?/#) != nil
 }
 
-/// 文字がスレッドの返信の数だけ (例: 「3 replies」「1 reply」「3件の返信」) か。発言の下に出る返信の数を発言の最後の行にしないために使う。
+/// 時刻で終わる文字 (見出しの形) の、時刻より前の文字 (発言した人の名前と、「今日」「Today at」のような日付の語) から空白を除いたものを返す。
+/// 同じ人の見出しどうしを比べるために使う。空白を除くのは、Vision が同じ見出しの空白を読んだり落としたりするため。時刻で終わらない文字は、全体から空白を除いて返す
+private nonisolated func messageHeaderName(text: String) -> String {
+    String(text[..<(messageHeaderTimeRange(text: text)?.lowerBound ?? text.endIndex)]).filter { !$0.isWhitespace }
+}
+
+/// 文字がスレッドの返信の数だけ (例: 「3 replies」「1 reply」「3 respuestas」「3 réponses」「3件の返信」) か。発言の下に出る返信の数を発言の最後の行にしないために使う。
 /// 位置では見分けない: 返信の数は本文と左端がそろい、行間も本文の行と変わらないため
 private nonisolated func isThreadReplyCount(text: String) -> Bool {
-    text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/\d+\s?(repl(y|ies)|件の返信)/#.ignoresCase()) != nil
+    text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/\d+\s?(repl(y|ies)|respuestas?|réponses?|件の返信)/#.ignoresCase()) != nil
 }
 
 /// 文字が、名前と時刻の見出し (例: 「Alice 10:42 AM」「森川 遥 今日 18:10」「hoy a las 18:15」) のように時刻で終わるか。
 /// 全員の発言が左に並ぶ画面で、発言の区切りを見分けるために使う。時刻で終わる本文 (「Let's meet at 10:45」) と見分けるため、
 /// 発言の区切りにするのは、すぐ下に本文が続く行だけにする (hasLineBelow(line:lines:))
 nonisolated func isMessageHeader(text: String) -> Bool {
-    text.trimmingCharacters(in: .whitespaces).firstMatch(of: #/\d{1,2}:\d{2}(\s?[AaPp]\.?\s?[Mm]\.?)?$/#) != nil
+    messageHeaderTimeRange(text: text) != nil
+}
+
+/// 文字が時刻で終わる時、末尾の時刻 (「10:42」「10:42 AM」「10:42 a.m.」) の範囲を返す。時刻で終わらなければ nil を返す
+private nonisolated func messageHeaderTimeRange(text: String) -> Range<String.Index>? {
+    text.firstMatch(of: #/\d{1,2}:\d{2}(\s?[AaPp]\.?\s?[Mm]\.?)?\s*$/#)?.range
 }
 
 /// 文字が、リアクションの数 (例: 「•2」「👍 3」) のように、数字を含む 4 文字以下の短い行か。
@@ -294,6 +326,33 @@ private nonisolated func isGroupSpeakerName(line: RecognizedTextLine, previousLi
         }
 }
 
+/// 吹き出しの画面で、吹き出しの上に出る発言した人の名前だけの行 (グループのチャットで相手の吹き出しの上に小さく出る) の、lines の中の位置を返す。
+/// 名前の行は翻訳する文ではないため、発言に含めないために使う。すぐ下の行が少し右から始まる、その行より低い行を名前の行の候補とし、候補が同じ左端に 2 つ以上ある時だけ返す
+/// (1 つだけの時は、たまたま低く読まれて左端がずれた 1 行の発言かもしれないため残す)。lines は、段をつないで上から下に並べた行
+private nonisolated func speakerNameLabelIndices(lines: [RecognizedTextLine]) -> Set<Int> {
+    let candidateIndices = lines.indices.dropLast().filter { index in
+        // 0.85: 名前の字は本文より小さい (isGroupSpeakerName(line:previousLine:lines:) と同じ値を、すぐ上の吹き出しではなく下の吹き出しの本文と比べる。
+        // 画面の一番上の名前の行には、すぐ上の吹き出しが無いため)。
+        // 0.015〜0.04: 名前の行は吹き出しの枠の左端に、吹き出しの文は枠の内側の余白ぶん右に置かれる。実測では文の左端は名前より画面の幅の 1.8〜2.7% 右で、
+        // 同じ側の吹き出しの文どうしの左端のずれは 1% 以内だった。
+        // 2.0: 名前の行と吹き出しの文の間は、実測では低い方の行の高さの 1.3〜1.6 倍だった。離れた発言を名前の行の下の吹き出しとみなさないための値。
+        // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-group-bubble-group-*.mp4 の 4 本)
+        lines[index].boundingBox.height < 0.85 * lines[index + 1].boundingBox.height
+            && (0.015...0.04).contains(lines[index + 1].boundingBox.minX - lines[index].boundingBox.minX)
+            && (0...2.0 * min(lines[index].boundingBox.height, lines[index + 1].boundingBox.height))
+                .contains(lines[index + 1].boundingBox.minY - lines[index].boundingBox.maxY)
+    }
+    return Set(
+        candidateIndices.filter { index in
+            candidateIndices.contains {
+                // 0.01: 名前の行は吹き出しの枠の左端にそろう。実測では名前の行の左端のずれは画面の幅の 0.4% 以内だった
+                // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-group-bubble-group-*.mp4 の 4 本)
+                $0 != index && abs(lines[$0].boundingBox.minX - lines[index].boundingBox.minX) <= 0.01
+            }
+        }
+    )
+}
+
 /// 行が、左にある行と同じ段の続き (すぐ右に並ぶ) か
 nonisolated func continuesRow(leftLine: RecognizedTextLine, line: RecognizedTextLine) -> Bool {
     // 0.5: 名前と時刻は文字の大きさが違っても同じ段に並び、枠の上下の中心が近い。次の段の行は中心が行の高さ以上ずれるため、
@@ -302,8 +361,7 @@ nonisolated func continuesRow(leftLine: RecognizedTextLine, line: RecognizedText
     // どれも見本の画像の元の HTML (documents/design/chat-screen-samples/) の配置からの見積もり。
     // 見本の画像を Vision で読んだ実測では、名前と時刻の 4 組の間は -0.5%〜2.3%、上下の中心のずれは低い方の行の高さの 15% 以内だった
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/45587820896 )
-    abs(line.boundingBox.midY - leftLine.boundingBox.midY) <= 0.5 * min(leftLine.boundingBox.height, line.boundingBox.height)
-        && (-0.02...sameRowMaxGap).contains(line.boundingBox.minX - leftLine.boundingBox.maxX)
+    isInSameRow(line: leftLine, otherLine: line) && continuesRowHorizontally(leftLine: leftLine, line: line)
 }
 
 /// 上下に続く 2 行が、同じ発言の続きか。isHeaded は、名前と時刻の見出しが 2 つ以上ある画面か。
@@ -325,4 +383,144 @@ nonisolated func isShiftedRight(lines: [RecognizedTextLine]) -> Bool {
     // 0.1: 左右の余白が同じくらいの行 (中央から少しずれて、中央の行として除かれなかった行) を利用者の発言にしないため、左の余白が右より 1 割以上大きいことも求める。
     // どちらも見積もりで、実際のスクリーンショットでは測っていない
     return minX >= 0.2 && minX - (1 - maxX) >= 0.1
+}
+
+/// 行の末尾の編集済みの印 (「(edited)」「(editado)」「(modifié)」「（編集済み）」) を除いた行を返す。印だけの行は nil を返す。
+/// 編集済みの印は本文の最後の行の末尾か、次の行に出て、発言の文ではないため
+private nonisolated func lineRemovingEditedMark(line: RecognizedTextLine) -> RecognizedTextLine? {
+    let text = line.text.replacing(#/\s*[(（](edited|editado|modifié|編集済み)[)）]\s*$/#.ignoresCase(), with: "")
+    return text.isEmpty ? nil : RecognizedTextLine(text: text, boundingBox: line.boundingBox)
+}
+
+/// 同じ段にある行ごとにまとめて返す。段は上から下の順、段の中の行は左から右の順
+private nonisolated func rows(lines: [RecognizedTextLine]) -> [[RecognizedTextLine]] {
+    lines
+        .sorted { $0.boundingBox.midY < $1.boundingBox.midY }
+        .reduce(into: [[RecognizedTextLine]]()) { rows, line in
+            if let index = rows.firstIndex(where: { isInSameRow(line: $0[0], otherLine: line) }) {
+                rows[index].append(line)
+            } else {
+                rows.append([line])
+            }
+        }
+        .map { $0.sorted { $0.boundingBox.minX < $1.boundingBox.minX } }
+}
+
+/// キーボードが映っている時、キーボードとそのすぐ上の入力欄より上にある行だけを返す。映っていない時は lines をそのまま返す。
+/// キーボードが出ると入力欄が画面の中ほどまで上がり、isInsideChatArea(line:) の下端では入力欄の文とキーを除けないため
+private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    let keyRowTopEdges = rows(lines: lines).filter { isKeyRow(row: $0) }.map { $0[0].boundingBox.minY }
+    // 2 段: キーの段が 1 つだけ見つかった画面 (1 文字の語が横に並んだ発言) をキーボードとみなさないため
+    guard keyRowTopEdges.count >= 2 else {
+        return lines
+    }
+    // キーの段の間隔は、一番下の 2 段から求める: キーボードは画面の下にあり、上の方にある 1 文字の語が並んだ発言 (「A B C」) をキーの段として
+    // 間隔の計算に混ぜないため
+    // 一番下の 2 段の間が実測の間隔 (0.0625) の何段ぶんかを丸めて求め、1 段ぶんの間隔に直す: 間の段を読み落として 2 段ぶんの間を 1 段ぶんとみなすと、
+    // 除く範囲が広がってキーボードより上の発言まで除くため。0.0625 は下のコメントの 4 本の実測で、ほかの大きさの端末では測っていない
+    let lastKeyRowGap = keyRowTopEdges[keyRowTopEdges.count - 1] - keyRowTopEdges[keyRowTopEdges.count - 2]
+    let keyRowPitch = lastKeyRowGap / max(1, (lastKeyRowGap / 0.0625).rounded())
+    // キーの段の間隔 2 つぶん上までを除く: キーの 1 段目の上には、変換の候補の段と入力欄がキーの段とほぼ同じ間隔で並ぶ。
+    // 実測では、キーの段の間隔は 0.0625、1 段目の上端は 0.688、変換の候補は 0.623、入力欄の文は 0.569、最後の発言の下端は 0.536 以下で、
+    // 除く範囲の上端は 0.562〜0.563 になった (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
+    // capture-video-case-keyboard-scroll-*.mp4 の 4 本)
+    return lines.filter {
+        $0.boundingBox.maxY <= keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch) - 2 * keyRowPitch
+    }
+}
+
+/// キーボードの一番上のキーの段の上端 (画像の高さを 1 とした位置) を返す。一番下のキーの段から上へ、段の間隔 (keyRowPitch) の 1〜3 段ぶんの間で並ぶ段をたどり、
+/// 間が合わなくなった所で止める (それより上の段は、1 文字の語が並んだ発言とみなす)。keyRowTopEdges は、上から下に並んだキーの段の上端で、1 つ以上ある
+private nonisolated func keyboardTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat) -> CGFloat {
+    let bottomRowTopEdge = keyRowTopEdges[keyRowTopEdges.count - 1]
+    return zip(keyRowTopEdges.reversed(), keyRowTopEdges.reversed().dropFirst())
+        .prefix { lowerRowTopEdge, upperRowTopEdge in
+            // 段の間隔の整数倍との差が 0.25 倍以内: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった
+            // (linesAboveKeyboard(lines:) のコメントの 4 本)。Vision の枠のぶれを見て広めにとり、間の段を読み落とした間 (2〜3 段ぶん) も同じキーボードの段とみなす。
+            // 一番下の段から 3 段ぶんまで: 文字のキーは 3 段 (数字の段があれば 4 段) で、それより上の 1 文字の語が並んだ行は発言とみなすため
+            abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded()) <= 0.25
+                && (0.75...3.25).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
+        }
+        .last?.1 ?? bottomRowTopEdge
+}
+
+/// 同じ段の行が、キーボードのキーの段か。Vision はキーを「Q」「W」のような 1 文字の行か、「V B N M」のように空白で区切った 1 行として返す
+private nonisolated func isKeyRow(row: [RecognizedTextLine]) -> Bool {
+    let words = row.flatMap { $0.text.split(separator: " ") }
+    let keyCount = words.count { $0.count == 1 && $0.allSatisfy(\.isLetter) }
+    // 3 つ: 「I」「a」のような 1 文字の語が 1〜2 つ入った発言の行をキーの段とみなさないため。
+    // 半分より多い: 読み落としや読み違い (「123」「return」や記号) が混ざってもキーの段とみなし、1 文字の語を含む文をキーの段とみなさないため。
+    // 実測では、キーの段は 4〜9 個の 1 文字の語と、0〜1 個のほかの語でできていた (linesAboveKeyboard(lines:) のコメントの 4 本)
+    // 0.4: キーの段は画面の幅いっぱいに並ぶ。実測では、キーの段として読まれた行の左端から右端までは画面の幅の 43.5% 以上だった (同じ 4 本)。
+    // 1 文字の語が並んだ短い発言 (「A B C」) をキーの段とみなさないための値
+    return keyCount >= 3 && keyCount * 2 > words.count && (row.map(\.boundingBox.maxX).max() ?? 0) - (row.map(\.boundingBox.minX).min() ?? 0) >= 0.4
+}
+
+/// 行が、アプリのアイコンの名前が格子に並ぶ画面 (ホーム画面) のものか。チャットでない画面の文字を発言として返さないために使う
+private nonisolated func showsIconGrid(lines: [RecognizedTextLine]) -> Bool {
+    // 4 つ: iPhone のホーム画面は 1 段に 4 つのアイコンが並ぶ。
+    // continuesRow の許す間より離れていること: 1 つの文が分かれて読まれた行を、別々のアイコンの名前とみなさないため
+    let iconNameRows = rows(lines: lines).filter { row in
+        row.count >= 4 && zip(row, row.dropFirst()).allSatisfy { !continuesRowHorizontally(leftLine: $0, line: $1) && $1.boundingBox.minX > $0.boundingBox.maxX }
+    }
+    return iconNameRows.indices.contains { index in
+        iconNameRows[(index + 1)...].contains { otherRow in
+            // 0.03: 格子に並ぶ名前は、段が違っても列ごとに中心がそろう。実測では、3 段 4 列の名前の中心のずれは列ごとに画面の幅の 0.5% 以内で、
+            // 隣の列の中心とは 20% 以上離れていた (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
+            // capture-video-case-home-english.mp4)。文字の長さの違いによる枠のぶれを見て広めにとった値
+            otherRow.count == iconNameRows[index].count
+                && zip(iconNameRows[index], otherRow).allSatisfy { abs($0.boundingBox.midX - $1.boundingBox.midX) <= 0.03 }
+        }
+    }
+}
+
+/// 行が、トークの一覧の画面 (相手の名前の右端に時刻や日付があり、下に最後の発言が 1〜2 行だけ出る項目が並ぶ) のものか。
+/// チャットでない画面の文字を発言として返さないために使う
+private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> Bool {
+    let entries = lines.compactMap { nameLine in
+        conversationListDateLine(nameLine: nameLine, lines: lines).map { (nameLine: nameLine, dateLine: $0) }
+    }
+    // 3 つ: 画面に項目が 1〜2 つだけ見つかった時は、発言の横の時刻がたまたま右端に来たチャットの画面かもしれないため
+    return entries.count >= 3 && isAlignedInConversationList(edges: entries.map(\.nameLine.boundingBox.minX))
+        && isAlignedInConversationList(edges: entries.map(\.dateLine.boundingBox.maxX))
+}
+
+/// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
+/// 名前の行は項目の最初の行で、下に最後の発言の行が続き、上には続く行が無い。lines は、発言の並ぶ範囲の行
+private nonisolated func conversationListDateLine(nameLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> RecognizedTextLine? {
+    guard lines.contains(where: { $0.boundingBox.minY > nameLine.boundingBox.minY && continuesMessage(previousLine: nameLine, line: $0, isHeaded: false) }),
+        !lines.contains(where: { $0.boundingBox.minY < nameLine.boundingBox.minY && continuesMessage(previousLine: $0, line: nameLine, isHeaded: false) })
+    else {
+        return nil
+    }
+    return lines.first { dateLine in
+        // 0.9: 時刻や日付は画面の右端に寄せて置かれる。実測では右端は 0.963 だった。吹き出しの横の送信時刻 (実測では右端は 0.897 以下) と分けるための値。
+        // continuesRow の許す間より離れていること: 名前のすぐ右に時刻が出る見出し (Slack・Discord) を項目とみなさないため。
+        // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4 と
+        // capture-video-case-group-bubble-group-english.mp4)
+        // 0.2: 時刻や日付は短い。実測では幅は 0.117〜0.160 だった (「12/1/26」「Yesterday」)。左の吹き出しと同じ段にある右の吹き出しの文を、
+        // 項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、文字では見分けない)
+        isInSameRow(line: nameLine, otherLine: dateLine) && dateLine.boundingBox.maxX >= 0.9 && dateLine.boundingBox.width <= 0.2
+            && dateLine.boundingBox.minX > nameLine.boundingBox.maxX && !continuesRowHorizontally(leftLine: nameLine, line: dateLine)
+    }
+}
+
+/// トークの一覧の項目の端 (名前の左端か、時刻や日付の右端。画像の幅を 1 とした位置) がそろっているか
+private nonisolated func isAlignedInConversationList(edges: [CGFloat]) -> Bool {
+    guard let minEdge = edges.min(), let maxEdge = edges.max() else {
+        return false
+    }
+    // 0.02: 項目の名前は左端が、時刻や日付は右端がそろう。実測では、6 つの項目の名前の左端は 0.192〜0.206、日付の右端はどれも 0.963 だった
+    // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4)
+    return maxEdge - minEdge <= 0.02
+}
+
+/// 2 つの行が同じ段にあるか (上下の中心が近いか)。値の根拠は continuesRow(leftLine:line:) のコメント
+private nonisolated func isInSameRow(line: RecognizedTextLine, otherLine: RecognizedTextLine) -> Bool {
+    abs(otherLine.boundingBox.midY - line.boundingBox.midY) <= 0.5 * min(line.boundingBox.height, otherLine.boundingBox.height)
+}
+
+/// 行が、左にある行のすぐ右から始まるか (上下の位置は見ない)。値の根拠は continuesRow(leftLine:line:) のコメント
+private nonisolated func continuesRowHorizontally(leftLine: RecognizedTextLine, line: RecognizedTextLine) -> Bool {
+    (-0.02...sameRowMaxGap).contains(line.boundingBox.minX - leftLine.boundingBox.maxX)
 }
