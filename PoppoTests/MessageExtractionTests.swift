@@ -1133,6 +1133,14 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     #expect(extractMessages(lines: lines("Let me think...", 0.16, 0.7)).map(\.text) == ["See you at the gate", "Bring an umbrella", "Let me think..."])
     #expect(extractMessages(lines: lines("Nora is typing", 0.04, 0.7)).map(\.text) == ["See you at the gate", "Bring an umbrella", "Nora is typing"])
     #expect(extractMessages(lines: lines("Nora is typing...", 0.04, 0.4)).map(\.text) == ["See you at the gate", "Nora is typing...", "Bring an umbrella"])
+    // 左端が画面の端 (10% 以内) でも、ほかの行と左端がそろう (差が 5% 未満) 時は残す
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "See you at the gate", minX: 0.08, minY: 0.3, width: 0.4),
+            textLine(text: "Bring an umbrella", minX: 0.08, minY: 0.5, width: 0.4),
+            textLine(text: "Let me think...", minX: 0.08, minY: 0.7, width: 0.4),
+        ]).map(\.text) == ["See you at the gate", "Bring an umbrella", "Let me think..."]
+    )
     // 上に利用者の右寄せの吹き出しだけが並ぶ画面で、相手の左寄せの発言が「...」で終わっても、左端が画面の端 (10%) より右なら残す
     #expect(
         extractMessages(lines: [
@@ -1140,5 +1148,19 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
             textLine(text: "Yes, leaving now", minX: 0.5, minY: 0.4, width: 0.4),
             textLine(text: "Okay, see you soon...", minX: 0.16, minY: 0.5, width: 0.4),
         ]).map(\.text) == ["Are you coming tonight?", "Yes, leaving now", "Okay, see you soon..."]
+    )
+}
+
+/// 見出しのある画面で、本文の隠れた一番下の見出しのすぐ下に入力中の知らせが出ても、知らせを見出しの本文にまとめて渡さず、見出しも渡さないこと
+@Test func typingNoticeBelowBodylessBottomHeaderIsExcludedWithHeader() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Lucia 6:01 PM", minX: 0.16, minY: 0.2, width: 0.4),
+            textLine(text: "We are planning the trip", minX: 0.16, minY: 0.224, width: 0.5),
+            textLine(text: "Clara 6:03 PM", minX: 0.16, minY: 0.27, width: 0.4),
+            textLine(text: "Thanks", minX: 0.16, minY: 0.294, width: 0.2),
+            textLine(text: "Lucia 6:05 PM", minX: 0.16, minY: 0.84, width: 0.4),
+            textLine(text: "Clara is typing...", minX: 0.04, minY: 0.864, width: 0.36),
+        ]).map(\.text) == ["Lucia 6:01 PM\nWe are planning the trip", "Clara 6:03 PM\nThanks"]
     )
 }
