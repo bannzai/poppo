@@ -692,3 +692,35 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double) -
     #expect(extractMessages(lines: labeledBubbles).map(\.text) == ["Should we book the cabin?", "Camping sounds fun"])
     #expect(extractMessages(lines: Array(labeledBubbles.prefix(2))).map(\.text) == ["Aiko Brandt", "Should we book the cabin?"])
 }
+
+/// 名前の行と同じ段に行があり下に発言が続く項目が 3 つあっても、同じ段の行の右端が画面の右端に寄っていない時、同じ段の行が名前のすぐ右から始まる時、
+/// 名前の行の上に続く行がある時は、トークの一覧の画面とみなさず行を発言として返すこと
+@Test func entriesAreNotConversationListWhenDateIsNotAtRightEdgeOrAdjacentOrNameIsNotFirstLine() {
+    let entries = { (minYs: [Double], nameWidth: Double, dateMinX: Double, dateWidth: Double, hasLineAbove: Bool) in
+        minYs.flatMap { minY in
+            (hasLineAbove ? [textLine(text: "Pinned", minX: 0.2, minY: minY - 0.024, width: 0.2)] : []) + [
+                textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: nameWidth),
+                textLine(text: "Yesterday", minX: dateMinX, minY: minY, width: dateWidth),
+                textLine(text: "Can you review the mockups?", minX: 0.2, minY: minY + 0.024, width: 0.6),
+            ]
+        }
+    }
+    #expect(extractMessages(lines: entries([0.19, 0.28, 0.37], 0.25, 0.7, 0.13, false)).count == 9)
+    #expect(
+        extractMessages(lines: entries([0.19, 0.28, 0.37], 0.65, 0.87, 0.1, false)).map(\.text)
+            == Array(repeating: "Nora Whitfield Yesterday\nCan you review the mockups?", count: 3)
+    )
+    #expect(extractMessages(lines: entries([0.19, 0.29, 0.39], 0.25, 0.83, 0.13, true)).count == 9)
+}
+
+/// 4 つの行が並ぶ段が 2 つあり列の位置がそろっていても、行がすぐ右の行に続いている時 (1 つの文が分かれて読まれた行) は、
+/// アプリのアイコンの画面とみなさず、段ごとに 1 つの発言として返すこと
+@Test func rowsOfAdjacentWordsAreNotIconGrid() {
+    #expect(
+        extractMessages(
+            lines: [0.37, 0.5].flatMap { minY in
+                zip(["Are", "you", "free", "today"], [0.05, 0.27, 0.49, 0.71]).map { textLine(text: $0, minX: $1, minY: minY, width: 0.2) }
+            }
+        ).map(\.text) == ["Are you free today", "Are you free today"]
+    )
+}
