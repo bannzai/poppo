@@ -448,7 +448,7 @@ CASES = (
 
 def main() -> None:
     """ケース (引数があれば、名前に引数のどれかを含むケースだけ) の録画と記録を作り、記録を書き出す。
-    CASES に無くなったケースの記録と録画は、記録から消し、録画のファイルも消す"""
+    CASES に無くなったケースの記録と録画は、記録から消し、録画のファイルも消す (Simulator で撮った capture-video-sim- の録画は消さない)"""
     WORK_DIR.mkdir(parents=True, exist_ok=True)
     filters = sys.argv[1:]
     records = json.loads(RECORD_FILE.read_text())
@@ -468,7 +468,11 @@ def main() -> None:
         print(f"{record['videoFileName']}: {(OUTPUT_DIR / record['videoFileName']).stat().st_size} bytes, "
               f"messages={len(record['messages'])}, frames={len(record['checkpoints'])}")
     if not filters:
-        for record in [record for record in records if "checkpoints" in record and record["videoFileName"] not in case_file_names]:
+        # capture-video-sim- で始まる記録は Simulator で撮った録画 (CaptureVideoSamples/README.md「Simulator で描いた画面の録画」) で、このスクリプトでは作らないため残す
+        for record in [
+            record for record in records
+            if "checkpoints" in record and record["videoFileName"] not in case_file_names and not record["videoFileName"].startswith("capture-video-sim-")
+        ]:
             records.remove(record)
             (OUTPUT_DIR / record["videoFileName"]).unlink(missing_ok=True)
     RECORD_FILE.write_text(json.dumps(records, ensure_ascii=False, indent=2) + "\n")
