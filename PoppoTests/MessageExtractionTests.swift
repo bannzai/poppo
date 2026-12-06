@@ -975,7 +975,8 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
 }
 
 /// URL の行のすぐ下の、少し右から始まる行 (リンク先の題と配信元) は発言に含めないこと。
-/// URL の行と左端がそろう行、URL の行より画面の幅の 4.5% を超えて右から始まる行、URL の無い発言の字下げされた行、URL の行から離れた行は残すこと
+/// URL の行と左端がそろう行、URL の行より画面の幅の 4.5% を超えて右から始まる行、右端が URL の行とそろう行 (右寄せの次の吹き出し)、
+/// URL の無い発言の字下げされた行、URL の行から離れた行は残すこと
 @Test func linkPreviewLinesBelowURLAreExcludedOnlyWhenIndentedAndClose() {
     #expect(
         extractMessages(lines: [
@@ -995,6 +996,13 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
             textLine(text: "Here it is: https://lake-trip.example/list", minX: 0.16, minY: 0.2, width: 0.7),
             textLine(text: "Lake trip packing list", minX: 0.21, minY: 0.236, width: 0.36),
         ]).map(\.text) == ["Here it is: https://lake-trip.example/list", "Lake trip packing list"]
+    )
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "See you at the gate", minX: 0.16, minY: 0.2, width: 0.4),
+            textLine(text: "https://lake-trip.example/list", minX: 0.55, minY: 0.4, width: 0.35),
+            textLine(text: "Check the second page too", minX: 0.57, minY: 0.45, width: 0.33),
+        ]).map(\.text) == ["See you at the gate", "https://lake-trip.example/list", "Check the second page too"]
     )
     #expect(
         extractMessages(lines: [

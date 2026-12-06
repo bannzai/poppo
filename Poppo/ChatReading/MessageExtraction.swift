@@ -323,7 +323,7 @@ private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedText
 }
 
 /// リンクの見出し (URL の下に出る、リンク先の題と配信元の行) の、lines の中の位置を返す。lines は、段をつないで上から下に並べた行。
-/// 「://」を含む行のすぐ下に続く、その行より少し右から始まる行を、リンクの見出しとみなす
+/// 「://」を含む行のすぐ下に続く、その行より少し右から始まり、右端がその行より左にある行を、リンクの見出しとみなす
 private nonisolated func linkPreviewIndices(lines: [RecognizedTextLine]) -> Set<Int> {
     Set(
         lines.indices.filter { lines[$0].text.contains("://") }.flatMap { urlIndex in
@@ -332,6 +332,9 @@ private nonisolated func linkPreviewIndices(lines: [RecognizedTextLine]) -> Set<
                 // 2.0: URL の行と題の間、題と配信元の間は、実測では高い方の行の高さの 1.3 倍までだった。離れた発言を見出しとみなさないための値。
                 // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-*.mp4)
                 (0.015...0.045).contains(lines[index].boundingBox.minX - lines[urlIndex].boundingBox.minX)
+                    // 0.02: リンクの見出しは枠の内側に置かれ、右端も URL の行より左に来る。実測では URL の行の右端より画面の幅の 3.7% 以上左だった。
+                    // 右寄せの吹き出しが続く画面で、右端がそろう次の吹き出しの文を見出しとみなさないための値 (同じ録画)
+                    && lines[urlIndex].boundingBox.maxX - lines[index].boundingBox.maxX >= 0.02
                     && lines[index].boundingBox.minY - lines[index - 1].boundingBox.maxY
                         < 2.0 * max(lines[index].boundingBox.height, lines[index - 1].boundingBox.height)
             }
