@@ -1172,3 +1172,28 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         ]).map(\.text) == ["Lucia 6:01 PM\nWe are planning the trip", "Clara 6:03 PM\nThanks"]
     )
 }
+
+/// 見出しと本文が URL の行より少し右から始まる画面で、URL の下の行が続いても、時刻で終わる行 (次の発言の見出し) から後はリンクの見出しとして除かないこと
+@Test func linkPreviewRunStopsAtNextMessageHeader() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.16, minY: 0.176, width: 0.3),
+            textLine(text: "https://lake-trip.example/list", minX: 0.16, minY: 0.2, width: 0.6),
+            textLine(text: "Bob 10:45 AM", minX: 0.188, minY: 0.224, width: 0.25),
+            textLine(text: "Thanks for the link", minX: 0.188, minY: 0.248, width: 0.4),
+        ]).map(\.text) == ["Alice 10:42 AM\nhttps://lake-trip.example/list", "Bob 10:45 AM\nThanks for the link"]
+    )
+}
+
+/// 見出しのある画面で、「名前:」で始まる唯一の本文の下に離れた別の発言しか無い時は、その本文を引用として除かないこと
+@Test func quoteShapedOnlyBodyIsKeptWhenNextLineIsFarAway() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Lucia 6:01 PM", minX: 0.16, minY: 0.2, width: 0.4),
+            textLine(text: "We are planning the trip", minX: 0.16, minY: 0.224, width: 0.5),
+            textLine(text: "Clara 6:03 PM", minX: 0.16, minY: 0.27, width: 0.4),
+            textLine(text: "| Lucia: Call me tomorrow.", minX: 0.152, minY: 0.3, width: 0.5),
+            textLine(text: "Thanks!", minX: 0.16, minY: 0.6, width: 0.2),
+        ]).map(\.text) == ["Lucia 6:01 PM\nWe are planning the trip", "Clara 6:03 PM\n| Lucia: Call me tomorrow.", "Thanks!"]
+    )
+}

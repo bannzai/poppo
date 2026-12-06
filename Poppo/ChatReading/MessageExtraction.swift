@@ -331,7 +331,9 @@ private nonisolated func linkPreviewIndices(lines: [RecognizedTextLine]) -> Set<
                 // 0.015〜0.045: リンクの見出しは、枠の内側の余白ぶん本文より右に置かれる。実測では、題と配信元の左端は URL の行より画面の幅の 1.9〜3.3% 右だった。
                 // 2.0: URL の行と題の間、題と配信元の間は、実測では高い方の行の高さの 1.3 倍までだった。離れた発言を見出しとみなさないための値。
                 // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-*.mp4)
-                (0.015...0.045).contains(lines[index].boundingBox.minX - lines[urlIndex].boundingBox.minX)
+                // 時刻で終わる行 (発言の見出しの形) で止める: 見出しと本文が URL の行より少し右から始まる画面で、後の発言を見出しとして続けて除かないため
+                !isMessageHeader(text: lines[index].text)
+                    && (0.015...0.045).contains(lines[index].boundingBox.minX - lines[urlIndex].boundingBox.minX)
                     // 0.02: リンクの見出しは枠の内側に置かれ、右端も URL の行より左に来る。実測では URL の行の右端より画面の幅の 3.7% 以上左だった。
                     // 右寄せの吹き出しが続く画面で、右端がそろう次の吹き出しの文を見出しとみなさないための値 (同じ録画)
                     && lines[urlIndex].boundingBox.maxX - lines[index].boundingBox.maxX >= 0.02
@@ -344,7 +346,7 @@ private nonisolated func linkPreviewIndices(lines: [RecognizedTextLine]) -> Set<
 
 /// 見出しのある画面で、見出しのすぐ下に出る引用 (返信先の発言の写し。「| Jonas Pike: We're planning the lake trip.」) の行の、lines の中の位置を返す。
 /// 見出しのすぐ下の行が「名前:」で始まり、その名前が画面の見出しのどれかの名前の始まりと同じ時、その行と、下に続く字下げされた行を引用とみなす。
-/// 引用の下に本文が無い時は返さない (「名前:」で始まる本文だけの発言を消さないため)。
+/// 引用のすぐ下に同じ発言の本文が無い時は返さない (「名前:」で始まる本文だけの発言を消さないため)。
 /// lines は、段をつないで上から下に並べた行。headerNames は見出しの、時刻より前の文字 (空白を除いたもの)。isHeaderLine は行が見出しかを返す
 private nonisolated func quotedLineIndices(
     lines: [RecognizedTextLine],
@@ -368,7 +370,13 @@ private nonisolated func quotedLineIndices(
                     // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-thread-dark-spanish.mp4)
                     !isHeaderLine(lines[index]) && lines[index].boundingBox.minX - lines[firstIndex - 1].boundingBox.minX >= 0.015
                 }
-            return lines.indices.contains(quotedIndices[quotedIndices.count - 1] + 1) && !isHeaderLine(lines[quotedIndices[quotedIndices.count - 1] + 1])
+            // 引用のすぐ下の行が、同じ発言の本文 (見出しでなく、引用の最後の行から離れていない行) の時だけ引用とみなす。
+            // 離れた別の発言を本文と取り違えて、引用の形をした唯一の本文を除かないため
+            return lines.indices.contains(quotedIndices[quotedIndices.count - 1] + 1)
+                && !isHeaderLine(lines[quotedIndices[quotedIndices.count - 1] + 1])
+                && lines[quotedIndices[quotedIndices.count - 1] + 1].boundingBox.minY - lines[quotedIndices[quotedIndices.count - 1]].boundingBox.maxY
+                    < sameMessageMaxGapRatio
+                    * max(lines[quotedIndices[quotedIndices.count - 1]].boundingBox.height, lines[quotedIndices[quotedIndices.count - 1] + 1].boundingBox.height)
                 ? quotedIndices : []
         }
     )
