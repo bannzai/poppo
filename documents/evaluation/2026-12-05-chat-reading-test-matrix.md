@@ -10,7 +10,7 @@
 
 | 経路 | 直す前 | 直した後 | 正解と合ったケース |
 | --- | --- | --- | --- |
-| 本物の Vision の経路 | 51 / 212 / 40 / 37 / 78 | 36 / 81 / 13 / 2 / 0 | 2 本 → 19 本 |
+| 本物の Vision の経路 | 51 / 212 / 40 / 37 / 78 | 36 / 82 / 13 / 2 / 0 | 2 本 → 19 本 |
 | 文字の行の正解の経路 | 13 / 155 / 31 / 28 / 109 | 5 / 45 / 8 / 1 / 2 | 3 本 → 31 本 |
 
 本物の Vision の経路では、直す前より数が増えたケースは無い。文字の行の正解の経路では、発言の間の要素を並べた LINE 風のスペイン語とフランス語の 2 本で、つながって渡った発言が 0 から 1 に増えた (日付の区切りを挟んだ 2 つの吹き出し「¿Viste la web de la panadería nueva?」と「¡Sí! Los rollos de canela tienen una pinta increíble.」が 1 つになる。直す前は既読の「Leído」「Lu」が後ろの吹き出しの行の頭につながって左端がずれ、たまたま分かれていた。本物の Vision の経路では起きていない)。
@@ -23,7 +23,7 @@
 | 吹き出しの画面で、日本語以外の既読 (Read・Leído・Lu) が吹き出しの行の頭につながる | 直った。残るのは 2 本: キーボードを出した LINE 風の英語の本物の Vision の経路で「Read」が 1 回渡る、大きな文字の LINE 風の英語の文字の行の正解の経路で「Read」が吹き出しの 1 行目と 2 行目の間に入って渡る (どちらも、すぐ右により高い行があるという条件に合わなかった行で、合わなかった理由は調べていない) |
 | チャットでない画面の文字がすべて渡る | 直った。トークの一覧とホーム画面は、発言を 1 つも渡さない |
 | キーボードと入力欄の文字が渡る | 直った。キーと、その上の変換の候補・入力欄の文は渡らない |
-| 発言の間の要素が渡る | 一部が直った。「(edited)」の類、絵文字だけの発言の見出し、スレッドの返信の数のスペイン語とフランス語は渡らない。引用・リンクの見出し (題と配信元)・参加や取り消しの知らせ・入力中の知らせは、位置と文字の形だけでは発言と見分けられず、今も渡る。引用のある発言は、引用の行が本文に混ざるため「正解の発言が渡らなかった」にも数えられる |
+| 発言の間の要素が渡る | 一部が直った。「(edited)」の類、絵文字だけの発言の見出し (同じ名前の見出しが本文付きで画面にある時)、スレッドの返信の数のスペイン語とフランス語は渡らない。引用・リンクの見出し (題と配信元)・参加や取り消しの知らせ・入力中の知らせは、位置と文字の形だけでは発言と見分けられず、今も渡る。引用のある発言は、引用の行が本文に混ざるため「正解の発言が渡らなかった」にも数えられる |
 | 画面の上端・下端で切れた発言や、知らせに覆われた発言の一部が渡る | 一部が直った (本物の Vision の経路で 40 → 13)。Discord 風・Slack 風では、見出しが上のバーに隠れた先頭の発言と、本文が下の端の外にある見出しを渡さない。吹き出しの画面と、発言の途中が端に掛かる長い発言、知らせに覆われた行は今も渡る |
 | グループの吹き出しで、吹き出しの上の名前だけが 1 つの発言として渡る | 直った |
 | 文字の読み違えで発言の全体が渡らない | 直していない (文字の読み取りの外れ)。本物の Vision の経路の「正解の発言が渡らなかった」36 のうち、文字の行の正解の経路でも渡らないのは 5 で、残りは日本語の名前の読み違え (「森川遥」を「森川選」) などによる |
@@ -62,7 +62,7 @@
 
 ## ケースごとの数
 
-数は「正解の発言が渡らなかった / 発言でない文が渡った / 端で切れた・覆われた発言が渡った / 分かれて渡った / つながって渡った」。vision は本物の Vision の経路、ideal は文字の行の正解の経路。直す前は commit `7b3ac41` (比べ方の最後の修正の後)、直した後は commit `0b3fd98` の CI の結果。ケースの中身は `PoppoTests/CaptureVideoSamples/README.md`「試すケース」。
+数は「正解の発言が渡らなかった / 発言でない文が渡った / 端で切れた・覆われた発言が渡った / 分かれて渡った / つながって渡った」。vision は本物の Vision の経路、ideal は文字の行の正解の経路。直す前は commit `7b3ac41` (比べ方の最後の修正の後)、直した後は commit `7e69299` の CI の結果。ケースの中身は `PoppoTests/CaptureVideoSamples/README.md`「試すケース」。
 
 | ケース | 直す前 vision | 直す前 ideal | 直した後 vision | 直した後 ideal | 直した後の原因の見当 |
 | --- | --- | --- | --- | --- | --- |
@@ -112,7 +112,7 @@
 | case-rich-thread-dark-english | 1 / 5 / 0 / 0 / 0 | 0 / 5 / 0 / 0 / 2 | 1 / 3 / 0 / 0 / 0 | 0 / 3 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-rich-thread-dark-french | 1 / 6 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 2 | 1 / 4 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-rich-thread-dark-japanese | 3 / 9 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 2 | 3 / 7 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
-| case-rich-thread-dark-spanish | 1 / 6 / 0 / 0 / 0 | 1 / 6 / 0 / 0 / 2 | 1 / 4 / 0 / 0 / 0 | 1 / 4 / 0 / 0 / 0 | 抜き出しの決まり |
+| case-rich-thread-dark-spanish | 1 / 6 / 0 / 0 / 0 | 1 / 6 / 0 / 0 / 2 | 1 / 5 / 0 / 0 / 0 | 1 / 4 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-rich-thread-light-english | 1 / 5 / 0 / 0 / 0 | 0 / 5 / 0 / 0 / 1 | 1 / 3 / 0 / 0 / 0 | 0 / 3 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
 | case-rich-thread-light-french | 0 / 6 / 0 / 1 / 0 | 0 / 6 / 0 / 0 / 2 | 0 / 4 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 | 抜き出しの決まり |
 | case-rich-thread-light-japanese | 3 / 8 / 0 / 0 / 0 | 0 / 6 / 0 / 0 / 2 | 3 / 6 / 0 / 0 / 0 | 0 / 4 / 0 / 0 / 0 | 抜き出しの決まり・文字の読み取り |
@@ -122,5 +122,5 @@
 
 - ケースは `documents/design/chat-scroll-video-samples/render.py` が作る (51 本の録画と正解の記録。作り方は `PoppoTests/CaptureVideoSamples/README.md`「試すケース」)
 - テストは `PoppoTests/ChatReadingCaseTests.swift` の 2 つ (本物の Vision の経路と文字の行の正解の経路)。数え方は同じ README の「比べ方」
-- CI: 回によって変わるかの比べは https://github.com/bannzai/poppo/actions/runs/47498262477 ・ https://github.com/bannzai/poppo/actions/runs/47512201468 (commit `836386a`)・ https://github.com/bannzai/poppo/actions/runs/47521318599 (commit `1462c89`)・ https://github.com/bannzai/poppo/actions/runs/47527146399 (commit `dae22e9`)・ https://github.com/bannzai/poppo/actions/runs/47532299160 (commit `7b3ac41`) の、ケースごとの翻訳に渡った原文を比べた。表の数は、直す前が https://github.com/bannzai/poppo/actions/runs/47532299160 (commit `7b3ac41`)、直した後が https://github.com/bannzai/poppo/actions/runs/47621994358 (commit `0b3fd98`) で、それぞれ`python3 documents/design/chat-scroll-video-samples/report.py <ログ>` で作った
+- CI: 回によって変わるかの比べは https://github.com/bannzai/poppo/actions/runs/47498262477 ・ https://github.com/bannzai/poppo/actions/runs/47512201468 (commit `836386a`)・ https://github.com/bannzai/poppo/actions/runs/47521318599 (commit `1462c89`)・ https://github.com/bannzai/poppo/actions/runs/47527146399 (commit `dae22e9`)・ https://github.com/bannzai/poppo/actions/runs/47532299160 (commit `7b3ac41`) の、ケースごとの翻訳に渡った原文を比べた。表の数は、直す前が https://github.com/bannzai/poppo/actions/runs/47532299160 (commit `7b3ac41`)、直した後が https://github.com/bannzai/poppo/actions/runs/47624516513 (commit `7e69299`) で、それぞれ`python3 documents/design/chat-scroll-video-samples/report.py <ログ>` で作った
 - 51 本を流すテストは、本物の Vision の経路が合計約 250〜310 秒 (3 回の実行)、文字の行の正解の経路が約 11〜16 秒だった
