@@ -37192,9 +37192,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-home-english.mp4",
@@ -40579,9 +40577,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "一番下の発言のすぐ下に出る入力中の知らせ (「Aiko Brandt is typing...」) が、本物の Vision の読み取りで一番下の発言と同じ発言にまとめられ、発言でない文の行に数えられる。同じ読み取りで、発言の一部だけが渡った発言にも数えられる。知らせは発言の並ぶ範囲の下端の帯の上にあり、位置では一番下の発言の続きと見分けられない (https://github.com/bannzai/poppo/issues/107 で、一番新しい発言を落とさないよう下端の余白の規則をやめたため出るようになった)。",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-english.mp4",
@@ -40826,9 +40822,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-japanese.mp4",
@@ -41067,8 +41061,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-spanish.mp4",
@@ -41321,8 +41314,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-dark-french.mp4",
@@ -41567,9 +41559,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-japanese.mp4",
@@ -41801,8 +41791,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-spanish.mp4",
@@ -42047,9 +42036,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-thread-light-french.mp4",
@@ -42294,9 +42281,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-english.mp4",
@@ -42541,9 +42526,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-japanese.mp4",
@@ -42768,8 +42751,8 @@
         ]
       }
     ],
-    "knownIssues": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "取り消しの知らせ (「ひなたがメッセージの送信を取り消しました」) が発言でない文として渡る。左端が左寄せの吹き出しの左端に近く (0.168)、幅の広い 1 行の吹き出しと見分けられないため、知らせとして除いていない。内容は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
+    "knownIssuesWithIdealLines": "取り消しの知らせ (「ひなたがメッセージの送信を取り消しました」) が発言でない文として渡る。左端が左寄せの吹き出しの左端に近く (0.168)、幅の広い 1 行の吹き出しと見分けられないため、知らせとして除いていない。内容は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-spanish.mp4",
@@ -43014,9 +42997,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-rich-bubble-green-french.mp4",
@@ -43261,9 +43242,7 @@
           }
         ]
       }
-    ],
-    "knownIssues": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る・発言した人の違う発言が 1 つにつながって渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    ]
   },
   {
     "videoFileName": "capture-video-case-group-bubble-group-english.mp4",
@@ -54044,8 +54023,7 @@
         ]
       }
     ],
-    "knownIssues": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssues": "正解の発言が渡らない・発言でない文が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-burst-bubble-green-english.mp4",
@@ -55533,7 +55511,7 @@
       }
     ],
     "knownIssues": "発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md",
-    "knownIssuesWithIdealLines": "正解の発言が渡らない・発言でない文が渡る・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
+    "knownIssuesWithIdealLines": "正解の発言が渡らない・画面の端で切れた・覆われた発言が渡る。内容と原因の見当は documents/evaluation/2026-12-06-message-extraction-after-issue-107.md"
   },
   {
     "videoFileName": "capture-video-case-pill-thread-dark-english.mp4",
