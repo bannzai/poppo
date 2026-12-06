@@ -64856,7 +64856,7 @@
             "height": 0.0161
           },
           {
-            "text": "out it, tanks. I duded two herns doout",
+            "text": "Got it, thanks. I added two items about",
             "x": 0.1577,
             "y": 0.1323,
             "width": 0.7003,
@@ -64947,7 +64947,7 @@
             "height": 0.0161
           },
           {
-            "text": "It was restarted a few minutes ago. Iry",
+            "text": "It was restarted a few minutes ago. Try",
             "x": 0.1514,
             "y": 0.5392,
             "width": 0.7003,
@@ -69286,7 +69286,7 @@
             "height": 0.0161
           },
           {
-            "text": "Inere is a rood market near the river",
+            "text": "There is a food market near the river",
             "x": 0.0757,
             "y": 0.1323,
             "width": 0.6593,
@@ -69618,7 +69618,7 @@
             "height": 0.0161
           },
           {
-            "text": "Inere is a rood market near the river",
+            "text": "There is a food market near the river",
             "x": 0.0757,
             "y": 0.1323,
             "width": 0.6593,
@@ -69950,7 +69950,7 @@
             "height": 0.0161
           },
           {
-            "text": "Inere is a rood market near the river",
+            "text": "There is a food market near the river",
             "x": 0.0757,
             "y": 0.1323,
             "width": 0.6593,
@@ -70282,7 +70282,7 @@
             "height": 0.0161
           },
           {
-            "text": "Inere is a rood market near the river",
+            "text": "There is a food market near the river",
             "x": 0.0757,
             "y": 0.1323,
             "width": 0.6593,
@@ -71713,6 +71713,7 @@
         ],
         "partlyShownMessageIndices": []
       }
-    ]
+    ],
+    "knownIssues": "勢いを付けて下へ動かした後の映像で、一番上の吹き出しの 1 行目 (「There is a food market near the river」) の上半分が、iOS 27 のナビゲーションバーの下にぼかして重なる。その行は発言の並ぶ範囲の上端 (0.12) から行の高さの半分より離れているため、端で切れた発言として除けず、Vision がぼけた文字 (「i nere is a too market near ine river」) を読んで渡る (端で切れた発言と、発言でない文の行に数えられる)。上端を下げると静止画の見本の一番上の発言 (上端 0.135) が落ち、行の高さで見分けると吹き出しの短い 2 行目 (低く読まれる) が落ちるため、この issue では直さない (https://github.com/bannzai/poppo/issues/107)。"
   }
 ]
