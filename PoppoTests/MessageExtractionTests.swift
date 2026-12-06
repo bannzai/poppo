@@ -897,3 +897,27 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         ]).map(\.text) == ["Alice 10:42 AM\nCan we meet\ntomorrow at 10:30", "Bob 10:45 AM\nSure"]
     )
 }
+
+/// 名前だけの行を除いても、名前を挟んで並ぶ別の人の吹き出しを 1 つの発言につながないこと
+/// (名前の行を挟んだ吹き出しどうしの間は 0.018 で、行の高さ 0.03 より狭い)
+@Test func bubblesAroundExcludedSpeakerNameLabelStaySeparate() {
+    #expect(
+        extractMessages(lines: [
+            RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.01)),
+            RecognizedTextLine(text: "Should we book the cabin?", boundingBox: CGRect(x: 0.16, y: 0.214, width: 0.5, height: 0.03)),
+            RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.14, y: 0.248, width: 0.17, height: 0.01)),
+            RecognizedTextLine(text: "Camping sounds fun", boundingBox: CGRect(x: 0.16, y: 0.262, width: 0.4, height: 0.03)),
+        ]).map(\.text) == ["Should we book the cabin?", "Camping sounds fun"]
+    )
+}
+
+/// キーボードの間の段を読み落として、キーの段が 2 段ぶん離れた 2 つだけの時も、キーボードより上の発言を除かないこと
+@Test func messageAboveKeyboardIsKeptWhenMiddleKeyRowIsNotRead() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Sounds good", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Q W E R T Y U I O P", minX: 0.03, minY: 0.688, width: 0.93),
+            textLine(text: "Z X C V B N M", minX: 0.18, minY: 0.813, width: 0.65),
+        ]).map(\.text) == ["Sounds good"]
+    )
+}

@@ -57,25 +57,28 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         .filter { index, line in
             // 本文の無い見出し (リアクション・画像だけの発言の見出し) は、同じ名前の見出しが本文付きで画面にある時だけ見出しと分かるため、その時だけ除く。
             // 時刻で終わる本文の行 (「tomorrow at 10:30」) を除かないため
-            !speakerNameLabels.contains(index)
-                && !(isHeaded && isMessageHeader(text: line.text) && !isHeaderLine(line: line)
-                    && headerNames.contains(messageHeaderName(text: line.text)))
+            !(isHeaded && isMessageHeader(text: line.text) && !isHeaderLine(line: line)
+                && headerNames.contains(messageHeaderName(text: line.text)))
         }
         // リアクションの数に似た短い行でも、見出しのすぐ下の行は本文 (「10分」のような短い答え) として残す
         .filter { index, line in
             !(isHeaded && isReactionCount(text: line.text) && !(index > 0 && isHeaderLine(line: rowLines[index - 1])))
         }
-        .map(\.element)
-        .reduce(into: [[RecognizedTextLine]]()) { messageLines, line in
-            if let previousLine = messageLines.last?.last, !(isHeaded && isHeaderLine(line: line)),
-                continuesMessage(previousLine: previousLine, line: line, isHeaded: isHeaded),
-                !(!isHeaded && isGroupSpeakerName(line: line, previousLine: previousLine, lines: rowLines))
+        // 名前だけの行 (speakerNameLabels) は、発言にまとめる時はその位置で発言を分け、まとめた後で除く:
+        // 先に除くと、名前を挟んで並ぶ別の人の吹き出しどうしの行間が詰まって見え、1 つの発言につながるため
+        .reduce(into: [[(offset: Int, element: RecognizedTextLine)]]()) { messageLines, indexedLine in
+            if let previousLine = messageLines.last?.last?.element, !(isHeaded && isHeaderLine(line: indexedLine.element)),
+                !speakerNameLabels.contains(indexedLine.offset),
+                continuesMessage(previousLine: previousLine, line: indexedLine.element, isHeaded: isHeaded),
+                !(!isHeaded && isGroupSpeakerName(line: indexedLine.element, previousLine: previousLine, lines: rowLines))
             {
-                messageLines[messageLines.count - 1].append(line)
+                messageLines[messageLines.count - 1].append(indexedLine)
             } else {
-                messageLines.append([line])
+                messageLines.append([indexedLine])
             }
         }
+        .map { $0.filter { !speakerNameLabels.contains($0.offset) }.map(\.element) }
+        .filter { !$0.isEmpty }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     return (isHeaded ? headedMessageLines(messageLines: messageLines) : messageLines)
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
@@ -411,7 +414,9 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     }
     // キーの段の間隔は、一番下の 2 段から求める: キーボードは画面の下にあり、上の方にある 1 文字の語が並んだ発言 (「A B C」) をキーの段として
     // 間隔の計算に混ぜないため
-    let keyRowPitch = keyRowTopEdges[keyRowTopEdges.count - 1] - keyRowTopEdges[keyRowTopEdges.count - 2]
+    // 0.07 を上限にする: 間の段を読み落として 2 段ぶんの間隔 (実測の 0.0625 の 2 倍) を 1 段ぶんとみなすと、除く範囲が広がって
+    // キーボードより上の発言まで除くため。実測の間隔 0.0625 より少し大きい値で、ほかの大きさの端末では測っていない
+    let keyRowPitch = min(keyRowTopEdges[keyRowTopEdges.count - 1] - keyRowTopEdges[keyRowTopEdges.count - 2], 0.07)
     // キーの段の間隔 2 つぶん上までを除く: キーの 1 段目の上には、変換の候補の段と入力欄がキーの段とほぼ同じ間隔で並ぶ。
     // 実測では、キーの段の間隔は 0.0625、1 段目の上端は 0.688、変換の候補は 0.623、入力欄の文は 0.569、最後の発言の下端は 0.536 以下で、
     // 除く範囲の上端は 0.562〜0.563 になった (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
@@ -420,7 +425,6 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
         $0.boundingBox.maxY <= keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch) - 2 * keyRowPitch
     }
 }
-
 
 /// キーボードの一番上のキーの段の上端 (画像の高さを 1 とした位置) を返す。一番下のキーの段から上へ、同じ間隔 (keyRowPitch) で並ぶ段をたどり、
 /// 間隔が合わなくなった所で止める (それより上の段は、1 文字の語が並んだ発言とみなす)。keyRowTopEdges は、上から下に並んだキーの段の上端で、1 つ以上ある
