@@ -13,6 +13,7 @@ nonisolated struct ExtractedMessage: Sendable {
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)、キーボードとそのすぐ上の入力欄の行、
 /// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)。
+/// URL のすぐ下のリンクの見出し (題と配信元)、返信先の発言の引用、発言の間の知らせ (参加・取り消し)、入力欄のすぐ上の入力中の知らせも発言に含めない。
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
 /// (吹き出しの横の送信時刻を本文につながないため)。
@@ -51,6 +52,9 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
     let speakerNameLabels = isHeaded ? [] : speakerNameLabelIndices(lines: rowLines)
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
+    let attachedLines = linkPreviewIndices(lines: rowLines)
+        .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
+    let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let messageLines =
         rowLines
         .enumerated()
@@ -77,10 +81,15 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
                 messageLines.append([indexedLine])
             }
         }
-        .map { $0.filter { !speakerNameLabels.contains($0.offset) }.map(\.element) }
+        // リンクの見出しと引用 (attachedLines) も、発言にまとめた後で除く: 先に除くと、引用を挟んだ見出しと本文の間が広く見え、発言が分かれるため
+        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) }.map(\.element) }
         .filter { !$0.isEmpty }
+        .map { isHeaded ? $0 : linesRemovingQuoteAboveReply(messageLines: $0) }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
-    return (isHeaded ? headedMessageLines(messageLines: messageLines) : messageLines)
+    // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
+    let messagesWithoutTypingNotice = messagesRemovingTypingNotice(messages: messageLines)
+    return (isHeaded ? headedMessageLines(messageLines: messagesWithoutTypingNotice) : messagesWithoutTypingNotice)
+        .filter { !($0.count == 1 && isNotice(line: $0[0], isHeaded: isHeaded, timeLines: timeLines)) }
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
         // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
         .filter { !($0.count == 1 && isCentered(line: $0[0])) }
@@ -264,6 +273,113 @@ private nonisolated func isStacked(line: RecognizedTextLine, timeLine: Recognize
     // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
     isTimeOnly(text: timeLine.text) && abs(timeLine.boundingBox.maxX - line.boundingBox.maxX) <= 0.015
         && (-0.01...0.02).contains(timeLine.boundingBox.minY - line.boundingBox.maxY)
+}
+
+/// 1 行だけの発言の行が、発言の間に出る知らせ (「Sam Rivera joined #lake-trip.」「Nora unsent a message.」) か。
+/// 知らせは画面の中央に置かれるが、長い知らせは左端が発言の左端の近くまで来て isCentered(line:) の左の余白の条件に合わないため、
+/// 見出しのある画面では見出しで始まらないことを、吹き出しの画面では横に送信時刻が無いことを、代わりの手がかりにする。
+/// timeLines は、発言の並ぶ範囲の時刻だけの行
+private nonisolated func isNotice(line: RecognizedTextLine, isHeaded: Bool, timeLines: [RecognizedTextLine]) -> Bool {
+    // 0.02: isCentered(line:) と同じ値。0.15: 発言の左端 (左の余白は約 15%) より左から始まる行は知らせとみなさない。
+    // 実測では、知らせ 8 つの中心のずれは画面の幅の 0.9% 以内、左端は 0.154〜0.276 だった
+    // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-*.mp4)
+    guard abs(line.boundingBox.midX - 0.5) <= 0.02, line.boundingBox.minX >= 0.15 else {
+        return false
+    }
+    if isHeaded {
+        return !isMessageHeader(text: line.text)
+    }
+    // 2 つ以上: 吹き出しの横に送信時刻を出さない画面では、横に時刻が無いことが知らせの手がかりにならないため。
+    // 横の時刻: 吹き出しの送信時刻は、吹き出しの最後の行の横か、行の高さぶんまで下に出る (実測では、時刻の中心は最後の行の上端から下端 + 行の高さの 0.8 倍までにあった)
+    return timeLines.count >= 2
+        && !timeLines.contains {
+            (line.boundingBox.minY...(line.boundingBox.maxY + line.boundingBox.height)).contains($0.boundingBox.midY)
+        }
+}
+
+/// 一番下の行が入力中の知らせ (「Aiko Brandt is typing...」) の時、それを除いて返す。messages は上から下に並んだ発言ごとの行。
+/// 入力中の知らせは入力欄のすぐ上に、発言の左端より左から出る。「...」か「…」で終わり、左端がほかのどの行より左にある一番下の行を、
+/// 入力中の知らせとみなす (書き方は言語ごとに違うため、語では見分けない)
+private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedTextLine]]) -> [[RecognizedTextLine]] {
+    guard let lastLine = messages.last?.last,
+        lastLine.text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/.+(\.\.\.|…)/#) != nil,
+        let otherLeftEdge = messages.joined().dropLast().map(\.boundingBox.minX).min(),
+        // 0.05: 実測では、入力中の知らせの左端は 0.037〜0.042、発言の行の左端は 0.149 以上で、10% 以上離れていた。
+        // 「...」で終わる発言を、文字認識の枠のぶれ (同じ発言の行の左端のずれは 4% まで) で知らせとみなさないための値
+        // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-burst-*.mp4 の 3 本)
+        otherLeftEdge - lastLine.boundingBox.minX >= 0.05
+    else {
+        return messages
+    }
+    return (messages.dropLast() + [Array(messages[messages.count - 1].dropLast())]).filter { !$0.isEmpty }
+}
+
+/// リンクの見出し (URL の下に出る、リンク先の題と配信元の行) の、lines の中の位置を返す。lines は、段をつないで上から下に並べた行。
+/// 「://」を含む行のすぐ下に続く、その行より少し右から始まる行を、リンクの見出しとみなす
+private nonisolated func linkPreviewIndices(lines: [RecognizedTextLine]) -> Set<Int> {
+    Set(
+        lines.indices.filter { lines[$0].text.contains("://") }.flatMap { urlIndex in
+            lines.indices.dropFirst(urlIndex + 1).prefix { index in
+                // 0.015〜0.045: リンクの見出しは、枠の内側の余白ぶん本文より右に置かれる。実測では、題と配信元の左端は URL の行より画面の幅の 1.9〜3.3% 右だった。
+                // 2.0: URL の行と題の間、題と配信元の間は、実測では高い方の行の高さの 1.3 倍までだった。離れた発言を見出しとみなさないための値。
+                // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-*.mp4)
+                (0.015...0.045).contains(lines[index].boundingBox.minX - lines[urlIndex].boundingBox.minX)
+                    && lines[index].boundingBox.minY - lines[index - 1].boundingBox.maxY
+                        < 2.0 * max(lines[index].boundingBox.height, lines[index - 1].boundingBox.height)
+            }
+        }
+    )
+}
+
+/// 見出しのある画面で、見出しのすぐ下に出る引用 (返信先の発言の写し。「| Jonas Pike: We're planning the lake trip.」) の行の、lines の中の位置を返す。
+/// 見出しのすぐ下の行が「名前:」で始まり、その名前が画面の見出しのどれかの名前の始まりと同じ時、その行と、下に続く字下げされた行を引用とみなす。
+/// 引用の下に本文が無い時は返さない (「名前:」で始まる本文だけの発言を消さないため)。
+/// lines は、段をつないで上から下に並べた行。headerNames は見出しの、時刻より前の文字 (空白を除いたもの)。isHeaderLine は行が見出しかを返す
+private nonisolated func quotedLineIndices(
+    lines: [RecognizedTextLine],
+    headerNames: Set<String>,
+    isHeaderLine: (RecognizedTextLine) -> Bool
+) -> Set<Int> {
+    Set(
+        lines.indices.dropFirst().filter { isHeaderLine(lines[$0 - 1]) && !isHeaderLine(lines[$0]) }.flatMap { firstIndex -> [Int] in
+            // 行の頭の縦の線 (引用の印) は、Vision が「|」「｜」として読むことがある
+            guard
+                let quotedName = lines[firstIndex].text.firstMatch(of: #/^[|｜\s]*([^:：]{2,}?)\s*[:：]/#).map({ String($0.1).filter { !$0.isWhitespace } }),
+                headerNames.contains(where: { $0.hasPrefix(quotedName) })
+            else {
+                return []
+            }
+            let quotedIndices =
+                [firstIndex]
+                + lines.indices.dropFirst(firstIndex + 1).prefix { index in
+                    // 0.015: 引用の 2 行目からは、見出しより字下げされている。実測では見出しの左端より画面の幅の 1.9% 右だった
+                    // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-thread-dark-spanish.mp4)
+                    !isHeaderLine(lines[index]) && lines[index].boundingBox.minX - lines[firstIndex - 1].boundingBox.minX >= 0.015
+                }
+            return lines.indices.contains(quotedIndices[quotedIndices.count - 1] + 1) && !isHeaderLine(lines[quotedIndices[quotedIndices.count - 1] + 1])
+                ? quotedIndices : []
+        }
+    )
+}
+
+/// 吹き出しの画面で、1 つの発言の行 (messageLines) の頭にある引用 (返信先の発言の写し) の行を除いて返す。
+/// 引用は吹き出しの中で返信の文より少し右から始まるため、頭の何行かが残りの行より字下げされ、残りの行の左端がそろっている時、頭の行を引用とみなす
+private nonisolated func linesRemovingQuoteAboveReply(messageLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    guard
+        let replyStartIndex = messageLines.indices.dropFirst().first(where: { index in
+            guard let replyLeftEdge = messageLines[index...].map(\.boundingBox.minX).min() else {
+                return false
+            }
+            // 0.02〜0.04: 引用は返信の文より、枠の内側の余白ぶん右に置かれる。実測では画面の幅の 2.4〜3.3% 右だった。
+            // 0.015: 同じ発言の行の左端のずれ。実測では、読み取りの枠のぶれによる左端のずれは 1.4% までだった。
+            // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-rich-bubble-green-*.mp4)
+            return messageLines[..<index].allSatisfy { (0.02...0.04).contains($0.boundingBox.minX - replyLeftEdge) }
+                && messageLines[index...].allSatisfy { $0.boundingBox.minX - replyLeftEdge <= 0.015 }
+        })
+    else {
+        return messageLines
+    }
+    return Array(messageLines[replyStartIndex...])
 }
 
 /// 行が、画面の左右の中央にあるか。日付の区切り (「Today」「今日」) のように、発言の並びの外に置かれる行を発言に含めないために使う
