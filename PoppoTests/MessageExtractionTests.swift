@@ -975,7 +975,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
 }
 
 /// URL の行のすぐ下の、少し右から始まる行 (リンク先の題と配信元) は発言に含めないこと。
-/// URL の行と左端がそろう行、URL の無い発言の字下げされた行、URL の行から離れた行は残すこと
+/// URL の行と左端がそろう行、URL の行より画面の幅の 4.5% を超えて右から始まる行、URL の無い発言の字下げされた行、URL の行から離れた行は残すこと
 @Test func linkPreviewLinesBelowURLAreExcludedOnlyWhenIndentedAndClose() {
     #expect(
         extractMessages(lines: [
@@ -992,6 +992,12 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
     #expect(
         extractMessages(lines: [
+            textLine(text: "Here it is: https://lake-trip.example/list", minX: 0.16, minY: 0.2, width: 0.7),
+            textLine(text: "Lake trip packing list", minX: 0.21, minY: 0.236, width: 0.36),
+        ]).map(\.text) == ["Here it is: https://lake-trip.example/list", "Lake trip packing list"]
+    )
+    #expect(
+        extractMessages(lines: [
             textLine(text: "Here is the list", minX: 0.16, minY: 0.2, width: 0.7),
             textLine(text: "Lake trip packing list", minX: 0.188, minY: 0.224, width: 0.36),
         ]).map(\.text) == ["Here is the list\nLake trip packing list"]
@@ -1005,31 +1011,36 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
 }
 
 /// 見出しのある画面で、見出しのすぐ下の「名前:」で始まる行 (返信先の発言の引用。行の頭の縦の線を読んだ「|」を含む) と、下に続く字下げされた行は発言に含めず、
-/// 見出しと本文を 1 つの発言にすること。名前が画面の見出しのどれとも合わない時と、引用の下に本文が無い時は残すこと
+/// 見出しと本文を 1 つの発言にすること。名前が画面の見出しのどれとも合わない時と、引用の下に本文が無い時は残し、字下げの無い続きの行は本文として残すこと
 @Test func quoteBelowHeaderIsExcludedOnlyWhenNameMatchesHeaderAndBodyFollows() {
-    let lines = { (quoteText: String, hasBody: Bool) in
+    let lines = { (quoteText: String, hasBody: Bool, secondLineMinX: Double) in
         [
-            textLine(text: "Lucia Ferrer 6:01 PM", minX: 0.16, minY: 0.2, width: 0.4),
+            textLine(text: "Lucia 6:01 PM", minX: 0.16, minY: 0.2, width: 0.4),
             textLine(text: "We are planning the trip to the lake.", minX: 0.16, minY: 0.224, width: 0.7),
-            textLine(text: "Clara Vidal 6:03 PM", minX: 0.16, minY: 0.27, width: 0.4),
+            textLine(text: "Clara 6:03 PM", minX: 0.16, minY: 0.27, width: 0.4),
             textLine(text: quoteText, minX: 0.152, minY: 0.3, width: 0.7),
-            textLine(text: "to the lake.", minX: 0.188, minY: 0.324, width: 0.2),
+            textLine(text: "to the lake.", minX: secondLineMinX, minY: 0.324, width: 0.2),
         ] + (hasBody ? [textLine(text: "Thanks! Is there a list?", minX: 0.16, minY: 0.352, width: 0.5)] : [])
     }
     #expect(
-        extractMessages(lines: lines("| Lucia Ferrer: We are planning the trip", true)).map(\.text)
-            == ["Lucia Ferrer 6:01 PM\nWe are planning the trip to the lake.", "Clara Vidal 6:03 PM\nThanks! Is there a list?"]
+        extractMessages(lines: lines("| Lucia: We are planning the trip", true, 0.188)).map(\.text)
+            == ["Lucia 6:01 PM\nWe are planning the trip to the lake.", "Clara 6:03 PM\nThanks! Is there a list?"]
     )
     #expect(
-        extractMessages(lines: lines("Note: We are planning the trip", true)).map(\.text)
+        extractMessages(lines: lines("Note: We are planning the trip", true, 0.188)).map(\.text)
             == [
-                "Lucia Ferrer 6:01 PM\nWe are planning the trip to the lake.",
-                "Clara Vidal 6:03 PM\nNote: We are planning the trip\nto the lake.\nThanks! Is there a list?",
+                "Lucia 6:01 PM\nWe are planning the trip to the lake.",
+                "Clara 6:03 PM\nNote: We are planning the trip\nto the lake.\nThanks! Is there a list?",
             ]
     )
     #expect(
-        extractMessages(lines: lines("Lucia Ferrer: We are planning the trip", false)).map(\.text)
-            == ["Lucia Ferrer 6:01 PM\nWe are planning the trip to the lake.", "Clara Vidal 6:03 PM\nLucia Ferrer: We are planning the trip\nto the lake."]
+        extractMessages(lines: lines("Lucia: We are planning the trip", false, 0.188)).map(\.text)
+            == ["Lucia 6:01 PM\nWe are planning the trip to the lake.", "Clara 6:03 PM\nLucia: We are planning the trip\nto the lake."]
+    )
+    // 引用の行のすぐ下の、見出しと左端がそろう行は引用に含めず、本文として残す
+    #expect(
+        extractMessages(lines: lines("| Lucia: We are planning the trip", true, 0.16)).map(\.text)
+            == ["Lucia 6:01 PM\nWe are planning the trip to the lake.", "Clara 6:03 PM\nto the lake.\nThanks! Is there a list?"]
     )
 }
 
@@ -1054,21 +1065,26 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
 }
 
 /// 見出しのある画面で、画面の中央にある 1 行だけの見出しで始まらない発言 (参加の知らせ) は、左端が発言の左端の近くまで来ていても発言に含めないこと。
-/// 中心が中央から外れている時は残すこと
+/// 中心が中央から外れている時と、左端が画面の幅の 15% より左から始まる時は残すこと
 @Test func centeredNoticeInHeadedChatIsExcludedOnlyWhenCentered() {
-    let lines = { (noticeMinX: Double) in
+    let lines = { (noticeMinX: Double, noticeWidth: Double) in
         [
-            textLine(text: "Lucia Ferrer 6:01 PM", minX: 0.16, minY: 0.2, width: 0.4),
+            textLine(text: "Lucia 6:01 PM", minX: 0.16, minY: 0.2, width: 0.4),
             textLine(text: "Welcome to the channel", minX: 0.16, minY: 0.224, width: 0.5),
-            textLine(text: "Clara Vidal joined the lake trip channel today.", minX: noticeMinX, minY: 0.3, width: 0.64),
-            textLine(text: "Clara Vidal 6:03 PM", minX: 0.16, minY: 0.4, width: 0.4),
+            textLine(text: "Clara joined the lake trip channel today now.", minX: noticeMinX, minY: 0.3, width: noticeWidth),
+            textLine(text: "Clara 6:03 PM", minX: 0.16, minY: 0.4, width: 0.4),
             textLine(text: "Thanks", minX: 0.16, minY: 0.424, width: 0.2),
         ]
     }
-    #expect(extractMessages(lines: lines(0.18)).map(\.text) == ["Lucia Ferrer 6:01 PM\nWelcome to the channel", "Clara Vidal 6:03 PM\nThanks"])
+    #expect(extractMessages(lines: lines(0.18, 0.64)).map(\.text) == ["Lucia 6:01 PM\nWelcome to the channel", "Clara 6:03 PM\nThanks"])
+    // 中心が中央でも、左端が発言の左端 (0.15) より左から始まる行は残す
     #expect(
-        extractMessages(lines: lines(0.22)).map(\.text)
-            == ["Lucia Ferrer 6:01 PM\nWelcome to the channel", "Clara Vidal joined the lake trip channel today.", "Clara Vidal 6:03 PM\nThanks"]
+        extractMessages(lines: lines(0.1, 0.8)).map(\.text)
+            == ["Lucia 6:01 PM\nWelcome to the channel", "Clara joined the lake trip channel today now.", "Clara 6:03 PM\nThanks"]
+    )
+    #expect(
+        extractMessages(lines: lines(0.22, 0.64)).map(\.text)
+            == ["Lucia 6:01 PM\nWelcome to the channel", "Clara joined the lake trip channel today now.", "Clara 6:03 PM\nThanks"]
     )
 }
 

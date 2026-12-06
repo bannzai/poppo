@@ -35,10 +35,11 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
             && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
             && !isMarkStackedOnTime(line: $0, lines: lines)
     }
+    let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let rowLines = linesWithHeaderTimes(
         // 編集済みの印は段をつないだ後で除く: 1 つの行が分かれて読まれた時に、行の途中の「(edited)」を末尾とみなして除かないため
         rowLines: linesJoinedInSameRow(lines: keptLines.filter { !isTimeOnly(text: $0.text) }).compactMap { lineRemovingEditedMark(line: $0) },
-        timeLines: keptLines.filter { isTimeOnly(text: $0.text) }
+        timeLines: timeLines
     )
     .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
     /// 行が名前と時刻の見出しか (時刻で終わり、すぐ下に本文が続く)。
@@ -54,7 +55,6 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
-    let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let messageLines =
         rowLines
         .enumerated()
@@ -303,11 +303,10 @@ private nonisolated func isNotice(line: RecognizedTextLine, isHeaded: Bool, time
 private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedTextLine]]) -> [[RecognizedTextLine]] {
     guard let lastLine = messages.last?.last,
         lastLine.text.trimmingCharacters(in: .whitespaces).wholeMatch(of: #/.+(\.\.\.|…)/#) != nil,
-        let otherLeftEdge = messages.joined().dropLast().map(\.boundingBox.minX).min(),
         // 0.05: 実測では、入力中の知らせの左端は 0.037〜0.042、発言の行の左端は 0.149 以上で、10% 以上離れていた。
         // 「...」で終わる発言を、文字認識の枠のぶれ (同じ発言の行の左端のずれは 4% まで) で知らせとみなさないための値
         // (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-burst-*.mp4 の 3 本)
-        otherLeftEdge - lastLine.boundingBox.minX >= 0.05
+        (messages.joined().dropLast().map(\.boundingBox.minX).min() ?? 0) - lastLine.boundingBox.minX >= 0.05
     else {
         return messages
     }
