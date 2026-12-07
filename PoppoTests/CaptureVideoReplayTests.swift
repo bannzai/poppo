@@ -35,6 +35,16 @@ nonisolated struct CaptureVideoSample: Decodable {
     let knownIssues: String?
     /// 文字の行の正解 (checkpoints の idealLines) から発言を抜き出した時に、今の作りで正解と合わない内容。書き方と扱いは knownIssues と同じ
     let knownIssuesWithIdealLines: String?
+    /// 録った時に本体アプリが受け取ったキーボードの出入りの出来事。録画の中の時刻の順。キーボードを出し入れした録画 (KeyboardSignalReplayTests.swift が流す) だけに書く
+    let keyboardEvents: [CaptureVideoSampleKeyboardEvent]?
+}
+
+/// 録画を録った時に本体アプリが受け取った、キーボードの出入りの 1 つの出来事 (開発者メニューの「キーボードの出来事の控え」の 1 行)
+nonisolated struct CaptureVideoSampleKeyboardEvent: Decodable {
+    /// 受け取った時刻 (録画の先頭からの秒。時刻の合わせ方は CaptureVideoSamples/README.md)
+    let seconds: Double
+    /// 出来事の名前。Poppo のキーボードの合図は KeyboardVisibilityEvent の rawValue、本体アプリが UIKit から受け取ったキーボードの知らせは host-keyboard- で始まる名前
+    let name: String
 }
 
 /// 録画の映像 1 枚の、映っている発言と文字の行の正解
