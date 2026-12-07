@@ -71676,5 +71676,408 @@
       }
     ],
     "knownIssues": "勢いを付けて下へ動かした後の映像で、一番上の吹き出しの 1 行目 (「There is a food market near the river」) の上半分が、iOS 27 のナビゲーションバーの下にぼかして重なる。その行は発言の並ぶ範囲の上端 (0.12) から行の高さの半分より離れているため、端で切れた発言として除けず、Vision がぼけた文字 (「i nere is a too market near ine river」) を読んで渡る (端で切れた発言と、発言でない文の行に数えられる)。上端を下げると静止画の見本の一番上の発言 (上端 0.135) が落ち、行の高さで見分けると吹き出しの短い 2 行目 (低く読まれる) が落ちるため、この issue では直さない (https://github.com/bannzai/poppo/issues/107)。"
+  },
+  {
+    "videoFileName": "capture-video-keyboard-poppo-retranslate.mp4",
+    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、runner の Simulator の録画 (simctl recordVideo) で録った録画 (1206x2622、映像の間隔は 0.1 秒以上で、画面が変わらない間は映像が無い)。2026-12-07 に録った。キーボード無しで約 4.5 秒映した後、入力欄をタップして Poppo のキーボードを出し、約 15 秒そのままにしてから、キーボードの「Retranslate」を押して引っ込め、約 7 秒映した。引っ込めた後も入力欄のカーソルが点滅するため、映像が届き続ける",
+    "messages": [
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Are we still on for dinner on Friday?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "I booked a table at the Italian place.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Yes! What time should we meet?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Let's meet at the station at seven.",
+        "isFromUser": false
+      }
+    ],
+    "keyboardEvents": [
+      {
+        "seconds": 4.442,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.529,
+        "name": "appeared"
+      },
+      {
+        "seconds": 4.599,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 4.6,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.639,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 4.64,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 5.042,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 6.37,
+        "name": "shown"
+      },
+      {
+        "seconds": 8.381,
+        "name": "shown"
+      },
+      {
+        "seconds": 10.372,
+        "name": "shown"
+      },
+      {
+        "seconds": 12.383,
+        "name": "shown"
+      },
+      {
+        "seconds": 14.376,
+        "name": "shown"
+      },
+      {
+        "seconds": 16.383,
+        "name": "shown"
+      },
+      {
+        "seconds": 18.371,
+        "name": "shown"
+      },
+      {
+        "seconds": 19.272,
+        "name": "host-keyboard-will-hide"
+      },
+      {
+        "seconds": 19.292,
+        "name": "host-keyboard-did-hide"
+      },
+      {
+        "seconds": 19.738,
+        "name": "disappeared"
+      }
+    ],
+    "poppoKeyboardFirstShownSeconds": 4.769
+  },
+  {
+    "videoFileName": "capture-video-keyboard-poppo-retranslate-still.mp4",
+    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、runner の Simulator の録画 (simctl recordVideo) で録った録画 (1206x2622、映像の間隔は 0.1 秒以上で、画面が変わらない間は映像が無い)。2026-12-07 に録った。capture-video-keyboard-poppo-retranslate.mp4 を、キーボードが引っ込み切った後の 19.6 秒で切った録画 (引っ込んだ合図 (19.738 秒) の後に映像が 1 枚も届かない場合を作るため。出来事の控えは切る前と同じ)",
+    "messages": [
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Are we still on for dinner on Friday?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "I booked a table at the Italian place.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Yes! What time should we meet?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Let's meet at the station at seven.",
+        "isFromUser": false
+      }
+    ],
+    "keyboardEvents": [
+      {
+        "seconds": 4.442,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.529,
+        "name": "appeared"
+      },
+      {
+        "seconds": 4.599,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 4.6,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.639,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 4.64,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 5.042,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 6.37,
+        "name": "shown"
+      },
+      {
+        "seconds": 8.381,
+        "name": "shown"
+      },
+      {
+        "seconds": 10.372,
+        "name": "shown"
+      },
+      {
+        "seconds": 12.383,
+        "name": "shown"
+      },
+      {
+        "seconds": 14.376,
+        "name": "shown"
+      },
+      {
+        "seconds": 16.383,
+        "name": "shown"
+      },
+      {
+        "seconds": 18.371,
+        "name": "shown"
+      },
+      {
+        "seconds": 19.272,
+        "name": "host-keyboard-will-hide"
+      },
+      {
+        "seconds": 19.292,
+        "name": "host-keyboard-did-hide"
+      },
+      {
+        "seconds": 19.738,
+        "name": "disappeared"
+      }
+    ],
+    "poppoKeyboardFirstShownSeconds": 4.769
+  },
+  {
+    "videoFileName": "capture-video-keyboard-poppo-switch.mp4",
+    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、runner の Simulator の録画 (simctl recordVideo) で録った録画 (1206x2622、映像の間隔は 0.1 秒以上で、画面が変わらない間は映像が無い)。2026-12-07 に録った。キーボード無しで約 4 秒映した後、入力欄をタップして Poppo のキーボードを出し、約 6 秒後に地球儀のキーで標準のキーボード (English (US)) に切り替え、そのまま約 13 秒映した",
+    "messages": [
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Are we still on for dinner on Friday?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "I booked a table at the Italian place.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Yes! What time should we meet?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Let's meet at the station at seven.",
+        "isFromUser": false
+      }
+    ],
+    "keyboardEvents": [
+      {
+        "seconds": 4.143,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.253,
+        "name": "appeared"
+      },
+      {
+        "seconds": 4.695,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 6.08,
+        "name": "shown"
+      },
+      {
+        "seconds": 8.081,
+        "name": "shown"
+      },
+      {
+        "seconds": 10.207,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 10.209,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 10.276,
+        "name": "shown"
+      },
+      {
+        "seconds": 10.334,
+        "name": "disappeared"
+      }
+    ],
+    "poppoKeyboardFirstShownSeconds": 4.346
+  },
+  {
+    "videoFileName": "capture-video-keyboard-poppo-drag.mp4",
+    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、runner の Simulator の録画 (simctl recordVideo) で録った録画 (1206x2622、映像の間隔は 0.1 秒以上で、画面が変わらない間は映像が無い)。2026-12-07 に録った。キーボード無しで約 4.5 秒映した後、入力欄をタップして Poppo のキーボードを出し、約 3 秒後から、キーボードの訳文と返信案の一覧に指を付けたまま 8.8 秒かけて上下に 60pt ずつ 2 往復させ、指を離して約 2 秒後に「Retranslate」を押して引っ込め、約 4 秒映した",
+    "messages": [
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Are we still on for dinner on Friday?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "I booked a table at the Italian place.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Yes! What time should we meet?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Let's meet at the station at seven.",
+        "isFromUser": false
+      }
+    ],
+    "keyboardEvents": [
+      {
+        "seconds": 0.959,
+        "name": "shown"
+      },
+      {
+        "seconds": 2.961,
+        "name": "shown"
+      },
+      {
+        "seconds": 4.526,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.651,
+        "name": "appeared"
+      },
+      {
+        "seconds": 4.778,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 4.779,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 5.185,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 6.443,
+        "name": "shown"
+      },
+      {
+        "seconds": 8.468,
+        "name": "shown"
+      },
+      {
+        "seconds": 10.443,
+        "name": "shown"
+      },
+      {
+        "seconds": 12.45,
+        "name": "shown"
+      },
+      {
+        "seconds": 14.474,
+        "name": "shown"
+      },
+      {
+        "seconds": 16.451,
+        "name": "shown"
+      },
+      {
+        "seconds": 18.442,
+        "name": "shown"
+      },
+      {
+        "seconds": 20.442,
+        "name": "shown"
+      },
+      {
+        "seconds": 20.875,
+        "name": "host-keyboard-will-hide"
+      },
+      {
+        "seconds": 20.902,
+        "name": "host-keyboard-did-hide"
+      },
+      {
+        "seconds": 21.354,
+        "name": "disappeared"
+      }
+    ]
+  },
+  {
+    "videoFileName": "capture-video-keyboard-standard.mp4",
+    "recording": "開発用のチャットの画面 (開発者メニューの「開発用のチャットの画面を開く」) を simtunnel の iPhone 17 (iOS 27.2) の simulator で開き、「保存」を押した後、runner の Simulator の録画 (simctl recordVideo) で録った録画 (1206x2622、映像の間隔は 0.1 秒以上で、画面が変わらない間は映像が無い)。2026-12-07 に録った。キーボード無しで約 4 秒映した後、入力欄をタップして標準のキーボード (English (US)) を出し、約 7.5 秒後に return のキーで引っ込めた。引っ込めた後は画面が変わらないため、映像は引っ込み切った所で終わる",
+    "messages": [
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Are we still on for dinner on Friday?",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "I booked a table at the Italian place.",
+        "isFromUser": false
+      },
+      {
+        "speakerName": "Me",
+        "text": "Yes! What time should we meet?",
+        "isFromUser": true
+      },
+      {
+        "speakerName": "Lena Hartmann",
+        "text": "Let's meet at the station at seven.",
+        "isFromUser": false
+      }
+    ],
+    "keyboardEvents": [
+      {
+        "seconds": 4.121,
+        "name": "host-keyboard-will-show"
+      },
+      {
+        "seconds": 4.524,
+        "name": "host-keyboard-did-show"
+      },
+      {
+        "seconds": 11.872,
+        "name": "host-keyboard-will-hide"
+      },
+      {
+        "seconds": 12.333,
+        "name": "host-keyboard-did-hide"
+      }
+    ]
   }
 ]

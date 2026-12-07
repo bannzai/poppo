@@ -2,7 +2,7 @@
 
 画面の取り込み (ScreenCaptureKit) の代わりに、チャットの画面を録画した動画を、取り込みの後段 (`Poppo/ScreenCapture/ScreenCaptureController.swift` の映像の間引き・画素の比較・キーボードの判定・`Poppo/ChatReading/` の読み取りと発言の抜き出し) に流し、翻訳に回る文言を確かめるための見本の置き場。simulator では取り込みが始まらないため (AGENTS.md「simulator で確かめられないこと」)、取り込みの代わりに録画を流す。
 
-`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。
+`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:keyboardVisibilityEvents:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。キーボードを出し入れした録画で確かめることは、下の「キーボードを出し入れした録画」に書く。
 
 - 画面の正解の発言 (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScreenMessages`) が、すべて翻訳に渡されること
 - 翻訳に渡された原文に、Poppo のキーボードに出ていた文 (訳文・返信案の文・返信案の意味) が入らないこと
@@ -13,7 +13,7 @@
 
 ## 記録
 
-録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。開発用のチャットの画面の録画の `messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする (チャットをスクロールする録画の書き方は「チャットをスクロールする録画 › 記録の書き方」)。テスト (`captureVideoSampleRecordMatchesDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。
+録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。開発用のチャットの画面の録画の `messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする (チャットをスクロールする録画の書き方は「チャットをスクロールする録画 › 記録の書き方」)。テスト (`captureVideoSampleRecordsMatchDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。
 
 ## 録り方
 
@@ -26,6 +26,61 @@
 キーボード無しの映像を前に置くのは、controller がキーボードの出ていない画面を読んで、読み取り結果を作り直す流れも通すため。キーボードの出ている映像だけの録画では、キーボードの判定で読み取りが毎回止まり、発言が翻訳に渡らない。
 
 `simtunnel record --mp4` は simulator の画面の JPEG を並べて mp4 にするため、実機の取り込みの映像と、画質・解像度・映像の間隔が違う。controller は前に画像にしてから 2 秒経つまで映像を見送るため、録画の映像の時刻 (`ffprobe` で確かめる) が実際の時間とずれていると、読む映像の数が実機と変わる。
+
+## キーボードを出し入れした録画
+
+ファイル名が `capture-video-keyboard-` で始まる 5 本は、開発用のチャットの画面で Poppo のキーボードと標準のキーボードを出し入れした録画 ( https://github.com/bannzai/poppo/issues/94 )。録った時に本体アプリが受け取ったキーボードの出来事 (記録の `keyboardEvents`) と一緒に流し、どの映像を読み、どの映像を読まなかったかを `PoppoTests/KeyboardSignalReplayTests.swift` が確かめる。読んだ映像の時刻と翻訳に渡された原文は、テストが `[keyboard-signal-replay]` で始まる行で標準出力に出す。
+
+| 録画 | 操作 | 確かめること |
+| --- | --- | --- |
+| `capture-video-keyboard-poppo-retranslate.mp4` | Poppo のキーボードを約 15 秒出したままにして、「Retranslate」で引っ込める | 出している間は 1 枚も読まない。引っ込んだ合図の後に届いた映像から読み直す。キーボードに映る訳文・返信案が翻訳に渡らない |
+| `capture-video-keyboard-poppo-retranslate-still.mp4` | 上の録画を、キーボードが引っ込み切った所で切ったもの | 引っ込んだ合図の後に映像が届かなければ、読み直さない (出ている間に見送った映像を読まない) |
+| `capture-video-keyboard-poppo-switch.mp4` | Poppo のキーボードを、地球儀のキーで標準のキーボードに切り替える | 切り替えた時に引っ込んだ合図が届き、すぐ後の映像から読み直す。引っ込んだ合図を除いて流すと、最後の出ている合図から 6 秒 (`keyboardShownSignalTimeout`) 経ってから読み直す |
+| `capture-video-keyboard-poppo-drag.mp4` | Poppo のキーボードの一覧に指を付けたまま 8.8 秒動かし続ける | 動かしている間も出ている合図が 2 秒ごとに届き、読み取りが止まったままになる |
+| `capture-video-keyboard-standard.mp4` | 標準のキーボードを出して、return のキーで引っ込める | Poppo の合図は届かず、読み取りが止まらない。標準のキーボードのキーの文字が翻訳に渡らない |
+
+「出している間は読まない」は、Poppo のキーボードが映っている最初の映像 (記録の `poppoKeyboardFirstShownSeconds`。映像を目で見て決めた時刻) から、引っ込んだ合図までの間に読んだ映像が無いことで確かめる。始まりを映像から決めるのは、合図の時刻と録画の時刻の合わせ方 (下の節) のずれによらずに、キーボードが映った映像を読んでいないと言うため。CI の実測 ( https://github.com/bannzai/poppo/actions/runs/47765486455 ) では、出始めの前に最後に読んだ映像は、キーボードが映り始める 0.12〜0.35 秒前の、キーボードの無い映像だった。
+
+### 録り方
+
+1. `.github/workflows/simulator-session.yml` で simtunnel のセッションを起動し、設定で Poppo のキーボードを足し、開発用のチャットの画面を開いて「保存」を押す (上の「録り方」の 1〜3 と同じ)。WDA は「Simulator で描いた画面の録画」と同じく、アプリの idle を待たないセッションを使う
+2. 録る操作で最初に出るキーボードをそろえる。入力欄を押して出るのは最後に使ったキーボードのため、Poppo のキーボードを録る前は、Poppo のキーボードに切り替えて「Retranslate」で引っ込めておく。標準のキーボードを録る前は、標準のキーボードに切り替えて return のキーで引っ込めておく
+3. `simtunnel agentd <session> record/start '{"slot": 0}'` で録り始め、WDA で上の表の操作をして、`record/stop` で止め、`simtunnel record-download <session> <recordingId>` で取り出す。runner の Simulator の録画 (`simctl recordVideo`) は、画面が変わった時にだけ映像を書くため、画面が変わらない間は映像が無い (キーボードが出ている間と、引っ込めた後に入力欄にカーソルが残っている間は、カーソルの点滅で約 0.5 秒ごとに映像がある)
+4. 開発者メニューの「キーボードの出来事の控えを開く」(`Poppo/Debug/DebugKeyboardSignalLog.swift`) の文を写す。1 行が、本体アプリが受け取った出来事の名前と時刻 (1970-01-01 からの秒)。Poppo のキーボードの合図 (`appeared`・`shown`・`disappeared`) と、本体アプリが UIKit から受け取ったキーボードの知らせ (`host-keyboard-will-show` 等) が並ぶ。開発者メニューを開いた時から控えるため、録る前に開発者メニューを 1 回開いておく
+5. 取り出した動画 (可変の fps) を、映像の間隔が 0.1 秒以上になるよう間引いて圧縮する (映像の無い間は無いまま残す): `ffmpeg -i <取り出した動画> -vf "select='isnan(prev_selected_t)+gte(t-prev_selected_t\,0.1)'" -fps_mode vfr -c:v libx264 -crf 28 -pix_fmt yuv420p -an <録画>`
+6. 控えの時刻から、下の「録画の時刻と控えの時刻の合わせ方」の差を引いて録画の中の時刻にし、録画の長さに入るものを記録の `keyboardEvents` に書く。切った録画 (`capture-video-keyboard-poppo-retranslate-still.mp4`) の記録には、切る前の録画の出来事をそのまま書き、録画の長さより後の `disappeared` も残す (引っ込んだ合図の後に映像が届かない場合を確かめる録画のため)
+
+### 録画の時刻と控えの時刻の合わせ方
+
+録画の先頭の時刻は、録画にも控えにも残らない。そのため、録画に映る動きと、その動きを起こした本体アプリの知らせを 1 組選び、控えの時刻と映像の時刻の差を求める。Poppo のキーボードの合図は合わせるのに使わない (合図で合わせると、合図と映像の前後を確かめられないため)。
+
+- キーボードを引っ込めた録画: 画面の下 6 割が変わり始めた映像 (引っ込み始め) の時刻を、`host-keyboard-will-hide` の時刻に合わせる
+- 標準のキーボードへ切り替えた録画: キーボードが入れ替わった映像の時刻を、切り替えた時の `host-keyboard-will-show` の時刻に合わせる
+
+| 録画 | 合わせた映像の時刻 (秒) | 合わせた知らせ | 差 (控えの時刻 − 録画の時刻) |
+| --- | --- | --- | --- |
+| `capture-video-keyboard-poppo-retranslate.mp4` (切った録画も同じ) | 19.272 | `host-keyboard-will-hide` 1796624008.402 | 1796623989.130 |
+| `capture-video-keyboard-poppo-switch.mp4` | 10.207 | 2 回目の `host-keyboard-will-show` 1796623533.681 | 1796623523.474 |
+| `capture-video-keyboard-poppo-drag.mp4` | 20.875 | `host-keyboard-will-hide` 1796624129.242 | 1796624108.367 |
+| `capture-video-keyboard-standard.mp4` | 11.872 | `host-keyboard-will-hide` 1796623770.226 | 1796623758.354 |
+
+合わせた時刻のずれの見当は 0.4 秒以内。出し始めの知らせ (`host-keyboard-will-show`) で合わせた時との差が、4 本で 0.13〜0.37 秒だった (出し始めの知らせから、キーボードが映像で動き始めるまでが 0.13〜0.37 秒。どちらの知らせが映像の動きに近いかは確かめていない)。この合わせ方では、Poppo のキーボードの出た合図 (`appeared`) は、キーボードが映像で動き始める 0.02〜0.15 秒前に届いている。
+
+### 録った時に分かったこと (2026-12-07、iPhone 17 / iOS 27.2 の simulator)
+
+- simulator でも、キーボード拡張の合図は本体アプリに届く。出ている合図 (`shown`) は 2 秒ごとに届き、一覧に指を付けて動かしている間も途切れなかった
+- 地球儀のキーで標準のキーボードへ切り替えると、引っ込んだ合図 (`disappeared`) が 0.13 秒後に届く。出ている合図が途絶えて 6 秒待つ流れにはならない
+- 「Retranslate」で引っ込めると、引っ込んだ合図は、引っ込み始めの知らせの約 0.5 秒後に届く。入力欄にカーソルが残り、点滅で映像が届き続ける
+- 録り始めの時点でキーボードが画面に出ていないのに、出た合図と出ている合図が届いていた録画がある (`capture-video-keyboard-poppo-drag.mp4` の 0.959 秒と 2.961 秒の `shown`。その前の `appeared` は録画の先頭より前)。記録には受け取ったとおりに残してある ( https://github.com/bannzai/poppo/issues/118 )
+
+- Poppo のキーボードを出すと、入力欄のすぐ上に iOS の「AutoFill」のボタンが出る。引っ込めた直後と、標準のキーボードへ切り替えた直後の読み取りで、この文字が発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 。テストは既知の不一致として記録する)
+- 標準のキーボードのキーの文字は、標準のキーボードが出ている映像を読んでも翻訳に渡らなかった
+
+### 実機の取り込みとの違い (確かめていないこと)
+
+- 録画は本体アプリが前面にいる画面で、合図も本体アプリが前面にいる間に受け取ったもの。取り込みで読む使い方では本体アプリは背面にいる。背面にいる本体アプリに合図が届くかは、simulator では確かめていない
+- 画面が変わらない間に映像が届かないのは `simctl recordVideo` の動きで、実機の取り込み (ScreenCaptureKit) が、画面が変わらない間に映像を届けるかは確かめていない
+- 引っ込んだ合図が届かない場合 (キーボード拡張が止められた等) は simulator で起こせなかった。テストは、録った合図から引っ込んだ合図だけを除いて流している
 
 ## 試すケース
 
@@ -49,7 +104,7 @@
 
 `PoppoTests/ChatReadingCaseTests.swift` の 2 つのテストが、ケースごとに確かめる。
 
-- `chatReadingCaseVideoPassesShownMessagesToTranslation`: 録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:)` で流し (文字の読み取りは本物の Vision)、読み取りごとに、翻訳に渡された原文をその映像の正解と比べる
+- `chatReadingCaseVideoPassesShownMessagesToTranslation`: 録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:keyboardVisibilityEvents:)` で流し (文字の読み取りは本物の Vision)、読み取りごとに、翻訳に渡された原文をその映像の正解と比べる
 - `chatReadingCaseIdealLinesPassShownMessages`: 読む時刻の見当の映像ごとに、文字の行の正解 (`idealLines`。文字の読み取りが正しく読めた時に返す行) を `extractMessages(lines:)` に渡し、同じように比べる。本物の Vision で外れたケースがこちらでも外れるなら、外れの原因は発言の抜き出しの決まりにある (この画面の配置では、文字の読み取りの精度によらず外れる。本物のアプリの配置で同じに外れるかは確かめていない)。こちらで合って Vision で外れるなら、原因は文字の読み取り (実機の Vision で変わり得る) にある
 
 ### 作り方と録り直し
