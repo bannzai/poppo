@@ -16,6 +16,9 @@ final class CaptureVideoReplayClock {
     private var waiters: [(until: Date, continuation: CheckedContinuation<Void, Never>)] = []
     /// 録画を流し終えたか。流し終えた後は待たない
     private var isFinished = false
+    /// 待ち終えて再開したが、まだ wait から戻っていない処理の数。
+    /// 再開した処理は、ほかの処理に譲るまで動かないため、動き出したかを、時刻を進めた側がこの数で確かめる
+    private(set) var resumingCount = 0
 
     /// wait で待っている処理の数。テストが、待ち始めたことを確かめてから時刻を進めるのに使う
     var waitingCount: Int {
@@ -47,12 +50,14 @@ final class CaptureVideoReplayClock {
         await withCheckedContinuation { continuation in
             waiters.append((until: now.addingTimeInterval(seconds), continuation: continuation))
         }
+        resumingCount -= 1
     }
 
     /// 待ち終える時刻になった処理と、流し終えた時は待っている処理すべてを、待っている一覧から外して再開する
     private func resumeWaiters() {
         let resumingWaiters = waiters.filter { isFinished || $0.until <= now }
         waiters.removeAll { isFinished || $0.until <= now }
+        resumingCount += resumingWaiters.count
         for resumingWaiter in resumingWaiters {
             resumingWaiter.continuation.resume()
         }
@@ -254,10 +259,17 @@ func replayCaptureVideo(
         )
     }
     /// 時計を進めたことか合図を渡したことで待ち終えた、見送った映像の読み取りを、終わるまで進める。
-    /// 待ち終えた処理は、ほかの処理に譲るまで動かないため、次の合図と映像を渡す前に呼ぶ
+    /// 待ち終えた処理は、ほかの処理に譲るまで動かないため、次の合図と映像を渡す前に呼ぶ。
+    /// 時計が再開した処理が wait から戻る (読み取りを始めるか、次の待ちに入る) まで譲ってから、読み取りを待つ。
+    /// 譲る回数を 1 回に決めないのは、譲った後にどの処理が先に動くかを Swift が決めていないため
     func finishReadingResumedByClock() async {
         await Task.yield()
-        await controller.readingTask?.value
+        repeat {
+            while clock.resumingCount > 0 {
+                await Task.yield()
+            }
+            await controller.readingTask?.value
+        } while clock.resumingCount > 0
     }
     let sortedKeyboardVisibilityEvents = keyboardVisibilityEvents.sorted { $0.seconds < $1.seconds }
     /// まだ渡していない合図のうち、録画の中の時刻が date 以前のもの (date が nil の時は残りすべて) を、時計をその合図の時刻まで進めてから controller に渡す。
