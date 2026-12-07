@@ -31,7 +31,7 @@ nonisolated struct ReadingMoment: Codable, Equatable, Identifiable, Sendable {
     var memo: String?
 }
 
-extension ReadingMoment {
+nonisolated extension ReadingMoment {
     // 発言と返信案を足す前の記録 (ScreenshotReadingChoice として保存したもの) は、この 2 つのキーを持たないため、無い時は空として読む。
     // 合成される init(from:) は Optional でない配列のキーが無いとエラーにするため書く。memberwise initializer を残すため extension に置く
     init(from decoder: any Decoder) throws {

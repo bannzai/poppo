@@ -378,7 +378,7 @@ private func loadReadingMomentScreenImage(screenImage: ScreenImage?, readingMome
     }
 }
 
-extension RecordingPosition: Identifiable {
+nonisolated extension RecordingPosition: Identifiable {
     /// 動画の再生の表示 (sheet) を出し分けるための識別子。動画と位置の組で決まる
     var id: String {
         "\(captureRecordingID.uuidString)-\(secondsFromStart)"
