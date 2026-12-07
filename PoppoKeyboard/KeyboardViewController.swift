@@ -52,7 +52,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     // isolated: MainActor の上にある keyboardCoverageNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
-    // timer は run loop が持ち続けるため、止めないと引っ込んだ後も出ている合図を送り続ける
+    // timer は run loop が持ち続けるため、止めないと解放された後も 2 秒ごとに動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
             notify_cancel(keyboardCoverageNotifyToken)
