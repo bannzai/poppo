@@ -14,14 +14,14 @@ nonisolated let readingHistoryRetentionInterval: TimeInterval = 14 * 24 * 60 * 6
 /// 読み取った時点の記録としてディレクトリへ移す。場所を作れない時と、バックアップから外せない時は nil を返す (残さない)
 func readingHistoryDirectoryURL() -> URL? {
     guard
+        let applicationSupportURL = try? FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        ),
         let directoryURL = try? prepareReadingHistoryDirectory(
-            directoryURL: FileManager.default.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            )
-            .appendingPathComponent("reading-history", isDirectory: true)
+            directoryURL: applicationSupportURL.appendingPathComponent("reading-history", isDirectory: true)
         )
     else {
         return nil
