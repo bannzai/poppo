@@ -131,9 +131,10 @@ struct ReadingMomentPagesView: View {
         } label: {
             Text(readingMoment.readAt, format: .dateTime.month().day().hour().minute())
                 .font(.footnote)
-                // 12・6: チップの文字の周りに、押せる面として見える余白を取る (高さは footnote の行と合わせて 30pt ほど)
+                // 12・8: チップの文字の周りに、押せる面として見える余白を取る (高さは footnote の行と合わせて 34pt ほど)。
+                // 画面のほかの余白と同じ 4 の刻みにそろえる
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
                 .foregroundStyle(isSelected ? Color.poppoOnAccent : Color.poppoAccent)
                 .background(Capsule().fill(isSelected ? Color.poppoAccent : Color.poppoSurface))
         }
