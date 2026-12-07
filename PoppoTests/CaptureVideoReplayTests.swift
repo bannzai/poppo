@@ -220,6 +220,25 @@ func captureVideoReplayDoesNotReadSkippedFrameWhenVideoEndsWithKeyboardShown() a
     #expect(result.diagnostics?.stopReason == nil)
 }
 
+/// 見送った映像を読める時刻 (前の読み取りから画像にする間隔が空いた時刻) の後、次の映像が届く前に出た合図が届く録画では、
+/// 見送った映像を、合図より前に読むこと (実際の取り込みでは、その読み取りは合図が届く前に始まる。合図を先に controller に渡すと読まない)。
+/// 標準のキーボードを出し入れした録画を使う: 画面が変わらない間は映像が無く、10.20 秒の映像の次が 10.78 秒で、合図 (10.5 秒) をその間に置ける。
+/// 合図なしで流すと 8.28 秒の次に読むのは 10.78 秒の映像 (CI の実測: https://github.com/bannzai/poppo/actions/runs/47798172904 ) で、
+/// 8.28 秒から画像にする間隔 (2 秒) が空く 10.28 秒には、10.20 秒の映像を見送って持っている
+/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ長さの録画を流すため、同じ時間にする
+@Test(.timeLimit(.minutes(5)))
+func captureVideoReplayReadsSkippedFrameBeforeKeyboardSignalThatArrivesAfterReadingInterval() async throws {
+    let result = try await replayCaptureVideo(
+        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-keyboard-standard.mp4"),
+        latestReadingFileURL: temporaryFileURL(),
+        keyboardVisibilityEvents: [(10.5, .appeared)]
+    )
+
+    // 10.2: 合図の前に最後に届いた映像の時刻 (ffprobe で確かめた 10.2045 秒)
+    #expect(try #require(result.readingFrameSeconds.last) >= 10.2, "\(result.readingFrameSeconds)")
+    #expect(result.readingFrameSeconds.allSatisfy { $0 < 10.5 }, "\(result.readingFrameSeconds)")
+}
+
 /// 出た合図 (0 秒) と出ている合図 (2 秒) の後に合図が途絶えた録画では、流し終えた時に、見送っていた最後の映像を読むこと (止める時間が終わっているため)。
 /// 同じ合図に、最後の映像 (12.42 秒) より後の出ている合図 (13 秒) を足すと、最後の映像だけを読まなくなること (最後の映像より後の合図も controller に渡し、録画の終わりでキーボードが出ている時は見送った映像を読まない)。
 /// 標準のキーボードを出し入れした録画を使う: 最後の映像でキーボードが引っ込み切り、前に読んだ画面から変わるため、最後の映像を読んだかが読み取りの記録で分かる

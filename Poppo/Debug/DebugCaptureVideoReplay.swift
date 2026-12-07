@@ -253,8 +253,16 @@ func replayCaptureVideo(
             latestReading: loadLatestReading(fileURL: latestReadingFileURL)
         )
     }
+    /// 時計を進めたことか合図を渡したことで待ち終えた、見送った映像の読み取りを、終わるまで進める。
+    /// 待ち終えた処理は、ほかの処理に譲るまで動かないため、次の合図と映像を渡す前に呼ぶ
+    func finishReadingResumedByClock() async {
+        await Task.yield()
+        await controller.readingTask?.value
+    }
     let sortedKeyboardVisibilityEvents = keyboardVisibilityEvents.sorted { $0.seconds < $1.seconds }
-    /// まだ渡していない合図のうち、録画の中の時刻が date 以前のもの (date が nil の時は残りすべて) を、時計をその合図の時刻まで進めてから controller に渡す
+    /// まだ渡していない合図のうち、録画の中の時刻が date 以前のもの (date が nil の時は残りすべて) を、時計をその合図の時刻まで進めてから controller に渡す。
+    /// 合図の時刻より前に待ち終える読み取り (見送った映像を、画像にする間隔が空いた時に読む) は、合図を渡す前に済ませる
+    /// (実際の取り込みでは、その読み取りは合図が届く前に始まるため)
     func deliverKeyboardVisibilityEvents(date: Date?) async {
         while recorder.deliveredKeyboardVisibilityEventCount < sortedKeyboardVisibilityEvents.count,
             case (let seconds, let keyboardVisibilityEvent) = sortedKeyboardVisibilityEvents[recorder.deliveredKeyboardVisibilityEventCount],
@@ -262,18 +270,13 @@ func replayCaptureVideo(
         {
             recorder.deliveredKeyboardVisibilityEventCount += 1
             clock.advance(date: Date(timeIntervalSinceReferenceDate: seconds))
+            await finishReadingResumedByClock()
             controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent)
-            // 時計を進めて待ち終えた処理 (止める時間が終わるのを待っていた、見送った映像の読み取り) を、次の合図と映像を渡す前に進める
-            await Task.yield()
-            await controller.readingTask?.value
+            await finishReadingResumedByClock()
         }
     }
     source.beforeFrame = { await deliverKeyboardVisibilityEvents(date: $0) }
-    source.afterFrame = {
-        // 時計を進めて待ち終えた処理 (見送った映像の読み取り) を、次の映像を渡す前に進める
-        await Task.yield()
-        await controller.readingTask?.value
-    }
+    source.afterFrame = { await finishReadingResumedByClock() }
     source.afterLastFrame = {
         await deliverKeyboardVisibilityEvents(date: nil)
         guard controller.secondsUntilKeyboardPauseEnds() > 0 else {
