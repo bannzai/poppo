@@ -33,6 +33,7 @@
   },
   {
     "imageFileName": "chat-screen-sample-thread-light-japanese.png",
+    "speakerNameKnownIssue": "Vision が 3 つ目の見出しの「槙原」を「棋原」と読む (CI の実測: https://github.com/bannzai/poppo/actions/runs/47912928619 )。名前は読んだままの文字を出す作りのため、読み違いを直さない",
     "chatTitle": "# 開発",
     "speakerNames": [],
     "appearance": "全員の発言が左に並ぶ明るい画面 (Slack に似せた形)",
