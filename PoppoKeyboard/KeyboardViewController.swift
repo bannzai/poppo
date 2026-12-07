@@ -10,7 +10,9 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardCoverageNotifyToken: Int32?
     /// 今の表示で最後に送った覆う範囲。同じ値を送り直さないために持つ。引っ込んだ時に nil に戻し、出るたびに最低 1 回は送る
     private var lastPostedKeyboardCoverage: KeyboardCoverage?
-    /// 出ている間に、出ている合図 (KeyboardVisibilityEvent.shown) を送り続ける timer。出た時に作り、引っ込んだ時に止める。出ていない間は nil
+    /// keyboardShownSignalInterval 秒ごとに、出入りの合図を決める状態 (keyboardVisibilitySignalGate) に .tick を渡す timer。
+    /// viewWillAppear で作り、viewDidDisappear で止める。画面に出ない表示の間も動くが、出ている合図 (KeyboardVisibilityEvent.shown) を送るのは画面に出ている時だけ。
+    /// viewWillAppear より前と viewDidDisappear の後は nil
     private var keyboardShownSignalTimer: Timer?
     /// 出入りの合図のうち何を送るかを、view の出入りの時点ごとに決める状態。画面に出ていない間は appeared・shown を送らないために持つ
     private var keyboardVisibilitySignalGate = KeyboardVisibilitySignalGate()
