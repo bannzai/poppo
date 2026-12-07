@@ -13,7 +13,7 @@
 
 ## 記録
 
-録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。開発用のチャットの画面の録画の `messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする (チャットをスクロールする録画の書き方は「チャットをスクロールする録画 › 記録の書き方」)。テスト (`captureVideoSampleRecordMatchesDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。
+録画ごとの記録は `capture-video-samples.json` に置く (項目の意味は `PoppoTests/CaptureVideoReplayTests.swift` の `CaptureVideoSample`)。開発用のチャットの画面の録画の `messages` は画面に映っている発言で、`debugChatScreenMessages` と同じ内容にする (チャットをスクロールする録画の書き方は「チャットをスクロールする録画 › 記録の書き方」)。テスト (`captureVideoSampleRecordsMatchDevChatScreenMessages`) が一致を確かめ、画面の発言を変えると落ちて、録り直しが要ることを知らせる。
 
 ## 録り方
 

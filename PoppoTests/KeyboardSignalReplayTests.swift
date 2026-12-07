@@ -66,12 +66,13 @@ private func nonMessageTextLines(result: CaptureVideoReplayResult, videoFileName
 }
 
 /// 翻訳に渡された原文 (result) に、発言でない文の行が無いことを確かめる。Poppo のキーボードを出した後の録画 (videoFileName) で使う。
-/// 入力欄の上に出る iOS の「AutoFill」のボタンの文字が発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 ) ため、
-/// 今は既知の不一致として記録する。直した時に囲みを外す
+/// 入力欄の上に出る iOS の「AutoFill」のボタンの文字だけは、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 ) ため、
+/// 今は既知の不一致として記録する (直した時に囲みを外す)。「AutoFill」のほかの文 (標準のキーボードのキーの文字等) が渡った時は、囲みの外で失敗にする
 private func expectNoNonMessageTextLinesExceptAutoFill(result: CaptureVideoReplayResult, videoFileName: String) throws {
     let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
+    #expect(nonMessageLines.filter { $0 != "AutoFill" }.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
     withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
-        #expect(nonMessageLines.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
+        #expect(!nonMessageLines.contains("AutoFill"), "発言でない文が渡った: \(nonMessageLines)")
     }
 }
 
