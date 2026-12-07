@@ -259,7 +259,7 @@ private struct ReadingMomentPage: View {
     let directoryURL: URL?
     /// 「この時点の動画を見る」を押した時の処理
     let showCaptureRecording: () -> Void
-    /// メモを保存する処理。入力欄から離れた時と、改行を押した時に呼ぶ
+    /// メモを保存する処理。入力欄から離れた時と、このページが画面から消えた時 (ほかの時点へ送った・一覧へ戻った) に呼ぶ
     let saveMemo: (String) -> Void
     /// 入力中のメモ
     @State private var memo = ""
@@ -288,9 +288,6 @@ private struct ReadingMomentPage: View {
                     Text("Memo")
                 }
                 .focused($isEditingMemo)
-                .onSubmit {
-                    saveMemo(memo)
-                }
                 .accessibilityIdentifier("reading_moment_memo")
             } header: {
                 // ja: メモ
@@ -298,13 +295,26 @@ private struct ReadingMomentPage: View {
             }
             .listRowBackground(Color.poppoSurface)
         }
+        // 複数行の入力欄では改行のキーでキーボードが閉じないため、送って閉じられるようにする
+        .scrollDismissesKeyboard(.interactively)
         .onAppear {
             memo = readingMoment.memo ?? ""
         }
         .onChange(of: isEditingMemo) {
-            if !isEditingMemo, memo != (readingMoment.memo ?? "") {
-                saveMemo(memo)
+            if !isEditingMemo {
+                saveMemoIfChanged()
             }
+        }
+        // 入力中のまま一覧へ戻った時は入力欄から離れたことが伝わらず、メモが残らなかったため (simtunnel で確かめた)
+        .onDisappear {
+            saveMemoIfChanged()
+        }
+    }
+
+    /// 入力中のメモが保存されているメモと違う時だけ、保存する
+    private func saveMemoIfChanged() {
+        if memo != (readingMoment.memo ?? "") {
+            saveMemo(memo)
         }
     }
 }
