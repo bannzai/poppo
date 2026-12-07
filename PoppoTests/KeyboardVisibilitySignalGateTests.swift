@@ -68,6 +68,10 @@ private func signals(moments: [(KeyboardViewLifecycleMoment, Bool)]) -> [Keyboar
     #expect(signals(moments: [(.willAppear, true), (.tick, true)]).isEmpty)
 }
 
+@Test func viewDidAppearの後に出ている合図の時点で初めて画面に出たと分かった時はその時点で出た合図を送る() {
+    #expect(signals(moments: [(.willAppear, true), (.didAppear, false), (.tick, true), (.tick, true)]) == [.appeared, .shown])
+}
+
 @Test func 出ている間にwindowから外れた時は出ている合図を止める() {
     #expect(signals(moments: [(.willAppear, true), (.didAppear, true), (.tick, true), (.tick, false)]) == [.appeared, .shown])
 }
