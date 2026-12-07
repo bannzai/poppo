@@ -323,7 +323,8 @@ private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedText
 }
 
 /// 行が、入力欄のすぐ上に出る iOS の「AutoFill」のボタンの文字か。lines は、キーボードとそのすぐ上の入力欄の行を除いた、画面の行。
-/// 文字が「AutoFill」で、入力欄の段 (chatAreaBottomEdge より下) を除いた中で一番下にある行を、ボタンとみなす。
+/// 文字が「AutoFill」で、入力欄の段 (chatAreaBottomEdge より下) を除いた中で一番下にあり、同じ段にほかの行が無い行を、ボタンとみなす。
+/// 同じ段の行 (「AutoFill」と「is enabled」が別々に読まれた 1 行の発言) と、枠が重なるほど近い下の行は、ほかの行の上下の中央が line の上端より下にあるかで見分ける
 /// 発言にまとめる前に除く: 最後の発言のすぐ下に出ると、その発言の続きの行としてまとまるため。
 /// 一番下の行だけを見て、それより上の「AutoFill」という発言は残す。一番新しい発言が「AutoFill」だけの時は、その発言も渡らない。
 /// 位置と大きさだけでは見分けない: 実測では、ボタンの文字の高さ (0.013〜0.019) は発言の行 (0.020〜0.022) より低いが差が小さく、
@@ -332,7 +333,9 @@ private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedText
 /// 文字は英語の端末の表示で、ほかの言語の端末の文字は確かめていない
 private nonisolated func isAutoFillButton(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     line.text.trimmingCharacters(in: .whitespaces) == "AutoFill"
-        && !lines.contains { $0.boundingBox.minY > line.boundingBox.maxY && $0.boundingBox.minY < chatAreaBottomEdge }
+        && !lines.contains {
+            $0.boundingBox != line.boundingBox && $0.boundingBox.midY > line.boundingBox.minY && $0.boundingBox.minY < chatAreaBottomEdge
+        }
 }
 
 /// リンクの見出し (URL の下に出る、リンク先の題と配信元の行) の、lines の中の位置を返す。lines は、段をつないで上から下に並べた行。

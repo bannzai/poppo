@@ -1277,3 +1277,24 @@ func autoFillButtonRightBelowLastMessageIsExcludedFromLastMessage(autoFillMinY: 
         ]).map(\.text) == ["Are we still on for dinner on Friday?", "AutoFill", "Let's meet at the station at seven."]
     )
 }
+
+/// 一番下の段で「AutoFill」と同じ段に別の行がある時は、ボタンとみなさず、段をつないだ発言として返すこと
+@Test func autoFillSplitFromSameRowTextIsKeptInLastMessage() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner on Friday?", minX: 0.08, minY: 0.3, width: 0.6407),
+            textLine(text: "AutoFill", minX: 0.08, minY: 0.36, width: 0.15),
+            textLine(text: "is enabled", minX: 0.24, minY: 0.36, width: 0.25),
+        ]).map(\.text) == ["Are we still on for dinner on Friday?", "AutoFill is enabled"]
+    )
+}
+
+/// 「AutoFill」の行のすぐ下に、枠が少し重なって次の発言がある時は、一番下でないため発言として残すこと
+@Test func autoFillMessageOverlappingNextMessageIsExtracted() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "AutoFill", minX: 0.0745, minY: 0.36, width: 0.15),
+            textLine(text: "Let's meet at the station at seven.", minX: 0.3, minY: 0.379, width: 0.6),
+        ]).map(\.text) == ["AutoFill", "Let's meet at the station at seven."]
+    )
+}
