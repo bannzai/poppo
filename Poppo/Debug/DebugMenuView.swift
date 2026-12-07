@@ -741,6 +741,12 @@ struct DebugMenuView: View {
                 }
                 .focused($isKeyboardVisibilityTextFieldFocused)
                 .accessibilityIdentifier("debug_keyboard_visibility_text_field")
+                NavigationLink {
+                    DebugKeyboardSignalLogView()
+                } label: {
+                    Text(verbatim: "キーボードの出来事の控えを開く")
+                }
+                .accessibilityIdentifier("debug_open_keyboard_signal_log")
             } header: {
                 Text(verbatim: "キーボードの出入りの診断の記録")
             } footer: {
@@ -766,6 +772,7 @@ struct DebugMenuView: View {
             OnboardingView(finish: { isOnboardingPresented = false })
         }
         .onAppear {
+            debugKeyboardSignalLogger.start()
             reloadSavedLatestReading()
             replyModel = selectedReplyModel(userDefaults: .standard)
             translationMethod = selectedTranslationMethod(userDefaults: .standard)
