@@ -12,6 +12,8 @@ nonisolated private struct ChatScreenSample: Decodable, Sendable, CustomTestStri
         let text: String
         /// 利用者自身の発言か
         let isFromUser: Bool
+        /// extractMessages(lines:) が発言した人の名前として読むべき名前。名前を読まない画面 (吹き出しのチャット) の発言には無い
+        let speakerName: String?
     }
 
     /// 見本の画像のファイル名
@@ -111,5 +113,24 @@ private func chatScreenSampleGivesRecordedSpeakerNames(sample: ChatScreenSample)
     #expect(
         speakerNames(lines: lines).map { comparableClueText(text: $0) } == sample.speakerNames.map { comparableClueText(text: $0) },
         Comment(rawValue: lines.map { "\($0.text) \($0.boundingBox)" }.joined(separator: "\n"))
+    )
+}
+
+/// 全員の発言が左に並ぶ見本 (名前と時刻の見出しのあるチャット) を Vision の実物で読み、発言ごとに読んだ発言した人の名前が、
+/// 記録の名前と同じ人を指すこと (Vision の空白の読み違いをそろえるため comparableClueText(text:) の形で比べる)。
+/// 吹き出しのチャットでは、どの発言にも名前を付けないこと。発言の数が記録と合わない見本は、どの発言の名前かを比べられないため数だけを確かめる
+@Test(.timeLimit(.minutes(1)), arguments: try chatScreenSamples())
+private func chatScreenSampleGivesRecordedSpeakerNamePerMessage(sample: ChatScreenSample) async throws {
+    let messages = extractMessages(
+        lines: try await recognizeTextLines(
+            image: try #require(UIImage(data: try chatScreenSampleData(fileName: sample.imageFileName))?.cgImage)
+        )
+    )
+
+    try #require(messages.count == sample.messages.count)
+    #expect(
+        messages.map { $0.speakerName.map { comparableClueText(text: $0) } }
+            == sample.messages.map { $0.speakerName.map { comparableClueText(text: $0) } },
+        Comment(rawValue: messages.map { "\($0.speakerName ?? "nil"): \($0.text)" }.joined(separator: "\n"))
     )
 }

@@ -1298,3 +1298,60 @@ func autoFillButtonRightBelowLastMessageIsExcludedFromLastMessage(autoFillMinY: 
         ]).map(\.text) == ["AutoFill", "Let's meet at the station at seven."]
     )
 }
+
+/// 名前と時刻の見出しが 2 つ以上ある画面では、発言ごとに見出しの名前を、空白を残した読んだままの形で発言した人の名前にし、
+/// 見出しは発言の文にも残すこと。時刻の前の日の言葉 (「Today at」「hoy a las」「Aujourd'hui à」「今日」) は名前に入れず、
+/// 日の言葉に似ていても時刻のすぐ前に無い語 (「Today Atkins」) は名前に残すこと
+@Test(arguments: [
+    ("Mira Solberg 10:42 AM", "Tobias Lindqvist 10:45 AM", "Mira Solberg", "Tobias Lindqvist"),
+    ("Lena Hartmann Today at 5:44 PM", "Noah Kim Yesterday at 6:01 PM", "Lena Hartmann", "Noah Kim"),
+    ("luna_verde hoy a las 18:05", "ElZorroAzul ayer a las 18:07", "luna_verde", "ElZorroAzul"),
+    ("Inès Garnier Aujourd’hui à 18:01", "Paul Hier à 18:02", "Inès Garnier", "Paul"),
+    ("水瀬 あおい 今日 14:05", "槙原 そうた 昨日 14:12", "水瀬 あおい", "槙原 そうた"),
+    // 日の言葉に似ていても、時刻のすぐ前に無い語は名前に残す
+    ("Today Atkins 9:15 AM", "Hoy Martinez 9:20 AM", "Today Atkins", "Hoy Martinez"),
+])
+func headedChatGivesHeaderNameAsSpeakerName(firstHeader: String, secondHeader: String, firstName: String, secondName: String) {
+    let messages = extractMessages(lines: [
+        textLine(text: firstHeader, minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.224, width: 0.45),
+        textLine(text: secondHeader, minX: 0.15, minY: 0.248, width: 0.28),
+        textLine(text: "Sure", minX: 0.15, minY: 0.272, width: 0.1),
+    ])
+
+    #expect(messages.map(\.speakerName) == [firstName, secondName])
+    #expect(messages.map(\.text) == ["\(firstHeader)\nCan you review my PR?", "\(secondHeader)\nSure"])
+}
+
+/// 名前と時刻の見出しが 1 つだけの画面 (吹き出しの画面として扱う) と、見出しの無い吹き出しの画面では、発言した人の名前を付けないこと
+@Test func chatWithoutRepeatedHeadersGivesNoSpeakerName() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.224, width: 0.45),
+        ]).map(\.speakerName) == [nil]
+    )
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are you free today?", minX: 0.08, minY: 0.3, width: 0.5),
+            textLine(text: "Yes, after lunch", minX: 0.55, minY: 0.4, width: 0.37),
+        ]).map(\.speakerName) == [nil, nil]
+    )
+}
+
+/// 吹き出しの上の名前だけの行が発言から除かれる時 (同じ左端に 2 つ以上ある時) は、その名前を、すぐ下の吹き出しの発言した人の名前にすること。
+/// 名前の行が 1 つだけで吹き出しの 1 行目に残る時と、名前の行のすぐ下でない吹き出しには、名前を付けないこと
+@Test func speakerNameLabelsGiveSpeakerNameOnlyToBubbleRightBelow() {
+    let labeledBubbles = [
+        RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+        textLine(text: "Should we book the cabin?", minX: 0.16, minY: 0.234, width: 0.5),
+        textLine(text: "Yes, this weekend", minX: 0.55, minY: 0.27, width: 0.37),
+        RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.14, y: 0.32, width: 0.17, height: 0.013)),
+        textLine(text: "Camping sounds fun", minX: 0.16, minY: 0.354, width: 0.4),
+    ]
+    let messages = extractMessages(lines: labeledBubbles)
+
+    #expect(messages.map(\.text) == ["Should we book the cabin?", "Yes, this weekend", "Camping sounds fun"])
+    #expect(messages.map(\.speakerName) == ["Aiko Brandt", nil, "Sam Rivera"])
+    #expect(extractMessages(lines: Array(labeledBubbles.prefix(2))).map(\.speakerName) == [nil, nil])
+}

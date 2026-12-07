@@ -7,6 +7,11 @@ nonisolated struct ExtractedMessage: Sendable {
     let text: String
     /// 利用者自身の発言か。右に寄った吹き出しの発言を利用者のものとして扱う
     let isFromUser: Bool
+    /// 発言した人の名前。画面から読んだままの文字 (Vision の読み違えも直さない)。名前を画面から読めなかった発言は nil。
+    /// 名前と時刻の見出しで始まる発言は見出しの名前、吹き出しの上の名前だけの行 (グループのトーク) の下の吹き出しはその行の名前。
+    /// 見出しは text にも残る (見出しを本文と取り違えた時に、本文が名前に移って翻訳から消えないため)
+    // nil: 名前を読まない画面と、名前を持たない作り方 (テストの発言) の既定。memberwise initializer で省けるよう var にする
+    var speakerName: String? = nil
 }
 
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
@@ -93,7 +98,40 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
         // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
         .filter { !($0.count == 1 && isCentered(line: $0[0])) }
-        .map { ExtractedMessage(text: $0.map(\.text).joined(separator: "\n"), isFromUser: isShiftedRight(lines: $0)) }
+        .map {
+            ExtractedMessage(
+                text: $0.map(\.text).joined(separator: "\n"),
+                isFromUser: isShiftedRight(lines: $0),
+                speakerName: isHeaded
+                    ? messageHeaderSpeakerName(text: $0[0].text)
+                    : labeledSpeakerName(firstLine: $0[0], rowLines: rowLines, speakerNameLabels: speakerNameLabels)
+            )
+        }
+}
+
+/// 名前と時刻の見出し (text) から、発言した人の名前を読んだままの形 (空白を残す) で返す。見出しでない時と、時刻の前に文字が無い時は nil。
+/// 時刻の前の日の言葉 (「Today at」「hoy a las」「Aujourd'hui à」「今日」等) は名前に入れない
+nonisolated func messageHeaderSpeakerName(text: String) -> String? {
+    guard let timeRange = messageHeaderTimeRange(text: text) else {
+        return nil
+    }
+    // 日の言葉は、試すケースの録画の見出し (Discord・LINE に似せた画面。CaptureVideoSamples/capture-video-samples.json) に出る書き方と、その前の日の書き方。
+    // ここに無い書き方の見出しでは、日の言葉も名前として出る (読んだ文字を出すだけで、発言の区切りと翻訳には効かない)
+    let name = String(text[..<timeRange.lowerBound])
+        .replacing(#/\s*(today at|yesterday at|hoy a las|ayer a las|aujourd['’]hui à|hier à|今日|昨日)\s*$/#.ignoresCase(), with: "")
+        .trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
+}
+
+/// 吹き出しの画面の発言の最初の行 (firstLine) のすぐ上の行が、吹き出しの上の名前だけの行 (speakerNameLabels。rowLines の添字) の時、その名前を返す。
+/// それ以外は nil (名前だけの行が 1 つしか無く、吹き出しの 1 行目に残る時を含む)。名前の行が指すのは、すぐ下の吹き出しだけ
+private nonisolated func labeledSpeakerName(firstLine: RecognizedTextLine, rowLines: [RecognizedTextLine], speakerNameLabels: Set<Int>) -> String? {
+    guard let firstLineIndex = rowLines.firstIndex(where: { $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }),
+        speakerNameLabels.contains(firstLineIndex - 1)
+    else {
+        return nil
+    }
+    return rowLines[firstLineIndex - 1].text.trimmingCharacters(in: .whitespaces)
 }
 
 /// 名前と時刻の見出しが 2 つ以上ある画面で、上から順に並んだ発言ごとの行 (messageLines) から、発言として返すものだけを返す。

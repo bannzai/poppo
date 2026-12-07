@@ -35,6 +35,9 @@ nonisolated struct CaptureVideoSample: Decodable {
     let knownIssues: String?
     /// 文字の行の正解 (checkpoints の idealLines) から発言を抜き出した時に、今の作りで正解と合わない内容。書き方と扱いは knownIssues と同じ
     let knownIssuesWithIdealLines: String?
+    /// 名前と時刻の見出しで始まる発言の、発言した人の名前 (speakerNameMismatches(readingMessages:sample:)) が今の作りで正解と合わない内容。
+    /// 合う録画には書かない。書き方と扱いは knownIssues と同じ
+    let speakerNameKnownIssue: String?
     /// 録った時に本体アプリが受け取ったキーボードの出入りの出来事。録画の中の時刻の順。キーボードを出し入れした録画 (KeyboardSignalReplayTests.swift が流す) だけに書く
     let keyboardEvents: [CaptureVideoSampleKeyboardEvent]?
     /// Poppo のキーボードが映っている最初の映像の時刻 (録画の先頭からの秒。映像を目で見て決めた)。
@@ -278,8 +281,8 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [])
 
     #expect(result.diagnostics?.stopReason == nil)
-    #expect(result.translatedMessageTexts.count == DebugSampleChat.allCases.count)
-    for (texts, sampleChat) in zip(result.translatedMessageTexts, DebugSampleChat.allCases) {
+    #expect(result.translatedReadingMessages.count == DebugSampleChat.allCases.count)
+    for (texts, sampleChat) in zip(result.translatedReadingMessages.map { $0.map(\.text) }, DebugSampleChat.allCases) {
         // 発言の分け方 (名前と時刻の見出しを別の発言にするか) は extractMessages(lines:) が決め、このテストの対象でないため、
         // 1 回の読み取りで翻訳に渡された原文のどれかに、その画面の発言の本文が入っていることだけを確かめる
         for message in sampleChat.messages {

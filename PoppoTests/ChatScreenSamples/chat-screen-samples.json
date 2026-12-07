@@ -10,18 +10,22 @@
     "nonMessageTexts": ["Today", "3 replies"],
     "messages": [
       {
+        "speakerName": "Mira Solberg",
         "text": "Mira Solberg 10:42 AM\nCan someone review the new onboarding\nflow?\nI pushed the draft to the staging build.",
         "isFromUser": false
       },
       {
+        "speakerName": "Tobias Lindqvist",
         "text": "Tobias Lindqvist 10:45 AM\nSure, I will take a look after lunch.",
         "isFromUser": false
       },
       {
+        "speakerName": "Mira Solberg",
         "text": "Mira Solberg 10:47 AM\nThanks! The second screen still feels\ncrowded,\nso any ideas there would help a lot.",
         "isFromUser": false
       },
       {
+        "speakerName": "Priya Nakamoto",
         "text": "Priya Nakamoto 11:02 AM\nWe could move the settings link to the\nlast step.",
         "isFromUser": false
       }
@@ -39,18 +43,22 @@
     "nonMessageTexts": [],
     "messages": [
       {
+        "speakerName": "水瀬 あおい",
         "text": "水瀬 あおい 14:05\nログイン画面の修正をマージしました。\n確認をお願いします。",
         "isFromUser": false
       },
       {
+        "speakerName": "槙原 そうた",
         "text": "槙原 そうた 14:12\nありがとうございます。今から見ます。",
         "isFromUser": false
       },
       {
+        "speakerName": "槙原 そうた",
         "text": "槙原 そうた 14:30\nパスワードを間違えた時の文言だけ\n少し分かりにくいと思いました。",
         "isFromUser": false
       },
       {
+        "speakerName": "水瀬 あおい",
         "text": "水瀬 あおい 14:33\n明日の朝までに直しておきます。",
         "isFromUser": false
       }
@@ -68,18 +76,22 @@
     "nonMessageTexts": [],
     "messages": [
       {
+        "speakerName": "luna_verde",
         "text": "luna_verde hoy a las 18:05\n¿Alguien quiere jugar esta noche?",
         "isFromUser": false
       },
       {
+        "speakerName": "ElZorroAzul",
         "text": "ElZorroAzul hoy a las 18:07\nYo puedo después de las nueve.\nPrimero tengo que terminar la cena.",
         "isFromUser": false
       },
       {
+        "speakerName": "luna_verde",
         "text": "luna_verde hoy a las 18:08\nPerfecto, te espero en el canal de voz.",
         "isFromUser": false
       },
       {
+        "speakerName": "Marisol77",
         "text": "Marisol77 hoy a las 18:15\nContad conmigo también.",
         "isFromUser": false
       }
