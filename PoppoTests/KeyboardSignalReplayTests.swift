@@ -32,7 +32,9 @@ private func replayedKeyboardVideo(videoFileName: String, keyboardEvents: [Captu
         latestReadingFileURL: temporaryFileURL(),
         keyboardVisibilityEvents: keyboardEvents.compactMap { keyboardEvent in
             KeyboardVisibilityEvent(rawValue: keyboardEvent.name).map { (seconds: keyboardEvent.seconds, keyboardVisibilityEvent: $0) }
-        }
+        },
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
     )
     print(
         """

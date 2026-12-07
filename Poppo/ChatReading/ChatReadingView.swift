@@ -224,12 +224,12 @@ func chatReadingTaskID(
     [targetLanguageIdentifier, chatPartnerRelationship?.rawValue, String(readRequestCount)]
 }
 
-/// 過去の読み取りの記録の既定 (defaultChoice) を今の選択 (savedTargetLanguageIdentifier・chatPartnerRelationship) に当てると、
+/// 過去の読み取った時点の既定 (defaultReadingMoment) を今の選択 (savedTargetLanguageIdentifier・chatPartnerRelationship) に当てると、
 /// 読み取りの画面が読み取りを始め直すか (読み取りのタスクの id chatReadingTaskID が変わるか) を返す。
 /// savedTargetLanguageIdentifier は端末に保存してある書き方のまま (未選択は空文字) で受け取る。訳す先の言語は保存の書き方ではなく、
 /// 未選択の時に端末の言語 (preferredLanguages) へ置き換えた後の言語で比べる (タスクの id がその言語から作られるため)
 func defaultChoiceRestartsChatReading(
-    defaultChoice: ScreenshotReadingChoice,
+    defaultReadingMoment: ReadingMoment,
     savedTargetLanguageIdentifier: String,
     chatPartnerRelationship: ChatPartnerRelationship?,
     preferredLanguages: [String]
@@ -237,10 +237,10 @@ func defaultChoiceRestartsChatReading(
     // 0: 既定を当てても読み直しを頼んだ回数は変わらないため、両方に同じ値を渡す
     chatReadingTaskID(
         targetLanguageIdentifier: targetLanguage(
-            savedIdentifier: defaultChoice.targetLanguageIdentifier,
+            savedIdentifier: defaultReadingMoment.targetLanguageIdentifier,
             preferredLanguages: preferredLanguages
         ).maximalIdentifier,
-        chatPartnerRelationship: defaultChoice.chatPartnerRelationship,
+        chatPartnerRelationship: defaultReadingMoment.chatPartnerRelationship,
         readRequestCount: 0
     )
         != chatReadingTaskID(
@@ -275,7 +275,8 @@ func chatPartnerRelationshipText(chatPartnerRelationship: ChatPartnerRelationshi
 }
 
 /// 読み取りの画面。訳す先の言語と相手との関係を選ぶ欄を上に置き、その下に読み取りの状態 (翻訳と返信案など) を出す。
-/// 画面を開いて文字を読んだ時に、前に読んだ同じ相手のスクリーンショットで選ばれていた言語と関係を既定として選ぶ (addScreenshotReadingChoice)。
+/// 画面を開いて文字を読んだ時に、読み取った時点を履歴に足し、前に読んだ同じ相手のスクリーンショットで選ばれていた言語と関係を既定として選ぶ
+/// (addScreenshotReadingMoment)。読み終えた時は、翻訳と返信案をその時点に書き足す。
 /// 言語か関係を選び直すと、選んだものを端末に保存して読み取りをやり直す。選択は端末の保存 (UserDefaults) だけを正として読み書きする
 struct ChatReadingView: View {
     /// 読んでいるスクリーンショット。開発者メニューのあるビルドで撮影日時を出すのに使う。開発者メニューの見本から開いた時は nil
@@ -286,13 +287,18 @@ struct ChatReadingView: View {
     /// 読み取りの処理。読んだ行を受け取り、発言ごとの翻訳と返信案を返す。訳す先の言語と相手との関係は、処理の中で端末に保存してある選択を読む
     /// (本物は readChat(lines:loadImage:)。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。開発者メニューは見本の読み取り結果を返す処理を渡す)
     let readChatContent: @MainActor (_ lines: [RecognizedTextLine]) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
+    /// 読み取った時点に残す画面の画像の置き場所。写真ライブラリのスクリーンショットは photoLibraryAsset、動画の場面と見本の画像は appContainerFile。
+    /// 画像を残さない時 (画像の無い見本) は nil
+    let screenImage: ScreenImage?
+    /// 本体アプリの中に置く画面の画像を作る処理。screenImage が appContainerFile の時に渡す。作れなかった時は、画像を置かずに時点を残す
+    let loadScreenImageFileImage: (@MainActor () async throws -> CGImage)?
     /// 画面の状態
     @State private var phase = ChatReadingPhase.reading
     /// 画面を開いてから読んだ文字の行。まだ読んでいない時と、読めなかった時は nil
     @State private var recognizedLines: [RecognizedTextLine]?
-    /// この画面の読み取りを残した記録 (ScreenshotReadingChoice) の id。利用者が選び直した時に、この記録の言語と関係を書き換える。
-    /// まだ文字を読んでいない時と、記録を残せなかった時は nil
-    @State private var screenshotReadingChoiceID: UUID?
+    /// この画面の読み取りを残した読み取った時点 (ReadingMoment) の id。利用者が選び直した時に、この時点の言語と関係を書き換え、
+    /// 読み終えた時に翻訳と返信案を書き足す。まだ文字を読んでいない時と、時点を残せなかった時は nil
+    @State private var readingMomentID: UUID?
     /// この画面で利用者が言語か関係を選び直したか。選び直した後に文字を読み終えた時は、過去の記録の選択で上書きしないために使う
     @State private var hasUserChangedChoice = false
     /// 言語のダウンロードをシステムに頼むための設定。利用者がダウンロードを選ぶまでは nil
@@ -432,6 +438,7 @@ struct ChatReadingView: View {
             }
             if let readPhase = await chatReadingPhaseUnlessCancelled(read: { try await readChatContent(lines) }) {
                 phase = readPhase
+                recordReadContent(phase: readPhase)
             }
         }
         .translationTask(languageDownloadConfiguration) { session in
@@ -467,42 +474,69 @@ struct ChatReadingView: View {
             return nil
         }
         recognizedLines = lines
+        // 画像を作れない時も、時点は残す (翻訳と返信案は見返せるため)
+        let screenImageFileImage = try? await loadScreenImageFileImage?()
+        guard !Task.isCancelled else {
+            return nil
+        }
         let reading = recordScreenshotReading(
             lines: lines,
             savedTargetLanguageIdentifier: savedTargetLanguageIdentifier,
             chatPartnerRelationship: chatPartnerRelationship,
             hasUserChangedChoice: hasUserChangedChoice,
             preferredLanguages: Locale.preferredLanguages,
+            screenImage: screenImage == .appContainerFile && screenImageFileImage == nil ? nil : screenImage,
+            screenImageFileImage: screenImageFileImage,
             id: UUID(),
             now: Date(),
-            fileURL: screenshotReadingChoicesFileURL()
+            directoryURL: readingHistoryDirectoryURL()
         )
-        guard let defaultChoice = reading.choice else {
+        guard let defaultReadingMoment = reading.readingMoment else {
             return lines
         }
-        screenshotReadingChoiceID = defaultChoice.id
-        // 保存の書き方が違うだけで訳す先の言語が同じ時 (記録は未選択で、今は端末の言語と同じ言語を選んでいる等) も、記録のとおりに書き換える。
-        // 空文字: 記録で何も選んでいなかった (nil) 時は、この保存の「未選択」(端末の言語へ訳す) の書き方に戻すため
-        savedTargetLanguageIdentifier = defaultChoice.targetLanguageIdentifier ?? ""
-        chatPartnerRelationship = defaultChoice.chatPartnerRelationship
+        readingMomentID = defaultReadingMoment.id
+        // 保存の書き方が違うだけで訳す先の言語が同じ時 (時点は未選択で、今は端末の言語と同じ言語を選んでいる等) も、時点のとおりに書き換える。
+        // 空文字: 時点で何も選んでいなかった (nil) 時は、この保存の「未選択」(端末の言語へ訳す) の書き方に戻すため
+        savedTargetLanguageIdentifier = defaultReadingMoment.targetLanguageIdentifier ?? ""
+        chatPartnerRelationship = defaultReadingMoment.chatPartnerRelationship
         return reading.restartsReading ? nil : lines
     }
 
-    /// 利用者が言語か関係を選び直したことを覚え、この画面の読み取りの記録の言語と関係を、選び直したものに書き換える
+    /// 利用者が言語か関係を選び直したことを覚え、この画面の読み取った時点の言語と関係を、選び直したものに書き換える
     /// (次に同じ相手のスクリーンショットを読んだ時の既定にするため)。まだ文字を読んでいない時は、読み終えた時に今の選択で記録する
     private func recordUserChoice() {
         hasUserChangedChoice = true
-        guard let screenshotReadingChoiceID, let fileURL = screenshotReadingChoicesFileURL() else {
+        guard let readingMomentID, let directoryURL = readingHistoryDirectoryURL() else {
             return
         }
         // 書き換えられない時は、次に同じ相手を読んだ時の既定が前の選択のままになるだけで、この画面の読み取りには関わらないため、読み取りを止めない
-        try? updateScreenshotReadingChoice(
-            id: screenshotReadingChoiceID,
-            targetLanguageIdentifier: recordedTargetLanguageIdentifier(savedIdentifier: savedTargetLanguageIdentifier),
-            chatPartnerRelationship: chatPartnerRelationship,
-            now: Date(),
-            fileURL: fileURL
-        )
+        try? updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
+            var updatedReadingMoment = readingMoment
+            updatedReadingMoment.targetLanguageIdentifier = recordedTargetLanguageIdentifier(savedIdentifier: savedTargetLanguageIdentifier)
+            updatedReadingMoment.chatPartnerRelationship = chatPartnerRelationship
+            return updatedReadingMoment
+        }
+    }
+
+    /// 読み終えた時の画面の状態 (phase) が翻訳と返信案を出している時、その翻訳と返信案を、この画面の読み取った時点に書き足す
+    /// (一覧と会話の画面で見返すため。選び直して読み直した時は、最後に読んだ内容に置き換える)。時点を残せなかった時は何もしない
+    private func recordReadContent(phase: ChatReadingPhase) {
+        guard case .loaded(let messages, let replySuggestions) = phase, let readingMomentID, let directoryURL = readingHistoryDirectoryURL() else {
+            return
+        }
+        // 書き足せない時は、この時点を一覧で見返せないだけで、今の画面の翻訳と返信案には関わらないため、画面を止めない
+        try? updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
+            readingMomentReplacingReading(
+                readingMoment: readingMoment,
+                readAt: readingMoment.readAt,
+                chatTitleReadFromScreen: readingMoment.chatTitleReadFromScreen,
+                speakerNames: readingMoment.speakerNames,
+                messages: messages,
+                replySuggestions: replySuggestions,
+                screenImage: readingMoment.screenImage,
+                recordingPosition: readingMoment.recordingPosition
+            )
+        }
     }
 
     #if DEBUG

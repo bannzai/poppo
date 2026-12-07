@@ -43,6 +43,19 @@ final class ScreenCaptureController {
     private let latestReadingFileURL: URL?
     /// 診断の記録を置くファイルの場所。nil の時は保存しない
     private let diagnosticsFileURL: URL?
+    /// 読み取った時点と取り込みの動画を残すディレクトリの場所 (readingHistoryDirectoryURL())。nil の時は残さない
+    private let readingHistoryDirectoryURL: URL?
+    /// 今の取り込みの動画の記録。取り込んでいない時と、動画を残さない時は nil
+    private var captureRecording: CaptureRecording?
+    /// 今の取り込みの動画を書くもの。取り込んでいない時と、動画を残さない時は nil
+    private var captureVideoRecorder: CaptureVideoRecorder?
+    /// 動画を閉じている途中の処理。閉じていない間は nil。テストと録画を流す処理は、この値を待って動画のファイルができたことを知る
+    @ObservationIgnored private(set) var captureVideoFinishTask: Task<Void, Never>?
+    /// 今の取り込みで最後に残した読み取った時点。会話が大きく変わったか (captureReadingMomentAction) を比べる元。まだ残していない時は nil
+    private var lastCaptureReadingMoment: ReadingMoment?
+    /// 今の取り込みで読んだが、まだ時点として残していない画面 (captureReadingMomentAction が hold を返した画面)。無い時は nil。
+    /// 取り込みが終わった時に、新しい時点として残す (最後に読んだ画面を見返せるようにするため)
+    private var heldCaptureReading: CaptureReading?
     /// 今の時刻を返す処理
     private let now: () -> Date
     /// makeSource が作った取り込みの実体。始める操作をするまでは nil
@@ -108,7 +121,8 @@ final class ScreenCaptureController {
     private var lastKeyboardShownSignalAt: Date?
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
-    /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、now は今の時刻を返す処理。
+    /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所
+    /// (nil なら残さない)、now は今の時刻を返す処理。
     /// recognizeTextLines・translateTexts・selectedReplyModel・canGenerateReplies・generateReplyTexts・selectedTranslationMethod・
     /// generateTranslationsAndReplies・selectedChatReadingMethod・readChatFromImage は、取り込んだ画面を読む時に使う処理
     /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
@@ -121,6 +135,7 @@ final class ScreenCaptureController {
         makeSource: @escaping @MainActor () -> any ScreenCaptureSource,
         latestReadingFileURL: URL?,
         diagnosticsFileURL: URL?,
+        readingHistoryDirectoryURL: URL?,
         now: @escaping () -> Date,
         recognizeTextLines: @escaping @MainActor (CGImage) async throws -> [RecognizedTextLine],
         translateTexts: @escaping @MainActor ([String]) async throws -> [String],
@@ -141,6 +156,7 @@ final class ScreenCaptureController {
         self.makeSource = makeSource
         self.latestReadingFileURL = latestReadingFileURL
         self.diagnosticsFileURL = diagnosticsFileURL
+        self.readingHistoryDirectoryURL = readingHistoryDirectoryURL
         self.now = now
         self.recognizeTextLines = recognizeTextLines
         self.translateTexts = translateTexts
@@ -196,6 +212,7 @@ final class ScreenCaptureController {
             }
             status = .capturing
             failedToDeleteLatestReading = false
+            startCaptureRecording()
             diagnostics = ScreenCaptureDiagnostics(
                 startedAt: now(),
                 stoppedAt: nil,
@@ -380,6 +397,7 @@ final class ScreenCaptureController {
             saveDiagnostics()
             return
         }
+        appendToCaptureVideo(image: image, receivedAt: receivedAt)
         let fingerprint = screenFingerprint(image: image)
         // 使えるかの判定・生成・診断の記録が同じモデルと方法を指すよう、この読み取りで使うモデルと翻訳を作る方法をここで 1 回だけ決める
         // (読み取りの途中で開発者メニューから選び直されても、この読み取りには効かせない)
@@ -518,6 +536,16 @@ final class ScreenCaptureController {
         guard isCapturing(captureCount: captureCount) else {
             return
         }
+        recordCaptureReadingMoment(
+            captureReading: CaptureReading(
+                capturedAt: capturedAt,
+                chatTitleReadFromScreen: chatTitleReadFromScreen(lines: lines),
+                speakerNames: speakerNames(lines: lines),
+                messages: reading.messages,
+                replySuggestions: reading.replySuggestions,
+                image: image
+            )
+        )
         guard let latestReadingFileURL else {
             recordReading(captureCount: captureCount) {
                 $0.saving.recordFailure(date: now(), failureDescription: "App Group の共有コンテナを使えない")
@@ -718,6 +746,135 @@ final class ScreenCaptureController {
         saveDiagnostics()
         deleteLatestReadingWhileNotCapturing()
         forgetReadScreens()
+        finishCaptureRecording()
+    }
+
+    /// 取り込みを始めた時に、この取り込みの動画の記録を残し、動画を書き始める準備をする。残す期間を過ぎた記録とファイルも消す。
+    /// readingHistoryDirectoryURL が nil の時は何もしない。記録を残せない時は動画を書かない (読み取った時点は残す。動画の中の位置は持たない)
+    private func startCaptureRecording() {
+        lastCaptureReadingMoment = nil
+        heldCaptureReading = nil
+        guard let readingHistoryDirectoryURL else {
+            return
+        }
+        // 消せない時も取り込みは続ける。残す期間を過ぎた記録は、次に一覧を開いた時か次の取り込みで消し直す
+        try? removeExpiredReadingHistory(now: now(), directoryURL: readingHistoryDirectoryURL)
+        let newCaptureRecording = CaptureRecording(id: UUID(), startedAt: now())
+        guard (try? addCaptureRecording(captureRecording: newCaptureRecording, now: now(), directoryURL: readingHistoryDirectoryURL)) != nil else {
+            return
+        }
+        captureRecording = newCaptureRecording
+        captureVideoRecorder = CaptureVideoRecorder(
+            fileURL: captureRecordingFileURL(captureRecordingID: newCaptureRecording.id, directoryURL: readingHistoryDirectoryURL)
+        )
+    }
+
+    /// 取り込み中に画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に書く。動画を残さない時は何もしない
+    private func appendToCaptureVideo(image: CGImage, receivedAt: Date) {
+        guard let captureRecording, let captureVideoRecorder else {
+            return
+        }
+        captureVideoRecorder.append(image: image, secondsFromStart: receivedAt.timeIntervalSince(captureRecording.startedAt))
+    }
+
+    /// 取り込み中に読んだ画面 (captureReading) を、今の取り込みで前に残した時点と比べ (captureReadingMomentAction)、
+    /// 新しい時点として足すか、前の時点を置き換えるか、持っておくかを決めて、読み取った時点を残す。
+    /// 持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、持っておいた画面を先に時点として残してから、
+    /// その時点と比べ直す。readingHistoryDirectoryURL が nil の時と、発言が無い時は何もしない
+    private func recordCaptureReadingMoment(captureReading: CaptureReading) {
+        guard readingHistoryDirectoryURL != nil, !captureReading.messages.isEmpty else {
+            return
+        }
+        if let heldCaptureReading, let lastCaptureReadingMoment,
+            heldMessagesWouldBeLost(
+                heldMessages: heldCaptureReading.messages,
+                previousMessages: lastCaptureReadingMoment.messages,
+                newMessages: captureReading.messages
+            )
+        {
+            self.heldCaptureReading = nil
+            saveCaptureReadingMoment(captureReading: heldCaptureReading, replacing: nil)
+            recordCaptureReadingMoment(captureReading: captureReading)
+            return
+        }
+        switch captureReadingMomentAction(
+            previousReadingMoment: lastCaptureReadingMoment,
+            chatTitleReadFromScreen: captureReading.chatTitleReadFromScreen,
+            messages: captureReading.messages
+        ) {
+        case .add:
+            heldCaptureReading = nil
+            saveCaptureReadingMoment(captureReading: captureReading, replacing: nil)
+        case .replace:
+            heldCaptureReading = nil
+            saveCaptureReadingMoment(captureReading: captureReading, replacing: lastCaptureReadingMoment)
+        case .hold:
+            heldCaptureReading = captureReading
+        }
+    }
+
+    /// captureReading を読み取った時点として保存し、lastCaptureReadingMoment にする。replacing があればその時点を同じ id のまま置き換え
+    /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す)、nil なら新しい時点を足す。
+    /// 画面の画像は本体アプリの中のファイルに置き、今の取り込みの動画があれば、その中の位置を持たせる。
+    /// 保存できない時は、時点を残さずに取り込みを続ける (キーボードへの受け渡しには関わらないため)
+    private func saveCaptureReadingMoment(captureReading: CaptureReading, replacing replacedReadingMoment: ReadingMoment?) {
+        guard let readingHistoryDirectoryURL else {
+            return
+        }
+        lastCaptureReadingMoment = try? upsertReadingMoment(
+            readingMoment: readingMomentReplacingReading(
+                readingMoment: replacedReadingMoment.flatMap { replacedReadingMoment in
+                    loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: now()).first { $0.id == replacedReadingMoment.id }
+                }
+                    ?? ReadingMoment(
+                        id: UUID(),
+                        readAt: captureReading.capturedAt,
+                        chatTitleReadFromScreen: nil,
+                        speakerNames: [],
+                        // 取り込みでは言語と関係を時点ごとに選ばないため、未選択として残す (スクリーンショットから読む時の既定の手がかりにしない)
+                        targetLanguageIdentifier: nil,
+                        chatPartnerRelationship: nil,
+                        messages: [],
+                        replySuggestions: [],
+                        screenImage: nil,
+                        recordingPosition: nil,
+                        chatID: nil,
+                        memo: nil
+                    ),
+                readAt: captureReading.capturedAt,
+                chatTitleReadFromScreen: captureReading.chatTitleReadFromScreen,
+                speakerNames: captureReading.speakerNames,
+                messages: captureReading.messages,
+                replySuggestions: captureReading.replySuggestions,
+                screenImage: .appContainerFile,
+                recordingPosition: captureRecording.map {
+                    RecordingPosition(captureRecordingID: $0.id, secondsFromStart: captureReading.capturedAt.timeIntervalSince($0.startedAt))
+                }
+            ),
+            screenImageFileImage: captureReading.image,
+            now: now(),
+            directoryURL: readingHistoryDirectoryURL
+        )
+    }
+
+    /// 取り込みが終わった時に、持っておいた画面 (heldCaptureReading) を新しい時点として残し、動画を閉じる (captureVideoFinishTask)。
+    /// 終わった取り込みについて覚えていることを捨てる
+    private func finishCaptureRecording() {
+        if let heldCaptureReading {
+            saveCaptureReadingMoment(captureReading: heldCaptureReading, replacing: nil)
+        }
+        heldCaptureReading = nil
+        lastCaptureReadingMoment = nil
+        if let captureRecording, let captureVideoRecorder {
+            let secondsFromStart = now().timeIntervalSince(captureRecording.startedAt)
+            let previousFinishTask = captureVideoFinishTask
+            captureVideoFinishTask = Task {
+                await previousFinishTask?.value
+                await captureVideoRecorder.finish(secondsFromStart: secondsFromStart)
+            }
+        }
+        captureRecording = nil
+        captureVideoRecorder = nil
     }
 
     /// 取り込んでいない時に呼び、latestReadingFileURL の読み取り結果を削除する。削除できなかった時は failedToDeleteLatestReading を true にする。
@@ -742,6 +899,22 @@ final class ScreenCaptureController {
         try? save(screenCaptureDiagnostics: diagnostics, fileURL: diagnosticsFileURL)
         savedLastFrameReceivedAt = diagnostics.lastFrameReceivedAt
     }
+}
+
+/// 取り込み中に読んだ画面 1 枚の、読み取った時点に残す内容
+struct CaptureReading {
+    /// 画面を受け取った時刻
+    let capturedAt: Date
+    /// 画面の上部から読んだチャットの名前。読めなかった時は nil
+    let chatTitleReadFromScreen: String?
+    /// 発言の見出し行から読んだ、発言した人の名前
+    let speakerNames: [String]
+    /// 読んだ発言と翻訳
+    let messages: [TranslatedMessage]
+    /// 作った返信案
+    let replySuggestions: [ReplySuggestion]
+    /// 読んだ画面の画像
+    let image: CGImage
 }
 
 /// 取り込み中に、映像を画像にして画面を読む間隔 (秒)。前に画像にしてからこの秒数が経つまでは、次の映像を画像にしない。

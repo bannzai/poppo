@@ -8,7 +8,8 @@ import Foundation
 import ScreenCaptureKit
 
 /// ScreenCaptureKit を使う取り込みの実体。システムの画面で利用者に取り込む対象を選ばせ、選ばれた対象の映像を受け取る。
-/// 受け取った映像は、受け取った時刻と、文字の読み取りに使う画像を作る処理を知らせるだけで、保存も送信もしない
+/// 受け取った映像は、受け取った時刻と、文字の読み取りに使う画像を作る処理を知らせるだけで、これ自身は保存も送信もしない
+/// (画像にした画面を取り込みの動画と読み取った時点として本体アプリの中に残すのは、受け手の ScreenCaptureController)
 final class SystemScreenCaptureSource: NSObject, ScreenCaptureSource {
     /// 出来事を渡して呼ぶ処理。MainActor で呼ぶ
     var onEvent: ((ScreenCaptureEvent) -> Void)?

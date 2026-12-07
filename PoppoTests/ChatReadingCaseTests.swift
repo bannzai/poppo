@@ -240,7 +240,7 @@ private func nearestCheckpoint(seconds: Double, checkpoints: [CaptureVideoSample
 func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String) async throws {
     let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
     let checkpoints = try #require(sample.checkpoints)
-    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: videoFileName), latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [])
+    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: videoFileName), latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
     let readings = try result.readingFrameSeconds.map { seconds in
         ChatReadingCaseReading(
             checkpoint: try #require(nearestCheckpoint(seconds: seconds, checkpoints: checkpoints)),

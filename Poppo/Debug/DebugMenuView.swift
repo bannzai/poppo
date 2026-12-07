@@ -59,34 +59,33 @@ struct DebugMenuView: View {
     /// 見本のチャットの動画を足している間は true。足し終わるまで次の追加を始めず、動画が 2 本入らないようにする
     @State private var isAddingSampleChatVideo = false
 
-    /// 残っているスクリーンショットからの読み取りの記録の数。この画面の操作の後と、画面を開いた時に読み直す
-    @State private var screenshotReadingChoiceCount = 0
-    /// 直前のスクリーンショットからの読み取りの記録の削除が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
-    @State private var screenshotReadingChoicesError: String?
+    /// 残っている読み取った時点の数 (一覧に出さない、発言の無い時点も数える)。この画面の操作の後と、画面を開いた時に読み直す
+    @State private var readingMomentCount = 0
+    /// 直前の読み取った時点の履歴の操作 (見本を入れる・すべて消す) が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
+    @State private var readingHistoryError: String?
 
     /// 初回の案内を開いているか。案内を閉じても、案内を終えたかの保存は変えない
     @State private var isOnboardingPresented = false
 
-    /// スクリーンショットからの読み取りの記録をすべて消す。記録が無い時に実行しても何も起きない。
-    /// 消せなかった時は、エラーの説明を screenshotReadingChoicesError に入れる
-    private func deleteScreenshotReadingChoices() {
-        guard let fileURL = screenshotReadingChoicesFileURL() else {
-            screenshotReadingChoicesError = "Application Support の場所を作れない"
+    /// 読み取った時点の履歴に operation を行い、失敗した時はエラーの説明を readingHistoryError に入れて、時点の数を読み直す
+    private func changeReadingHistory(operation: (URL) throws -> Void) {
+        guard let directoryURL = readingHistoryDirectoryURL() else {
+            readingHistoryError = "Application Support に履歴の場所を作れない"
             return
         }
         do {
-            try save(screenshotReadingChoices: [], fileURL: fileURL)
-            screenshotReadingChoicesError = nil
+            try operation(directoryURL)
+            readingHistoryError = nil
         } catch {
-            screenshotReadingChoicesError = error.localizedDescription
+            readingHistoryError = error.localizedDescription
         }
-        reloadScreenshotReadingChoiceCount()
+        reloadReadingMomentCount()
     }
 
-    /// 残っているスクリーンショットからの読み取りの記録の数を読み直す
-    private func reloadScreenshotReadingChoiceCount() {
-        // 0: 記録の場所を作れない時は、読み取りの画面も記録を残せず (addScreenshotReadingChoice を呼べない) 記録が 1 件も無いのと同じため
-        screenshotReadingChoiceCount = screenshotReadingChoicesFileURL().map { loadScreenshotReadingChoices(fileURL: $0, now: Date()).count } ?? 0
+    /// 残っている読み取った時点の数を読み直す
+    private func reloadReadingMomentCount() {
+        // 0: 履歴の場所を作れない時は、読み取りの画面と取り込みも時点を残せず、時点が 1 件も無いのと同じため
+        readingMomentCount = readingHistoryDirectoryURL().map { loadReadingMoments(directoryURL: $0, now: Date()).count } ?? 0
     }
 
     /// 写真ライブラリへのアクセスの許可を (まだ選んでいなければ) 求めてから、見本のスクリーンショットを足す。
@@ -403,7 +402,13 @@ struct DebugMenuView: View {
                 NavigationLink {
                     // 訳す先の言語と相手との関係を選ぶ欄を、simulator (翻訳が動かない) で確かめるため、読み取りの処理の代わりに見本の読み取り結果を返す。
                     // 文字を読まない (行が無い) ため、前に読んだ相手の選択は既定にならない
-                    ChatReadingView(screenshot: nil, recognizeTextLines: { [] }, readChatContent: { _ in debugSampleChatReadingContent() })
+                    ChatReadingView(
+                        screenshot: nil,
+                        recognizeTextLines: { [] },
+                        readChatContent: { _ in debugSampleChatReadingContent() },
+                        screenImage: nil,
+                        loadScreenImageFileImage: nil
+                    )
                 } label: {
                     Text(verbatim: "見本の読み取り結果で読み取りの画面を開く (言語と相手との関係を選ぶ欄つき)")
                 }
@@ -415,29 +420,37 @@ struct DebugMenuView: View {
                         ChatReadingView(
                             screenshot: nil,
                             recognizeTextLines: { try await recognizeTextLines(image: try debugSampleChatScreenImage(sampleChat: sampleChat)) },
-                            readChatContent: { _ in debugSampleChatReadingContent() }
+                            readChatContent: { _ in debugSampleChatReadingContent() },
+                            screenImage: .appContainerFile,
+                            loadScreenImageFileImage: { try debugSampleChatScreenImage(sampleChat: sampleChat) }
                         )
                     } label: {
                         Text(verbatim: "見本のチャット「\(sampleChat.title)」の画面を読んで読み取りの画面を開く")
                     }
                     .accessibilityIdentifier("debug_open_sample_chat_screen_\(index + 1)")
                 }
+                Button {
+                    changeReadingHistory { try addDebugReadingHistorySamples(now: Date(), directoryURL: $0) }
+                } label: {
+                    Text(verbatim: "読み取った時点の見本を入れる (複数のチャット・何日も前の時点・セクション)")
+                }
+                .accessibilityIdentifier("debug_add_reading_history_samples")
                 Button(role: .destructive) {
-                    deleteScreenshotReadingChoices()
+                    changeReadingHistory { try deleteAllReadingHistory(directoryURL: $0) }
                 } label: {
-                    Text(verbatim: "スクリーンショットからの読み取りの記録を消す")
+                    Text(verbatim: "読み取った時点の履歴をすべて消す")
                 }
-                .accessibilityIdentifier("debug_delete_screenshot_reading_choices")
+                .accessibilityIdentifier("debug_delete_reading_history")
                 LabeledContent {
-                    Text(verbatim: "\(screenshotReadingChoiceCount) 件")
+                    Text(verbatim: "\(readingMomentCount) 件")
                 } label: {
-                    Text(verbatim: "スクリーンショットからの読み取りの記録")
+                    Text(verbatim: "読み取った時点 (発言の無い時点も数える)")
                 }
-                .accessibilityIdentifier("debug_screenshot_reading_choices_state")
-                if let screenshotReadingChoicesError {
-                    Text(verbatim: screenshotReadingChoicesError)
+                .accessibilityIdentifier("debug_reading_moments_state")
+                if let readingHistoryError {
+                    Text(verbatim: readingHistoryError)
                         .foregroundStyle(.red)
-                        .accessibilityIdentifier("debug_screenshot_reading_choices_error")
+                        .accessibilityIdentifier("debug_reading_history_error")
                 }
                 NavigationLink {
                     ChatReadingPhaseView(
@@ -779,7 +792,7 @@ struct DebugMenuView: View {
             chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
             reloadReplyModelsWithSavedAPIKey()
             reloadSampleStates()
-            reloadScreenshotReadingChoiceCount()
+            reloadReadingMomentCount()
         }
         .alert(
             Text(verbatim: "発言を端末の外へ送る"),

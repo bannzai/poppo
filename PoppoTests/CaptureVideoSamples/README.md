@@ -2,7 +2,7 @@
 
 画面の取り込み (ScreenCaptureKit) の代わりに、チャットの画面を録画した動画を、取り込みの後段 (`Poppo/ScreenCapture/ScreenCaptureController.swift` の映像の間引き・画素の比較・キーボードの判定・`Poppo/ChatReading/` の読み取りと発言の抜き出し) に流し、翻訳に回る文言を確かめるための見本の置き場。simulator では取り込みが始まらないため (AGENTS.md「simulator で確かめられないこと」)、取り込みの代わりに録画を流す。
 
-`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:keyboardVisibilityEvents:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。キーボードを出し入れした録画で確かめることは、下の「キーボードを出し入れした録画」に書く。
+`PoppoTests/CaptureVideoReplayTests.swift` が、ここの録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:keyboardVisibilityEvents:startedAt:readingHistoryDirectoryURL:)` (`Poppo/Debug/DebugCaptureVideoReplay.swift`) で流し、`make test` (`ci.yml` の `build-and-test`。マージの前の手動起動で流れる) で確かめる。開発用のチャットの画面を録った録画 (`capture-video-dev-chat-with-keyboard.mp4`) では、次の 2 つを確かめる。チャットをスクロールする録画で確かめることは、下の「チャットをスクロールする録画」に書く。キーボードを出し入れした録画で確かめることは、下の「キーボードを出し入れした録画」に書く。
 
 - 画面の正解の発言 (`Poppo/Debug/DebugChatScreen.swift` の `debugChatScreenMessages`) が、すべて翻訳に渡されること
 - 翻訳に渡された原文に、Poppo のキーボードに出ていた文 (訳文・返信案の文・返信案の意味) が入らないこと
@@ -104,7 +104,7 @@
 
 `PoppoTests/ChatReadingCaseTests.swift` の 2 つのテストが、ケースごとに確かめる。
 
-- `chatReadingCaseVideoPassesShownMessagesToTranslation`: 録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:keyboardVisibilityEvents:)` で流し (文字の読み取りは本物の Vision)、読み取りごとに、翻訳に渡された原文をその映像の正解と比べる
+- `chatReadingCaseVideoPassesShownMessagesToTranslation`: 録画を `replayCaptureVideo(videoFileURL:latestReadingFileURL:keyboardVisibilityEvents:startedAt:readingHistoryDirectoryURL:)` で流し (文字の読み取りは本物の Vision)、読み取りごとに、翻訳に渡された原文をその映像の正解と比べる
 - `chatReadingCaseIdealLinesPassShownMessages`: 読む時刻の見当の映像ごとに、文字の行の正解 (`idealLines`。文字の読み取りが正しく読めた時に返す行) を `extractMessages(lines:)` に渡し、同じように比べる。本物の Vision で外れたケースがこちらでも外れるなら、外れの原因は発言の抜き出しの決まりにある (この画面の配置では、文字の読み取りの精度によらず外れる。本物のアプリの配置で同じに外れるかは確かめていない)。こちらで合って Vision で外れるなら、原因は文字の読み取り (実機の Vision で変わり得る) にある
 
 ### 作り方と録り直し

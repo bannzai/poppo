@@ -6,7 +6,8 @@ struct PoppoApp: App {
     /// 取り込みの状態。どの画面へ進んでも取り込み中の表示と停止の操作を出せるよう、アプリの入口で 1 つだけ持つ
     @State private var screenCaptureController = makeOnDeviceScreenCaptureController(
         latestReadingFileURL: latestReadingFileURL(),
-        diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
+        diagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL()
     )
     /// キーボードの出入りと覆う範囲の合図の受け取りと記録。受け取った出入りの合図を取り込みの状態に渡す。記録は開発者メニューが表示する
     @State private var keyboardVisibilityRecorder = KeyboardVisibilityRecorder(
@@ -36,12 +37,18 @@ struct PoppoApp: App {
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所
-func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnosticsFileURL: URL?) -> ScreenCaptureController {
+/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所、
+/// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)
+func makeOnDeviceScreenCaptureController(
+    latestReadingFileURL: URL?,
+    diagnosticsFileURL: URL?,
+    readingHistoryDirectoryURL: URL?
+) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { Date() },
         recognizeTextLines: { try await recognizeTextLines(image: $0) },
         // 訳す先の言語と相手との関係は、スクリーンショットからの読み取りの画面で選んで保存したものを使う

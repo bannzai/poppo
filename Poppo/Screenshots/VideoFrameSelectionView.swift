@@ -207,7 +207,10 @@ struct VideoFrameSelectionView: View {
                                     lines: lines,
                                     loadImage: { try await videoFrameImageForReading(videoAsset: asset, seconds: selectedSeconds) }
                                 )
-                            }
+                            },
+                            // 動画の場面は写真ライブラリに 1 枚の画像として無いため、読んだ場面の画像を本体アプリの中に置く
+                            screenImage: .appContainerFile,
+                            loadScreenImageFileImage: { [selectedSeconds] in try await videoFrameImageForReading(videoAsset: asset, seconds: selectedSeconds) }
                         )
                     } label: {
                         // ja: この場面を読み取る
