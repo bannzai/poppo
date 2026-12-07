@@ -309,7 +309,8 @@ private func comparisonTestSample(messages: [CaptureVideoSampleMessage] = compar
         checkpoints: [],
         knownIssues: nil,
         knownIssuesWithIdealLines: nil,
-        keyboardEvents: nil
+        keyboardEvents: nil,
+        poppoKeyboardFirstShownSeconds: nil
     )
 }
 

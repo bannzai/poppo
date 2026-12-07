@@ -37,6 +37,9 @@ nonisolated struct CaptureVideoSample: Decodable {
     let knownIssuesWithIdealLines: String?
     /// 録った時に本体アプリが受け取ったキーボードの出入りの出来事。録画の中の時刻の順。キーボードを出し入れした録画 (KeyboardSignalReplayTests.swift が流す) だけに書く
     let keyboardEvents: [CaptureVideoSampleKeyboardEvent]?
+    /// Poppo のキーボードが映っている最初の映像の時刻 (録画の先頭からの秒。映像を目で見て決めた)。
+    /// キーボードが映った映像を読んでいないことを、合図の時刻と録画の時刻の合わせ方によらずに確かめるために書く。Poppo のキーボードが出始める前後の読み取りを確かめる録画だけに書く
+    let poppoKeyboardFirstShownSeconds: Double?
 }
 
 /// 録画を録った時に本体アプリが受け取った、キーボードの出入りの 1 つの出来事 (開発者メニューの「キーボードの出来事の控え」の 1 行)

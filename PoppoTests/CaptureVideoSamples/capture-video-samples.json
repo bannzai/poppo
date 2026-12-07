@@ -71771,7 +71771,8 @@
         "seconds": 19.738,
         "name": "disappeared"
       }
-    ]
+    ],
+    "poppoKeyboardFirstShownSeconds": 4.769
   },
   {
     "videoFileName": "capture-video-keyboard-poppo-retranslate-still.mp4",
@@ -71867,7 +71868,8 @@
         "seconds": 19.738,
         "name": "disappeared"
       }
-    ]
+    ],
+    "poppoKeyboardFirstShownSeconds": 4.769
   },
   {
     "videoFileName": "capture-video-keyboard-poppo-switch.mp4",
@@ -71931,7 +71933,8 @@
         "seconds": 10.334,
         "name": "disappeared"
       }
-    ]
+    ],
+    "poppoKeyboardFirstShownSeconds": 4.346
   },
   {
     "videoFileName": "capture-video-keyboard-poppo-drag.mp4",
