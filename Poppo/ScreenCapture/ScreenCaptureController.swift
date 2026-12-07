@@ -21,7 +21,7 @@ private let noReplySuggestionsFailureDescription = "返信案が 1 つも作ら�
 /// 合図は取りこぼすことがある (SDK の usr/include/notify.h: 「Notifications may be coalesced in some cases.」) ため、
 /// 引っ込んだ合図だけに頼ると読み取りが止まったままになる。出ている合図はキーボードが出ている間 keyboardShownSignalInterval 秒ごとに届くため、
 /// 3 倍: 出ている合図が 2 回続けて届かなくても止めたままにし、キーボードが消えて合図が途絶えた時は間隔の 3 回分で再開する見積もり (実機では測っていない)
-private let keyboardShownSignalTimeout = keyboardShownSignalInterval * 3
+let keyboardShownSignalTimeout = keyboardShownSignalInterval * 3
 
 /// 取り込みの状態と診断の記録を持ち、取り込みの実体 (ScreenCaptureSource) の出来事で状態を移す。
 /// 画面はこの状態を見て、同意の画面・取り込み中の表示・停止の操作を出す
@@ -325,7 +325,7 @@ final class ScreenCaptureController {
         // keyboardShownSignalInterval ごとに区切るのは、引っ込んだ合図で止める時間が終わった後に、この待ちを長く続けないため
         // 待っても時刻が進まなかった後は、時刻で待つのをやめる。待たずに戻る wait で回り続けないため。
         // 画像にする間隔の待ちは、録画を流し終えた後の開発者メニューの再生の wait (待たずに戻り時刻も進まない) のため。
-        // キーボードの待ちは、時刻を進めない wait を渡すテストのため (再生の controller には合図を渡さない)。
+        // キーボードの待ちは、時刻を進めない wait を渡すテストのため (再生では、録画の終わりでキーボードが出ている時は、流し終える前に取り込みを止める)。
         // 本番の wait (Task.sleep) と時刻 (Date()) では、待つ間に端末の時計が戻った時だけ通る
         var isClockStalled = secondsUntilNextImage > 0 ? !(await waitAndCheckClockAdvanced(seconds: secondsUntilNextImage)) : false
         while status == .capturing {
