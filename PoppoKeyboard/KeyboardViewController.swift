@@ -98,10 +98,12 @@ final class KeyboardViewController: UIInputViewController {
     /// 画面に出ていない間は appeared・shown を送らない (KeyboardVisibilitySignalGate)。
     /// 本体アプリはこの合図で、取り込んだ画面の読み取りを止める・再開するため、利用者に配るビルドでも送る
     private func postKeyboardVisibilitySignalIfNeeded(moment: KeyboardViewLifecycleMoment) {
-        guard let keyboardVisibilityEvent = keyboardVisibilitySignalGate.signal(
-            moment: moment,
-            isOnScreen: isKeyboardViewOnScreen(isInWindow: view.window != nil, safeAreaBottomInset: view.safeAreaInsets.bottom)
-        ) else {
+        guard
+            let keyboardVisibilityEvent = keyboardVisibilitySignalGate.signal(
+                moment: moment,
+                isOnScreen: isKeyboardViewOnScreen(isInWindow: view.window != nil, safeAreaBottomInset: view.safeAreaInsets.bottom)
+            )
+        else {
             return
         }
         postDarwinNotification(notificationName: keyboardVisibilityEvent.darwinNotificationName)
