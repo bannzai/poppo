@@ -12,7 +12,7 @@ nonisolated struct ExtractedMessage: Sendable {
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)、キーボードとそのすぐ上の入力欄の行、
-/// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)。
+/// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)、入力欄のすぐ上の iOS の「AutoFill」のボタンの行。
 /// URL のすぐ下のリンクの見出し (題と配信元)、返信先の発言の引用、発言の間の知らせ (参加・取り消し)、入力欄のすぐ上の入力中の知らせも発言に含めない。
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
@@ -33,7 +33,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         // 帯にかかる発言として発言ごと落ちないようにするため。帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
             && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
-            && !isMarkStackedOnTime(line: $0, lines: lines)
+            && !isMarkStackedOnTime(line: $0, lines: lines) && !isAutoFillButton(line: $0, lines: lines)
     }
     let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let rowLines = linesWithHeaderTimes(
@@ -320,6 +320,19 @@ private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedText
         return messages
     }
     return (messages.dropLast() + [Array(messages[messages.count - 1].dropLast())]).filter { !$0.isEmpty }
+}
+
+/// 行が、入力欄のすぐ上に出る iOS の「AutoFill」のボタンの文字か。lines は、キーボードとそのすぐ上の入力欄の行を除いた、画面の行。
+/// 文字が「AutoFill」で、入力欄の段 (chatAreaBottomEdge より下) を除いた中で一番下にある行を、ボタンとみなす。
+/// 発言にまとめる前に除く: 最後の発言のすぐ下に出ると、その発言の続きの行としてまとまるため。
+/// 一番下の行だけを見て、それより上の「AutoFill」という発言は残す。一番新しい発言が「AutoFill」だけの時は、その発言も渡らない。
+/// 位置と大きさだけでは見分けない: 実測では、ボタンの文字の高さ (0.013〜0.019) は発言の行 (0.020〜0.022) より低いが差が小さく、
+/// 左端 (0.084〜0.089) も相手の発言の左端 (0.070〜0.075) と近かった (Poppo のキーボードを出した 2 本の録画を Vision で読んだ行:
+/// https://github.com/bannzai/poppo/actions/runs/47844169072 の capture-video-keyboard-poppo-retranslate.mp4 と capture-video-keyboard-poppo-switch.mp4)。
+/// 文字は英語の端末の表示で、ほかの言語の端末の文字は確かめていない
+private nonisolated func isAutoFillButton(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    line.text.trimmingCharacters(in: .whitespaces) == "AutoFill"
+        && !lines.contains { $0.boundingBox.minY > line.boundingBox.maxY && $0.boundingBox.minY < chatAreaBottomEdge }
 }
 
 /// リンクの見出し (URL の下に出る、リンク先の題と配信元の行) の、lines の中の位置を返す。lines は、段をつないで上から下に並べた行。

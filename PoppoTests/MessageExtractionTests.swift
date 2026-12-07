@@ -1197,3 +1197,83 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         ]).map(\.text) == ["Lucia 6:01 PM\nWe are planning the trip", "Clara 6:03 PM\n| Lucia: Call me tomorrow.", "Thanks!"]
     )
 }
+
+/// 開発用のチャットの画面の 4 つの発言 (Poppo のキーボードを出した録画を Vision で読んだ行の位置:
+/// https://github.com/bannzai/poppo/actions/runs/47844169072 の capture-video-keyboard-poppo-retranslate.mp4 の 20.1 秒)
+private let autoFillSampleMessageLines = [
+    textLine(text: "Are we still on for dinner on Friday?", minX: 0.0745, minY: 0.1640, width: 0.6407, height: 0.0214),
+    textLine(text: "I booked a table at the Italian place.", minX: 0.0698, minY: 0.2243, width: 0.6549, height: 0.0219),
+    textLine(text: "Yes! What time should we meet?", minX: 0.3178, minY: 0.2864, width: 0.6074, height: 0.0196),
+    textLine(text: "Let's meet at the station at seven.", minX: 0.0745, minY: 0.3446, width: 0.6221, height: 0.0198),
+]
+
+/// autoFillSampleMessageLines の 4 つの発言の原文
+private let autoFillSampleMessageTexts = [
+    "Are we still on for dinner on Friday?", "I booked a table at the Italian place.", "Yes! What time should we meet?",
+    "Let's meet at the station at seven.",
+]
+
+/// キーボードが引っ込んだ後の、入力欄のすぐ上の iOS の「AutoFill」のボタンの文字を、発言として返さないこと (issue #117)。
+/// 行の位置は autoFillSampleMessageLines と同じ録画の 20.1 秒を読んだ値
+@Test func autoFillButtonAboveInputFieldIsNotExtracted() {
+    #expect(
+        extractMessages(
+            lines: autoFillSampleMessageLines + [
+                textLine(text: "AutoFill", minX: 0.0888, minY: 0.8621, width: 0.1308, height: 0.0129),
+                textLine(text: "Message", minX: 0.0462, minY: 0.9150, width: 0.1833, height: 0.0219),
+            ]
+        ).map(\.text) == autoFillSampleMessageTexts
+    )
+}
+
+/// 標準のキーボードが出ている時の、入力欄のすぐ上の「AutoFill」のボタンの文字を、発言として返さないこと (issue #117)。
+/// 行の位置は https://github.com/bannzai/poppo/actions/runs/47844169072 の capture-video-keyboard-poppo-switch.mp4 の 10.5 秒を読んだ値
+/// (ボタンの下端 0.5716 は、キーボードとそのすぐ上の入力欄として除く範囲の上端 (約 0.573) より上にあり、キーボードの行としては除かれない)
+@Test func autoFillButtonAboveStandardKeyboardIsNotExtracted() {
+    #expect(
+        extractMessages(
+            lines: autoFillSampleMessageLines + [
+                textLine(text: "AutoFill", minX: 0.0838, minY: 0.5534, width: 0.1361, height: 0.0182),
+                textLine(text: "Message", minX: 0.0501, minY: 0.6096, width: 0.1753, height: 0.0204),
+            ]
+                // キーの段の上端は録画の実測。キーの左端の間隔 0.098 も実測 (Q 0.0374・W 0.1262・E 0.2336・R 0.3318)
+                + [
+                    (keys: ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"], minY: 0.6983),
+                    (keys: ["A", "S", "D", "F", "G", "H", "J", "K", "L"], minY: 0.7608), (keys: ["Z", "X", "C", "V", "B", "N", "M"], minY: 0.8233),
+                ].flatMap { row in
+                    row.keys.enumerated().map { index, key in
+                        textLine(text: key, minX: 0.0374 + 0.098 * Double(index), minY: row.minY, width: 0.04, height: 0.0216)
+                    }
+                }
+        ).map(\.text) == autoFillSampleMessageTexts
+    )
+}
+
+/// 「AutoFill」のボタンが最後の発言のすぐ下に詰まって出ても、最後の発言を「AutoFill」抜きで返すこと。
+/// 入力欄の帯にかかって出ても、最後の発言ごと落とさないこと (issue #117)
+@Test(arguments: [
+    // 発言の中の行間 (約 0.026) で続く: ボタンを先に除かないと、最後の発言の 2 行目としてまとまる
+    0.826,
+    // 下端が入力欄の帯 (chatAreaBottomEdge) にかかる: ボタンを先に除かないと、帯にかかった発言として最後の発言ごと落ちる
+    0.893,
+])
+func autoFillButtonRightBelowLastMessageIsExcludedFromLastMessage(autoFillMinY: Double) {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner on Friday?", minX: 0.0745, minY: autoFillMinY - 0.086, width: 0.6407),
+            textLine(text: "Let's meet at the station at seven.", minX: 0.0745, minY: autoFillMinY - 0.026, width: 0.6221),
+            textLine(text: "AutoFill", minX: 0.0888, minY: autoFillMinY, width: 0.1308, height: 0.0129),
+        ]).map(\.text) == ["Are we still on for dinner on Friday?", "Let's meet at the station at seven."]
+    )
+}
+
+/// 一番下でない「AutoFill」の行は、発言として残すこと (ボタンは入力欄のすぐ上の一番下の行だけ)
+@Test func autoFillMessageAboveOtherMessagesIsExtracted() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner on Friday?", minX: 0.0745, minY: 0.3, width: 0.6407),
+            textLine(text: "AutoFill", minX: 0.0745, minY: 0.36, width: 0.15),
+            textLine(text: "Let's meet at the station at seven.", minX: 0.0745, minY: 0.42, width: 0.6221),
+        ]).map(\.text) == ["Are we still on for dinner on Friday?", "AutoFill", "Let's meet at the station at seven."]
+    )
+}

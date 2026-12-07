@@ -65,17 +65,6 @@ private func nonMessageTextLines(result: CaptureVideoReplayResult, videoFileName
     ).nonMessageTextLines
 }
 
-/// 翻訳に渡された原文 (result) に、発言でない文の行が無いことを確かめる。Poppo のキーボードを出した後の録画 (videoFileName) で使う。
-/// 入力欄の上に出る iOS の「AutoFill」のボタンの文字だけは、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 ) ため、
-/// 今は既知の不一致として記録する (直した時に囲みを外す)。「AutoFill」のほかの文 (標準のキーボードのキーの文字等) が渡った時は、囲みの外で失敗にする
-private func expectNoNonMessageTextLinesExceptAutoFill(result: CaptureVideoReplayResult, videoFileName: String) throws {
-    let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
-    #expect(nonMessageLines.filter { $0 != "AutoFill" }.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
-    withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
-        #expect(!nonMessageLines.contains("AutoFill"), "発言でない文が渡った: \(nonMessageLines)")
-    }
-}
-
 /// 画面の正解の発言と、Poppo のキーボードに出ていた文 (訳文・返信案) を、翻訳に渡された原文 (result) と比べる
 private func comparison(result: CaptureVideoReplayResult) -> CaptureVideoReplayComparison {
     compareCaptureVideoReplay(
@@ -109,7 +98,7 @@ func poppoKeyboardShownForOverTenSecondsIsNotReadAndReadingRestartsFromFrameAfte
     #expect(try #require(result.readingFrameSeconds.first { $0 > disappearedSeconds }) <= disappearedSeconds + firstReadingDelayLimit, replayComment(result: result))
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
-    try expectNoNonMessageTextLinesExceptAutoFill(result: result, videoFileName: videoFileName)
+    #expect(try nonMessageTextLines(result: result, videoFileName: videoFileName).isEmpty, replayComment(result: result))
     #expect(result.diagnostics?.stopReason == nil)
 }
 
@@ -145,7 +134,7 @@ func readingRestartsWhenPoppoKeyboardIsSwitchedToStandardKeyboard() async throws
     #expect(try #require(result.readingFrameSeconds.first { $0 > disappearedSeconds }) <= disappearedSeconds + firstReadingDelayLimit, replayComment(result: result))
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
-    try expectNoNonMessageTextLinesExceptAutoFill(result: result, videoFileName: videoFileName)
+    #expect(try nonMessageTextLines(result: result, videoFileName: videoFileName).isEmpty, replayComment(result: result))
     #expect(result.diagnostics?.stopReason == nil)
 }
 
