@@ -2,6 +2,7 @@
 import Foundation
 import Testing
 import UIKit
+import notify
 
 @testable import Poppo
 
@@ -21,17 +22,20 @@ func debugKeyboardSignalLogTextListsEntriesInOrder(entries: [DebugKeyboardSignal
     #expect(debugKeyboardSignalLogText(entries: entries) == text)
 }
 
-/// 本体アプリにキーボードの出始めの知らせを 1 回届け、logger がそれを控え終える (控えた数が count になる) まで待つ。
-/// 知らせは main の queue で控えるため、控え終えるまで他の処理に譲る。100 回譲っても控えない時はそのまま戻る (呼び出し側の #expect が失敗する)
-private func postKeyboardWillShowNotification(logger: DebugKeyboardSignalLogger, count: Int) async {
-    NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
-    for _ in 0..<100 where logger.entries.count < count {
+/// logger が控えた出来事の数が count になるまで、ほかの処理に譲って待つ。
+/// 知らせと合図は main の queue に積まれてから控えられるため、届けた直後にはまだ控えていない。
+/// 1000 回譲っても count にならない時はそのまま戻る (呼び出し側の #expect が失敗する)。
+/// 1000: 控えるのは main の queue に積まれた処理 1 つで、数回譲れば終わる。Darwin notification は通知のサーバーを経て届くため、
+/// 届くまでの回数が読めない分の余裕を持たせ、届かない時にテストが終わらなくならない回数にした (実測した回数ではない)
+private func waitUntilRecorded(logger: DebugKeyboardSignalLogger, count: Int) async {
+    for _ in 0..<1000 where logger.entries.count < count {
         await Task.yield()
     }
 }
 
 /// キーボードの出来事の控え (DebugKeyboardSignalLogger) のテスト。
-/// どのテストも本体アプリの全体に同じ知らせを届けるため、別のテストが届けた知らせを控えないよう、1 つずつ順に動かす
+/// どのテストも本体アプリの全体 (UIKit の知らせ) か端末の全体 (Darwin notification) に知らせを届けるため、
+/// 別のテストが届けた知らせを控えないよう、1 つずつ順に動かす
 @Suite(.serialized) struct DebugKeyboardSignalLoggerTests {
     /// 控え始める前の知らせは控えず、控え始めた後の知らせを 1 回につき 1 件控えること。start() を 2 回呼んでも、同じ知らせを 2 件控えないこと
     @Test func debugKeyboardSignalLoggerRecordsEachNotificationOnceAfterStart() async {
@@ -41,11 +45,44 @@ private func postKeyboardWillShowNotification(logger: DebugKeyboardSignalLogger,
 
         logger.start()
         logger.start()
-        await postKeyboardWillShowNotification(logger: logger, count: 1)
-        // 2 件目が後から足されないことを確かめるため、控え終えた後にもう一度譲る
-        await Task.yield()
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        // 2: 二重に控える不具合があれば 2 件になるため、2 件になるか、譲る回数の上限まで待つ
+        await waitUntilRecorded(logger: logger, count: 2)
 
         #expect(logger.entries.map(\.name) == ["host-keyboard-will-show"])
+    }
+
+    /// UIKit のキーボードの 4 つの知らせを、それぞれ決まった名前で、届いた順に控えること
+    @Test func debugKeyboardSignalLoggerRecordsHostKeyboardNotificationsWithNames() async {
+        let logger = DebugKeyboardSignalLogger()
+        logger.start()
+
+        for (index, notificationName) in [
+            UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification,
+            UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification,
+        ].enumerated() {
+            NotificationCenter.default.post(name: notificationName, object: nil)
+            await waitUntilRecorded(logger: logger, count: index + 1)
+        }
+
+        #expect(logger.entries.map(\.name) == ["host-keyboard-will-show", "host-keyboard-did-show", "host-keyboard-will-hide", "host-keyboard-did-hide"])
+    }
+
+    /// Poppo のキーボードの 3 つの合図 (Darwin notification) を、それぞれ合図の名前 (KeyboardVisibilityEvent の rawValue) で、届いた順に控えること。
+    /// start() を 2 回呼んでも、同じ合図を 2 件控えないこと
+    @Test func debugKeyboardSignalLoggerRecordsKeyboardVisibilitySignalsWithNames() async {
+        let logger = DebugKeyboardSignalLogger()
+        logger.start()
+        logger.start()
+
+        for (index, keyboardVisibilityEvent) in [KeyboardVisibilityEvent.appeared, .shown, .disappeared].enumerated() {
+            notify_post(keyboardVisibilityEvent.darwinNotificationName)
+            await waitUntilRecorded(logger: logger, count: index + 1)
+        }
+        // 4: 二重に控える不具合があれば 3 件を超えるため、超えるか、譲る回数の上限まで待つ
+        await waitUntilRecorded(logger: logger, count: 4)
+
+        #expect(logger.entries.map(\.name) == ["appeared", "shown", "disappeared"])
     }
 
     /// clear() は控えた出来事を消し、控えていない時に呼んでも何も起きないこと。消した後の知らせも控え続けること
@@ -55,15 +92,17 @@ private func postKeyboardWillShowNotification(logger: DebugKeyboardSignalLogger,
         #expect(logger.entries.isEmpty)
 
         logger.start()
-        await postKeyboardWillShowNotification(logger: logger, count: 1)
+        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        await waitUntilRecorded(logger: logger, count: 1)
         #expect(logger.entries.count == 1)
         logger.clear()
         #expect(logger.entries.isEmpty)
         logger.clear()
         #expect(logger.entries.isEmpty)
 
-        await postKeyboardWillShowNotification(logger: logger, count: 1)
-        #expect(logger.entries.map(\.name) == ["host-keyboard-will-show"])
+        NotificationCenter.default.post(name: UIResponder.keyboardDidHideNotification, object: nil)
+        await waitUntilRecorded(logger: logger, count: 1)
+        #expect(logger.entries.map(\.name) == ["host-keyboard-did-hide"])
     }
 }
 #endif

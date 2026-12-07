@@ -115,14 +115,20 @@ nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
     )
 }
 
-/// 録画の見本の記録が、開発用のチャットの画面に出す発言 (debugChatScreenMessages) と一致すること。
-/// 画面の発言を変えた時に、録画を録り直す必要があることを知らせるため (録画には変える前の発言が映っている)
-@Test func captureVideoSampleRecordMatchesDevChatScreenMessages() throws {
-    #expect(
-        try #require(try captureVideoSamples().first { $0.videoFileName == "capture-video-dev-chat-with-keyboard.mp4" }).messages
-            == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
-        "開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
-    )
+/// 開発用のチャットの画面を録った録画の見本の記録が、どれも画面に出す発言 (debugChatScreenMessages) と一致すること。
+/// 画面の発言を変えた時に、録画を録り直す必要があることを知らせるため (録画には変える前の発言が映っている)。
+/// 開発用のチャットの画面を録った録画は、キーボードの合図を控えていない 1 本と、キーボードを出し入れした録画 (記録に keyboardEvents がある)
+@Test func captureVideoSampleRecordsMatchDevChatScreenMessages() throws {
+    let samples = try captureVideoSamples().filter { $0.videoFileName == "capture-video-dev-chat-with-keyboard.mp4" || $0.keyboardEvents != nil }
+
+    // 6: 合図を控えていない 1 本と、CaptureVideoSamples/README.md「キーボードを出し入れした録画」の表の 5 本
+    #expect(samples.count == 6)
+    for sample in samples {
+        #expect(
+            sample.messages == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
+            "\(sample.videoFileName): 開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
+        )
+    }
 }
 
 /// 開発用のチャットの画面を録画した動画を取り込みの代わりに流すと、画面の正解の発言がすべて翻訳に渡されること。
@@ -177,11 +183,13 @@ func captureVideoReplayReadsNothingWhileKeyboardShownSignalsKeepArriving() async
 }
 
 /// 出た・出ている合図の後に引っ込んだ合図 (5 秒) を付けて流すと、引っ込んだ合図より後の映像だけを読むこと。
-/// 引っ込んだ合図のすぐ後の映像 (映像は 0.2 秒ごと) から読み始めることも確かめる
+/// 引っ込んだ合図のすぐ後の映像 (映像は 0.2 秒ごと) から読み始めることも確かめる。
+/// 合図は時刻の順に並べずに渡す (引っ込んだ合図を先頭に置く)。渡した順ではなく録画の中の時刻の順に controller に渡ることを確かめるため
+/// (渡した順のまま渡ると、引っ込んだ合図の後に出た・出ている合図が届き、4 秒の出ている合図から止める時間が終わる 10 秒まで読まない)
 /// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を流すため、同じ時間にする
 @Test(.timeLimit(.minutes(5)))
 func captureVideoReplayReadsOnlyFramesAfterKeyboardDisappearedSignal() async throws {
-    let result = try await replayedDevChatVideo(keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (4, .shown), (5, .disappeared)])
+    let result = try await replayedDevChatVideo(keyboardVisibilityEvents: [(5, .disappeared), (0, .appeared), (2, .shown), (4, .shown)])
 
     #expect(result.readingFrameSeconds.allSatisfy { $0 >= 5 }, "\(result.readingFrameSeconds)")
     // 5.2: 引っ込んだ合図 (5 秒) の後の最初の映像。映像は 0.2 秒ごと (ffprobe で確かめた録画の映像の間隔は 0.197 秒)
@@ -213,16 +221,26 @@ func captureVideoReplayDoesNotReadSkippedFrameWhenVideoEndsWithKeyboardShown() a
 }
 
 /// 出た合図 (0 秒) と出ている合図 (2 秒) の後に合図が途絶えた録画では、流し終えた時に、見送っていた最後の映像を読むこと (止める時間が終わっているため)。
-/// 同じ合図に、最後の映像 (11.8 秒) より後の出ている合図 (13 秒) を足すと、最後の映像だけを読まなくなること (最後の映像より後の合図も controller に渡し、録画の終わりでキーボードが出ている時は見送った映像を読まない)
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を 2 回流すため、同じ時間にする
+/// 同じ合図に、最後の映像 (12.42 秒) より後の出ている合図 (13 秒) を足すと、最後の映像だけを読まなくなること (最後の映像より後の合図も controller に渡し、録画の終わりでキーボードが出ている時は見送った映像を読まない)。
+/// 標準のキーボードを出し入れした録画を使う: 最後の映像でキーボードが引っ込み切り、前に読んだ画面から変わるため、最後の映像を読んだかが読み取りの記録で分かる
+/// (録った時に Poppo のキーボードの合図は届いておらず、合図はこのテストが時刻を決めて作る)
+/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ長さの録画を 2 回流すため、同じ時間にする
 @Test(.timeLimit(.minutes(5)))
 func captureVideoReplayDeliversKeyboardSignalAfterLastFrameAndSkipsLastFrameOnlyWhileKeyboardIsShown() async throws {
-    let readingFrameSecondsWithExpiredSignal = try await replayedDevChatVideo(keyboardVisibilityEvents: [(0, .appeared), (2, .shown)]).readingFrameSeconds
-    let readingFrameSecondsWithSignalAfterLastFrame = try await replayedDevChatVideo(keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (13, .shown)])
-        .readingFrameSeconds
+    let videoFileURL = try captureVideoSampleFileURL(fileName: "capture-video-keyboard-standard.mp4")
+    let readingFrameSecondsWithExpiredSignal = try await replayCaptureVideo(
+        videoFileURL: videoFileURL,
+        latestReadingFileURL: temporaryFileURL(),
+        keyboardVisibilityEvents: [(0, .appeared), (2, .shown)]
+    ).readingFrameSeconds
+    let readingFrameSecondsWithSignalAfterLastFrame = try await replayCaptureVideo(
+        videoFileURL: videoFileURL,
+        latestReadingFileURL: temporaryFileURL(),
+        keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (13, .shown)]
+    ).readingFrameSeconds
 
-    // 11.8: 録画の最後の映像の時刻 (ffprobe で確かめた 11.803 秒)
-    #expect(try #require(readingFrameSecondsWithExpiredSignal.last) >= 11.8, "\(readingFrameSecondsWithExpiredSignal)")
+    // 12.4: 録画の最後の映像の時刻 (12.419 秒。合図なしで流した CI の実測で、最後に読んだ映像の時刻)
+    #expect(try #require(readingFrameSecondsWithExpiredSignal.last) >= 12.4, "\(readingFrameSecondsWithExpiredSignal)")
     #expect(
         readingFrameSecondsWithSignalAfterLastFrame == Array(readingFrameSecondsWithExpiredSignal.dropLast()),
         "\(readingFrameSecondsWithSignalAfterLastFrame) / \(readingFrameSecondsWithExpiredSignal)"
@@ -308,35 +326,41 @@ func videoFileScreenCaptureSourceStopsReplayingWhenStopped() async throws {
         clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
     )
     let events = recordedEvents(source: source)
-    let afterLastFrameCalled = FinishedFlag()
+    let afterLastFrameCalls = CallCounter()
     source.afterFrame = { source.stop() }
-    source.afterLastFrame = { afterLastFrameCalled.isFinished = true }
+    source.afterLastFrame = { afterLastFrameCalls.count += 1 }
 
     source.start()
     await source.replayTask?.value
 
     #expect(events.frameCount == 1)
     #expect(events.events.last == .stoppedByApp)
-    #expect(!afterLastFrameCalled.isFinished)
+    #expect(afterLastFrameCalls.count == 0)
 }
 
-/// 動画を最後まで流すと、最後の映像を渡した後に afterLastFrame を呼ぶこと。読めない動画のファイルでは呼ばないこと
+/// テストの中で、渡した処理が呼ばれた回数を控える入れ物
+private final class CallCounter {
+    /// 呼ばれた回数
+    var count = 0
+}
+
+/// 動画を最後まで流すと、最後の映像を渡した後に afterLastFrame を 1 回呼ぶこと。読めない動画のファイルでは呼ばないこと
 /// 1 分で打ち切る: videoFileScreenCaptureSourceStopsReplayingWhenStopped と同じ動画を流すため、同じ時間にする
 @Test(.timeLimit(.minutes(1)))
 func videoFileScreenCaptureSourceCallsAfterLastFrameOnlyWhenVideoIsReplayedToEnd() async throws {
     // 拡張子 mp4: 拡張子ではなく中身が動画でないことで開けないことを確かめるため
     let unreadableVideoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try Data("not a video".utf8).write(to: unreadableVideoFileURL)
-    for (videoFileURL, isCalled) in [(try await writtenSampleChatVideoFileURL(), true), (unreadableVideoFileURL, false)] {
+    for (videoFileURL, callCount) in [(try await writtenSampleChatVideoFileURL(), 1), (unreadableVideoFileURL, 0)] {
         let source = VideoFileScreenCaptureSource(videoFileURL: videoFileURL, clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0)))
         let events = recordedEvents(source: source)
-        let afterLastFrameCalled = FinishedFlag()
-        source.afterLastFrame = { afterLastFrameCalled.isFinished = true }
+        let afterLastFrameCalls = CallCounter()
+        source.afterLastFrame = { afterLastFrameCalls.count += 1 }
 
         source.start()
         await source.replayTask?.value
 
-        #expect(afterLastFrameCalled.isFinished == isCalled, "\(videoFileURL.lastPathComponent) frames=\(events.frameCount)")
+        #expect(afterLastFrameCalls.count == callCount, "\(videoFileURL.lastPathComponent) frames=\(events.frameCount)")
     }
 }
 

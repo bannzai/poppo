@@ -65,6 +65,16 @@ private func nonMessageTextLines(result: CaptureVideoReplayResult, videoFileName
     ).nonMessageTextLines
 }
 
+/// 翻訳に渡された原文 (result) に、発言でない文の行が無いことを確かめる。Poppo のキーボードを出した後の録画 (videoFileName) で使う。
+/// 入力欄の上に出る iOS の「AutoFill」のボタンの文字が発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 ) ため、
+/// 今は既知の不一致として記録する。直した時に囲みを外す
+private func expectNoNonMessageTextLinesExceptAutoFill(result: CaptureVideoReplayResult, videoFileName: String) throws {
+    let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
+    withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
+        #expect(nonMessageLines.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
+    }
+}
+
 /// 画面の正解の発言と、Poppo のキーボードに出ていた文 (訳文・返信案) を、翻訳に渡された原文 (result) と比べる
 private func comparison(result: CaptureVideoReplayResult) -> CaptureVideoReplayComparison {
     compareCaptureVideoReplay(
@@ -77,21 +87,6 @@ private func comparison(result: CaptureVideoReplayResult) -> CaptureVideoReplayC
 // 0.5: キーボードが引っ込んだ後も入力欄のカーソルが約 0.5 秒ごとに点滅し、その度に映像が届くため、合図の後の最初の映像は 0.5 秒以内に届く
 /// 読み取りを再開できるようになってから、最初の映像を読むまでの時間の上限 (秒)
 private let firstReadingDelayLimit = 0.5
-
-/// キーボードを出し入れした録画の記録の発言が、開発用のチャットの画面に出す発言 (debugChatScreenMessages) と一致すること。
-/// 画面の発言を変えた時に、録画を録り直す必要があることを知らせるため
-@Test func keyboardCaptureVideoSampleRecordsMatchDevChatScreenMessages() throws {
-    let samples = try captureVideoSamples().filter { $0.keyboardEvents != nil }
-
-    // 5: CaptureVideoSamples/README.md「キーボードを出し入れした録画」の表の録画の数
-    #expect(samples.count == 5)
-    for sample in samples {
-        #expect(
-            sample.messages == debugChatScreenMessages.map { CaptureVideoSampleMessage(speakerName: $0.speakerName, text: $0.text, isFromUser: $0.isFromUser) },
-            "\(sample.videoFileName): 開発用のチャットの画面の発言を変えた時は、録画を録り直して記録を直す (手順は CaptureVideoSamples/README.md)"
-        )
-    }
-}
 
 /// Poppo のキーボードを約 15 秒出したままにしてから「Retranslate」で引っ込めた録画を流すと、
 /// - Poppo のキーボードが映っている最初の映像から、引っ込んだ合図を受けるまでの映像を 1 枚も読まないこと (出したままの間に読み取りの回数が増えない)
@@ -113,11 +108,7 @@ func poppoKeyboardShownForOverTenSecondsIsNotReadAndReadingRestartsFromFrameAfte
     #expect(try #require(result.readingFrameSeconds.first { $0 > disappearedSeconds }) <= disappearedSeconds + firstReadingDelayLimit, replayComment(result: result))
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
-    // 入力欄の上に出る iOS の「AutoFill」のボタンの文字が、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 )。直した時に囲みを外す
-    let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
-    withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
-        #expect(nonMessageLines.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
-    }
+    try expectNoNonMessageTextLinesExceptAutoFill(result: result, videoFileName: videoFileName)
     #expect(result.diagnostics?.stopReason == nil)
 }
 
@@ -153,11 +144,7 @@ func readingRestartsWhenPoppoKeyboardIsSwitchedToStandardKeyboard() async throws
     #expect(try #require(result.readingFrameSeconds.first { $0 > disappearedSeconds }) <= disappearedSeconds + firstReadingDelayLimit, replayComment(result: result))
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
-    // 入力欄の上に出る iOS の「AutoFill」のボタンの文字が、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 )。直した時に囲みを外す
-    let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
-    withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
-        #expect(nonMessageLines.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
-    }
+    try expectNoNonMessageTextLinesExceptAutoFill(result: result, videoFileName: videoFileName)
     #expect(result.diagnostics?.stopReason == nil)
 }
 
