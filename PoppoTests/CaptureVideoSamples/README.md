@@ -48,7 +48,7 @@
 3. `simtunnel agentd <session> record/start '{"slot": 0}'` で録り始め、WDA で上の表の操作をして、`record/stop` で止め、`simtunnel record-download <session> <recordingId>` で取り出す。runner の Simulator の録画 (`simctl recordVideo`) は、画面が変わった時にだけ映像を書くため、画面が変わらない間は映像が無い (キーボードが出ている間と、引っ込めた後に入力欄にカーソルが残っている間は、カーソルの点滅で約 0.5 秒ごとに映像がある)
 4. 開発者メニューの「キーボードの出来事の控えを開く」(`Poppo/Debug/DebugKeyboardSignalLog.swift`) の文を写す。1 行が、本体アプリが受け取った出来事の名前と時刻 (1970-01-01 からの秒)。Poppo のキーボードの合図 (`appeared`・`shown`・`disappeared`) と、本体アプリが UIKit から受け取ったキーボードの知らせ (`host-keyboard-will-show` 等) が並ぶ。開発者メニューを開いた時から控えるため、録る前に開発者メニューを 1 回開いておく
 5. 取り出した動画 (可変の fps) を、映像の間隔が 0.1 秒以上になるよう間引いて圧縮する (映像の無い間は無いまま残す): `ffmpeg -i <取り出した動画> -vf "select='isnan(prev_selected_t)+gte(t-prev_selected_t\,0.1)'" -fps_mode vfr -c:v libx264 -crf 28 -pix_fmt yuv420p -an <録画>`
-6. 控えの時刻から、下の「録画の時刻と控えの時刻の合わせ方」の差を引いて録画の中の時刻にし、録画の長さに入るものを記録の `keyboardEvents` に書く
+6. 控えの時刻から、下の「録画の時刻と控えの時刻の合わせ方」の差を引いて録画の中の時刻にし、録画の長さに入るものを記録の `keyboardEvents` に書く。切った録画 (`capture-video-keyboard-poppo-retranslate-still.mp4`) の記録には、切る前の録画の出来事をそのまま書き、録画の長さより後の `disappeared` も残す (引っ込んだ合図の後に映像が届かない場合を確かめる録画のため)
 
 ### 録画の時刻と控えの時刻の合わせ方
 
