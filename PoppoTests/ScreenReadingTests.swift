@@ -2594,6 +2594,85 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(controller.diagnostics?.reading.untranslatableCount == 0)
 }
 
+/// 前に訳した原文を控えから使い回す画面で、新しい発言が原文の言語を判定できない発言 (絵文字だけ) の時は、読み取りを失敗にせず、
+/// 新しい発言を訳さずにそのまま訳文にすること
+@Test func screenReadingKeepsNewUndetectableMessagesWhenOthersAreRemembered() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    var passedForeignTexts: [[String]] = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { texts in
+            try await translateForeignTexts(texts: texts, targetLanguage: Locale.Language(identifier: "ja")) { foreignTexts, _ in
+                passedForeignTexts.append(foreignTexts)
+                return foreignTexts.map { "訳: " + $0 }
+            }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        wait: { _ in }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(passedForeignTexts == [["Are you free this afternoon?", "We could get lunch together at noon"]])
+    #expect(
+        try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText) == [
+            "訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "🎉🙌😄",
+        ]
+    )
+    #expect(controller.diagnostics?.reading.untranslatableCount == 0)
+}
+
+/// 返信案を作るモデルを変えた画面の翻訳が失敗した後に、モデルを元に戻しても、変える前に控えた訳文を使い回さず、もう一度翻訳に渡すこと
+@Test func screenReadingDropsRememberedTranslationsWhenTranslationFailsAfterSelectionChange() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.availableReplyModels = []
+    reader.lines = leftChatLines(texts: ["Are you free today?"])
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    reader.selectedReplyModel = .privateCloudCompute
+    reader.translationError = ChatReadingError.untranslatableLanguage
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Lunch?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+    reader.selectedReplyModel = .onDevice
+    reader.translationError = nil
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Or after six"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.4))
+
+    #expect(
+        reader.translatedTexts == [
+            ["Are you free today?"], ["Are you free today?", "Lunch?"], ["Are you free today?", "Or after six"],
+        ]
+    )
+}
+
 /// 発言の文が前の画面と同じでも、発言した人の名前が変わった時は読み直し、保存する読み取り結果の名前を新しい名前にすること
 @Test func screenReadingReadsAgainWhenOnlySpeakerNameChanges() async throws {
     let source = FakeScreenCaptureSource()

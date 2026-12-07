@@ -60,7 +60,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
-    let messageLines =
+    let groupedMessageLines =
         rowLines
         .enumerated()
         .filter { index, line in
@@ -87,8 +87,23 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
             }
         }
         // リンクの見出しと引用 (attachedLines) も、発言にまとめた後で除く: 先に除くと、引用を挟んだ見出しと本文の間が広く見え、発言が分かれるため
-        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) }.map(\.element) }
+        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) } }
         .filter { !$0.isEmpty }
+    // 吹き出しの上の名前だけの行は、引用を除く前の発言の 1 行目のすぐ上で探す: 引用を除いた後の 1 行目のすぐ上は引用の行になり、名前の行が見つからないため。
+    // 引用を除いた後の 1 行目の rowLines の添字から、その発言の名前を引く。名前の行が指すのは、すぐ下の吹き出しだけ
+    let labeledSpeakerNames = [Int: String](
+        uniqueKeysWithValues: groupedMessageLines.compactMap { group in
+            speakerNameLabels.contains(group[0].offset - 1)
+                ? (
+                    group[group.count - linesRemovingQuoteAboveReply(messageLines: group.map(\.element)).count].offset,
+                    rowLines[group[0].offset - 1].text.trimmingCharacters(in: .whitespaces)
+                )
+                : nil
+        }
+    )
+    let messageLines =
+        groupedMessageLines
+        .map { $0.map(\.element) }
         .map { isHeaded ? $0 : linesRemovingQuoteAboveReply(messageLines: $0) }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
@@ -102,9 +117,11 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
             ExtractedMessage(
                 text: $0.map(\.text).joined(separator: "\n"),
                 isFromUser: isShiftedRight(lines: $0),
+                // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
                 speakerName: isHeaded
-                    ? messageHeaderSpeakerName(text: $0[0].text)
-                    : labeledSpeakerName(firstLine: $0[0], rowLines: rowLines, speakerNameLabels: speakerNameLabels)
+                    ? (isHeaderLine(line: $0[0]) ? messageHeaderSpeakerName(text: $0[0].text) : nil)
+                    : rowLines.firstIndex { [firstLine = $0[0]] in $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }
+                        .flatMap { labeledSpeakerNames[$0] }
             )
         }
 }
@@ -121,17 +138,6 @@ nonisolated func messageHeaderSpeakerName(text: String) -> String? {
         .replacing(#/\s*(today at|yesterday at|hoy a las|ayer a las|aujourd['’]hui à|hier à|今日|昨日)\s*$/#.ignoresCase(), with: "")
         .trimmingCharacters(in: .whitespaces)
     return name.isEmpty ? nil : name
-}
-
-/// 吹き出しの画面の発言の最初の行 (firstLine) のすぐ上の行が、吹き出しの上の名前だけの行 (speakerNameLabels。rowLines の添字) の時、その名前を返す。
-/// それ以外は nil (名前だけの行が 1 つしか無く、吹き出しの 1 行目に残る時を含む)。名前の行が指すのは、すぐ下の吹き出しだけ
-private nonisolated func labeledSpeakerName(firstLine: RecognizedTextLine, rowLines: [RecognizedTextLine], speakerNameLabels: Set<Int>) -> String? {
-    guard let firstLineIndex = rowLines.firstIndex(where: { $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }),
-        speakerNameLabels.contains(firstLineIndex - 1)
-    else {
-        return nil
-    }
-    return rowLines[firstLineIndex - 1].text.trimmingCharacters(in: .whitespaces)
 }
 
 /// 名前と時刻の見出しが 2 つ以上ある画面で、上から順に並んだ発言ごとの行 (messageLines) から、発言として返すものだけを返す。

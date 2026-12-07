@@ -1323,6 +1323,35 @@ func headedChatGivesHeaderNameAsSpeakerName(firstHeader: String, secondHeader: S
     #expect(messages.map(\.text) == ["\(firstHeader)\nCan you review my PR?", "\(secondHeader)\nSure"])
 }
 
+/// 見出しの画面で、前後の発言から離れて読まれた、時刻で終わる本文の行 (すぐ下に行が無く見出しでない) から始まる発言には、
+/// 時刻より前の文字 (「Meet at」) を名前として付けないこと。前後の見出しの発言には、見出しの名前を付けること
+@Test func headedChatGivesNoSpeakerNameToBodyLineEndingWithTime() {
+    let messages = extractMessages(lines: [
+        textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.224, width: 0.45),
+        textLine(text: "Meet at 10:45", minX: 0.15, minY: 0.35, width: 0.2),
+        textLine(text: "Bob 10:50 AM", minX: 0.15, minY: 0.5, width: 0.28),
+        textLine(text: "Sure", minX: 0.15, minY: 0.524, width: 0.1),
+    ])
+
+    #expect(messages.map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Meet at 10:45", "Bob 10:50 AM\nSure"])
+    #expect(messages.map(\.speakerName) == ["Alice", nil, "Bob"])
+}
+
+/// 吹き出しの上の名前だけの行のすぐ下の吹き出しが引用 (返信先の発言の写し) で始まる時も、引用を除いた返信の発言に、その名前を付けること
+@Test func speakerNameLabelGivesNameToReplyBelowQuote() {
+    let messages = extractMessages(lines: [
+        RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+        textLine(text: "Did you get the tickets?", minX: 0.177, minY: 0.234, width: 0.45),
+        textLine(text: "Yes, two for Friday", minX: 0.156, minY: 0.258, width: 0.4),
+        RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.14, y: 0.32, width: 0.17, height: 0.013)),
+        textLine(text: "Camping sounds fun", minX: 0.156, minY: 0.354, width: 0.4),
+    ])
+
+    #expect(messages.map(\.text) == ["Yes, two for Friday", "Camping sounds fun"])
+    #expect(messages.map(\.speakerName) == ["Aiko Brandt", "Sam Rivera"])
+}
+
 /// 時刻の前に日の言葉しか無い見出し (名前が空になる) と、時刻だけの見出しからは、発言した人の名前を返さないこと
 @Test(arguments: ["Today at 5:44 PM", "hoy a las 18:15", "今日 14:05", "10:42 AM"])
 func headerWithoutNameGivesNoSpeakerName(header: String) {

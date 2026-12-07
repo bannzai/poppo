@@ -577,21 +577,27 @@ final class ScreenCaptureController {
                         guard didTranslateMessages else {
                             didTranslateMessages = true
                             // 発言の翻訳だけに控えを使う (2 回目の、返信の文の意味を作る翻訳は控えない)。
-                            // 訳した時と選択が違う控えは、訳文が変わりうるため使わずに作り直す
+                            // 訳した時と選択が違う控えは、訳文が変わりうるため、翻訳を試す前に捨てる
+                            // (この画面の翻訳が失敗しても、選択を戻した後に古い控えを使い回さないため)
+                            if self.rememberedTranslations.map({ $0.readingSelection != readingSelection || $0.targetLanguage != targetLanguage }) == true {
+                                self.rememberedTranslations = nil
+                            }
                             var rememberedTranslations =
-                                self.rememberedTranslations.flatMap {
-                                    $0.readingSelection == readingSelection && $0.targetLanguage == targetLanguage ? $0 : nil
-                                } ?? RememberedTranslations(readingSelection: readingSelection, targetLanguage: targetLanguage)
+                                self.rememberedTranslations ?? RememberedTranslations(readingSelection: readingSelection, targetLanguage: targetLanguage)
                             let translatedTexts = try await translateReusingRememberedTranslations(
                                 texts: texts,
                                 rememberedTranslations: &rememberedTranslations,
                                 limit: rememberedTranslationLimit,
                                 translate: { untranslatedTexts in
-                                    // 控えから使い回した発言がある画面で、新しい発言がどれも訳す先の言語で書かれている時は、訳さずそのまま使う。
-                                    // 画面の発言を全部 translateTexts に渡した時に、訳す先の言語の発言がそのまま返るのと同じ結果にするため
-                                    // (訳す先の言語の発言だけを渡すと、原文の言語を判定できず ChatReadingError.untranslatableLanguage になる)
+                                    // 控えから使い回した発言がある画面で、新しい発言から原文の言語を判定できない時 (どれも訳す先の言語で書かれている、
+                                    // 絵文字だけ等) は、訳さずそのまま使う。新しい発言だけを translateTexts に渡すと、原文の言語を判定できず
+                                    // ChatReadingError.untranslatableLanguage になり、読み取りが失敗するため。画面の発言を全部渡していた時は、
+                                    // 訳す先の言語の発言はそのまま返り、言語を判定できない発言はほかの発言から判定した言語で訳された
                                     untranslatedTexts.count < Set(texts).count
-                                        && untranslatedTexts.allSatisfy { isWritten(text: $0, language: targetLanguage) }
+                                        && detectSourceLanguage(
+                                            texts: untranslatedTexts.filter { !isWritten(text: $0, language: targetLanguage) },
+                                            targetLanguage: targetLanguage
+                                        ) == nil
                                         ? untranslatedTexts
                                         : try await self.translateTexts(untranslatedTexts)
                                 }
