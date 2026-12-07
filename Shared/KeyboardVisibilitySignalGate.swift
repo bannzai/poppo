@@ -1,0 +1,67 @@
+import CoreGraphics
+
+/// キーボード拡張の view の出入りの各時点。どの時点の値を信じて合図を送るかが時点で違うため、合図を決める時に渡す
+enum KeyboardViewLifecycleMoment: Equatable {
+    /// viewWillAppear。view の大きさと余白はまだ画面に出る前の値 (画面いっぱいの大きさ・余白 0) で、画面に出るかを見分けられない
+    case willAppear
+    /// viewDidAppear。ここから view の大きさと余白が、画面に出たか出ていないかの値に落ち着く
+    case didAppear
+    /// viewDidLayoutSubviews
+    case layout
+    /// 出ている間に keyboardShownSignalInterval 秒ごとに呼ぶ timer
+    case tick
+    /// viewDidDisappear
+    case didDisappear
+}
+
+/// キーボード拡張の view が、利用者に見えるキーボードとして画面に出ているかを、拡張から測れる値で判定する。
+/// simulator (iPhone 17 / iOS 27.2、縦) で測った値で決めた ( https://github.com/bannzai/poppo/issues/118 ):
+/// 入力欄をタップしてもキーボードが画面に出ない時、viewDidAppear と、その後のレイアウト・2 秒ごとの時点で、view の下の安全域の余白
+/// (safeAreaInsets.bottom) が 34 pt だった (8 回すべて)。画面に出た時は、同じ時点で 0 pt だった (6 回すべて)。
+/// 入力欄が離れた後は view が window から外れた (window が nil)
+func isKeyboardViewOnScreen(isInWindow: Bool, safeAreaBottomInset: CGFloat) -> Bool {
+    isInWindow && safeAreaBottomInset == 0
+}
+
+/// キーボード拡張が本体アプリへ送る出入りの合図 (KeyboardVisibilityEvent) を、view の出入りの時点ごとに決める状態。
+/// 画面に出ていない間は appeared・shown を送らないために持つ
+struct KeyboardVisibilitySignalGate: Equatable {
+    /// 今の表示で viewDidAppear を過ぎたか。過ぎる前の値では画面に出るかを見分けられないため、過ぎるまで合図を送らない
+    private(set) var hasPassedDidAppear = false
+    /// 今の表示で appeared を送ったか。送っていない時は shown と disappeared も送らない
+    /// (appeared の無い disappeared は、本体アプリには出ていないキーボードが引っ込んだことになるため)
+    private(set) var hasSentAppeared = false
+
+    /// 時点 (moment) で、view が画面に出ているか (isOnScreen) を受け取り、送る合図を返す。送らない時は nil
+    mutating func signal(moment: KeyboardViewLifecycleMoment, isOnScreen: Bool) -> KeyboardVisibilityEvent? {
+        switch moment {
+        case .willAppear:
+            return nil
+        case .didAppear:
+            hasPassedDidAppear = true
+            return appearedIfOnScreen(isOnScreen: isOnScreen)
+        case .layout:
+            guard hasPassedDidAppear else {
+                return nil
+            }
+            return appearedIfOnScreen(isOnScreen: isOnScreen)
+        case .tick:
+            guard hasPassedDidAppear, isOnScreen else {
+                return nil
+            }
+            return hasSentAppeared ? .shown : appearedIfOnScreen(isOnScreen: isOnScreen)
+        case .didDisappear:
+            defer { self = KeyboardVisibilitySignalGate() }
+            return hasSentAppeared ? .disappeared : nil
+        }
+    }
+
+    /// まだ appeared を送っておらず、画面に出ている時だけ appeared を返し、送ったことを覚える
+    private mutating func appearedIfOnScreen(isOnScreen: Bool) -> KeyboardVisibilityEvent? {
+        guard isOnScreen, !hasSentAppeared else {
+            return nil
+        }
+        hasSentAppeared = true
+        return .appeared
+    }
+}

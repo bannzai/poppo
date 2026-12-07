@@ -12,6 +12,8 @@ final class KeyboardViewController: UIInputViewController {
     private var lastPostedKeyboardCoverage: KeyboardCoverage?
     /// 出ている間に、出ている合図 (KeyboardVisibilityEvent.shown) を送り続ける timer。出た時に作り、引っ込んだ時に止める。出ていない間は nil
     private var keyboardShownSignalTimer: Timer?
+    /// 出入りの合図のうち何を送るかを、view の出入りの時点ごとに決める状態。画面に出ていない間は appeared・shown を送らないために持つ
+    private var keyboardVisibilitySignalGate = KeyboardVisibilitySignalGate()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -33,12 +35,12 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        postKeyboardVisibilitySignal(keyboardVisibilityEvent: .appeared)
+        postKeyboardVisibilitySignalIfNeeded(moment: .willAppear)
         keyboardShownSignalTimer?.invalidate()
         // assumeIsolated: timer を main の run loop に置くため、block は main thread で呼ばれる
-        let keyboardShownSignalTimer = Timer(timeInterval: keyboardShownSignalInterval, repeats: true) { _ in
+        let keyboardShownSignalTimer = Timer(timeInterval: keyboardShownSignalInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                _ = postDarwinNotification(notificationName: KeyboardVisibilityEvent.shown.darwinNotificationName)
+                self?.postKeyboardVisibilitySignalIfNeeded(moment: .tick)
             }
         }
         // .common: 既定のモードだけに置くと、キーボードの中の一覧を指で動かしている間 (run loop が tracking のモード) は呼ばれず、
@@ -58,6 +60,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        postKeyboardVisibilitySignalIfNeeded(moment: .didAppear)
         postKeyboardCoverageIfChanged()
     }
 
@@ -65,12 +68,13 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidDisappear(animated)
         keyboardShownSignalTimer?.invalidate()
         keyboardShownSignalTimer = nil
-        postKeyboardVisibilitySignal(keyboardVisibilityEvent: .disappeared)
+        postKeyboardVisibilitySignalIfNeeded(moment: .didDisappear)
         lastPostedKeyboardCoverage = nil
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        postKeyboardVisibilitySignalIfNeeded(moment: .layout)
         // 出ている間にキーボードの高さが変わった時 (画面の向きの変更等) にも送る。window に載る前のレイアウトでは送らない
         guard view.window != nil, lastPostedKeyboardCoverage != nil else {
             return
@@ -90,9 +94,16 @@ final class KeyboardViewController: UIInputViewController {
         hostingController.rootView = keyboardView()
     }
 
-    /// キーボードが出た・引っ込んだことを、本体アプリへの合図として送る。本体アプリはこの合図で、取り込んだ画面の読み取りを止める・再開するため、
-    /// 利用者に配るビルドでも送る
-    private func postKeyboardVisibilitySignal(keyboardVisibilityEvent: KeyboardVisibilityEvent) {
+    /// view の出入りの時点 (moment) で、キーボードが出た・出ている・引っ込んだことを、本体アプリへの合図として送る。
+    /// 画面に出ていない間は appeared・shown を送らない (KeyboardVisibilitySignalGate)。
+    /// 本体アプリはこの合図で、取り込んだ画面の読み取りを止める・再開するため、利用者に配るビルドでも送る
+    private func postKeyboardVisibilitySignalIfNeeded(moment: KeyboardViewLifecycleMoment) {
+        guard let keyboardVisibilityEvent = keyboardVisibilitySignalGate.signal(
+            moment: moment,
+            isOnScreen: isKeyboardViewOnScreen(isInWindow: view.window != nil, safeAreaBottomInset: view.safeAreaInsets.bottom)
+        ) else {
+            return
+        }
         postDarwinNotification(notificationName: keyboardVisibilityEvent.darwinNotificationName)
     }
 
