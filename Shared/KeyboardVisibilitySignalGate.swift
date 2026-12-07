@@ -26,7 +26,10 @@ func isKeyboardViewOnScreen(isInWindow: Bool, safeAreaBottomInset: CGFloat) -> B
 /// キーボード拡張が本体アプリへ送る出入りの合図 (KeyboardVisibilityEvent) を、view の出入りの時点ごとに決める状態。
 /// 画面に出ていない間は appeared・shown を送らないために持つ
 struct KeyboardVisibilitySignalGate: Equatable {
-    /// 今の表示で viewDidAppear を過ぎたか。過ぎる前の値では画面に出るかを見分けられないため、過ぎるまで合図を送らない
+    /// viewDidDisappear の後に viewDidAppear を過ぎたか。過ぎる前の値では画面に出るかを見分けられないため、過ぎるまで合図を送らない。
+    /// 引っ込まないまま次の viewWillAppear が来た時は持ち越し、その表示の viewDidAppear より前のレイアウトでも appeared を送る。
+    /// 1 回目のタップで出ず 2 回目で出た時 (issue #118 の 17:19:15 の測定)、viewWillAppear から viewDidAppear までが 0.5 秒あり、
+    /// 待つとキーボードが出ている間に本体アプリが画面を読むため。この時点の値が誤っていた時は、viewDidAppear で disappeared を送って取り消す
     private(set) var hasPassedDidAppear = false
     /// 今の表示で appeared を送ったか。送っていない時は shown と disappeared も送らない
     /// (appeared の無い disappeared は、本体アプリには出ていないキーボードが引っ込んだことになるため)
@@ -39,7 +42,11 @@ struct KeyboardVisibilitySignalGate: Equatable {
             return nil
         case .didAppear:
             hasPassedDidAppear = true
-            return appearedIfOnScreen(isOnScreen: isOnScreen)
+            guard hasSentAppeared, !isOnScreen else {
+                return appearedIfOnScreen(isOnScreen: isOnScreen)
+            }
+            hasSentAppeared = false
+            return .disappeared
         case .layout:
             guard hasPassedDidAppear else {
                 return nil

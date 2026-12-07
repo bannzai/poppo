@@ -54,6 +54,20 @@ private func signals(moments: [(KeyboardViewLifecycleMoment, Bool)]) -> [Keyboar
     )
 }
 
+@Test func 画面に出ない表示の後にもう一度タップしても出なかった時は送った出た合図をviewDidAppearで取り消す() {
+    // 2 回目のタップの viewDidAppear より前のレイアウトで余白が 0 になり、viewDidAppear で 34 pt だった並び (simulator では起きていない)
+    #expect(
+        signals(moments: [
+            (.willAppear, true), (.didAppear, false), (.tick, false),
+            (.willAppear, false), (.layout, true), (.didAppear, false), (.tick, false), (.didDisappear, false),
+        ]) == [.appeared, .disappeared]
+    )
+}
+
+@Test func viewDidAppearより前の出ている合図の時点では出た合図を送らない() {
+    #expect(signals(moments: [(.willAppear, true), (.tick, true)]).isEmpty)
+}
+
 @Test func 出ている間にwindowから外れた時は出ている合図を止める() {
     #expect(signals(moments: [(.willAppear, true), (.didAppear, true), (.tick, true), (.tick, false)]) == [.appeared, .shown])
 }
