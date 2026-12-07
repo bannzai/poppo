@@ -10,7 +10,7 @@ import Testing
 
 /// 録画の見本の記録 (videoFileName) の、キーボードの出入りの出来事。記録に無い時はテストを失敗にする
 private func keyboardEvents(videoFileName: String) throws -> [CaptureVideoSampleKeyboardEvent] {
-    try #require(try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName }).keyboardEvents)
+    try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName }?.keyboardEvents)
 }
 
 /// 出来事 (keyboardEvents) のうち、名前が name のものの時刻 (録画の先頭からの秒)。録画の中の時刻の順

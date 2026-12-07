@@ -308,7 +308,8 @@ private func comparisonTestSample(messages: [CaptureVideoSampleMessage] = compar
         nonMessageTexts: nonMessageTexts,
         checkpoints: [],
         knownIssues: nil,
-        knownIssuesWithIdealLines: nil
+        knownIssuesWithIdealLines: nil,
+        keyboardEvents: nil
     )
 }
 
