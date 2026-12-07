@@ -171,8 +171,9 @@ nonisolated func captureVideoSize(imageWidth: Int, imageHeight: Int) -> (width: 
     )
 }
 
-/// image を、縦横 width・height の画素の入れ物に縮めて描いて返す。作れない時は nil
-private func makePixelBuffer(image: CGImage, width: Int, height: Int) -> CVPixelBuffer? {
+/// image を、縦横 width・height の画素の入れ物に縮めて描いて返す。作れない時は nil。
+/// 返す入れ物はほかのどこからも参照されていないため、writer の受け口へそのまま渡せる (sending)
+private nonisolated func makePixelBuffer(image: CGImage, width: Int, height: Int) -> sending CVPixelBuffer? {
     var pixelBuffer: CVPixelBuffer?
     guard
         CVPixelBufferCreate(
