@@ -159,7 +159,7 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
     }
 }
 
-/// 録画を流した間に、偽物の翻訳と返信案に渡された値を控える入れ物
+/// 録画を流している間に変わる値を控える入れ物。偽物の翻訳と返信案に渡された値と、録画と一緒に流すキーボードの合図の進み具合
 private final class CaptureVideoReplayRecorder {
     /// 発言の翻訳として渡された原文の配列。渡された順
     var translatedMessageTexts: [[String]] = []
@@ -171,8 +171,6 @@ private final class CaptureVideoReplayRecorder {
     var replyTextsWaitingForMeanings: [String]?
     /// 録画と一緒に流すキーボードの合図のうち、controller に渡し終えた数 (録画の中の時刻の順に数える)
     var deliveredKeyboardVisibilityEventCount = 0
-    /// controller に最後に渡した、出た・出ている合図の時刻。引っ込んだ合図を渡した後と、まだ渡していない時は nil
-    var lastKeyboardShownSignalDate: Date?
     /// 録画の終わりで Poppo のキーボードが出ていたために、取り込みを止める前に取っておいた結果。そうでない時は nil
     var resultBeforeStoppingWithKeyboardShown: CaptureVideoReplayResult?
 }
@@ -197,7 +195,7 @@ struct CaptureVideoReplayResult {
 /// 流し終えて結果を取った後に controller が消す。キーボードが読む場所 (App Group) は渡さない (キーボードの表示を書き換えないため)。
 /// keyboardVisibilityEvents は、録画した時に本体アプリが受け取った Poppo のキーボードの合図と、その時刻 (録画の先頭からの秒)。
 /// 録画の中の時刻の順に、その時刻より後の映像を渡す前に controller に渡す (最後の映像より後の合図は、最後の映像の後に渡す)。合図を控えていない録画では空を渡す。
-/// 録画の終わりで Poppo のキーボードが出ている (最後に渡した合図が出た・出ている合図で、止める時間が残っている) 時は、見送った映像を読まずに終える。
+/// 録画の終わりで Poppo のキーボードが出ている (controller が、キーボードが出ているとみなして画面を読まずにいる) 時は、見送った映像を読まずに終える。
 /// 録画が終わったのは取り込みが終わったのと同じで、キーボードが出ている間に見送った映像を、その後に読む時が来ないため
 func replayCaptureVideo(
     videoFileURL: URL,
@@ -265,7 +263,6 @@ func replayCaptureVideo(
             recorder.deliveredKeyboardVisibilityEventCount += 1
             clock.advance(date: Date(timeIntervalSinceReferenceDate: seconds))
             controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent)
-            recorder.lastKeyboardShownSignalDate = keyboardVisibilityEvent == .disappeared ? nil : clock.now
             // 時計を進めて待ち終えた処理 (止める時間が終わるのを待っていた、見送った映像の読み取り) を、次の合図と映像を渡す前に進める
             await Task.yield()
             await controller.readingTask?.value
@@ -279,8 +276,7 @@ func replayCaptureVideo(
     }
     source.afterLastFrame = {
         await deliverKeyboardVisibilityEvents(date: nil)
-        // false: 出た・出ている合図を渡していない時と、引っ込んだ合図を最後に渡した時は、キーボードが出ていないため、止めずに終える
-        guard recorder.lastKeyboardShownSignalDate.map({ clock.now.timeIntervalSince($0) < keyboardShownSignalTimeout }) ?? false else {
+        guard controller.secondsUntilKeyboardPauseEnds() > 0 else {
             return
         }
         // 止めると controller が読み取り結果を消し、診断の記録に止めた理由を書くため、止める前に結果を取っておく

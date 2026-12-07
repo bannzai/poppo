@@ -267,8 +267,9 @@ final class ScreenCaptureController {
         }
     }
 
-    /// キーボードが出ているとみなして、取り込んだ画面を読まずにいる残りの秒数を返す。読んでよい時は 0 以下
-    private func secondsUntilKeyboardPauseEnds() -> TimeInterval {
+    /// キーボードが出ているとみなして、取り込んだ画面を読まずにいる残りの秒数を返す。読んでよい時は 0 以下。
+    /// 録画を取り込みの代わりに流す処理が、録画の終わりでキーボードが出ているかを同じ判定で知るために、このファイルの外からも呼べる
+    func secondsUntilKeyboardPauseEnds() -> TimeInterval {
         lastKeyboardShownSignalAt.map { $0.addingTimeInterval(keyboardShownSignalTimeout).timeIntervalSince(now()) } ?? 0
     }
 

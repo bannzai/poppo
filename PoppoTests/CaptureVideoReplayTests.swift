@@ -212,6 +212,23 @@ func captureVideoReplayDoesNotReadSkippedFrameWhenVideoEndsWithKeyboardShown() a
     #expect(result.diagnostics?.stopReason == nil)
 }
 
+/// 出た合図 (0 秒) と出ている合図 (2 秒) の後に合図が途絶えた録画では、流し終えた時に、見送っていた最後の映像を読むこと (止める時間が終わっているため)。
+/// 同じ合図に、最後の映像 (11.8 秒) より後の出ている合図 (13 秒) を足すと、最後の映像だけを読まなくなること (最後の映像より後の合図も controller に渡し、録画の終わりでキーボードが出ている時は見送った映像を読まない)
+/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を 2 回流すため、同じ時間にする
+@Test(.timeLimit(.minutes(5)))
+func captureVideoReplayDeliversKeyboardSignalAfterLastFrameAndSkipsLastFrameOnlyWhileKeyboardIsShown() async throws {
+    let readingFrameSecondsWithExpiredSignal = try await replayedDevChatVideo(keyboardVisibilityEvents: [(0, .appeared), (2, .shown)]).readingFrameSeconds
+    let readingFrameSecondsWithSignalAfterLastFrame = try await replayedDevChatVideo(keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (13, .shown)])
+        .readingFrameSeconds
+
+    // 11.8: 録画の最後の映像の時刻 (ffprobe で確かめた 11.803 秒)
+    #expect(try #require(readingFrameSecondsWithExpiredSignal.last) >= 11.8, "\(readingFrameSecondsWithExpiredSignal)")
+    #expect(
+        readingFrameSecondsWithSignalAfterLastFrame == Array(readingFrameSecondsWithExpiredSignal.dropLast()),
+        "\(readingFrameSecondsWithSignalAfterLastFrame) / \(readingFrameSecondsWithExpiredSignal)"
+    )
+}
+
 /// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。
 /// 後の画面の映像は、前の画面を画像にしてから 2 秒経つ前に届くため見送られ、動画の終わりで読まれる (見送った映像を読む流れを通す)
 /// 1 分で打ち切る: CI の simulator で 2〜4 秒で終わる (CI の実測: run ID 46374307151) ため、Vision が固まった時に CI の制限時間まで待たないよう、十分な余裕を残して打ち切る
@@ -291,13 +308,36 @@ func videoFileScreenCaptureSourceStopsReplayingWhenStopped() async throws {
         clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
     )
     let events = recordedEvents(source: source)
+    let afterLastFrameCalled = FinishedFlag()
     source.afterFrame = { source.stop() }
+    source.afterLastFrame = { afterLastFrameCalled.isFinished = true }
 
     source.start()
     await source.replayTask?.value
 
     #expect(events.frameCount == 1)
     #expect(events.events.last == .stoppedByApp)
+    #expect(!afterLastFrameCalled.isFinished)
+}
+
+/// 動画を最後まで流すと、最後の映像を渡した後に afterLastFrame を呼ぶこと。読めない動画のファイルでは呼ばないこと
+/// 1 分で打ち切る: videoFileScreenCaptureSourceStopsReplayingWhenStopped と同じ動画を流すため、同じ時間にする
+@Test(.timeLimit(.minutes(1)))
+func videoFileScreenCaptureSourceCallsAfterLastFrameOnlyWhenVideoIsReplayedToEnd() async throws {
+    // 拡張子 mp4: 拡張子ではなく中身が動画でないことで開けないことを確かめるため
+    let unreadableVideoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
+    try Data("not a video".utf8).write(to: unreadableVideoFileURL)
+    for (videoFileURL, isCalled) in [(try await writtenSampleChatVideoFileURL(), true), (unreadableVideoFileURL, false)] {
+        let source = VideoFileScreenCaptureSource(videoFileURL: videoFileURL, clock: CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0)))
+        let events = recordedEvents(source: source)
+        let afterLastFrameCalled = FinishedFlag()
+        source.afterLastFrame = { afterLastFrameCalled.isFinished = true }
+
+        source.start()
+        await source.replayTask?.value
+
+        #expect(afterLastFrameCalled.isFinished == isCalled, "\(videoFileURL.lastPathComponent) frames=\(events.frameCount)")
+    }
 }
 
 /// 始めていない動画のファイルの取り込みの実体に stop() を呼んでも、何も知らせないこと

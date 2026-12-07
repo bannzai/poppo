@@ -105,13 +105,12 @@ func poppoKeyboardShownForOverTenSecondsIsNotReadAndReadingRestartsFromFrameAfte
     let keyboardFirstShownSeconds = try poppoKeyboardFirstShownSeconds(videoFileName: videoFileName)
     let disappearedSeconds = try #require(seconds(keyboardEvents: keyboardEvents, name: KeyboardVisibilityEvent.disappeared.rawValue).first)
     let result = try await replayedKeyboardVideo(videoFileName: videoFileName, keyboardEvents: keyboardEvents, label: "recorded")
-    let readingSecondsAfterDisappeared = result.readingFrameSeconds.filter { $0 > disappearedSeconds }
 
     // 10: issue #94 の確かめる項目「キーボードを出したまま 10 秒以上」
     #expect(disappearedSeconds - keyboardFirstShownSeconds >= 10)
     #expect(result.readingFrameSeconds.contains { $0 < keyboardFirstShownSeconds }, replayComment(result: result))
     #expect(result.readingFrameSeconds.filter { $0 >= keyboardFirstShownSeconds && $0 <= disappearedSeconds }.isEmpty, replayComment(result: result))
-    #expect(try #require(readingSecondsAfterDisappeared.first) <= disappearedSeconds + firstReadingDelayLimit, replayComment(result: result))
+    #expect(try #require(result.readingFrameSeconds.first { $0 > disappearedSeconds }) <= disappearedSeconds + firstReadingDelayLimit, replayComment(result: result))
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
     // 入力欄の上に出る iOS の「AutoFill」のボタンの文字が、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 )。直した時に囲みを外す
@@ -128,9 +127,8 @@ func poppoKeyboardShownForOverTenSecondsIsNotReadAndReadingRestartsFromFrameAfte
 @Test(.timeLimit(.minutes(5)))
 func nothingIsReadAfterPoppoKeyboardDisappearsWhenNoFrameArrivesAfterDisappearedSignal() async throws {
     let videoFileName = "capture-video-keyboard-poppo-retranslate-still.mp4"
-    let keyboardEvents = try keyboardEvents(videoFileName: videoFileName)
     let keyboardFirstShownSeconds = try poppoKeyboardFirstShownSeconds(videoFileName: videoFileName)
-    let result = try await replayedKeyboardVideo(videoFileName: videoFileName, keyboardEvents: keyboardEvents, label: "recorded")
+    let result = try await replayedKeyboardVideo(videoFileName: videoFileName, keyboardEvents: try keyboardEvents(videoFileName: videoFileName), label: "recorded")
 
     #expect(result.readingFrameSeconds.contains { $0 < keyboardFirstShownSeconds }, replayComment(result: result))
     #expect(result.readingFrameSeconds.filter { $0 >= keyboardFirstShownSeconds }.isEmpty, replayComment(result: result))
