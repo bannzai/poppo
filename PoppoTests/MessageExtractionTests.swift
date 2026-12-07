@@ -1323,6 +1323,12 @@ func headedChatGivesHeaderNameAsSpeakerName(firstHeader: String, secondHeader: S
     #expect(messages.map(\.text) == ["\(firstHeader)\nCan you review my PR?", "\(secondHeader)\nSure"])
 }
 
+/// 時刻の前に日の言葉しか無い見出し (名前が空になる) と、時刻だけの見出しからは、発言した人の名前を返さないこと
+@Test(arguments: ["Today at 5:44 PM", "hoy a las 18:15", "今日 14:05", "10:42 AM"])
+func headerWithoutNameGivesNoSpeakerName(header: String) {
+    #expect(messageHeaderSpeakerName(text: header) == nil)
+}
+
 /// 名前と時刻の見出しが 1 つだけの画面 (吹き出しの画面として扱う) と、見出しの無い吹き出しの画面では、発言した人の名前を付けないこと
 @Test func chatWithoutRepeatedHeadersGivesNoSpeakerName() {
     #expect(

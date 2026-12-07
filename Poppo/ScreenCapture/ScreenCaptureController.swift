@@ -89,13 +89,13 @@ final class ScreenCaptureController {
     /// 今の取り込みで、最後に画面を画像にした時に、読み取りの方法として選ばれていた方法。まだ画像にしていない時は nil。
     /// lastScreenFingerprint と同時に書き換える
     private var lastScreenChatReadingMethod: ChatReadingMethod?
-    /// 今の取り込みで、最後に翻訳を試した発言の原文。成功したか失敗したかを問わない。まだ試していない時は nil
-    private var lastTriedMessageTexts: [String]?
+    /// 今の取り込みで、最後に翻訳を試した発言 (原文・発言した人の名前・利用者自身の発言か)。成功したか失敗したかを問わない。まだ試していない時は nil
+    private var lastTriedMessages: [ExtractedMessage]?
     /// 今の取り込みで、最後に翻訳を試した時に選ばれていた、翻訳を作る方法と返信案を作るモデル。まだ試していない時は nil。
-    /// lastTriedMessageTexts と同時に書き換える
+    /// lastTriedMessages と同時に書き換える
     private var lastTriedReadingSelection: ChatReadingSelection?
     /// 今の取り込みで、最後に翻訳を試した時に、読み取りの方法として選ばれていた方法。まだ試していない時は nil。
-    /// lastTriedMessageTexts と同時に書き換える
+    /// lastTriedMessages と同時に書き換える
     private var lastTriedChatReadingMethod: ChatReadingMethod?
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
@@ -295,7 +295,7 @@ final class ScreenCaptureController {
         lastScreenFingerprint = nil
         lastChatReadingSelection = nil
         lastScreenChatReadingMethod = nil
-        lastTriedMessageTexts = nil
+        lastTriedMessages = nil
         lastTriedReadingSelection = nil
         lastTriedChatReadingMethod = nil
     }
@@ -481,7 +481,7 @@ final class ScreenCaptureController {
         }
         // 発言が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後は読み直す (選び直したもので読み直すため)
         guard
-            extractedMessages.map(\.text) != lastTriedMessageTexts
+            extractedMessages != lastTriedMessages
                 || !isSameReadingChoice(
                     readingSelection: readingSelection,
                     chatReadingMethod: chatReadingMethod,
@@ -496,7 +496,7 @@ final class ScreenCaptureController {
             return
         }
         // 翻訳に失敗した発言も「試した」として覚える。同じ画面が映っている間、失敗する翻訳を 2 秒ごとに繰り返さないため
-        lastTriedMessageTexts = extractedMessages.map(\.text)
+        lastTriedMessages = extractedMessages
         lastTriedReadingSelection = readingSelection
         lastTriedChatReadingMethod = chatReadingMethod
         recordReading(captureCount: captureCount) {
@@ -586,7 +586,15 @@ final class ScreenCaptureController {
                                 texts: texts,
                                 rememberedTranslations: &rememberedTranslations,
                                 limit: rememberedTranslationLimit,
-                                translate: { try await self.translateTexts($0) }
+                                translate: { untranslatedTexts in
+                                    // 控えから使い回した発言がある画面で、新しい発言がどれも訳す先の言語で書かれている時は、訳さずそのまま使う。
+                                    // 画面の発言を全部 translateTexts に渡した時に、訳す先の言語の発言がそのまま返るのと同じ結果にするため
+                                    // (訳す先の言語の発言だけを渡すと、原文の言語を判定できず ChatReadingError.untranslatableLanguage になる)
+                                    untranslatedTexts.count < Set(texts).count
+                                        && untranslatedTexts.allSatisfy { isWritten(text: $0, language: targetLanguage) }
+                                        ? untranslatedTexts
+                                        : try await self.translateTexts(untranslatedTexts)
+                                }
                             )
                             // 訳している間に取り込みが終わった (始め直した・対象を選び直した) 時は、次の取り込みに前の取り込みの訳文を残さない
                             if self.isCapturing(captureCount: captureCount) {
@@ -636,7 +644,7 @@ final class ScreenCaptureController {
             // 画面が同じでも次の映像で読み直せるようにするため (文字の読み取りに失敗した時と同じ扱い)
             // 取り込みが終わった後や次の取り込みの記録は消さない (次の取り込みで読んだ画面を忘れないため)
             if isCapturing(captureCount: captureCount) {
-                lastTriedMessageTexts = nil
+                lastTriedMessages = nil
                 lastScreenFingerprint = nil
                 lastChatReadingSelection = nil
                 lastScreenChatReadingMethod = nil
@@ -689,7 +697,7 @@ final class ScreenCaptureController {
             recordReading(captureCount: captureCount) { $0.noMessagesCount += 1 }
             return nil
         } catch ChatReadingError.modelCannotReadImage {
-            lastTriedMessageTexts = nil
+            lastTriedMessages = nil
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
                     date: now(),

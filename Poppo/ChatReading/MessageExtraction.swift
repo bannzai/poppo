@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// 読み取った文字から抜き出した 1 つの発言
-nonisolated struct ExtractedMessage: Sendable {
+nonisolated struct ExtractedMessage: Sendable, Equatable {
     /// 発言の文。複数の行にわたる発言は改行でつなぐ
     let text: String
     /// 利用者自身の発言か。右に寄った吹き出しの発言を利用者のものとして扱う
