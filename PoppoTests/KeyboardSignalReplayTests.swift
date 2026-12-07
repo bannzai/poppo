@@ -115,8 +115,9 @@ func poppoKeyboardShownForOverTenSecondsIsNotReadAndReadingRestartsFromFrameAfte
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
     // 入力欄の上に出る iOS の「AutoFill」のボタンの文字が、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 )。直した時に囲みを外す
-    try withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
-        #expect(try nonMessageTextLines(result: result, videoFileName: videoFileName).isEmpty, replayComment(result: result))
+    let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
+    withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
+        #expect(nonMessageLines.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
     }
     #expect(result.diagnostics?.stopReason == nil)
 }
@@ -155,8 +156,9 @@ func readingRestartsWhenPoppoKeyboardIsSwitchedToStandardKeyboard() async throws
     #expect(comparison(result: result).missingMessageTexts.isEmpty, replayComment(result: result))
     #expect(comparison(result: result).keyboardTextLines.isEmpty, replayComment(result: result))
     // 入力欄の上に出る iOS の「AutoFill」のボタンの文字が、発言として翻訳に渡る ( https://github.com/bannzai/poppo/issues/117 )。直した時に囲みを外す
-    try withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
-        #expect(try nonMessageTextLines(result: result, videoFileName: videoFileName).isEmpty, replayComment(result: result))
+    let nonMessageLines = try nonMessageTextLines(result: result, videoFileName: videoFileName)
+    withKnownIssue("「AutoFill」のボタンの文字が発言として翻訳に渡る (https://github.com/bannzai/poppo/issues/117)", isIntermittent: false) {
+        #expect(nonMessageLines.isEmpty, "発言でない文が渡った: \(nonMessageLines)")
     }
     #expect(result.diagnostics?.stopReason == nil)
 }
