@@ -34,25 +34,27 @@ struct KeyboardVisibilitySignalGate: Equatable {
     /// 今の表示で appeared を送ったか。送っていない時は shown と disappeared も送らない
     /// (appeared の無い disappeared は、本体アプリには出ていないキーボードが引っ込んだことになるため)
     private(set) var hasSentAppeared = false
+    /// 前の表示で appeared を送ったまま viewDidDisappear 無しで次の表示 (今の表示) が始まり、今の表示ではまだ appeared を送っていないか。
+    /// この間は hasSentAppeared を残し、本体アプリの読み取りを止めたままにする
+    private(set) var needsAppearedResend = false
 
     /// 時点 (moment) で、view が画面に出ているか (isOnScreen) を受け取り、送る合図を返す。送らない時は nil
     mutating func signal(moment: KeyboardViewLifecycleMoment, isOnScreen: Bool) -> KeyboardVisibilityEvent? {
         switch moment {
         case .willAppear:
-            // 前の表示で appeared を送ったまま viewDidDisappear 無しで次の表示が始まった時は、前の表示をここで閉じ、この表示では appeared を送り直す。
-            // 送り済みのまま残すと、この表示が出た時は最初の合図が keyboardShownSignalInterval 秒後の shown になってその間本体アプリが画面を読み、
-            // 出なかった時は appeared が取り消されないまま本体アプリが読み取りを止めるため
-            guard hasSentAppeared else {
-                return nil
-            }
-            hasSentAppeared = false
-            return .disappeared
+            // 前の表示で appeared を送ったまま viewDidDisappear 無しで次の表示が始まった時は、ここでは何も送らず、
+            // この表示が画面に出ていると分かった時点で appeared を送り直し、viewDidAppear で出ていなければ disappeared を送る。
+            // ここで disappeared を送ると、キーボードが出たままの時に次の appeared まで本体アプリがキーボードの映った画面を読み、
+            // 送り直さないと、この表示の最初の合図が keyboardShownSignalInterval 秒後の shown になり、その間に本体アプリが読み取りを再開し得るため
+            needsAppearedResend = hasSentAppeared
+            return nil
         case .didAppear:
             hasPassedDidAppear = true
             guard hasSentAppeared, !isOnScreen else {
                 return appearedIfOnScreen(isOnScreen: isOnScreen)
             }
             hasSentAppeared = false
+            needsAppearedResend = false
             return .disappeared
         case .layout:
             guard hasPassedDidAppear else {
@@ -63,19 +65,20 @@ struct KeyboardVisibilitySignalGate: Equatable {
             guard hasPassedDidAppear, isOnScreen else {
                 return nil
             }
-            return hasSentAppeared ? .shown : appearedIfOnScreen(isOnScreen: isOnScreen)
+            return hasSentAppeared && !needsAppearedResend ? .shown : appearedIfOnScreen(isOnScreen: isOnScreen)
         case .didDisappear:
             defer { self = KeyboardVisibilitySignalGate() }
             return hasSentAppeared ? .disappeared : nil
         }
     }
 
-    /// まだ appeared を送っておらず、画面に出ている時だけ appeared を返し、送ったことを覚える
+    /// 今の表示でまだ appeared を送っておらず、画面に出ている時だけ appeared を返し、送ったことを覚える
     private mutating func appearedIfOnScreen(isOnScreen: Bool) -> KeyboardVisibilityEvent? {
-        guard isOnScreen, !hasSentAppeared else {
+        guard isOnScreen, !hasSentAppeared || needsAppearedResend else {
             return nil
         }
         hasSentAppeared = true
+        needsAppearedResend = false
         return .appeared
     }
 }

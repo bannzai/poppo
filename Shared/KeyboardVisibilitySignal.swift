@@ -7,13 +7,14 @@ import notify
 /// この合図は通知の名前だけで、画面から読んだ文字や入力欄の内容は載せない (覆う範囲の数は KeyboardCoverage で別に送る)
 enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
     /// キーボードが出た (キーボードの viewDidAppear か、その後のレイアウト・出ている合図の時点のうち、view が画面に出ていると分かった最初の時点。
-    /// 引っ込まないまま次の表示が始まった時は、その表示の viewDidAppear より前のレイアウトの時点もある)
+    /// 引っ込まないまま次の表示が始まった時は、その表示の viewDidAppear より前のレイアウトの時点もあり、
+    /// appeared を送った表示が viewDidDisappear 無しのまま次の表示が始まった時は、その表示でもう一度送る)
     case appeared
     /// キーボードが出ている。出ている間、keyboardShownSignalInterval 秒ごとに送る。
     /// 引っ込んだ合図を本体アプリが取りこぼした時に、この合図が途絶えたことで読み取りを再開させるため
     case shown
-    /// キーボードが引っ込んだ (キーボードの viewDidDisappear か、appeared を送った後の viewDidAppear で view が画面に出ていないと分かった時点か、
-    /// appeared を送った表示が viewDidDisappear 無しのまま次の viewWillAppear が来た時点。どれも appeared を送った表示の時だけ)
+    /// キーボードが引っ込んだ (キーボードの viewDidDisappear か、appeared を送った後の viewDidAppear で view が画面に出ていないと分かった時点。
+    /// appeared を送った表示が viewDidDisappear 無しのまま次の表示が始まった時は、その表示の viewDidAppear の時点を含む。どれも appeared を送った後の時だけ)
     case disappeared
 
     /// この合図を送る Darwin notification の名前。本体アプリとキーボード拡張の bundle identifier の前に付く部分 (com.bannzai.poppo) で始め、

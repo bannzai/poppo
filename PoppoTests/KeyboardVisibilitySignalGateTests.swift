@@ -87,17 +87,39 @@ private func signals(moments: [(KeyboardViewLifecycleMoment, Bool)]) -> [Keyboar
 
 @Test func 出た合図を送った表示がviewDidDisappear無しで終わった後の次の表示でも出た合図を送る() {
     // simulator では起きていない並び (PR #121 のレビューの指摘): 出た表示の後に viewDidDisappear が来ないまま次の viewWillAppear が来る。
-    // 前の表示を次の viewWillAppear で閉じ、次の表示で出た合図を送り直す
+    // 前の表示の出た合図を取り消さずに、次の表示で画面に出ていると分かった最初の時点で出た合図を送り直す
     #expect(
         signals(moments: [
             (.willAppear, true), (.didAppear, true), (.tick, true),
             (.willAppear, true), (.layout, true), (.didAppear, true),
-        ]) == [.appeared, .shown, .disappeared, .appeared]
+        ]) == [.appeared, .shown, .appeared]
+    )
+}
+
+@Test func 出た合図を送った表示がviewDidDisappear無しで終わった後の次のviewWillAppearでは引っ込んだ合図を送らない() {
+    // simulator では起きていない並び (PR #121 のレビューの指摘): キーボードが出たまま viewWillAppear が来た時に引っ込んだ合図を送ると、
+    // 次の出た合図まで本体アプリがキーボードの映った画面を読む
+    #expect(
+        signals(moments: [
+            (.willAppear, true), (.didAppear, true), (.tick, true),
+            (.willAppear, true),
+        ]) == [.appeared, .shown]
+    )
+}
+
+@Test func 出た合図を送った表示がviewDidDisappear無しで終わった後の次の表示では2秒ごとの時点でも出た合図を送り直す() {
+    // simulator では起きていない並び: 次の表示の viewDidAppear より前のレイアウトが無く、最初に画面に出ていると分かるのが 2 秒ごとの時点の時
+    #expect(
+        signals(moments: [
+            (.willAppear, true), (.didAppear, true), (.tick, true),
+            (.willAppear, true), (.tick, true), (.tick, true),
+        ]) == [.appeared, .shown, .appeared, .shown]
     )
 }
 
 @Test func 出た合図を送った表示がviewDidDisappear無しで終わった後の次の表示が出なかった時は前の表示を閉じたまま何も送らない() {
-    // simulator では起きていない並び (PR #121 のレビューの指摘): 閉じないと、本体アプリは出ていないキーボードのために読み取りを止めたままになる
+    // simulator では起きていない並び (PR #121 のレビューの指摘): 次の表示の viewDidAppear で出ていないと分かった時点で引っ込んだ合図を送る。
+    // 送らないと、本体アプリは出ていないキーボードのために読み取りを止めたままになる
     #expect(
         signals(moments: [
             (.willAppear, true), (.didAppear, true), (.tick, true),
