@@ -117,7 +117,7 @@ struct ReadingHistoryView: View {
                 Menu {
                     ForEach(chatSections) { chatSection in
                         Button(role: .destructive) {
-                            changeReadingHistory { try deleteChatSection(sectionID: chatSection.id, directoryURL: $0) }
+                            changeReadingHistoryAndReload { try deleteChatSection(sectionID: chatSection.id, directoryURL: $0) }
                         } label: {
                             Text(verbatim: chatSection.name)
                         }
@@ -150,7 +150,7 @@ struct ReadingHistoryView: View {
         }
         .accessibilityIdentifier("reading_history_new_section_name")
         Button {
-            changeReadingHistory { _ = try addChatSection(id: UUID(), name: newChatSectionName, directoryURL: $0) }
+            changeReadingHistoryAndReload { _ = try addChatSection(id: UUID(), name: newChatSectionName, directoryURL: $0) }
         } label: {
             // ja: 作る
             Text("Create")
@@ -166,7 +166,7 @@ struct ReadingHistoryView: View {
     /// 全部消すかを確かめる表示の操作
     private var deleteAllConfirmationActions: some View {
         Button(role: .destructive) {
-            changeReadingHistory { try screenCaptureController.deleteAllReadingHistory(directoryURL: $0) }
+            changeReadingHistoryAndReload { try screenCaptureController.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: $0) }
         } label: {
             // ja: 全部消す
             Text("Delete all")
@@ -310,8 +310,8 @@ struct ReadingHistoryView: View {
     }
 
     /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を一覧の上に出す
-    private func changeReadingHistory(operation: (URL) throws -> Void) {
-        failedToChangeReadingHistory = !Poppo.changeReadingHistory(directoryURL: directoryURL, operation: operation)
+    private func changeReadingHistoryAndReload(operation: (URL) throws -> Void) {
+        failedToChangeReadingHistory = !changeReadingHistory(directoryURL: directoryURL, operation: operation)
         reloadReadingHistory()
     }
 }

@@ -2537,7 +2537,7 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     let deletedCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 1)
 
-    try controller.deleteAllReadingHistory(directoryURL: directoryURL)
+    try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
     reader.lines = otherChatLines
     clock.now = Date(timeIntervalSinceReferenceDate: 1007)
     await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
@@ -2566,7 +2566,7 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     )
     controller.start()
     source.onEvent?(.started)
-    reader.onTranslate = { try? controller.deleteAllReadingHistory(directoryURL: directoryURL) }
+    reader.onTranslate = { try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL) }
     // 時計を画面を受け取った時刻に進める: 今より後に読んだ時点は読み込む時に除かれ、時点を残していても空に見えるため
     clock.now = Date(timeIntervalSinceReferenceDate: 1001)
 
@@ -2595,7 +2595,7 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
         // 読み取りの途中に、別の発言の画面を受け取って見送らせてから、全部消す
         reader.lines = otherChatLines
         source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1002)) { skippedImage }
-        try? controller.deleteAllReadingHistory(directoryURL: directoryURL)
+        try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
     }
     clock.now = Date(timeIntervalSinceReferenceDate: 1001)
 
@@ -3153,7 +3153,8 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
 }
 
 /// 取り込みで、持っておいた画面 (前の時点の発言が少しだけ消えた画面) がある時に別のチャットへ移ったら、別のチャットに同じ発言があっても、
-/// 持っておいた画面を前のチャットの時点として先に残すこと (持っておいた画面にしか映らなかった前のチャットの訳を見返せなくしないため)
+/// 持っておいた画面を前のチャットの時点として先に残すこと (持っておいた画面にしか映らなかった前のチャットの訳を見返せなくしないため)。
+/// 持っておいた画面の発言はどれも前の時点か新しい画面にあり、別のチャットへ移ったことだけで先に残すことを確かめる
 @Test func screenReadingKeepsHeldReadingWhenChatChanges() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -3241,7 +3242,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
 
     // 無いディレクトリを消そうとして失敗させる
     #expect(throws: (any Error).self) {
-        try controller.deleteAllReadingHistory(directoryURL: directoryURL.appendingPathComponent("missing-\(UUID().uuidString)"))
+        try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL.appendingPathComponent("missing-\(UUID().uuidString)"))
     }
     reader.lines = otherChatLines
     clock.now = Date(timeIntervalSinceReferenceDate: 1004)
@@ -3286,4 +3287,39 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     clock.now = Date(timeIntervalSinceReferenceDate: 1007)
     await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.2))
     #expect(reader.recognitionCallCount == 2)
+}
+
+/// 取り込みで、同じチャットのまま持っておいた画面にしか映らなかった発言がある時に、新しい画面が前の時点と大きく変わったら、
+/// 持っておいた画面を先に時点として残すこと (持っておいた画面にしか映らなかった発言の訳を見返せなくしないため)。
+/// 別のチャットへ移った時の扱いは screenReadingKeepsHeldReadingWhenChatChanges が確かめる
+@Test func screenReadingKeepsHeldReadingWhenItsMessagesWouldBeLostInSameChat() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    // 同じチャットで、持っておいた画面にしか無かった発言 (At the station) が消えた画面
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["See you there", "Bring the book", "Thanks"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+
+    #expect(
+        Set(loadReadingMoments(directoryURL: directoryURL, now: clock.now).map { $0.messages.map(\.originalText) })
+            == [
+                ["Are you free today?", "Yes, after lunch", "Where should we meet?"],
+                ["Yes, after lunch", "Where should we meet?", "At the station"],
+                ["See you there", "Bring the book", "Thanks"],
+            ]
+    )
 }

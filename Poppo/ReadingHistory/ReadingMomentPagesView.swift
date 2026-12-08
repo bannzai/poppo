@@ -167,7 +167,7 @@ struct ReadingMomentPagesView: View {
                     selection: Binding(
                         get: { chatTargetLanguage(chat: chat).maximalIdentifier },
                         set: { targetLanguageIdentifier in
-                            changeReadingHistory {
+                            changeReadingHistoryAndReload {
                                 try changeChatTargetLanguage(chatID: chat.id, targetLanguageIdentifier: targetLanguageIdentifier, directoryURL: $0)
                             }
                         }
@@ -198,7 +198,7 @@ struct ReadingMomentPagesView: View {
                     selection: Binding(
                         get: { chat.chatPartnerRelationship },
                         set: { chatPartnerRelationship in
-                            changeReadingHistory {
+                            changeReadingHistoryAndReload {
                                 try changeChatPartnerRelationship(chatID: chat.id, chatPartnerRelationship: chatPartnerRelationship, directoryURL: $0)
                             }
                         }
@@ -233,7 +233,7 @@ struct ReadingMomentPagesView: View {
                 Picker(
                     selection: Binding(
                         get: { chat.sectionID },
-                        set: { sectionID in changeReadingHistory { try moveChat(chatID: chat.id, sectionID: sectionID, directoryURL: $0) } }
+                        set: { sectionID in changeReadingHistoryAndReload { try moveChat(chatID: chat.id, sectionID: sectionID, directoryURL: $0) } }
                     )
                 ) {
                     // ja: セクションに入れない
@@ -267,7 +267,7 @@ struct ReadingMomentPagesView: View {
         .accessibilityIdentifier("reading_moment_chat_title")
         Button {
             if let chat {
-                changeReadingHistory { try renameChat(chatID: chat.id, title: newChatTitle, directoryURL: $0) }
+                changeReadingHistoryAndReload { try renameChat(chatID: chat.id, title: newChatTitle, directoryURL: $0) }
             }
         } label: {
             // ja: 保存
@@ -309,7 +309,7 @@ struct ReadingMomentPagesView: View {
 
     /// 時点 (readingMomentID) のメモを memo にして保存する。前後の空白を除いて空になる時は、メモを外す
     private func saveMemo(readingMomentID: UUID, memo: String) {
-        changeReadingHistory { directoryURL in
+        changeReadingHistoryAndReload { directoryURL in
             try updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
                 var updatedReadingMoment = readingMoment
                 updatedReadingMoment.memo = savedMemo(enteredMemo: memo)
@@ -319,8 +319,8 @@ struct ReadingMomentPagesView: View {
     }
 
     /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を画面の下に出す
-    private func changeReadingHistory(operation: (URL) throws -> Void) {
-        failedToChangeReadingHistory = !Poppo.changeReadingHistory(directoryURL: directoryURL, operation: operation)
+    private func changeReadingHistoryAndReload(operation: (URL) throws -> Void) {
+        failedToChangeReadingHistory = !changeReadingHistory(directoryURL: directoryURL, operation: operation)
         reloadReadingMoments()
     }
 }

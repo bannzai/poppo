@@ -370,7 +370,7 @@ struct ChatReadingView: View {
                     Picker(
                         selection: Binding(
                             get: { chatTargetLanguage.maximalIdentifier },
-                            set: { changeTargetLanguage(targetLanguageIdentifier: $0) }
+                            set: { selectTargetLanguage(targetLanguageIdentifier: $0) }
                         )
                     ) {
                         ForEach(
@@ -393,7 +393,7 @@ struct ChatReadingView: View {
                     Picker(
                         selection: Binding(
                             get: { chatPartnerRelationship },
-                            set: { changeChatPartnerRelationship(chatPartnerRelationship: $0) }
+                            set: { selectChatPartnerRelationship(chatPartnerRelationship: $0) }
                         )
                     ) {
                         chatPartnerRelationshipText(chatPartnerRelationship: nil)
@@ -515,7 +515,7 @@ struct ChatReadingView: View {
     /// 利用者が選び直した訳す先の言語 (targetLanguageIdentifier。Locale.Language の maximalIdentifier) を保存する。この画面のチャットがある時は
     /// チャットの言語を書き換え (アプリ全体の選択は変えない)、無い時はアプリ全体の言語を書き換える。
     /// チャットの言語を書き換えられなかった時は、選択を変えずに今の言語のまま読む
-    private func changeTargetLanguage(targetLanguageIdentifier: String) {
+    private func selectTargetLanguage(targetLanguageIdentifier: String) {
         guard let chat else {
             savedTargetLanguageIdentifier = targetLanguageIdentifier
             return
@@ -526,12 +526,12 @@ struct ChatReadingView: View {
     /// 利用者が選び直した相手との関係 (chatPartnerRelationship。nil は未選択) を保存する。この画面のチャットがある時は
     /// チャットの関係を書き換え (アプリ全体の選択は変えない)、無い時はアプリ全体の関係を書き換える。
     /// チャットの関係を書き換えられなかった時は、選択を変えずに今の関係のまま読む
-    private func changeChatPartnerRelationship(chatPartnerRelationship: ChatPartnerRelationship?) {
+    private func selectChatPartnerRelationship(chatPartnerRelationship: ChatPartnerRelationship?) {
         guard let chat else {
             appChatPartnerRelationship = chatPartnerRelationship
             return
         }
-        changeChats { try Poppo.changeChatPartnerRelationship(chatID: chat.id, chatPartnerRelationship: chatPartnerRelationship, directoryURL: $0) }
+        changeChats { try changeChatPartnerRelationship(chatID: chat.id, chatPartnerRelationship: chatPartnerRelationship, directoryURL: $0) }
     }
 
     /// 履歴のチャットに operation を行ってから、chats を読み直す。履歴の場所を作れない・operation が失敗した時は何もしない

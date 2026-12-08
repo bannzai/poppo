@@ -69,7 +69,7 @@ struct DebugMenuView: View {
 
     /// 読み取った時点の履歴に operation を行い、失敗した時はエラーの説明を readingHistoryError に入れて、時点の数を読み直す。
     /// operation は終わるまで待つ (見本を入れる操作は動画を書き終えるまで非同期に待つため)
-    private func changeReadingHistory(operation: @escaping @MainActor (URL) async throws -> Void) {
+    private func changeReadingHistoryAndReloadCount(operation: @escaping @MainActor (URL) async throws -> Void) {
         guard let directoryURL = readingHistoryDirectoryURL() else {
             readingHistoryError = "Application Support に履歴の場所を作れない"
             return
@@ -433,13 +433,13 @@ struct DebugMenuView: View {
                     .accessibilityIdentifier("debug_open_sample_chat_screen_\(index + 1)")
                 }
                 Button {
-                    changeReadingHistory { try await addDebugReadingHistorySamples(now: Date(), directoryURL: $0) }
+                    changeReadingHistoryAndReloadCount { try await addDebugReadingHistorySamples(now: Date(), directoryURL: $0) }
                 } label: {
                     Text(verbatim: "読み取った時点の見本を入れる (複数のチャット・何日も前の時点・セクション)")
                 }
                 .accessibilityIdentifier("debug_add_reading_history_samples")
                 Button(role: .destructive) {
-                    changeReadingHistory { try screenCaptureController.deleteAllReadingHistory(directoryURL: $0) }
+                    changeReadingHistoryAndReloadCount { try screenCaptureController.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: $0) }
                 } label: {
                     Text(verbatim: "読み取った時点の履歴をすべて消す")
                 }

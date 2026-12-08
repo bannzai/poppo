@@ -59,7 +59,7 @@ final class ScreenCaptureController {
     /// 今の取り込みで読んだが、まだ時点として残していない画面 (captureReadingMomentAction が hold を返した画面)。無い時は nil。
     /// 取り込みが終わった時に、新しい時点として残す (最後に読んだ画面を見返せるようにするため)
     private var heldCaptureReading: CaptureReading?
-    /// 利用者が履歴を全部消した回数 (deleteAllReadingHistory(directoryURL:))。
+    /// 利用者が履歴を全部消した回数 (discardCaptureStateAndDeleteAllReadingHistory(directoryURL:))。
     /// 消す前に始めた画面の読み取りが消した後に終わった時に、その画面を時点として残さないために、読み取りを始めた時の回数と比べる
     private var readingHistoryDeletionCount = 0
     /// 今の時刻を返す処理
@@ -234,13 +234,13 @@ final class ScreenCaptureController {
         source?.stop()
     }
 
-    /// 利用者の「全部消す」。directoryURL の記録とファイルをすべて消し (deleteAllReadingHistory(directoryURL:) の関数)、
+    /// 利用者の「全部消す」。directoryURL の記録とファイルをすべて消し (全体の関数の deleteAllReadingHistory(directoryURL:))、
     /// 今の取り込みで覚えている時点と持っておいた画面と、読まずに見送っている映像を捨て、書いている動画をやめてファイルを消す
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始める。
     /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
-    func deleteAllReadingHistory(directoryURL: URL) throws {
+    func discardCaptureStateAndDeleteAllReadingHistory(directoryURL: URL) throws {
         readingHistoryDeletionCount += 1
         skippedFrame = nil
         heldCaptureReading = nil
@@ -260,7 +260,7 @@ final class ScreenCaptureController {
                 }
             }
         }
-        try Poppo.deleteAllReadingHistory(directoryURL: directoryURL)
+        try deleteAllReadingHistory(directoryURL: directoryURL)
     }
 
     /// 取り込みの実体が知らせた出来事で、状態と診断の記録を移す
