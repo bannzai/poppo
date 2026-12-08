@@ -2936,22 +2936,40 @@ private func titledChatLines(chatTitle: String) -> [RecognizedTextLine] {
     [RecognizedTextLine(text: chatTitle, boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] + chatLines
 }
 
-/// 履歴の場所 (directoryURL) に、画面から読んだ名前が titleReadFromScreen のチャットを、言語 (targetLanguageIdentifier) と関係 (chatPartnerRelationship) を
-/// 選んだ状態で置く
-private func saveChat(titleReadFromScreen: String, targetLanguageIdentifier: String?, chatPartnerRelationship: ChatPartnerRelationship?, directoryURL: URL) throws {
-    try saveReadingHistoryFile(
-        value: [
-            Chat(
+/// 履歴の場所 (directoryURL) に、画面から読んだ名前が titleReadFromScreen のチャットを、言語 (targetLanguageIdentifier。nil は選んでいない) と
+/// 関係 (chatPartnerRelationship) を選んだ状態で置く。アプリと同じく、そのチャットの読み取った時点を 1 つ足して作る
+/// (取り込みを始めた時に、時点の無いチャットは消えるため。removeExpiredReadingHistory)
+private func saveChat(
+    titleReadFromScreen: String,
+    targetLanguageIdentifier: String?,
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    readAt: Date,
+    directoryURL: URL
+) throws {
+    let chatID = try #require(
+        try upsertReadingMoment(
+            readingMoment: ReadingMoment(
                 id: UUID(),
-                title: titleReadFromScreen,
-                titleReadFromScreen: titleReadFromScreen,
-                sectionID: nil,
-                targetLanguageIdentifier: targetLanguageIdentifier,
-                chatPartnerRelationship: chatPartnerRelationship
-            )
-        ],
-        fileURL: chatsFileURL(directoryURL: directoryURL)
+                readAt: readAt,
+                chatTitleReadFromScreen: titleReadFromScreen,
+                speakerNames: [],
+                targetLanguageIdentifier: nil,
+                messages: [TranslatedMessage(originalText: "Hello", translatedText: "訳: Hello")],
+                replySuggestions: [],
+                screenImage: nil,
+                recordingPosition: nil,
+                chatID: nil,
+                memo: nil
+            ),
+            screenImageFileImage: nil,
+            now: readAt,
+            directoryURL: directoryURL
+        ).chatID
     )
+    if let targetLanguageIdentifier {
+        try changeChatTargetLanguage(chatID: chatID, targetLanguageIdentifier: targetLanguageIdentifier, directoryURL: directoryURL)
+    }
+    try changeChatPartnerRelationship(chatID: chatID, chatPartnerRelationship: chatPartnerRelationship, directoryURL: directoryURL)
 }
 
 /// 取り込みで読んだ画面のチャットに言語と関係を選んである時は、アプリ全体の選択ではなくチャットの言語で訳し、チャットの関係で返信案を作り、
@@ -2963,7 +2981,9 @@ private func saveChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
     reader.chatPartnerRelationship = .friendOrFamily
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let directoryURL = try makeReadingHistoryDirectoryURL()
-    try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, directoryURL: directoryURL)
+    try saveChat(
+        titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, readAt: clock.now, directoryURL: directoryURL
+    )
     let controller = makeScreenReadingController(
         source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
     )
@@ -2977,7 +2997,7 @@ private func saveChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
 
     #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
     #expect(reader.replyChatPartnerRelationships == [.coworker])
-    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).map(\.targetLanguageIdentifier) == ["de-Latn-DE"])
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).first?.targetLanguageIdentifier == "de-Latn-DE")
 }
 
 /// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、選び直したもので読み直すこと
@@ -2988,7 +3008,7 @@ private func saveChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
     reader.lines = titledChatLines(chatTitle: "Harbor Books")
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let directoryURL = try makeReadingHistoryDirectoryURL()
-    try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil, readAt: clock.now, directoryURL: directoryURL)
     let controller = makeScreenReadingController(
         source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
     )
