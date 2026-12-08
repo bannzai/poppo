@@ -11,7 +11,7 @@ nonisolated let readingHistoryRetentionInterval: TimeInterval = 14 * 24 * 60 * 6
 /// 読み取った時点・チャット・セクション・取り込みの動画の記録と、画面の画像・動画のファイルを置くディレクトリの場所を返す。
 /// 本体アプリの Application Support の中で、キーボードと共有する場所 (App Group) には置かない。
 /// ディレクトリを作り、端末のバックアップから外す。足す前に読み取りの記録を置いていたファイル (Application Support の screenshot-reading-choices.json) があれば、
-/// 読み取った時点の記録としてディレクトリへ移す。場所を作れない時と、バックアップから外せない時は nil を返す (残さない)
+/// 読み取った時点の記録としてディレクトリへ移す (読み取った時点の記録が既にある時は消す。migrateLegacyScreenshotReadingChoicesFile)。場所を作れない時と、バックアップから外せない時は nil を返す (残さない)
 func readingHistoryDirectoryURL() -> URL? {
     guard
         let applicationSupportURL = try? FileManager.default.url(

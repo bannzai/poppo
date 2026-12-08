@@ -3,7 +3,7 @@ import SwiftUI
 /// 読み取った時点の一覧。本体アプリの最初の画面の中身で、チャットを利用者が作ったセクションごとに分けて並べ、
 /// 名前を読めなかった時点はその後に時点ごとに並べる。行を開くと会話の画面 (ReadingMomentPagesView) に進む。
 /// 検索欄に文字を入れると、当たる時点を新しい順に並べる。右上のメニューからセクションを作る・消すことと、履歴を全部消すことができる。
-/// 開いた時と前面に戻った時に、残す期間を過ぎた記録を消してから読み直す
+/// 開いた時と前面に戻った時に、残す期間を過ぎた記録を消してから読み直す。開いている間に取り込みが時点を保存した時は、消さずに読み直す
 struct ReadingHistoryView: View {
     /// 本体アプリが前面にいるか。前面に戻った時に、期間を過ぎた記録を消して読み直すために見る
     @Environment(\.scenePhase) private var scenePhase
@@ -77,7 +77,7 @@ struct ReadingHistoryView: View {
                 }
             }
             .onChange(of: screenCaptureController.readingHistoryRevision) {
-                reloadReadingHistory()
+                loadReadingHistory()
             }
     }
 
@@ -295,6 +295,15 @@ struct ReadingHistoryView: View {
         }
         // 消せない時も、残す期間の中の時点だけを読み出すため (loadReadingMoments)、一覧には期間を過ぎた時点を出さない。次に開いた時に消し直す
         try? removeExpiredReadingHistory(now: Date(), directoryURL: directoryURL)
+        loadReadingHistory()
+    }
+
+    /// 時点・チャット・セクションを読み直す (残す期間を過ぎた記録は消さない。消すのは reloadReadingHistory)。
+    /// 取り込みが時点を保存するたびに呼ばれるため、そのたびに記録のファイルを書き直さない
+    private func loadReadingHistory() {
+        guard let directoryURL else {
+            return
+        }
         readingMoments = loadReadingMoments(directoryURL: directoryURL, now: Date())
         chats = loadChats(directoryURL: directoryURL)
         chatSections = loadChatSections(directoryURL: directoryURL)

@@ -114,9 +114,9 @@ final class ScreenCaptureController {
     /// 今の取り込みで、最後に画面を画像にした時に、読み取りの方法として選ばれていた方法。まだ画像にしていない時は nil。
     /// lastScreenFingerprint と同時に書き換える
     private var lastScreenChatReadingMethod: ChatReadingMethod?
-    /// 今の取り込みで、最後に画面を画像にした時の、履歴のチャットの記録のファイルを最後に書き換えた時刻 (chatsFileModifiedAt)。
-    /// まだ画像にしていない時と、ファイルが無い時は nil。lastScreenFingerprint と同時に書き換える
-    private var lastScreenChatsModifiedAt: Date?
+    /// 今の取り込みで、最後に画面を画像にした時の、履歴のチャット (savedChats)。
+    /// まだ画像にしていない時と、履歴を残せない時は nil。lastScreenFingerprint と同時に書き換える
+    private var lastScreenChats: [Chat]?
     /// 今の取り込みで、最後に翻訳を試した発言 (原文・発言した人の名前・利用者自身の発言か)。成功したか失敗したかを問わない。まだ試していない時は nil
     private var lastTriedMessages: [ExtractedMessage]?
     /// 今の取り込みで、最後に翻訳を試した画面から読んだチャットの名前。名前を読めなかった時と、まだ試していない時は nil。
@@ -369,7 +369,7 @@ final class ScreenCaptureController {
         lastScreenFingerprint = nil
         lastChatReadingSelection = nil
         lastScreenChatReadingMethod = nil
-        lastScreenChatsModifiedAt = nil
+        lastScreenChats = nil
         lastTriedMessages = nil
         lastTriedChatTitle = nil
         lastTriedReadingSelection = nil
@@ -472,11 +472,11 @@ final class ScreenCaptureController {
         // (読み取りの途中で開発者メニューから選び直されても、この読み取りには効かせない)
         let readingSelection = ChatReadingSelection(translationMethod: selectedTranslationMethod(), replyModel: selectedReplyModel())
         let chatReadingMethod = selectedChatReadingMethod()
-        let chatsModifiedAt = chatsFileModifiedAt()
+        let chats = savedChats()
         // 画素の並びを作れなかった画面 (nil) は、変わったかを比べられないため読む。
-        // 画面が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後と、チャットの記録を書き換えた後
+        // 画面が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後と、チャットが変わった後
         // (チャットの言語か関係を選び直した時を含む) は読む (選び直したもので読み直すため)
-        if let fingerprint, fingerprint == lastScreenFingerprint, chatsModifiedAt == lastScreenChatsModifiedAt,
+        if let fingerprint, fingerprint == lastScreenFingerprint, chats == lastScreenChats,
             isSameReadingChoice(
                 readingSelection: readingSelection,
                 chatReadingMethod: chatReadingMethod,
@@ -489,7 +489,7 @@ final class ScreenCaptureController {
         lastScreenFingerprint = fingerprint
         lastChatReadingSelection = readingSelection
         lastScreenChatReadingMethod = chatReadingMethod
-        lastScreenChatsModifiedAt = chatsModifiedAt
+        lastScreenChats = chats
         // 訳文の控えは Translation で訳す読み取りでだけ使う。ほかの方法で読んだ後は、Translation に戻しても前の訳文を使い回さない
         // (方法を変えた後は訳し直す。https://github.com/bannzai/poppo/issues/126 )
         if chatReadingMethod != .textRecognition || readingSelection.translationMethod != .translationFramework {
@@ -538,7 +538,7 @@ final class ScreenCaptureController {
                 lastScreenFingerprint = nil
                 lastChatReadingSelection = nil
                 lastScreenChatReadingMethod = nil
-                lastScreenChatsModifiedAt = nil
+                lastScreenChats = nil
             }
             recordReading(captureCount: captureCount) {
                 $0.recognition.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
@@ -790,7 +790,7 @@ final class ScreenCaptureController {
                 lastScreenFingerprint = nil
                 lastChatReadingSelection = nil
                 lastScreenChatReadingMethod = nil
-                lastScreenChatsModifiedAt = nil
+                lastScreenChats = nil
             }
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
@@ -923,12 +923,11 @@ final class ScreenCaptureController {
         )
     }
 
-    /// 履歴のチャットの記録のファイルを最後に書き換えた時刻。履歴を残せない時と、ファイルが無い時は nil。
-    /// 同じ画面を読み直すかを決めるのに使う (チャットの言語と関係は、読んだ画面のチャット名が分かるまで決められないため、記録が変わったかで見る)
-    private func chatsFileModifiedAt() -> Date? {
-        readingHistoryDirectoryURL.flatMap {
-            try? FileManager.default.attributesOfItem(atPath: chatsFileURL(directoryURL: $0).path)[.modificationDate] as? Date
-        }
+    /// 履歴のチャット。履歴を残せない時は nil。同じ画面を読み直すかを決めるのに使う
+    /// (チャットの言語と関係は、読んだ画面のチャット名が分かるまで決められないため、チャットが変わったかで見る。
+    /// 書き換えた時刻で見ないのは、残す期間を過ぎた記録を消す処理が、チャットを変えなくてもファイルを書き直すため)
+    private func savedChats() -> [Chat]? {
+        readingHistoryDirectoryURL.map { loadChats(directoryURL: $0) }
     }
 
     /// 取り込み中に画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に書く。動画を残さない時は何もしない
