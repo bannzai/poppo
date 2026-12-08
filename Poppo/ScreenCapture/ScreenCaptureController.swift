@@ -113,6 +113,9 @@ final class ScreenCaptureController {
     private var lastScreenChatReadingMethod: ChatReadingMethod?
     /// 今の取り込みで、最後に翻訳を試した発言 (原文・発言した人の名前・利用者自身の発言か)。成功したか失敗したかを問わない。まだ試していない時は nil
     private var lastTriedMessages: [ExtractedMessage]?
+    /// 今の取り込みで、最後に翻訳を試した画面から読んだチャットの名前。名前を読めなかった時と、まだ試していない時は nil。
+    /// lastTriedMessages と同時に書き換える
+    private var lastTriedChatTitle: String?
     /// 今の取り込みで、最後に翻訳を試した時に選ばれていた、翻訳を作る方法と返信案を作るモデル。まだ試していない時は nil。
     /// lastTriedMessages と同時に書き換える
     private var lastTriedReadingSelection: ChatReadingSelection?
@@ -226,12 +229,13 @@ final class ScreenCaptureController {
     }
 
     /// 利用者の「全部消す」。directoryURL の記録とファイルをすべて消し (deleteAllReadingHistory(directoryURL:) の関数)、
-    /// 今の取り込みで覚えている時点と持っておいた画面を捨て、書いている動画をやめてファイルを消す
+    /// 今の取り込みで覚えている時点と持っておいた画面と、読まずに見送っている映像を捨て、書いている動画をやめてファイルを消す
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始める。
     /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
     func deleteAllReadingHistory(directoryURL: URL) throws {
         readingHistoryDeletionCount += 1
+        skippedFrame = nil
         heldCaptureReading = nil
         lastCaptureReadingMoment = nil
         captureVideoRecorder?.cancel()
@@ -357,6 +361,7 @@ final class ScreenCaptureController {
         lastChatReadingSelection = nil
         lastScreenChatReadingMethod = nil
         lastTriedMessages = nil
+        lastTriedChatTitle = nil
         lastTriedReadingSelection = nil
         lastTriedChatReadingMethod = nil
         lastTriedTargetLanguage = nil
@@ -558,9 +563,10 @@ final class ScreenCaptureController {
             appChatPartnerRelationship: selectedChatPartnerRelationship()
         )
         // 発言が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法・訳す先の言語・相手との関係のどれかを選び直した後は読み直す
-        // (選び直したもので読み直すため)
+        // (選び直したもので読み直すため)。チャットの名前が変わった時も読み直す (同じ発言が映った別のチャットの時点を残すため)
         guard
             extractedMessages != lastTriedMessages
+                || chatTitle != lastTriedChatTitle
                 || targetLanguage != lastTriedTargetLanguage
                 || chatPartnerRelationship != lastTriedChatPartnerRelationship
                 || !isSameReadingChoice(
@@ -578,6 +584,7 @@ final class ScreenCaptureController {
         }
         // 翻訳に失敗した発言も「試した」として覚える。同じ画面が映っている間、失敗する翻訳を 2 秒ごとに繰り返さないため
         lastTriedMessages = extractedMessages
+        lastTriedChatTitle = chatTitle
         lastTriedReadingSelection = readingSelection
         lastTriedChatReadingMethod = chatReadingMethod
         lastTriedTargetLanguage = targetLanguage

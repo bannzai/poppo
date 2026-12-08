@@ -410,6 +410,9 @@ struct ChatReadingView: View {
                 Spacer(minLength: 0)
             }
             .pickerStyle(.menu)
+            // 文字を読み終えるまでは、選び直した言語と関係を書くチャットが分からないため選ばせない
+            // (読み終えてチャットが分かると、アプリ全体に書いた選択ではなくチャットの選択で読むため、選んだものが使われない)
+            .disabled(recognizedLines == nil)
             .padding(.horizontal)
             .padding(.vertical, 8)
             .background(.poppoSurface)
