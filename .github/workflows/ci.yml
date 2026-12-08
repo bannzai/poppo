@@ -71,7 +71,11 @@ jobs:
     # iOS 27 の SDK と simulator が入っている GitHub-hosted runner は xcode-27 だけ
     # (macos-latest / macos-26 の Xcode は 26 系。https://github.com/actions/runner-images の images/macos/xcode-27-arm64-Readme.md)
     runs-on: xcode-27
-    timeout-minutes: 30
+    # ビルドの遅い runner でも 10 分以上の余裕を残す値 (2026-12-08 の実測)。
+    # https://github.com/bannzai/poppo/actions/runs/47976847410 はビルドが遅く (テストの実行の開始まで約 15 分。速い runner では約 7 分)、
+    # 30 分で取り消された時点で、同じ head の https://github.com/bannzai/poppo/actions/runs/47981106769 が残り約 2 分で終えた所まで進んでいたため、job は約 32 分かかる。
+    # テスト 637 件の https://github.com/bannzai/poppo/actions/runs/47998152779 はテストの実行が 623 件の時より約 80 秒延びたため、約 34 分 + 10 分で 45 分にする
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
