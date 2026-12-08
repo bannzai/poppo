@@ -39,6 +39,9 @@ struct KeyboardVisibilitySignalGate: Equatable {
     mutating func signal(moment: KeyboardViewLifecycleMoment, isOnScreen: Bool) -> KeyboardVisibilityEvent? {
         switch moment {
         case .willAppear:
+            // 前の表示が viewDidDisappear 無しで終わった時も、この表示で出た合図を送り直す
+            // (送り済みのまま残すと、この表示の最初の合図が keyboardShownSignalInterval 秒後の shown になり、その間本体アプリが画面を読むため)
+            hasSentAppeared = false
             return nil
         case .didAppear:
             hasPassedDidAppear = true

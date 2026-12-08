@@ -84,3 +84,13 @@ private func signals(moments: [(KeyboardViewLifecycleMoment, Bool)]) -> [Keyboar
         ]) == [.appeared, .disappeared, .appeared]
     )
 }
+
+@Test func 出た合図を送った表示がviewDidDisappear無しで終わった後の次の表示でも出た合図を送る() {
+    // simulator では起きていない並び (PR #121 のレビューの指摘): 出た表示の後に viewDidDisappear が来ないまま次の viewWillAppear が来る
+    #expect(
+        signals(moments: [
+            (.willAppear, true), (.didAppear, true), (.tick, true),
+            (.willAppear, true), (.layout, true), (.didAppear, true),
+        ]) == [.appeared, .shown, .appeared]
+    )
+}
