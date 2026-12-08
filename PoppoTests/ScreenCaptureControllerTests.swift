@@ -60,15 +60,16 @@ func makeScreenCaptureController(
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
         recognizeTextLines: { _ in [] },
-        translateTexts: { $0 },
+        translateTexts: { texts, _ in texts },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _ in [] },
+        generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
 }
@@ -87,15 +88,16 @@ func makeScreenCaptureController(
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
         recognizeTextLines: { _ in [] },
-        translateTexts: { $0 },
+        translateTexts: { texts, _ in texts },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _ in [] },
+        generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
 
@@ -830,15 +832,16 @@ func makeScreenCaptureController(
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
         recognizeTextLines: { _ in [] },
-        translateTexts: { $0 },
+        translateTexts: { texts, _ in texts },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _ in [] },
+        generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
 

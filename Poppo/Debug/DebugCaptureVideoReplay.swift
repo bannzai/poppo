@@ -236,7 +236,7 @@ func replayCaptureVideo(
             recorder.readingFrameSeconds.append((source.lastImageFrameDate ?? clock.now).timeIntervalSince(startedAt))
             return try await recognizeTextLines(image: image)
         },
-        translateTexts: { texts in
+        translateTexts: { texts, _ in
             guard texts != recorder.replyTextsWaitingForMeanings else {
                 recorder.replyTextsWaitingForMeanings = nil
                 // 正解の返信案に無い文は、偽物の返信案 (generateReplyTexts) が正解の返信案だけを返すため来ない。来た時も、発言の翻訳として数えず読み取りを続けるため、原文をそのまま意味として返す
@@ -251,7 +251,7 @@ func replayCaptureVideo(
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
         // 返信案は、発言の訳文がそろった後に、画面のすべての発言を受けて作られるため、ここで読み取りごとの発言を控える
-        generateReplyTexts: { messages, _ in
+        generateReplyTexts: { messages, _, _ in
             recorder.translatedReadingMessages.append(messages)
             recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
             recorder.replyTextsWaitingForMeanings = debugChatScreenReplySuggestions.map(\.text)
@@ -260,10 +260,12 @@ func replayCaptureVideo(
         // 翻訳に渡す原文を偽物の Translation (translateTexts) で集めるため、翻訳を作る方法は Translation にする
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in throw CocoaError(.featureUnsupported) },
+        // 返信案は偽物 (generateReplyTexts) が関係に関わらず正解の返信案を返すため、関係は使わない
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { await clock.wait(seconds: $0) }
     )
     /// 今の controller と控えから、録画を流した結果を作って返す

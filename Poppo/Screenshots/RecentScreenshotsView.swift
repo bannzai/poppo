@@ -405,7 +405,14 @@ struct ScreenshotGridCell: View {
                         ChatReadingView(
                             screenshot: screenshot,
                             recognizeTextLines: { try await recognizeTextLines(screenshot: screenshot) },
-                            readChatContent: { try await readChat(lines: $0, loadImage: { try await screenshotImage(screenshot: screenshot) }) },
+                            readChatContent: {
+                                try await readChat(
+                                    lines: $0,
+                                    targetLanguage: $1,
+                                    chatPartnerRelationship: $2,
+                                    loadImage: { try await screenshotImage(screenshot: screenshot) }
+                                )
+                            },
                             // 写真ライブラリの元の画像を指すだけにし、写しを本体アプリの中に置かない
                             screenImage: .photoLibraryAsset(localIdentifier: screenshot.localIdentifier),
                             loadScreenImageFileImage: nil

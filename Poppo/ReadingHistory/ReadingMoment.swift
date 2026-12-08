@@ -12,10 +12,10 @@ nonisolated struct ReadingMoment: Codable, Equatable, Identifiable, Sendable {
     let chatTitleReadFromScreen: String?
     /// 発言の見出し行から読んだままの、発言した人の名前
     let speakerNames: [String]
-    /// この読み取りで選ばれていた訳す先の言語。端末の言語へ訳す時は nil
-    var targetLanguageIdentifier: String?
-    /// この読み取りで選ばれていた相手との関係。未選択の時は nil
-    var chatPartnerRelationship: ChatPartnerRelationship?
+    /// messages の訳文を作った訳す先の言語 (Locale.Language の maximalIdentifier)。訳文の無い時点 (読み終える前・読めなかった時点) は nil。
+    /// 発言を足す前に保存した記録 (ScreenshotReadingChoice) は、その時に選ばれていた言語 (端末の言語の時は nil) を持つ。
+    /// 訳す先の言語の選択はチャット (Chat) が持ち、この値は作った時の記録だけで、次の読み取りの選択には使わない
+    let targetLanguageIdentifier: String?
     /// その時に画面から読んだ発言と翻訳。画面の上から下の順。足す前に保存した記録は空
     let messages: [TranslatedMessage]
     /// その時に作った返信案。作れなかった時は空
@@ -29,9 +29,6 @@ nonisolated struct ReadingMoment: Codable, Equatable, Identifiable, Sendable {
     var chatID: UUID?
     /// 利用者がこの時点に付けたメモ。付けていない時は nil
     var memo: String?
-    /// 取り込みで読んだ時点か。スクリーンショット・動画の場面から読んだ時点は false。
-    /// 取り込みの時点は言語と関係を選ばずに残すため、スクリーンショットから読む時の既定の手がかりにしない (addScreenshotReadingMoment)
-    let isReadByScreenCapture: Bool
 }
 
 nonisolated extension ReadingMoment {
@@ -44,15 +41,12 @@ nonisolated extension ReadingMoment {
         chatTitleReadFromScreen = try container.decodeIfPresent(String.self, forKey: .chatTitleReadFromScreen)
         speakerNames = try container.decode([String].self, forKey: .speakerNames)
         targetLanguageIdentifier = try container.decodeIfPresent(String.self, forKey: .targetLanguageIdentifier)
-        chatPartnerRelationship = try container.decodeIfPresent(ChatPartnerRelationship.self, forKey: .chatPartnerRelationship)
         messages = try container.decodeIfPresent([TranslatedMessage].self, forKey: .messages) ?? []
         replySuggestions = try container.decodeIfPresent([ReplySuggestion].self, forKey: .replySuggestions) ?? []
         screenImage = try container.decodeIfPresent(ScreenImage.self, forKey: .screenImage)
         recordingPosition = try container.decodeIfPresent(RecordingPosition.self, forKey: .recordingPosition)
         chatID = try container.decodeIfPresent(UUID.self, forKey: .chatID)
         memo = try container.decodeIfPresent(String.self, forKey: .memo)
-        // 取り込みで時点を残すより前の記録 (ScreenshotReadingChoice) はこのキーを持たず、どれもスクリーンショットから読んだもののため
-        isReadByScreenCapture = try container.decodeIfPresent(Bool.self, forKey: .isReadByScreenCapture) ?? false
     }
 }
 
@@ -88,6 +82,14 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     let titleReadFromScreen: String
     /// 一覧のどのセクションに置くか (ChatSection の id)。置いていない時は nil で、一覧の先頭に並べる
     var sectionID: UUID?
+    /// このチャットの発言を訳す先の言語 (Locale.Language の maximalIdentifier)。このチャットで選んでいない時は nil で、
+    /// アプリ全体で選んでいる言語で訳す (readingTargetLanguage(chatTitleReadFromScreen:chats:appTargetLanguage:))。
+    // nil: 足す前に保存したチャットと、新しく足したチャットの既定。Codable が作る読み込みはキーの無い Optional を nil にし、memberwise initializer で省けるよう var にする
+    var targetLanguageIdentifier: String? = nil
+    /// このチャットの相手との関係。返信案の口調にだけ使う。未選択の時は nil
+    /// (アプリ全体で選んでいる関係は使わない。readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。
+    // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
+    var chatPartnerRelationship: ChatPartnerRelationship? = nil
 }
 
 /// 一覧のセクション。利用者が自由に作って、チャットを分ける (「Slack」「仕事」など)
@@ -164,166 +166,89 @@ nonisolated func comparableClueText(text: String) -> String {
     String(text.lowercased().filter { $0.isLetter || $0.isNumber })
 }
 
-/// 新しく読んだ画面の手がかり (chatTitleReadFromScreen と speakerNames) に最も似ている過去の読み取った時点を pastReadingMoments から返す。
-/// 似ているとするのは次の時: 両方でチャットの名前を読めた時はその名前が同じ。どちらかで名前を読めなかった時は、発言した人の名前の半分以上が同じ。
-/// 似ている時点が複数ある時は、チャットの名前が同じものの中で新しいものを返す。チャットの名前が同じものが無い時は、
-/// 発言した人の名前で似ているものの中で新しいものを返す。
-/// 似ているものどうしで重なりの大きさを比べないのは、同じ相手で利用者が最後に選んだ選択を既定にするため
-/// (選び直した時に書き換わるのはその読み取りの時点だけで、同じ相手の古い時点は前の選択のまま残る)。
-/// 似ている時点が無い時は nil
-nonisolated func mostSimilarReadingMoment(
-    chatTitleReadFromScreen: String?,
-    speakerNames: [String],
-    pastReadingMoments: [ReadingMoment]
-) -> ReadingMoment? {
-    pastReadingMoments
-        .compactMap { pastReadingMoment in
-            clueSimilarity(
-                chatTitles: (chatTitleReadFromScreen, pastReadingMoment.chatTitleReadFromScreen),
-                speakerNames: (speakerNames, pastReadingMoment.speakerNames)
-            ).map { (pastReadingMoment: pastReadingMoment, similarity: $0) }
-        }
-        .max { ($0.similarity, $0.pastReadingMoment.readAt) < ($1.similarity, $1.pastReadingMoment.readAt) }?
-        .pastReadingMoment
-}
-
-/// 2 つの読み取りの手がかりが似ているかと、その強さを返す。似ていない時は nil。
-/// チャットの名前が同じ時は 2、発言した人の名前だけで似ている時は 1 (名前が同じ時点を先に選び、同じ強さどうしは新しさで選ぶため)
-private nonisolated func clueSimilarity(chatTitles: (String?, String?), speakerNames: ([String], [String])) -> Int? {
-    switch (chatTitles.0.map { comparableClueText(text: $0) }, chatTitles.1.map { comparableClueText(text: $0) }) {
-    case (let newTitle?, let pastTitle?):
-        // 両方で名前を読めた時は名前で決める: 同じ人がいる別のチャンネルは別のチャットのため
-        return newTitle == pastTitle ? 2 : nil
-    default:
-        // 0.5: 片方だけに出ている人より、両方に出ている人の方が多い時に同じ相手とみなす。
-        // 1 人だけが重なる別の会話 (自分の名前だけが同じ等) を同じ相手にしないため
-        return speakerNamesOverlap(speakerNames: speakerNames) >= 0.5 ? 1 : nil
-    }
-}
-
-/// 2 つの読み取りの、発言した人の名前の重なり (両方にいる人の数 ÷ どちらかにいる人の数)。どちらも名前が無い時は 0
-private nonisolated func speakerNamesOverlap(speakerNames: ([String], [String])) -> Double {
-    let newNames = Set(speakerNames.0.map { comparableClueText(text: $0) }.filter { !$0.isEmpty })
-    let pastNames = Set(speakerNames.1.map { comparableClueText(text: $0) }.filter { !$0.isEmpty })
-    let allNames = newNames.union(pastNames)
-    return allNames.isEmpty ? 0 : Double(newNames.intersection(pastNames).count) / Double(allNames.count)
-}
-
 /// 画面の上部から読んだチャットの名前 (chatTitleReadFromScreen) に当たるチャットの id と、そのチャットを足した後のチャットの一覧を返す。
 /// 名前が同じ (comparableClueText で比べて同じ) チャットが chats にあればその id を返し、一覧は変えない。
 /// 無ければ newChatID の新しいチャット (名前は読んだまま、セクションには置かない) を末尾に足す。
 /// 名前を読めなかった時と、比べる文字が残らない名前の時は、チャットを決めずに nil と chats をそのまま返す
 nonisolated func chatIDAddingChatIfNeeded(chatTitleReadFromScreen: String?, chats: [Chat], newChatID: UUID) -> (chatID: UUID?, chats: [Chat]) {
-    guard let chatTitleReadFromScreen, case let comparableTitle = comparableClueText(text: chatTitleReadFromScreen), !comparableTitle.isEmpty else {
+    guard let chatTitleReadFromScreen, !comparableClueText(text: chatTitleReadFromScreen).isEmpty else {
         return (nil, chats)
     }
-    if let chat = chats.first(where: { comparableClueText(text: $0.titleReadFromScreen) == comparableTitle }) {
+    if let chat = chatMatchingTitle(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats) {
         return (chat.id, chats)
     }
     return (newChatID, chats + [Chat(id: newChatID, title: chatTitleReadFromScreen, titleReadFromScreen: chatTitleReadFromScreen, sectionID: nil)])
 }
 
-/// 一覧と会話の画面に出す読み取った時点か。発言が 1 つも無い時点 (発言を足す前に保存した記録・発言を読めなかった読み取り) は、
-/// 見返す内容が無いため出さず、言語と関係の既定を選ぶ手がかりとしてだけ残す
+/// 画面の上部から読んだチャットの名前 (chatTitleReadFromScreen) に当たるチャットを chats から返す。
+/// 画面から読んだままの名前 (Chat.titleReadFromScreen) が comparableClueText で比べて同じものを当たるとする。
+/// 名前を読めなかった時・比べる文字が残らない名前の時・当たるチャットが無い時は nil
+nonisolated func chatMatchingTitle(chatTitleReadFromScreen: String?, chats: [Chat]) -> Chat? {
+    guard let chatTitleReadFromScreen, case let comparableTitle = comparableClueText(text: chatTitleReadFromScreen), !comparableTitle.isEmpty else {
+        return nil
+    }
+    return chats.first { comparableClueText(text: $0.titleReadFromScreen) == comparableTitle }
+}
+
+/// 読み取りで発言を訳す先の言語を返す。chatTitleReadFromScreen はその読み取りで画面から読んだチャットの名前 (読めなかった時は nil)、
+/// chats は履歴のチャット、appTargetLanguage はアプリ全体で選んでいる言語 (selectedTargetLanguage(userDefaults:preferredLanguages:))。
+/// 名前に当たるチャット (chatMatchingTitle) で言語を選んでいる時はその言語、それ以外は appTargetLanguage
+nonisolated func readingTargetLanguage(chatTitleReadFromScreen: String?, chats: [Chat], appTargetLanguage: Locale.Language) -> Locale.Language {
+    chatMatchingTitle(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)?.targetLanguageIdentifier.map { Locale.Language(identifier: $0) }
+        ?? appTargetLanguage
+}
+
+/// 読み取りで返信案の口調に使う相手との関係を返す (nil は未選択)。chatTitleReadFromScreen はその読み取りで画面から読んだチャットの名前
+/// (読めなかった時は nil)、chats は履歴のチャット、appChatPartnerRelationship はアプリ全体で選んでいる関係 (selectedChatPartnerRelationship(userDefaults:))。
+/// チャットの名前を読めた時は、その名前に当たるチャットで選んだ関係だけを使い、チャットで未選択の時と、まだチャットが無い (初めて読んだ相手) 時は未選択にする
+/// (関係は相手ごとに違うため、ほかの相手に選んだ関係を当てない)。名前を読めなかった時だけ appChatPartnerRelationship を使う
+nonisolated func readingChatPartnerRelationship(
+    chatTitleReadFromScreen: String?,
+    chats: [Chat],
+    appChatPartnerRelationship: ChatPartnerRelationship?
+) -> ChatPartnerRelationship? {
+    guard let chatTitleReadFromScreen, !comparableClueText(text: chatTitleReadFromScreen).isEmpty else {
+        return appChatPartnerRelationship
+    }
+    return chatMatchingTitle(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)?.chatPartnerRelationship
+}
+
+/// 一覧と会話の画面に出す読み取った時点か。発言が 1 つも無い時点 (発言を足す前に保存した記録・読み終える前の時点・発言を読めなかった読み取り) は、
+/// 見返す内容が無いため出さない
 nonisolated func isShownInReadingHistory(readingMoment: ReadingMoment) -> Bool {
     !readingMoment.messages.isEmpty
 }
 
-/// スクリーンショットから読んだ行 (lines) の手がかりと、この読み取りの既定にする言語と関係で、新しい読み取った時点を directoryURL の履歴に足して返す。
-/// usesMostSimilarReadingMoment が true で、過去の時点に手がかりが似ているもの (mostSimilarReadingMoment) がある時は、その時点の言語と関係を既定にする。
-/// 似ているものが無い時と、usesMostSimilarReadingMoment が false の時 (利用者が既に選び直した時) は、今選ばれている言語と関係
-/// (targetLanguageIdentifier・chatPartnerRelationship) を既定にする。発言と返信案は、読み終えた時に updateReadingMoment で書き足す (足す時は空)。
+/// スクリーンショットから読んだ行 (lines) の手がかり (チャットの名前・発言した人の名前) で、新しい読み取った時点を directoryURL の履歴に足して返す。
+/// 返す時点の chatID は、読んだチャットの名前のチャット (無ければ足したチャット。upsertReadingMoment)。
+/// 発言・返信案・訳した言語は、読み終えた時に updateReadingMoment で書き足す (足す時は空)。
 /// screenImage は画面の画像の置き場所、screenImageFileImage は本体アプリの中に置く画像 (screenImage が appContainerFile の時に渡す)。
-/// 保存できなかった時はエラーを投げる (既定は返さない)
+/// 保存できなかった時はエラーを投げる
 nonisolated func addScreenshotReadingMoment(
     lines: [RecognizedTextLine],
-    targetLanguageIdentifier: String?,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    usesMostSimilarReadingMoment: Bool,
     screenImage: ScreenImage?,
     screenImageFileImage: CGImage?,
     id: UUID,
     now: Date,
     directoryURL: URL
 ) throws -> ReadingMoment {
-    let chatTitle = chatTitleReadFromScreen(lines: lines)
-    let names = speakerNames(lines: lines)
-    // 似ている時点の言語と関係は、未選択 (nil) もそのまま既定にする (その相手では何も選んでいなかったため)
-    let (defaultTargetLanguageIdentifier, defaultChatPartnerRelationship) =
-        (usesMostSimilarReadingMoment
-        ? mostSimilarReadingMoment(
-            chatTitleReadFromScreen: chatTitle,
-            speakerNames: names,
-            // 取り込みの時点は言語と関係を選ばずに残すため、既定の手がかりにしない
-            pastReadingMoments: loadReadingMoments(directoryURL: directoryURL, now: now).filter { !$0.isReadByScreenCapture }
-        )
-        : nil)
-        .map { ($0.targetLanguageIdentifier, $0.chatPartnerRelationship) } ?? (targetLanguageIdentifier, chatPartnerRelationship)
-    return try upsertReadingMoment(
+    try upsertReadingMoment(
         readingMoment: ReadingMoment(
             id: id,
             readAt: now,
-            chatTitleReadFromScreen: chatTitle,
-            speakerNames: names,
-            targetLanguageIdentifier: defaultTargetLanguageIdentifier,
-            chatPartnerRelationship: defaultChatPartnerRelationship,
+            chatTitleReadFromScreen: chatTitleReadFromScreen(lines: lines),
+            speakerNames: speakerNames(lines: lines),
+            targetLanguageIdentifier: nil,
             messages: [],
             replySuggestions: [],
             screenImage: screenImage,
             recordingPosition: nil,
             chatID: nil,
-            memo: nil,
-            isReadByScreenCapture: false
+            memo: nil
         ),
         screenImageFileImage: screenImageFileImage,
         now: now,
         directoryURL: directoryURL
-    )
-}
-
-/// 読み取りの画面が文字を読み終えた時に、読み取った時点を足し、その画面で既定にする時点 (言語と関係) と、読み取りを始め直すかを返す。
-/// directoryURL が nil (履歴の場所を作れない) の時と、保存できなかった時は、時点 nil と「始め直さない」を返す (今の選択のまま読む。既定を選べないだけで翻訳と返信案は出せるため)。
-/// hasUserChangedChoice が true (利用者がこの画面で既に選び直した) の時は、過去の時点を当てない。
-/// 始め直すのは、時点の言語と関係が今の選択 (savedTargetLanguageIdentifier は端末に保存してある書き方のまま。未選択は空文字) と違い、
-/// 読み取りのタスクの id が変わる時 (defaultChoiceRestartsChatReading)。
-/// screenImage・screenImageFileImage は addScreenshotReadingMoment と同じ
-func recordScreenshotReading(
-    lines: [RecognizedTextLine],
-    savedTargetLanguageIdentifier: String,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    hasUserChangedChoice: Bool,
-    preferredLanguages: [String],
-    screenImage: ScreenImage?,
-    screenImageFileImage: CGImage?,
-    id: UUID,
-    now: Date,
-    directoryURL: URL?
-) -> (readingMoment: ReadingMoment?, restartsReading: Bool) {
-    guard
-        let readingMoment = directoryURL.flatMap({
-            try? addScreenshotReadingMoment(
-                lines: lines,
-                targetLanguageIdentifier: recordedTargetLanguageIdentifier(savedIdentifier: savedTargetLanguageIdentifier),
-                chatPartnerRelationship: chatPartnerRelationship,
-                usesMostSimilarReadingMoment: !hasUserChangedChoice,
-                screenImage: screenImage,
-                screenImageFileImage: screenImageFileImage,
-                id: id,
-                now: now,
-                directoryURL: $0
-            )
-        })
-    else {
-        return (readingMoment: nil, restartsReading: false)
-    }
-    return (
-        readingMoment: readingMoment,
-        restartsReading: defaultChoiceRestartsChatReading(
-            defaultReadingMoment: readingMoment,
-            savedTargetLanguageIdentifier: savedTargetLanguageIdentifier,
-            chatPartnerRelationship: chatPartnerRelationship,
-            preferredLanguages: preferredLanguages
-        )
     )
 }
 

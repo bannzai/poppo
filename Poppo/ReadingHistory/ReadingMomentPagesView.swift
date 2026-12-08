@@ -5,7 +5,8 @@ import SwiftUI
 /// 会話の画面。1 つのチャットの読み取った時点を、古い順に左から右へ並べて横に送って見返す。
 /// 上に時点の時刻のチップを並べ、押すとその時点へ飛ぶ。各時点のページには、その時の画面の画像・翻訳・返信案・メモを出し、
 /// 取り込みの動画が残っている時点には「この時点の動画を見る」を出す。
-/// 右上のメニューから、チャットの名前の変更とセクションへの移動ができる。
+/// 右上のメニューから、チャットの名前の変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しができる
+/// (選び直した言語と関係は、次にこのチャットを読んだ時から使う。見返している時点の翻訳と返信案は作り直さない)。
 /// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す
 struct ReadingMomentPagesView: View {
     /// 見返すチャット (Chat の id)。名前を読めなかった時点を開いた時は nil
@@ -30,8 +31,14 @@ struct ReadingMomentPagesView: View {
     @State private var newChatTitle = ""
     /// 見せている取り込みの動画の位置。見せていない時は nil
     @State private var presentedRecordingPosition: RecordingPosition?
-    /// 直前の操作 (名前の変更・セクションへの移動・メモの保存) が失敗したか
+    /// 直前の操作 (名前の変更・セクションへの移動・言語と関係の選び直し・メモの保存) が失敗したか
     @State private var failedToChangeReadingHistory = false
+    /// Translation が端末で訳せる言語。訳す先の言語の選択肢に出す。読み出すまでは空
+    @State private var supportedLanguages: [Locale.Language] = []
+    /// 端末に保存してある、アプリ全体で訳す先として選んだ言語の maximalIdentifier。チャットで言語を選んでいない時に、選択肢で今の言語として出す。
+    /// この画面では書かない
+    // 既定の空文字は未選択 (targetLanguage(savedIdentifier:preferredLanguages:) が空文字を端末の言語として扱う)
+    @AppStorage(selectedTargetLanguageUserDefaultsKey) private var savedTargetLanguageIdentifier = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,6 +102,9 @@ struct ReadingMomentPagesView: View {
                     .accessibilityIdentifier("reading_moment_change_failed")
             }
         }
+        .task {
+            supportedLanguages = await translationSupportedLanguages()
+        }
         .onAppear {
             reloadReadingMoments()
             selectedReadingMomentID =
@@ -143,9 +153,70 @@ struct ReadingMomentPagesView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 右上のメニュー。チャットの名前を変えることと、セクションへ移すことができる
+    /// 右上のメニュー。チャットの名前を変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すことができる
     private func chatMenu(chat: Chat) -> some View {
         Menu {
+            Menu {
+                // ja: 次に読んだ時から使います
+                Text("Used from your next reading")
+                Picker(
+                    selection: Binding(
+                        get: { chatTargetLanguage(chat: chat).maximalIdentifier },
+                        set: { targetLanguageIdentifier in
+                            changeReadingHistory {
+                                try changeChatTargetLanguage(chatID: chat.id, targetLanguageIdentifier: targetLanguageIdentifier, directoryURL: $0)
+                            }
+                        }
+                    )
+                ) {
+                    ForEach(
+                        targetLanguageOptions(supportedLanguages: supportedLanguages, selectedLanguage: chatTargetLanguage(chat: chat)),
+                        id: \.maximalIdentifier
+                    ) { language in
+                        Text(verbatim: languageName(language: language))
+                            .tag(language.maximalIdentifier)
+                    }
+                } label: {
+                    targetLanguageFieldTitle()
+                }
+            } label: {
+                Label {
+                    targetLanguageFieldTitle()
+                } icon: {
+                    Image(systemName: "globe")
+                }
+            }
+            .accessibilityIdentifier("reading_moment_target_language")
+            Menu {
+                // ja: 次に読んだ時から使います
+                Text("Used from your next reading")
+                Picker(
+                    selection: Binding(
+                        get: { chat.chatPartnerRelationship },
+                        set: { chatPartnerRelationship in
+                            changeReadingHistory {
+                                try changeChatPartnerRelationship(chatID: chat.id, chatPartnerRelationship: chatPartnerRelationship, directoryURL: $0)
+                            }
+                        }
+                    )
+                ) {
+                    chatPartnerRelationshipText(chatPartnerRelationship: nil)
+                        .tag(ChatPartnerRelationship?.none)
+                    ForEach(ChatPartnerRelationship.allCases, id: \.self) { relationship in
+                        chatPartnerRelationshipText(chatPartnerRelationship: relationship)
+                            .tag(Optional(relationship))
+                    }
+                } label: {
+                    chatPartnerRelationshipFieldTitle()
+                }
+            } label: {
+                Label {
+                    chatPartnerRelationshipFieldTitle()
+                } icon: {
+                    Image(systemName: "person.2")
+                }
+            }
+            .accessibilityIdentifier("reading_moment_chat_partner_relationship")
             Button {
                 newChatTitle = chat.title
                 isRenamingChat = true
@@ -204,6 +275,15 @@ struct ReadingMomentPagesView: View {
             // ja: キャンセル
             Text("Cancel")
         }
+    }
+
+    /// チャット (chat) の発言を次に訳す先の言語。チャットで選んだ言語、選んでいない時はアプリ全体で選んでいる言語
+    private func chatTargetLanguage(chat: Chat) -> Locale.Language {
+        readingTargetLanguage(
+            chatTitleReadFromScreen: chat.titleReadFromScreen,
+            chats: [chat],
+            appTargetLanguage: targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages)
+        )
     }
 
     /// 時点・チャット・セクション・取り込みの動画の記録を読み直す。チャットの時点が無くなった時 (期間を過ぎた・全部消した) は空にする

@@ -26,7 +26,7 @@ func readingHistoryDirectoryURL() -> URL? {
     else {
         return nil
     }
-    // 移せない時は、前の記録を既定の手がかりに使えないだけで、新しい読み取りは残せるため、場所は返す
+    // 移せない時は、前の記録が新しい場所に無いだけで (前の記録は発言を持たず、一覧と会話の画面に出ない)、新しい読み取りは残せるため、場所は返す
     try? migrateLegacyScreenshotReadingChoicesFile(
         legacyFileURL: applicationSupportURL.appendingPathComponent("screenshot-reading-choices.json"),
         directoryURL: directoryURL
@@ -121,7 +121,7 @@ nonisolated func saveReadingHistoryFile<Value: Encodable>(value: Value, fileURL:
 /// directoryURL の読み取った時点のうち、残す期間の中のもの (isRetainedInReadingHistory) を新しい順に返す。
 /// 保存していない時と、記録として読めない中身の時は空を返す
 nonisolated func loadReadingMoments(directoryURL: URL, now: Date) -> [ReadingMoment] {
-    // 空: 読めない中身は次に時点を足した時に上書きされる。前の時点を見返せず、既定の手がかりに使えないだけで、新しい読み取りは続けられるため
+    // 空: 読めない中身は次に時点を足した時に上書きされる。前の時点を見返せないだけで、新しい読み取りは続けられるため
     (loadReadingHistoryFile(type: [ReadingMoment].self, fileURL: readingMomentsFileURL(directoryURL: directoryURL)) ?? [])
         .filter { isRetainedInReadingHistory(date: $0.readAt, now: now) }
         .sorted { $0.readAt > $1.readAt }
@@ -202,14 +202,15 @@ nonisolated func updateReadingMoment(
     )
 }
 
-/// readingMoment の発言と返信案を messages・replySuggestions に、画面の画像を screenImage に、動画の中の位置を recordingPosition に、
-/// 読んだ時刻を readAt に、画面から読んだ名前を chatTitleReadFromScreen・speakerNames に置き換えた時点を返す。
-/// id・言語と関係・チャット・メモ・取り込みで読んだかは readingMoment のまま (利用者が付けたメモを、同じ時点を新しい画面で置き換えた時に消さないため)
+/// readingMoment の発言と返信案を messages・replySuggestions に、訳文を作った言語を targetLanguageIdentifier に、画面の画像を screenImage に、
+/// 動画の中の位置を recordingPosition に、読んだ時刻を readAt に、画面から読んだ名前を chatTitleReadFromScreen・speakerNames に置き換えた時点を返す。
+/// id・チャット・メモは readingMoment のまま (利用者が付けたメモを、同じ時点を新しい画面で置き換えた時に消さないため)
 nonisolated func readingMomentReplacingReading(
     readingMoment: ReadingMoment,
     readAt: Date,
     chatTitleReadFromScreen: String?,
     speakerNames: [String],
+    targetLanguageIdentifier: String?,
     messages: [TranslatedMessage],
     replySuggestions: [ReplySuggestion],
     screenImage: ScreenImage?,
@@ -220,15 +221,13 @@ nonisolated func readingMomentReplacingReading(
         readAt: readAt,
         chatTitleReadFromScreen: chatTitleReadFromScreen,
         speakerNames: speakerNames,
-        targetLanguageIdentifier: readingMoment.targetLanguageIdentifier,
-        chatPartnerRelationship: readingMoment.chatPartnerRelationship,
+        targetLanguageIdentifier: targetLanguageIdentifier,
         messages: messages,
         replySuggestions: replySuggestions,
         screenImage: screenImage,
         recordingPosition: recordingPosition,
         chatID: readingMoment.chatID,
-        memo: readingMoment.memo,
-        isReadByScreenCapture: readingMoment.isReadByScreenCapture
+        memo: readingMoment.memo
     )
 }
 
@@ -364,6 +363,46 @@ nonisolated func moveChat(chatID: UUID, sectionID: UUID?, directoryURL: URL) thr
             var movedChat = chat
             movedChat.sectionID = sectionID
             return movedChat
+        },
+        fileURL: chatsFileURL(directoryURL: directoryURL)
+    )
+}
+
+/// directoryURL のチャット (chatID) の、発言を訳す先の言語を targetLanguageIdentifier (Locale.Language の maximalIdentifier) にする。
+/// 相手との関係は変えない。チャットが無い時は何もしない。保存できなかった時はエラーを投げる
+nonisolated func changeChatTargetLanguage(chatID: UUID, targetLanguageIdentifier: String, directoryURL: URL) throws {
+    let chats = loadChats(directoryURL: directoryURL)
+    guard chats.contains(where: { $0.id == chatID }) else {
+        return
+    }
+    try saveReadingHistoryFile(
+        value: chats.map { chat in
+            guard chat.id == chatID else {
+                return chat
+            }
+            var changedChat = chat
+            changedChat.targetLanguageIdentifier = targetLanguageIdentifier
+            return changedChat
+        },
+        fileURL: chatsFileURL(directoryURL: directoryURL)
+    )
+}
+
+/// directoryURL のチャット (chatID) の相手との関係を chatPartnerRelationship (nil は未選択) にする。訳す先の言語は変えない。
+/// チャットが無い時は何もしない。保存できなかった時はエラーを投げる
+nonisolated func changeChatPartnerRelationship(chatID: UUID, chatPartnerRelationship: ChatPartnerRelationship?, directoryURL: URL) throws {
+    let chats = loadChats(directoryURL: directoryURL)
+    guard chats.contains(where: { $0.id == chatID }) else {
+        return
+    }
+    try saveReadingHistoryFile(
+        value: chats.map { chat in
+            guard chat.id == chatID else {
+                return chat
+            }
+            var changedChat = chat
+            changedChat.chatPartnerRelationship = chatPartnerRelationship
+            return changedChat
         },
         fileURL: chatsFileURL(directoryURL: directoryURL)
     )

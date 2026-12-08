@@ -49,60 +49,6 @@ private func save(selectedChatPartnerRelationship: ChatPartnerRelationship?, use
     try #require(UserDefaults(suiteName: suiteName)).removePersistentDomain(forName: suiteName)
 }
 
-/// 読み取りの翻訳は、保存してある訳す先の言語を渡して訳す処理を呼び、その処理が返した訳文を返すこと。
-/// 何も選んでいない時は、端末の言語を渡すこと
-@Test func translateIntoSelectedLanguageCallsTranslateWithSelectedLanguage() async throws {
-    let suiteName = makeSuiteName()
-    var receivedTargetLanguages: [Locale.Language] = []
-    let translate: ([String], Locale.Language) async throws -> [String] = { texts, targetLanguage in
-        receivedTargetLanguages.append(targetLanguage)
-        return texts.map { "訳: " + $0 }
-    }
-
-    #expect(
-        try await translateIntoSelectedLanguage(
-            texts: ["Hello"],
-            userDefaults: try #require(UserDefaults(suiteName: suiteName)),
-            preferredLanguages: ["ja-JP"],
-            translate: translate
-        ) == ["訳: Hello"]
-    )
-    save(selectedTargetLanguage: Locale.Language(identifier: "fr"), userDefaults: try #require(UserDefaults(suiteName: suiteName)))
-    _ = try await translateIntoSelectedLanguage(
-        texts: ["Hello"],
-        userDefaults: try #require(UserDefaults(suiteName: suiteName)),
-        preferredLanguages: ["ja-JP"],
-        translate: translate
-    )
-
-    #expect(receivedTargetLanguages.map(\.languageCode) == [Locale.LanguageCode("ja"), Locale.LanguageCode("fr")])
-    try #require(UserDefaults(suiteName: suiteName)).removePersistentDomain(forName: suiteName)
-}
-
-/// 返信の文を作る処理には、保存してある相手との関係を渡し、その処理が返した文を返すこと。何も選んでいない時は未選択 (nil) を渡すこと
-@Test func generateReplyTextsForSelectedRelationshipPassesSavedRelationship() async throws {
-    let suiteName = makeSuiteName()
-    let userDefaults = try #require(UserDefaults(suiteName: suiteName))
-    var receivedRelationships: [ChatPartnerRelationship?] = []
-    let generate: ([ExtractedMessage], ChatPartnerRelationship?) async throws -> [String] = { messages, chatPartnerRelationship in
-        receivedRelationships.append(chatPartnerRelationship)
-        return messages.map { "返信: " + $0.text }
-    }
-
-    #expect(
-        try await generateReplyTextsForSelectedRelationship(
-            messages: [ExtractedMessage(text: "Are you free?", isFromUser: false)],
-            userDefaults: userDefaults,
-            generate: generate
-        ) == ["返信: Are you free?"]
-    )
-    save(selectedChatPartnerRelationship: .superiorOrClient, userDefaults: userDefaults)
-    _ = try await generateReplyTextsForSelectedRelationship(messages: [], userDefaults: userDefaults, generate: generate)
-
-    #expect(receivedRelationships == [nil, .superiorOrClient])
-    userDefaults.removePersistentDomain(forName: suiteName)
-}
-
 /// 保存した値が無い (nil) 時と空文字の時は、端末の言語 (利用者が端末で選んだ言語の並びの先頭) になること。
 /// 読み取りの画面は保存した値 (@AppStorage の既定は空文字) をこの関数で言語に直すため、開いただけでは端末の言語に従う
 @Test(arguments: [String?.none, ""])
@@ -224,44 +170,37 @@ func selectedChatPartnerRelationshipIsKeptAfterSaving(chatPartnerRelationship: C
     )
 }
 
-/// 翻訳をモデルで作る時は、保存してある訳す先の言語と相手との関係を、発言と一緒にモデルを呼ぶ処理へ渡し、その結果を返すこと
-@Test func generateTranslationsAndRepliesPassesSavedLanguageAndRelationship() async throws {
-    let userDefaults = try #require(UserDefaults(suiteName: makeSuiteName()))
-    save(selectedTargetLanguage: Locale.Language(identifier: "ja"), userDefaults: userDefaults)
-    save(selectedChatPartnerRelationship: .coworker, userDefaults: userDefaults)
-    var receivedCalls: [(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?)] = []
+/// 翻訳をモデルで作る時は、訳せる発言があれば発言をそのまま渡してモデルを呼ぶ処理を 1 回呼び、その結果を返すこと
+@Test func generateTranslationsAndRepliesIfTranslatableCallsModelWhenAnyMessageIsForeign() async throws {
+    let messages = [ExtractedMessage(text: "Are you free this afternoon?", isFromUser: false)]
+    var receivedMessages: [[ExtractedMessage]] = []
 
     #expect(
-        try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
-            messages: [ExtractedMessage(text: "Are you free this afternoon?", isFromUser: false)],
-            userDefaults: userDefaults,
-            preferredLanguages: ["en-US"],
-            generate: { _, targetLanguage, chatPartnerRelationship in
-                receivedCalls.append((targetLanguage, chatPartnerRelationship))
+        try await generateTranslationsAndRepliesIfTranslatable(
+            messages: messages,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            generate: {
+                receivedMessages.append($0)
                 return (["今日の午後空いてる?"], [])
             }
         ).translatedTexts == ["今日の午後空いてる?"]
     )
-    #expect(receivedCalls.map(\.targetLanguage.languageCode) == [Locale.Language(identifier: "ja").languageCode])
-    #expect(receivedCalls.map(\.chatPartnerRelationship) == [.coworker])
+    #expect(receivedMessages == [messages])
 }
 
 /// 翻訳をモデルで作る時に、どの発言も訳す先の言語で書かれていれば、モデルを呼ばずに untranslatableLanguage を投げること
 /// (Translation で訳す時と同じく訳さず、利用者の言語のチャットを読むたびにモデルを呼ばないため)
 @Test func generateTranslationsAndRepliesDoesNotCallModelWhenEveryMessageIsInTargetLanguage() async throws {
-    let userDefaults = try #require(UserDefaults(suiteName: makeSuiteName()))
-    save(selectedTargetLanguage: Locale.Language(identifier: "en"), userDefaults: userDefaults)
     var generationCallCount = 0
 
     await #expect(throws: ChatReadingError.untranslatableLanguage) {
-        _ = try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(
+        _ = try await generateTranslationsAndRepliesIfTranslatable(
             messages: [
                 ExtractedMessage(text: "Are you free this afternoon?", isFromUser: false),
                 ExtractedMessage(text: "Yes, I will be at home after lunch", isFromUser: true),
             ],
-            userDefaults: userDefaults,
-            preferredLanguages: ["ja-JP"],
-            generate: { _, _, _ in
+            targetLanguage: Locale.Language(identifier: "en"),
+            generate: { _ in
                 generationCallCount += 1
                 return ([], [])
             }

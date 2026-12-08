@@ -1131,6 +1131,16 @@
         }
       }
     },
+    "Used from your next reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次に読んだ時から使います"
+          }
+        }
+      }
+    },
     "Videos" : {
       "localizations" : {
         "ja" : {

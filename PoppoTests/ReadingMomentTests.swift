@@ -18,18 +18,11 @@ private func makeMissingReadingHistoryDirectoryURL() -> URL {
         .appendingPathComponent("reading-history", isDirectory: true)
 }
 
-/// 読み取りの画面で利用者が言語と関係を選び直した時と同じに、directoryURL の時点 (id) の言語と関係を書き換える
-private func updateReadingMomentChoice(
-    id: UUID,
-    targetLanguageIdentifier: String?,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    now: Date,
-    directoryURL: URL
-) throws {
+/// 会話の画面でメモを保存した時と同じに、directoryURL の時点 (id) のメモを memo に書き換える
+private func updateReadingMomentMemo(id: UUID, memo: String, now: Date, directoryURL: URL) throws {
     try updateReadingMoment(id: id, now: now, directoryURL: directoryURL) { readingMoment in
         var updatedReadingMoment = readingMoment
-        updatedReadingMoment.targetLanguageIdentifier = targetLanguageIdentifier
-        updatedReadingMoment.chatPartnerRelationship = chatPartnerRelationship
+        updatedReadingMoment.memo = memo
         return updatedReadingMoment
     }
 }
@@ -60,12 +53,11 @@ private func threadMessageLines(name: String, time: String, body: String, top: C
 /// テストの記録の、読んだ時刻の基準。値に意味は無く、テストの結果が実行した日時で変わらないよう固定する
 let testReadAt = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
-/// テストで比べる過去の読み取った時点を作る。どの記録が選ばれたかは関係 (relationship) で見分ける。
-/// 言語は、どの記録でも同じ es-Latn-ES にする (テストの端末の言語 (ja-JP・en-US) と違う言語にして、未選択と見分けるため)
+/// テストで比べる過去の読み取った時点を作る。
+/// 訳した言語は、どの記録でも同じ es-Latn-ES にする (テストの端末の言語 (ja-JP・en-US) と違う言語にして、端末の言語の既定と見分けるため)
 private func pastReadingMoment(
     chatTitle: String?,
     speakerNames: [String],
-    relationship: ChatPartnerRelationship?,
     // testReadAt: 読んだ時刻の順を見ないテストでは、どの記録も同じ時刻でよいため
     readAt: Date = testReadAt
 ) -> ReadingMoment {
@@ -75,14 +67,12 @@ private func pastReadingMoment(
         chatTitleReadFromScreen: chatTitle,
         speakerNames: speakerNames,
         targetLanguageIdentifier: "es-Latn-ES",
-        chatPartnerRelationship: relationship,
         messages: [],
         replySuggestions: [],
         screenImage: nil,
         recordingPosition: nil,
         chatID: nil,
-        memo: nil,
-        isReadByScreenCapture: false
+        memo: nil
     )
 }
 
@@ -176,104 +166,15 @@ private func pastReadingMoment(
     #expect(comparableClueText(text: "# design-review") != comparableClueText(text: "# design"))
 }
 
-/// チャットの名前が一致する時: 発言した人の名前が違っても、その過去の記録を返すこと
-@Test func mostSimilarChoiceMatchesSameChatTitle() {
-    let sameChat = pastReadingMoment(chatTitle: "# design-review", speakerNames: ["Mira Solberg"], relationship: .coworker)
-
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: "#design review",
-            speakerNames: ["Priya Nakamoto"],
-            pastReadingMoments: [pastReadingMoment(chatTitle: "Harbor Books", speakerNames: [], relationship: .stranger), sameChat]
-        ) == sameChat
-    )
-}
-
-/// チャットの名前が一致しない時: 発言した人が同じでも、別のチャットとして記録を返さない (nil) こと
-@Test func mostSimilarChoiceDoesNotMatchDifferentChatTitleEvenWithSameSpeakers() {
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: "# random",
-            speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-            pastReadingMoments: [pastReadingMoment(chatTitle: "# design-review", speakerNames: ["Mira Solberg", "Tobias Lindqvist"], relationship: .coworker)]
-        ) == nil
-    )
-}
-
-/// チャットの名前を読めず、発言した人の名前が一部だけ一致する時: 半分以上が同じなら記録を返し、半分より少なければ返さないこと
-@Test func mostSimilarChoiceMatchesPartialSpeakersOnlyWhenHalfOrMoreOverlap() {
-    let pastGroup = pastReadingMoment(chatTitle: nil, speakerNames: ["Mira Solberg", "Tobias Lindqvist"], relationship: .coworker)
-
-    // 3 人のうち 2 人が同じ (2/3)
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: nil,
-            speakerNames: ["Mira Solberg", "Tobias Lindqvist", "Priya Nakamoto"],
-            pastReadingMoments: [pastGroup]
-        ) == pastGroup
-    )
-    // 2 人のうち 1 人が同じ (1/2。境目)
-    #expect(
-        mostSimilarReadingMoment(chatTitleReadFromScreen: nil, speakerNames: ["Mira Solberg"], pastReadingMoments: [pastGroup])
-            == pastGroup
-    )
-    // 3 人のうち 1 人だけが同じ (1/3)
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: nil,
-            speakerNames: ["Mira Solberg", "Priya Nakamoto"],
-            pastReadingMoments: [pastGroup]
-        ) == nil
-    )
-    // 片方だけでチャットの名前を読めた時も、発言した人の名前で比べる
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: "# design-review",
-            speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-            pastReadingMoments: [pastGroup]
-        ) == pastGroup
-    )
-}
-
-/// 手がかりが何も無い読み取りどうし (チャットの名前も発言した人の名前も読めない) は、似ているとしないこと
-@Test func mostSimilarChoiceDoesNotMatchWhenNoClueIsRead() {
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: nil,
-            speakerNames: [],
-            pastReadingMoments: [pastReadingMoment(chatTitle: nil, speakerNames: [], relationship: .coworker)]
-        ) == nil
-    )
-}
-
-/// 似ている記録が複数ある時: チャットの名前が同じ記録を、発言した人の名前だけが同じ記録より先に選び、
-/// どちらも同じくらい似ている時は新しい記録を選ぶこと
-@Test func mostSimilarChoicePrefersSameTitleThenNewest() {
-    let newer = pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: .friendOrFamily, readAt: testReadAt.addingTimeInterval(100))
-
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: "# design-review",
-            speakerNames: ["Mira Solberg"],
-            pastReadingMoments: [
-                pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: .coworker, readAt: testReadAt),
-                // 発言した人の名前だけが同じで、最も新しい記録
-                pastReadingMoment(chatTitle: nil, speakerNames: ["Mira Solberg"], relationship: .stranger, readAt: testReadAt.addingTimeInterval(200)),
-                newer,
-            ]
-        ) == newer
-    )
-}
-
 /// 読み出す時点: 読んでから 14 日を過ぎた時点を除き (ちょうど 14 日は除き、その 1 秒前は残す)、新しい順に並べること
 @Test func loadReadingMomentsDropsRecordsOlderThan14Days() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let now = testReadAt
     let fourteenDays: TimeInterval = 14 * 24 * 60 * 60
-    let justKept = pastReadingMoment(chatTitle: "B", speakerNames: [], relationship: nil, readAt: now.addingTimeInterval(-fourteenDays + 1))
-    let newest = pastReadingMoment(chatTitle: "C", speakerNames: [], relationship: nil, readAt: now)
+    let justKept = pastReadingMoment(chatTitle: "B", speakerNames: [], readAt: now.addingTimeInterval(-fourteenDays + 1))
+    let newest = pastReadingMoment(chatTitle: "C", speakerNames: [], readAt: now)
     try saveReadingHistoryFile(
-        value: [justKept, pastReadingMoment(chatTitle: "A", speakerNames: [], relationship: nil, readAt: now.addingTimeInterval(-fourteenDays)), newest],
+        value: [justKept, pastReadingMoment(chatTitle: "A", speakerNames: [], readAt: now.addingTimeInterval(-fourteenDays)), newest],
         fileURL: readingMomentsFileURL(directoryURL: directoryURL)
     )
 
@@ -284,7 +185,7 @@ private func pastReadingMoment(
 @Test func loadReadingMomentsKeepsMoreThan200RecordsWithinRetention() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let readingMoments = (0..<201).map {
-        pastReadingMoment(chatTitle: "Chat \($0)", speakerNames: [], relationship: nil, readAt: testReadAt.addingTimeInterval(-Double($0)))
+        pastReadingMoment(chatTitle: "Chat \($0)", speakerNames: [], readAt: testReadAt.addingTimeInterval(-Double($0)))
     }
     try saveReadingHistoryFile(value: readingMoments, fileURL: readingMomentsFileURL(directoryURL: directoryURL))
 
@@ -300,264 +201,12 @@ private func pastReadingMoment(
     #expect(loadReadingMoments(directoryURL: directoryURL, now: Date()).isEmpty)
 }
 
-/// 相手 A で言語と関係を選び、相手 B で別のものを選んだ後に、A のスクリーンショットを読むと、A で選んだものが既定になること。
-/// 直前に選んだもの (B の選択) ではないことで、相手ごとに覚えていることを確かめる
-@Test func addChoiceUsesChoiceOfSameChatNotLastChoice() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let now = testReadAt
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: ["Mira Solberg"]),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now,
-        directoryURL: directoryURL
-    )
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "Harbor Books", speakers: ["Harbor Books"]),
-        targetLanguageIdentifier: "fr-Latn-FR",
-        chatPartnerRelationship: .superiorOrClient,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    let choiceForA = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: ["Tobias Lindqvist"]),
-        targetLanguageIdentifier: "fr-Latn-FR",
-        chatPartnerRelationship: .superiorOrClient,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now.addingTimeInterval(120),
-        directoryURL: directoryURL
-    )
-
-    #expect(choiceForA.targetLanguageIdentifier == "en-Latn-US")
-    #expect(choiceForA.chatPartnerRelationship == .coworker)
-    #expect(choiceForA.chatTitleReadFromScreen == "# design-review")
-    #expect(choiceForA.speakerNames == ["Tobias Lindqvist"])
-    #expect(loadReadingMoments(directoryURL: directoryURL, now: now.addingTimeInterval(120)).count == 3)
-}
-
-/// 前に読んだことの無い相手のスクリーンショットでは、今選ばれている (直前に選んだ) 言語と関係が既定になり、そのまま記録されること
-@Test func addChoiceUsesCurrentChoiceForUnknownChat() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let now = testReadAt
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now,
-        directoryURL: directoryURL
-    )
-
-    let choice = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "Harbor Books", speakers: []),
-        targetLanguageIdentifier: "fr-Latn-FR",
-        chatPartnerRelationship: .stranger,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(choice.targetLanguageIdentifier == "fr-Latn-FR")
-    #expect(choice.chatPartnerRelationship == .stranger)
-    #expect(loadReadingMoments(directoryURL: directoryURL, now: now.addingTimeInterval(60)).first == choice)
-}
-
-/// 似ている過去の記録で何も選んでいなかった (端末の言語・関係は未選択) 時は、今の選択ではなく未選択を既定にすること
-@Test func addChoiceKeepsUnselectedChoiceOfSameChat() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let now = testReadAt
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: nil,
-        chatPartnerRelationship: nil,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now,
-        directoryURL: directoryURL
-    )
-
-    let choice = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "fr-Latn-FR",
-        chatPartnerRelationship: .stranger,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(choice.targetLanguageIdentifier == nil)
-    #expect(choice.chatPartnerRelationship == nil)
-}
-
-/// 同じチャットを取り込みで読んだ時点 (言語と関係を選ばずに残す) が、スクリーンショットで読んだ時点より新しくても、
-/// スクリーンショットで選んだ言語と関係を既定にすること。動画を残せなかった取り込みの時点 (動画の位置が無い) も既定にしないこと
-@Test func addChoiceIgnoresNewerCaptureReadingOfSameChat() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt,
-        directoryURL: directoryURL
-    )
-    for recordingPosition in [RecordingPosition(captureRecordingID: UUID(), secondsFromStart: 1), nil] {
-        _ = try upsertReadingMoment(
-            readingMoment: ReadingMoment(
-                id: UUID(),
-                readAt: testReadAt.addingTimeInterval(30),
-                chatTitleReadFromScreen: "# design-review",
-                speakerNames: [],
-                targetLanguageIdentifier: nil,
-                chatPartnerRelationship: nil,
-                messages: [TranslatedMessage(originalText: "Hi", translatedText: "訳")],
-                replySuggestions: [],
-                screenImage: nil,
-                recordingPosition: recordingPosition,
-                chatID: nil,
-                memo: nil,
-                isReadByScreenCapture: true
-            ),
-            screenImageFileImage: nil,
-            now: testReadAt.addingTimeInterval(30),
-            directoryURL: directoryURL
-        )
-    }
-
-    let choice = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "fr-Latn-FR",
-        chatPartnerRelationship: .stranger,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(choice.targetLanguageIdentifier == "en-Latn-US")
-    #expect(choice.chatPartnerRelationship == .coworker)
-    #expect(!choice.isReadByScreenCapture)
-}
-
-/// 取り込みで時点を残すより前の記録 (取り込みで読んだかのキーが無い) は、スクリーンショットから読んだ時点として読むこと
-@Test func readingMomentWithoutCaptureKeyIsReadAsScreenshotReading() throws {
-    #expect(
-        try JSONDecoder().decode(
-            [ReadingMoment].self,
-            from: Data(#"[{"id":"00000000-0000-0000-0000-0000000000AB","readAt":800000000,"speakerNames":[]}]"#.utf8)
-        ).map(\.isReadByScreenCapture) == [false]
-    )
-}
-
-/// 利用者が既に選び直していた時 (usesMostSimilarReadingMoment が false) は、似ている記録があっても今の選択を既定にして記録すること
-@Test func addChoiceIgnoresPastChoiceWhenUserAlreadyChose() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let now = testReadAt
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now,
-        directoryURL: directoryURL
-    )
-
-    let choice = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "fr-Latn-FR",
-        chatPartnerRelationship: .friendOrFamily,
-        usesMostSimilarReadingMoment: false,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(choice.targetLanguageIdentifier == "fr-Latn-FR")
-    #expect(choice.chatPartnerRelationship == .friendOrFamily)
-}
-
-/// 既定になった言語と関係を選び直すと、その読み取りの記録が書き換わり、次に同じ相手を読んだ時は選び直したものが既定になること
-@Test func updatedChoiceBecomesDefaultForNextReadingOfSameChat() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let now = testReadAt
-    let firstChoiceID = UUID()
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: firstChoiceID,
-        now: now,
-        directoryURL: directoryURL
-    )
-    try updateReadingMomentChoice(
-        id: firstChoiceID,
-        targetLanguageIdentifier: "de-Latn-DE",
-        chatPartnerRelationship: .superiorOrClient,
-        now: now.addingTimeInterval(10),
-        directoryURL: directoryURL
-    )
-
-    let nextChoice = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: now.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(nextChoice.targetLanguageIdentifier == "de-Latn-DE")
-    #expect(nextChoice.chatPartnerRelationship == .superiorOrClient)
-}
-
 /// 書き換える記録が無い時 (消えた時) は、ほかの記録を書き換えず、記録を足さないこと
-@Test func updateChoiceDoesNothingForMissingRecord() throws {
+@Test func updateReadingMomentDoesNothingForMissingRecord() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let now = testReadAt
-    let choice = try addScreenshotReadingMoment(
+    let readingMoment = try addScreenshotReadingMoment(
         lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: "en-Latn-US",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
         screenImage: nil,
         screenImageFileImage: nil,
         id: UUID(),
@@ -565,31 +214,23 @@ private func pastReadingMoment(
         directoryURL: directoryURL
     )
 
-    try updateReadingMomentChoice(
-        id: UUID(),
-        targetLanguageIdentifier: "de-Latn-DE",
-        chatPartnerRelationship: .stranger,
-        now: now,
-        directoryURL: directoryURL
-    )
+    try updateReadingMomentMemo(id: UUID(), memo: "返事する", now: now, directoryURL: directoryURL)
 
-    #expect(loadReadingMoments(directoryURL: directoryURL, now: now) == [choice])
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: now) == [readingMoment])
 }
 
-/// 記録を足す時に、残す期間を過ぎた記録を消すこと
-@Test func addChoiceDropsExpiredRecords() throws {
+/// スクリーンショットから読んだ時点を足すと、読んだチャットの名前のチャットを作ってそのチャットに入れ、訳した言語・発言・返信案は空のまま足すこと
+/// (読み終えた時に書き足すため)。記録を足す時に、残す期間を過ぎた記録を消すこと
+@Test func addScreenshotReadingMomentAddsEmptyMomentToChatAndDropsExpiredRecords() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let now = testReadAt
     try saveReadingHistoryFile(
-        value: [pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: .coworker, readAt: now.addingTimeInterval(-15 * 24 * 60 * 60))],
+        value: [pastReadingMoment(chatTitle: "# design-review", speakerNames: [], readAt: now.addingTimeInterval(-15 * 24 * 60 * 60))],
         fileURL: readingMomentsFileURL(directoryURL: directoryURL)
     )
 
-    let choice = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: nil,
-        chatPartnerRelationship: .stranger,
-        usesMostSimilarReadingMoment: true,
+    let readingMoment = try addScreenshotReadingMoment(
+        lines: chatScreenLines(chatTitle: "# design-review", speakers: ["Mina Park"]),
         screenImage: nil,
         screenImageFileImage: nil,
         id: UUID(),
@@ -597,74 +238,13 @@ private func pastReadingMoment(
         directoryURL: directoryURL
     )
 
-    // 期間を過ぎた記録の選択 (仕事の仲間) は既定にならない
-    #expect(choice.chatPartnerRelationship == .stranger)
-    #expect(try JSONDecoder().decode([ReadingMoment].self, from: Data(contentsOf: readingMomentsFileURL(directoryURL: directoryURL))) == [choice])
-}
-
-/// 似ている記録が複数ある時: チャットの名前が同じ記録どうしでも、発言した人の名前だけで似ている記録どうしでも、
-/// 重なりの大きさによらず新しい記録を選ぶこと (同じ相手で利用者が最後に選んだ選択を既定にするため)
-@Test func mostSimilarChoicePrefersNewerRegardlessOfOverlap() {
-    let newerWithSmallerOverlap = pastReadingMoment(
-        chatTitle: "# design-review",
-        speakerNames: ["Priya Nakamoto"],
-        relationship: .stranger,
-        readAt: testReadAt.addingTimeInterval(100)
-    )
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: "# design-review",
-            speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-            pastReadingMoments: [
-                pastReadingMoment(
-                    chatTitle: "# design-review",
-                    speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-                    relationship: .coworker,
-                    readAt: testReadAt
-                ),
-                newerWithSmallerOverlap,
-            ]
-        ) == newerWithSmallerOverlap
-    )
-
-    // 2 人のうち 1 人が同じ (1/2) で、似ているが重なりが小さい新しい記録
-    let namesOnlySmallerOverlapNewer = pastReadingMoment(
-        chatTitle: nil,
-        speakerNames: ["Mira Solberg"],
-        relationship: .stranger,
-        readAt: testReadAt.addingTimeInterval(100)
-    )
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: nil,
-            speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-            pastReadingMoments: [
-                pastReadingMoment(
-                    chatTitle: nil,
-                    speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-                    relationship: .coworker,
-                    readAt: testReadAt
-                ),
-                namesOnlySmallerOverlapNewer,
-            ]
-        ) == namesOnlySmallerOverlapNewer
-    )
-}
-
-/// 新しい読み取りでチャットの名前を読めず、過去の記録だけに名前がある時も、発言した人の名前で比べること
-@Test func mostSimilarChoiceUsesSpeakersWhenOnlyPastChoiceHasTitle() {
-    let pastWithTitle = pastReadingMoment(chatTitle: "# design-review", speakerNames: ["Mira Solberg", "Tobias Lindqvist"], relationship: .coworker)
-
-    #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: nil,
-            speakerNames: ["Mira Solberg", "Tobias Lindqvist"],
-            pastReadingMoments: [pastWithTitle]
-        ) == pastWithTitle
-    )
-    #expect(
-        mostSimilarReadingMoment(chatTitleReadFromScreen: nil, speakerNames: ["Priya Nakamoto"], pastReadingMoments: [pastWithTitle]) == nil
-    )
+    #expect(readingMoment.chatTitleReadFromScreen == "# design-review")
+    #expect(readingMoment.speakerNames == ["Mina Park"])
+    #expect(readingMoment.targetLanguageIdentifier == nil)
+    #expect(readingMoment.messages.isEmpty)
+    #expect(readingMoment.chatID != nil)
+    #expect(loadChats(directoryURL: directoryURL).map(\.id) == [readingMoment.chatID])
+    #expect(try JSONDecoder().decode([ReadingMoment].self, from: Data(contentsOf: readingMomentsFileURL(directoryURL: directoryURL))) == [readingMoment])
 }
 
 /// 手がかりの文字は数字も残すこと (数字だけが違うチャンネルを同じ相手にしないため)
@@ -680,9 +260,6 @@ private func pastReadingMoment(
     #expect(throws: (any Error).self) {
         try addScreenshotReadingMoment(
             lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-            targetLanguageIdentifier: nil,
-            chatPartnerRelationship: nil,
-            usesMostSimilarReadingMoment: true,
             screenImage: nil,
             screenImageFileImage: nil,
             id: UUID(),
@@ -701,9 +278,6 @@ private func pastReadingMoment(
 
     _ = try addScreenshotReadingMoment(
         lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
-        targetLanguageIdentifier: nil,
-        chatPartnerRelationship: nil,
-        usesMostSimilarReadingMoment: true,
         screenImage: nil,
         screenImageFileImage: nil,
         id: UUID(),
@@ -716,187 +290,23 @@ private func pastReadingMoment(
     }
 }
 
-/// 過去の記録の既定を当てた時に読み取りを始め直すか: 言語だけが違う時・関係だけが違う時・両方違う時は始め直し、
-/// どちらも同じ時は始め直さないこと
-@Test func defaultChoiceRestartsReadingWhenLanguageOrRelationshipDiffers() {
-    // 既定は es-Latn-ES と仕事の仲間 (pastReadingMoment の言語)
-    let restarts = { (savedTargetLanguageIdentifier: String, chatPartnerRelationship: ChatPartnerRelationship?) in
-        defaultChoiceRestartsChatReading(
-            defaultReadingMoment: pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: .coworker),
-            savedTargetLanguageIdentifier: savedTargetLanguageIdentifier,
-            chatPartnerRelationship: chatPartnerRelationship,
-            preferredLanguages: ["ja-JP"]
-        )
-    }
-
-    #expect(restarts("fr-Latn-FR", .coworker))
-    #expect(restarts("es-Latn-ES", .stranger))
-    #expect(restarts("fr-Latn-FR", .stranger))
-    #expect(!restarts("es-Latn-ES", .coworker))
-}
-
-/// 保存の書き方だけが違い、訳す先の言語が同じ時は始め直さないこと: 記録は未選択 (端末の言語へ訳す) で、今は端末の言語と同じ言語を選んでいる時と、
-/// その逆の時。始め直すと見込んで読み取りを止めると、.task(id:) が動き直さず画面が読み取り中のまま止まるため
-@Test func defaultChoiceDoesNotRestartReadingWhenOnlySavedFormDiffers() {
-    var unselectedChoice = pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: nil)
-    unselectedChoice.targetLanguageIdentifier = nil
-    #expect(
-        !defaultChoiceRestartsChatReading(
-            defaultReadingMoment: unselectedChoice,
-            savedTargetLanguageIdentifier: "en-Latn-US",
-            chatPartnerRelationship: nil,
-            preferredLanguages: ["en-US"]
-        )
-    )
-
-    var deviceLanguageChoice = unselectedChoice
-    deviceLanguageChoice.targetLanguageIdentifier = "en-Latn-US"
-    #expect(
-        !defaultChoiceRestartsChatReading(
-            defaultReadingMoment: deviceLanguageChoice,
-            savedTargetLanguageIdentifier: "",
-            chatPartnerRelationship: nil,
-            preferredLanguages: ["en-US"]
-        )
-    )
-}
-
 /// 記録が 2 件以上ある時に書き換えると、指定した id の記録だけが変わり、ほかの記録はそのままであること
-@Test func updateChoiceChangesOnlyRecordWithGivenID() throws {
+@Test func updateReadingMomentChangesOnlyRecordWithGivenID() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
-    let targetChoice = pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: .coworker)
-    let otherChoice = pastReadingMoment(chatTitle: "Harbor Books", speakerNames: [], relationship: .stranger)
-    try saveReadingHistoryFile(value: [targetChoice, otherChoice], fileURL: readingMomentsFileURL(directoryURL: directoryURL))
+    let targetReadingMoment = pastReadingMoment(chatTitle: "# design-review", speakerNames: [])
+    let otherReadingMoment = pastReadingMoment(chatTitle: "Harbor Books", speakerNames: [])
+    try saveReadingHistoryFile(value: [targetReadingMoment, otherReadingMoment], fileURL: readingMomentsFileURL(directoryURL: directoryURL))
 
-    try updateReadingMomentChoice(
-        id: targetChoice.id,
-        targetLanguageIdentifier: "de-Latn-DE",
-        chatPartnerRelationship: .superiorOrClient,
-        now: testReadAt,
-        directoryURL: directoryURL
-    )
+    try updateReadingMomentMemo(id: targetReadingMoment.id, memo: "返事する", now: testReadAt, directoryURL: directoryURL)
 
-    let choices = loadReadingMoments(directoryURL: directoryURL, now: testReadAt)
-    #expect(choices.first { $0.id == targetChoice.id }?.chatPartnerRelationship == .superiorOrClient)
-    #expect(choices.first { $0.id == targetChoice.id }?.targetLanguageIdentifier == "de-Latn-DE")
-    #expect(choices.first { $0.id == otherChoice.id } == otherChoice)
-}
-
-/// 読み取りの画面が文字を読み終えた時: 前に読んだ同じ相手の記録があれば、その言語と関係を既定にして読み取りを始め直すこと。
-/// 2 回目に開いた同じ相手では、記録が足されて 2 件になること
-@MainActor @Test func recordScreenshotReadingAppliesPastChoiceOfSameChatAndRestarts() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let lines = chatScreenLines(chatTitle: "# design-review", speakers: ["Mira Solberg"])
-    let first = recordScreenshotReading(
-        lines: lines,
-        savedTargetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        hasUserChangedChoice: false,
-        preferredLanguages: ["en-US"],
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt,
-        directoryURL: directoryURL
-    )
-    #expect(first.readingMoment?.chatPartnerRelationship == .coworker)
-    #expect(!first.restartsReading)
-
-    let second = recordScreenshotReading(
-        lines: lines,
-        savedTargetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .friendOrFamily,
-        hasUserChangedChoice: false,
-        preferredLanguages: ["en-US"],
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(second.readingMoment?.targetLanguageIdentifier == "da-Latn-DK")
-    #expect(second.readingMoment?.chatPartnerRelationship == .coworker)
-    #expect(second.restartsReading)
-    #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt.addingTimeInterval(60)).count == 2)
-}
-
-/// 利用者が文字を読み終える前に選び直していた時は、前に読んだ同じ相手の記録を当てず、今の選択で記録して始め直さないこと
-@MainActor @Test func recordScreenshotReadingKeepsChoiceWhenUserAlreadyChose() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let lines = chatScreenLines(chatTitle: "# design-review", speakers: [])
-    _ = recordScreenshotReading(
-        lines: lines,
-        savedTargetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        hasUserChangedChoice: false,
-        preferredLanguages: ["en-US"],
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt,
-        directoryURL: directoryURL
-    )
-
-    let reading = recordScreenshotReading(
-        lines: lines,
-        savedTargetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .friendOrFamily,
-        hasUserChangedChoice: true,
-        preferredLanguages: ["en-US"],
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-
-    #expect(reading.readingMoment?.targetLanguageIdentifier == "nl-Latn-NL")
-    #expect(reading.readingMoment?.chatPartnerRelationship == .friendOrFamily)
-    #expect(!reading.restartsReading)
-}
-
-/// 記録の場所が無い時と、記録を保存できない時は、記録を返さず (既定を当てず) 始め直さないこと。
-/// 未選択 (空文字) の言語は、記録に未選択 (nil) として残すこと
-@MainActor @Test func recordScreenshotReadingWithoutStorageKeepsCurrentChoice() throws {
-    let lines = chatScreenLines(chatTitle: "# design-review", speakers: [])
-    // 2 つ目: 無いディレクトリ (書き込めない場所)
-    for directoryURL in [nil, makeMissingReadingHistoryDirectoryURL()] {
-        let reading = recordScreenshotReading(
-            lines: lines,
-            savedTargetLanguageIdentifier: "",
-            chatPartnerRelationship: .coworker,
-            hasUserChangedChoice: false,
-            preferredLanguages: ["en-US"],
-            screenImage: nil,
-            screenImageFileImage: nil,
-            id: UUID(),
-            now: testReadAt,
-            directoryURL: directoryURL
-        )
-        #expect(reading.readingMoment == nil)
-        #expect(!reading.restartsReading)
-    }
-
-    #expect(
-        recordScreenshotReading(
-            lines: lines,
-            savedTargetLanguageIdentifier: "",
-            chatPartnerRelationship: .coworker,
-            hasUserChangedChoice: false,
-            preferredLanguages: ["en-US"],
-            screenImage: nil,
-            screenImageFileImage: nil,
-            id: UUID(),
-            now: testReadAt,
-            directoryURL: try makeReadingHistoryDirectoryURL()
-        ).readingMoment?.targetLanguageIdentifier == nil
-    )
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: testReadAt)
+    #expect(readingMoments.first { $0.id == targetReadingMoment.id }?.memo == "返事する")
+    #expect(readingMoments.first { $0.id == otherReadingMoment.id } == otherReadingMoment)
 }
 
 #if DEBUG
 /// 開発者メニューの見本のチャットの画面を Vision の実物で読むと、上部から各見本のチャットの名前を読み、2 つの見本が別の相手になること
-/// (simulator で相手を交互に読んで、既定が相手ごとに変わることを確かめるための見本のため)
+/// (simulator で相手を交互に読んで、チャットごとに選んだ言語と関係で読むことを確かめるための見本のため)
 @MainActor @Test(.timeLimit(.minutes(1))) func debugSampleChatScreensAreReadAsDifferentChats() async throws {
     var chatTitles: [String] = []
     for sampleChat in DebugSampleChat.allCases {
@@ -922,12 +332,6 @@ private func pastReadingMoment(
     #expect(speakerNames(lines: header + [line("Body", 0.26, 0.23)]).isEmpty)
     // 行間 0.01・左端が同じ
     #expect(speakerNames(lines: header + [line("Body", 0.16, 0.23)]) == ["Mira Solberg"])
-}
-
-/// 端末に保存してある訳す先の言語を記録に残す形: 空文字 (未選択) は nil、選んだ言語はそのまま
-@Test func recordedTargetLanguageIdentifierTreatsEmptyAsUnselected() {
-    #expect(recordedTargetLanguageIdentifier(savedIdentifier: "") == nil)
-    #expect(recordedTargetLanguageIdentifier(savedIdentifier: "da-Latn-DK") == "da-Latn-DK")
 }
 
 /// 上部の段の題名は左右の中央の行から読むこと: 中央の短い名前 (「Bob」) を、左の長い戻るボタンのラベル (「‹ Messages」) より先に選ぶこと。
@@ -962,103 +366,32 @@ private func pastReadingMoment(
     )
 }
 
-/// 同じチャットで、発言した人の重なりが大きい古い記録があっても、後の読み取りで選び直した選択が次の既定になること
-/// ({a, b, c} を P で読む → {b, d} を読んで Q に選び直す → {a, b, c} を読み直すと Q)
-@Test func reselectedChoiceWinsOverOlderRecordWithLargerOverlapInSameChat() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let threeSpeakers = chatScreenLines(chatTitle: "# general", speakers: ["luna_verde", "ElZorroAzul", "Marisol77"])
-    _ = try addScreenshotReadingMoment(
-        lines: threeSpeakers,
-        targetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt,
-        directoryURL: directoryURL
-    )
-    let secondID = UUID()
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: "# general", speakers: ["ElZorroAzul", "Kenji Sato"]),
-        targetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: secondID,
-        now: testReadAt.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-    try updateReadingMomentChoice(
-        id: secondID,
-        targetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .friendOrFamily,
-        now: testReadAt.addingTimeInterval(70),
-        directoryURL: directoryURL
-    )
-
-    let third = try addScreenshotReadingMoment(
-        lines: threeSpeakers,
-        targetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .friendOrFamily,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt.addingTimeInterval(120),
-        directoryURL: directoryURL
-    )
-
-    #expect(third.targetLanguageIdentifier == "nl-Latn-NL")
-    #expect(third.chatPartnerRelationship == .friendOrFamily)
-}
-
 /// チャットの名前も発言した人の名前も読めない読み取りも、時点として足すこと (翻訳と返信案を一覧で見返すため)。
-/// 既定は今の選択で、チャットには入れない (chatID が nil)。手がかりの無い時点は、次の読み取りの既定には使われないこと
+/// チャットには入れず (chatID が nil)、チャットも作らないこと
 @Test func addReadingMomentKeepsRecordWithoutAnyClueWithoutChat() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
 
     let noClue = try addScreenshotReadingMoment(
         lines: chatScreenLines(chatTitle: nil, speakers: []),
-        targetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
         screenImage: nil,
         screenImageFileImage: nil,
         id: UUID(),
         now: testReadAt,
         directoryURL: directoryURL
     )
-    #expect(noClue.targetLanguageIdentifier == "da-Latn-DK")
-    #expect(noClue.chatPartnerRelationship == .coworker)
     #expect(noClue.chatID == nil)
     #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt) == [noClue])
     #expect(loadChats(directoryURL: directoryURL).isEmpty)
-
-    let next = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: nil, speakers: []),
-        targetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .stranger,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-    #expect(next.targetLanguageIdentifier == "nl-Latn-NL")
-    #expect(next.chatPartnerRelationship == .stranger)
 }
 
 /// 時点を足す時に、残す期間を過ぎた時点をファイルから消すこと (読み出す時に除くだけでなく、ファイルの中からも消える)
 @Test func addReadingMomentRemovesExpiredRecordsFromFile() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
-    let kept = pastReadingMoment(chatTitle: "Harbor Books", speakerNames: [], relationship: .stranger, readAt: testReadAt.addingTimeInterval(-60))
+    let kept = pastReadingMoment(chatTitle: "Harbor Books", speakerNames: [], readAt: testReadAt.addingTimeInterval(-60))
     try saveReadingHistoryFile(
         value: [
             kept,
-            pastReadingMoment(chatTitle: "# design-review", speakerNames: [], relationship: .coworker, readAt: testReadAt.addingTimeInterval(-15 * 24 * 60 * 60)),
+            pastReadingMoment(chatTitle: "# design-review", speakerNames: [], readAt: testReadAt.addingTimeInterval(-15 * 24 * 60 * 60)),
         ],
         fileURL: readingMomentsFileURL(directoryURL: directoryURL)
     )
@@ -1068,9 +401,6 @@ private func pastReadingMoment(
         [
             try addScreenshotReadingMoment(
                 lines: chatScreenLines(chatTitle: nil, speakers: []),
-                targetLanguageIdentifier: nil,
-                chatPartnerRelationship: nil,
-                usesMostSimilarReadingMoment: true,
                 screenImage: nil,
                 screenImageFileImage: nil,
                 id: UUID(),
@@ -1082,94 +412,98 @@ private func pastReadingMoment(
     )
 }
 
-/// チャットの名前を読めない画面で、発言した人の重なりが大きい古い記録があっても、後の読み取りで選び直した選択が次の既定になること
-/// ({A, B} を P で読む → {A, B, C} を読んで Q に選び直す → {A, B} を読み直すと Q)
-@Test func reselectedChoiceWinsOverOlderRecordWithLargerOverlapWithoutTitle() throws {
-    let directoryURL = try makeReadingHistoryDirectoryURL()
-    let twoSpeakers = chatScreenLines(chatTitle: nil, speakers: ["luna_verde", "ElZorroAzul"])
-    _ = try addScreenshotReadingMoment(
-        lines: twoSpeakers,
-        targetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt,
-        directoryURL: directoryURL
-    )
-    let secondID = UUID()
-    _ = try addScreenshotReadingMoment(
-        lines: chatScreenLines(chatTitle: nil, speakers: ["luna_verde", "ElZorroAzul", "Marisol77"]),
-        targetLanguageIdentifier: "da-Latn-DK",
-        chatPartnerRelationship: .coworker,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: secondID,
-        now: testReadAt.addingTimeInterval(60),
-        directoryURL: directoryURL
-    )
-    try updateReadingMomentChoice(
-        id: secondID,
-        targetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .friendOrFamily,
-        now: testReadAt.addingTimeInterval(70),
-        directoryURL: directoryURL
-    )
-
-    let third = try addScreenshotReadingMoment(
-        lines: twoSpeakers,
-        targetLanguageIdentifier: "nl-Latn-NL",
-        chatPartnerRelationship: .friendOrFamily,
-        usesMostSimilarReadingMoment: true,
-        screenImage: nil,
-        screenImageFileImage: nil,
-        id: UUID(),
-        now: testReadAt.addingTimeInterval(120),
-        directoryURL: directoryURL
-    )
-
-    #expect(third.targetLanguageIdentifier == "nl-Latn-NL")
-    #expect(third.chatPartnerRelationship == .friendOrFamily)
-}
-
 /// 読んだ時刻が今より後の時点 (端末の時計を戻した時) は残さず、ちょうど今の時点は残すこと (境目の対)
 @Test func loadReadingMomentsDropsRecordsReadInTheFuture() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
-    let readNow = pastReadingMoment(chatTitle: "A", speakerNames: [], relationship: nil, readAt: testReadAt)
+    let readNow = pastReadingMoment(chatTitle: "A", speakerNames: [], readAt: testReadAt)
     try saveReadingHistoryFile(
-        value: [readNow, pastReadingMoment(chatTitle: "B", speakerNames: [], relationship: nil, readAt: testReadAt.addingTimeInterval(1))],
+        value: [readNow, pastReadingMoment(chatTitle: "B", speakerNames: [], readAt: testReadAt.addingTimeInterval(1))],
         fileURL: readingMomentsFileURL(directoryURL: directoryURL)
     )
 
     #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt) == [readNow])
 }
 
-/// チャットの名前が同じ古い記録と、チャットの名前が無く発言した人が同じ新しい記録がある時: チャットの名前を読めた読み取りは古い記録を選び、
-/// チャットの名前を読めなかった読み取りは新しい記録を選ぶこと (名前を読めなかった記録が同じチャットか別のチャットかを見分けられないため。
-/// documents/DIRECTION.md の 2026-11-27 の行)
-@Test func titleMatchBeatsNewerNamesOnlyRecordOnlyWhenTitleIsRead() {
-    let sameTitleOlder = pastReadingMoment(chatTitle: "# general", speakerNames: ["luna_verde", "ElZorroAzul"], relationship: .coworker, readAt: testReadAt)
-    let namesOnlyNewer = pastReadingMoment(
-        chatTitle: nil,
-        speakerNames: ["luna_verde", "ElZorroAzul"],
-        relationship: .friendOrFamily,
-        readAt: testReadAt.addingTimeInterval(100)
+/// テストのチャットを作る。言語 (targetLanguageIdentifier) と関係 (chatPartnerRelationship) は、選んでいない時は nil
+private func testChat(titleReadFromScreen: String, targetLanguageIdentifier: String?, chatPartnerRelationship: ChatPartnerRelationship?) -> Chat {
+    Chat(
+        id: UUID(),
+        title: titleReadFromScreen,
+        titleReadFromScreen: titleReadFromScreen,
+        sectionID: nil,
+        targetLanguageIdentifier: targetLanguageIdentifier,
+        chatPartnerRelationship: chatPartnerRelationship
     )
+}
+
+/// チャットの名前は、空白・記号・大文字小文字の違いを無視して同じものを当てること。名前が違う時と、名前を読めなかった時は当てないこと
+@Test func chatMatchingTitleMatchesComparableTitleOnly() {
+    let designReview = testChat(titleReadFromScreen: "# design-review", targetLanguageIdentifier: nil, chatPartnerRelationship: nil)
+    let chats = [testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil), designReview]
+
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: "Design Review", chats: chats) == designReview)
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: "# design-reviews", chats: chats) == nil)
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: nil, chats: chats) == nil)
+}
+
+/// 訳す先の言語: 名前に当たるチャットで言語を選んでいる時はその言語、チャットで選んでいない時・当たるチャットが無い時・
+/// 名前を読めなかった時はアプリ全体の言語を使うこと
+@Test func readingTargetLanguageUsesChatLanguageThenAppLanguage() {
+    let appTargetLanguage = Locale.Language(identifier: "ja")
+    let chats = [
+        testChat(titleReadFromScreen: "# design-review", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: nil),
+        testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: .stranger),
+    ]
 
     #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: "# general",
-            speakerNames: ["luna_verde", "ElZorroAzul"],
-            pastReadingMoments: [sameTitleOlder, namesOnlyNewer]
-        ) == sameTitleOlder
+        readingTargetLanguage(chatTitleReadFromScreen: "# design-review", chats: chats, appTargetLanguage: appTargetLanguage).maximalIdentifier
+            == "de-Latn-DE"
     )
+    #expect(readingTargetLanguage(chatTitleReadFromScreen: "Harbor Books", chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
+    #expect(readingTargetLanguage(chatTitleReadFromScreen: "# general", chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
+    #expect(readingTargetLanguage(chatTitleReadFromScreen: nil, chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
+}
+
+/// 相手との関係: 名前を読めた時は、当たるチャットで選んだ関係だけを使い、チャットで未選択の時と、まだチャットが無い (初めて読んだ相手の) 時は
+/// アプリ全体の関係を使わずに未選択にすること。名前を読めなかった時と、比べる文字が残らない名前の時だけアプリ全体の関係を使うこと
+@Test func readingChatPartnerRelationshipUsesAppRelationshipOnlyWithoutChatTitle() {
+    let chats = [
+        testChat(titleReadFromScreen: "# design-review", targetLanguageIdentifier: nil, chatPartnerRelationship: .coworker),
+        testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: nil),
+    ]
+
+    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "# design-review", chats: chats, appChatPartnerRelationship: .friendOrFamily) == .coworker)
+    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "Harbor Books", chats: chats, appChatPartnerRelationship: .friendOrFamily) == nil)
+    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "# general", chats: chats, appChatPartnerRelationship: .friendOrFamily) == nil)
+    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: nil, chats: chats, appChatPartnerRelationship: .friendOrFamily) == .friendOrFamily)
+    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "#", chats: chats, appChatPartnerRelationship: .friendOrFamily) == .friendOrFamily)
+}
+
+/// 言語と関係を足す前に保存したチャット (chats.json にキーが無い) は、どちらも選んでいない (nil) として読むこと
+@Test func chatsSavedBeforeReadingChoicesAreReadAsUnselected() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let chatID = UUID()
+    try Data(
+        #"[{"id":"\#(chatID.uuidString)","title":"Harbor Books","titleReadFromScreen":"Harbor Books"}]"#.utf8
+    ).write(to: chatsFileURL(directoryURL: directoryURL))
+
+    let chats = loadChats(directoryURL: directoryURL)
+    #expect(chats.map(\.id) == [chatID])
+    #expect(chats.first?.targetLanguageIdentifier == nil)
+    #expect(chats.first?.chatPartnerRelationship == nil)
+}
+
+/// 言語と関係を時点ごとに持っていた頃に保存した時点 (chatPartnerRelationship・isReadByScreenCapture のキーがある) も読めること
+@Test func readingMomentsSavedWithChoicesPerMomentAreStillRead() throws {
+    let readingMoment = pastReadingMoment(chatTitle: "Harbor Books", speakerNames: [])
     #expect(
-        mostSimilarReadingMoment(
-            chatTitleReadFromScreen: nil,
-            speakerNames: ["luna_verde", "ElZorroAzul"],
-            pastReadingMoments: [sameTitleOlder, namesOnlyNewer]
-        ) == namesOnlyNewer
+        try JSONDecoder().decode(
+            ReadingMoment.self,
+            from: JSONSerialization.data(
+                withJSONObject: try #require(
+                    try JSONSerialization.jsonObject(with: JSONEncoder().encode(readingMoment)) as? [String: Any]
+                ).merging(["chatPartnerRelationship": "coworker", "isReadByScreenCapture": true]) { $1 }
+            )
+        ) == readingMoment
     )
 }

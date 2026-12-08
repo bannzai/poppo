@@ -23,14 +23,12 @@ private func readingMoment(
         chatTitleReadFromScreen: chatTitle,
         speakerNames: [],
         targetLanguageIdentifier: nil,
-        chatPartnerRelationship: nil,
         messages: texts.map { TranslatedMessage(originalText: $0, translatedText: "訳: \($0)") },
         replySuggestions: [],
         screenImage: nil,
         recordingPosition: nil,
         chatID: chatID,
-        memo: memo,
-        isReadByScreenCapture: false
+        memo: memo
     )
 }
 
@@ -53,7 +51,7 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
 }
 
 /// 足す前の読み取りの記録 (ScreenshotReadingChoice) の JSON を、読み取った時点として読めること。
-/// 足した項目 (発言・返信案・画像・動画の位置・チャット・メモ) は空か nil として読む
+/// 足した項目 (発言・返信案・画像・動画の位置・チャット・メモ) は空か nil として読み、チャットへ移した関係は読まない
 @Test func legacyScreenshotReadingChoiceDecodesAsReadingMoment() throws {
     #expect(
         try JSONDecoder().decode(
@@ -71,14 +69,12 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
                 chatTitleReadFromScreen: "# design-review",
                 speakerNames: ["Mira Solberg"],
                 targetLanguageIdentifier: "es-Latn-ES",
-                chatPartnerRelationship: .coworker,
                 messages: [],
                 replySuggestions: [],
                 screenImage: nil,
                 recordingPosition: nil,
                 chatID: nil,
-                memo: nil,
-                isReadByScreenCapture: false
+                memo: nil
             )
         ]
     )
@@ -158,6 +154,7 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
             readAt: testReadAt.addingTimeInterval(2),
             chatTitleReadFromScreen: "# design-review",
             speakerNames: [],
+            targetLanguageIdentifier: "ja-Jpan-JP",
             messages: [TranslatedMessage(originalText: "Hello again", translatedText: "訳: Hello again")],
             replySuggestions: [],
             screenImage: .appContainerFile,
@@ -174,12 +171,10 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
     #expect(loadChats(directoryURL: directoryURL).map(\.title) == ["Design team"])
 }
 
-/// 同じ時点を新しい画面で置き換える時: 読んだ内容 (時刻・名前・発言・返信案・画像・動画の位置) は新しいものになり、
-/// id・言語と関係・チャット・メモは前の時点のまま残ること (利用者が付けたメモを消さないため)
-@Test func readingMomentReplacingReadingKeepsIDChoiceChatAndMemo() {
-    var previous = readingMoment(chatTitle: "# design-review", texts: ["Hello"], readAt: testReadAt, chatID: UUID(), memo: "金曜までに返事する")
-    previous.targetLanguageIdentifier = "es-Latn-ES"
-    previous.chatPartnerRelationship = .coworker
+/// 同じ時点を新しい画面で置き換える時: 読んだ内容 (時刻・名前・訳した言語・発言・返信案・画像・動画の位置) は新しいものになり、
+/// id・チャット・メモは前の時点のまま残ること (利用者が付けたメモを消さないため)
+@Test func readingMomentReplacingReadingKeepsIDChatAndMemo() {
+    let previous = readingMoment(chatTitle: "# design-review", texts: ["Hello"], readAt: testReadAt, chatID: UUID(), memo: "金曜までに返事する")
     let recordingPosition = RecordingPosition(captureRecordingID: UUID(), secondsFromStart: 12)
     let replySuggestions = [ReplySuggestion(text: "Thanks!", meaning: "ありがとう")]
 
@@ -189,6 +184,7 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
             readAt: testReadAt.addingTimeInterval(10),
             chatTitleReadFromScreen: "#design-review",
             speakerNames: ["Mira Solberg"],
+            targetLanguageIdentifier: "es-Latn-ES",
             messages: [TranslatedMessage(originalText: "Hello again", translatedText: "訳")],
             replySuggestions: replySuggestions,
             screenImage: .appContainerFile,
@@ -200,14 +196,12 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
                 chatTitleReadFromScreen: "#design-review",
                 speakerNames: ["Mira Solberg"],
                 targetLanguageIdentifier: "es-Latn-ES",
-                chatPartnerRelationship: .coworker,
                 messages: [TranslatedMessage(originalText: "Hello again", translatedText: "訳")],
                 replySuggestions: replySuggestions,
                 screenImage: .appContainerFile,
                 recordingPosition: recordingPosition,
                 chatID: previous.chatID,
-                memo: "金曜までに返事する",
-                isReadByScreenCapture: false
+                memo: "金曜までに返事する"
             )
     )
 }
@@ -349,6 +343,40 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
     try renameChat(chatID: chatID, title: "   ", directoryURL: directoryURL)
     try renameChat(chatID: UUID(), title: "Other", directoryURL: directoryURL)
     #expect(loadChats(directoryURL: directoryURL).map(\.title) == ["Design team"])
+}
+
+/// チャットの言語と関係の書き換え: 言語を書き換えると関係はそのまま、関係を書き換えると言語はそのままで、ほかのチャットは変わらないこと。
+/// 関係は未選択 (nil) にも戻せること。無いチャットでは何も変えないこと
+@Test func changeChatReadingChoicesChangeOnlyOneFieldOfOneChat() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let save = { (chatTitle: String) in
+        try #require(
+            try upsertReadingMoment(
+                readingMoment: readingMoment(chatTitle: chatTitle, texts: ["Hello"], readAt: testReadAt),
+                screenImageFileImage: nil,
+                now: testReadAt,
+                directoryURL: directoryURL
+            ).chatID
+        )
+    }
+    let chatID = try save("# design-review")
+    let otherChatID = try save("Harbor Books")
+    let otherChat = loadChats(directoryURL: directoryURL).first { $0.id == otherChatID }
+
+    try changeChatPartnerRelationship(chatID: chatID, chatPartnerRelationship: .coworker, directoryURL: directoryURL)
+    try changeChatTargetLanguage(chatID: chatID, targetLanguageIdentifier: "de-Latn-DE", directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.chatPartnerRelationship == .coworker)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.targetLanguageIdentifier == "de-Latn-DE")
+
+    try changeChatPartnerRelationship(chatID: chatID, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.chatPartnerRelationship == nil)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.targetLanguageIdentifier == "de-Latn-DE")
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == otherChatID } == otherChat)
+
+    let chats = loadChats(directoryURL: directoryURL)
+    try changeChatTargetLanguage(chatID: UUID(), targetLanguageIdentifier: "fr-Latn-FR", directoryURL: directoryURL)
+    try changeChatPartnerRelationship(chatID: UUID(), chatPartnerRelationship: .stranger, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL) == chats)
 }
 
 /// セクション: 名前の前後の空白を除いて作り、空白だけの名前では作らないこと。チャットをセクションへ移せて、

@@ -202,9 +202,11 @@ struct VideoFrameSelectionView: View {
                         ChatReadingView(
                             screenshot: video,
                             recognizeTextLines: { [selectedSeconds] in try await recognizeTextLines(videoAsset: asset, seconds: selectedSeconds) },
-                            readChatContent: { [selectedSeconds] lines in
+                            readChatContent: { [selectedSeconds] lines, targetLanguage, chatPartnerRelationship in
                                 try await readChat(
                                     lines: lines,
+                                    targetLanguage: targetLanguage,
+                                    chatPartnerRelationship: chatPartnerRelationship,
                                     loadImage: { try await videoFrameImageForReading(videoAsset: asset, seconds: selectedSeconds) }
                                 )
                             },

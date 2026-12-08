@@ -79,8 +79,8 @@ private nonisolated func debugReadingMomentSamples(now: Date) -> [(readingMoment
                     readAt: now.addingTimeInterval(-Double(sample.secondsAgo)),
                     chatTitleReadFromScreen: sample.sampleChat?.title,
                     speakerNames: sample.sampleChat?.messages.map { String($0.header.split(separator: " ").dropLast(2).joined(separator: " ")) } ?? [],
-                    targetLanguageIdentifier: nil,
-                    chatPartnerRelationship: nil,
+                    // 見本の訳文 (「(見本の訳)」を付けた文) は日本語へ訳した体で作るため
+                    targetLanguageIdentifier: Locale.Language(identifier: "ja").maximalIdentifier,
                     messages: (sample.sampleChat?.messages.map(\.body) ?? ["Are you joining the standup tomorrow?"]).map { body in
                         TranslatedMessage(originalText: body, translatedText: "(見本の訳) \(body)")
                     },
@@ -90,8 +90,7 @@ private nonisolated func debugReadingMomentSamples(now: Date) -> [(readingMoment
                         RecordingPosition(captureRecordingID: debugSampleCaptureRecordingID, secondsFromStart: $0)
                     },
                     chatID: nil,
-                    memo: sample.memo,
-                    isReadByScreenCapture: sample.recordingSecondsFromStart != nil
+                    memo: sample.memo
                 ),
                 sampleChat: sample.sampleChat
             )

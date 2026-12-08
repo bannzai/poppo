@@ -404,11 +404,11 @@ struct DebugMenuView: View {
                 .accessibilityIdentifier("debug_open_sample_result_without_replies")
                 NavigationLink {
                     // 訳す先の言語と相手との関係を選ぶ欄を、simulator (翻訳が動かない) で確かめるため、読み取りの処理の代わりに見本の読み取り結果を返す。
-                    // 文字を読まない (行が無い) ため、前に読んだ相手の選択は既定にならない
+                    // 文字を読まない (行が無い) ため、チャットの名前を読めない読み取りとして、アプリ全体の言語と関係で読む
                     ChatReadingView(
                         screenshot: nil,
                         recognizeTextLines: { [] },
-                        readChatContent: { _ in debugSampleChatReadingContent() },
+                        readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
                         screenImage: nil,
                         loadScreenImageFileImage: nil
                     )
@@ -418,12 +418,12 @@ struct DebugMenuView: View {
                 .accessibilityIdentifier("debug_open_sample_chat_reading")
                 ForEach(Array(DebugSampleChat.allCases.enumerated()), id: \.offset) { index, sampleChat in
                     NavigationLink {
-                        // 前に読んだ同じ相手の選択が既定になるかを simulator で確かめるため、見本のチャットの画面を描いた画像を文字の読み取り (Vision) で読む。
+                        // チャットごとに選んだ言語と関係で読むかを simulator で確かめるため、見本のチャットの画面を描いた画像を文字の読み取り (Vision) で読む。
                         // 翻訳は simulator で動かないため、翻訳と返信案は見本の読み取り結果を返す
                         ChatReadingView(
                             screenshot: nil,
                             recognizeTextLines: { try await recognizeTextLines(image: try debugSampleChatScreenImage(sampleChat: sampleChat)) },
-                            readChatContent: { _ in debugSampleChatReadingContent() },
+                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
                             screenImage: .appContainerFile,
                             loadScreenImageFileImage: { try debugSampleChatScreenImage(sampleChat: sampleChat) }
                         )
@@ -556,7 +556,7 @@ struct DebugMenuView: View {
                         ChatReadingView(
                             screenshot: sampleScreenshot,
                             recognizeTextLines: { try await recognizeTextLines(screenshot: sampleScreenshot) },
-                            readChatContent: { _ in debugSampleChatReadingContent() },
+                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
                             screenImage: .photoLibraryAsset(localIdentifier: sampleScreenshot.localIdentifier),
                             loadScreenImageFileImage: nil
                         )
@@ -1243,16 +1243,17 @@ private let debugSampleMessages = [
 ]
 
 /// 開発者メニューの読み取りの画面で、読み取りの処理の代わりに返す見本の読み取り結果。
-/// 選び直した時と、前に読んだ相手の選択が既定になった時に、その選択で読み直したことを画面で確かめるため、
-/// 読み取った時に保存してあった言語と関係を返信案の先頭の行に出す
-@MainActor private func debugSampleChatReadingContent() -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+/// 選び直した時と、チャットで選んである言語と関係で読んだ時に、その選択で読んだことを画面で確かめるため、
+/// 読み取りに渡された訳す先の言語 (targetLanguage) と相手との関係 (chatPartnerRelationship。nil は未選択) を返信案の先頭の行に出す
+@MainActor private func debugSampleChatReadingContent(
+    targetLanguage: Locale.Language,
+    chatPartnerRelationship: ChatPartnerRelationship?
+) -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     (
         messages: debugSampleMessages,
         replySuggestions: [
             ReplySuggestion(
-                text: "読み取った時の選択: "
-                    + selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages).maximalIdentifier
-                    + " / " + (selectedChatPartnerRelationship(userDefaults: .standard)?.rawValue ?? "未選択"),
+                text: "読み取った時の選択: " + targetLanguage.maximalIdentifier + " / " + (chatPartnerRelationship?.rawValue ?? "未選択"),
                 meaning: ""
             )
         ] + debugSampleReplySuggestions

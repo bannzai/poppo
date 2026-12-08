@@ -331,45 +331,6 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     #expect(reading.replyTranslationError == nil)
 }
 
-/// モデルに渡す処理には、保存してある訳す先の言語と相手との関係が渡ること
-@Test func generateChatReadingForSelectedChoicesPassesSavedLanguageAndRelationship() async throws {
-    let userDefaults = try makeEmptyUserDefaults()
-    userDefaults.set("es", forKey: selectedTargetLanguageUserDefaultsKey)
-    userDefaults.set(ChatPartnerRelationship.coworker.rawValue, forKey: selectedChatPartnerRelationshipUserDefaultsKey)
-    var passedTargetLanguages: [Locale.Language] = []
-    var passedRelationships: [ChatPartnerRelationship?] = []
-    _ = try await generateChatReadingForSelectedChoices(
-        image: try makeImage(),
-        userDefaults: userDefaults,
-        preferredLanguages: ["ja-JP"],
-        generate: { _, targetLanguage, chatPartnerRelationship in
-            passedTargetLanguages.append(targetLanguage)
-            passedRelationships.append(chatPartnerRelationship)
-            return makeGeneratedChatReadingContent(messages: [], replies: [])
-        }
-    )
-    #expect(passedTargetLanguages.map(\.minimalIdentifier) == ["es"])
-    #expect(passedRelationships == [.coworker])
-}
-
-/// 何も選んでいない時は、端末の言語と未選択 (nil) の関係が渡ること
-@Test func generateChatReadingForSelectedChoicesPassesDeviceLanguageWhenNothingIsSelected() async throws {
-    var passedTargetLanguages: [Locale.Language] = []
-    var passedRelationships: [ChatPartnerRelationship?] = []
-    _ = try await generateChatReadingForSelectedChoices(
-        image: try makeImage(),
-        userDefaults: try makeEmptyUserDefaults(),
-        preferredLanguages: ["ja-JP"],
-        generate: { _, targetLanguage, chatPartnerRelationship in
-            passedTargetLanguages.append(targetLanguage)
-            passedRelationships.append(chatPartnerRelationship)
-            return makeGeneratedChatReadingContent(messages: [], replies: [])
-        }
-    )
-    #expect(passedTargetLanguages.map(\.minimalIdentifier) == ["ja"])
-    #expect(passedRelationships == [nil])
-}
-
 /// 画像を渡したモデルへの指示の文は、訳す先の言語を英語の名前と識別子で名指しし、返信の文の書かせ方の文
 /// (会話の文から返信案を作る時と同じ文) を含むこと
 @Test func imageChatReadingInstructionsNameTargetLanguageAndIncludeReplyRules() {
