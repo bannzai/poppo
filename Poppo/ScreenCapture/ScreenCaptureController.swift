@@ -36,6 +36,9 @@ final class ScreenCaptureController {
     /// 直前の止める操作で取り込みを止められなかった時の、エラーの種類 (ドメインとコード) と説明。
     /// 止められた時・止める操作をやり直した時・取り込みが終わった時は nil。nil でない間は、画面を取り込み続けているかもしれない
     private(set) var stopFailureDescription: String?
+    /// 取り込みが読み取った時点を履歴に保存した回数 (足した・置き換えた時に 1 増える)。
+    /// 一覧と会話の画面は、開いている間に取り込みが履歴を変えた時に読み直すため、この値の変化を見る
+    private(set) var readingHistoryRevision = 0
 
     /// 取り込みの実体を作る処理。利用者が取り込みを始める操作をするまで呼ばない
     private let makeSource: @MainActor () -> any ScreenCaptureSource
@@ -111,6 +114,9 @@ final class ScreenCaptureController {
     /// 今の取り込みで、最後に画面を画像にした時に、読み取りの方法として選ばれていた方法。まだ画像にしていない時は nil。
     /// lastScreenFingerprint と同時に書き換える
     private var lastScreenChatReadingMethod: ChatReadingMethod?
+    /// 今の取り込みで、最後に画面を画像にした時の、履歴のチャットの記録のファイルを最後に書き換えた時刻 (chatsFileModifiedAt)。
+    /// まだ画像にしていない時と、ファイルが無い時は nil。lastScreenFingerprint と同時に書き換える
+    private var lastScreenChatsModifiedAt: Date?
     /// 今の取り込みで、最後に翻訳を試した発言 (原文・発言した人の名前・利用者自身の発言か)。成功したか失敗したかを問わない。まだ試していない時は nil
     private var lastTriedMessages: [ExtractedMessage]?
     /// 今の取り込みで、最後に翻訳を試した画面から読んだチャットの名前。名前を読めなかった時と、まだ試していない時は nil。
@@ -233,6 +239,7 @@ final class ScreenCaptureController {
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始める。
     /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
+    /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
     func deleteAllReadingHistory(directoryURL: URL) throws {
         readingHistoryDeletionCount += 1
         skippedFrame = nil
@@ -241,17 +248,19 @@ final class ScreenCaptureController {
         captureVideoRecorder?.cancel()
         captureRecording = nil
         captureVideoRecorder = nil
-        try Poppo.deleteAllReadingHistory(directoryURL: directoryURL)
-        if status == .capturing {
-            startCaptureRecording()
-        }
-        if let previousFinishTask = captureVideoFinishTask {
-            captureVideoFinishTask = Task {
-                await previousFinishTask.value
-                // 消せない時は、次に一覧を開いた時か次の取り込みで、記録に無い動画のファイルとして消し直す
-                try? removeExpiredReadingHistory(now: now(), directoryURL: directoryURL)
+        defer {
+            if status == .capturing {
+                startCaptureRecording()
+            }
+            if let previousFinishTask = captureVideoFinishTask {
+                captureVideoFinishTask = Task {
+                    await previousFinishTask.value
+                    // 消せない時は、次に一覧を開いた時か次の取り込みで、記録に無い動画のファイルとして消し直す
+                    try? removeExpiredReadingHistory(now: now(), directoryURL: directoryURL)
+                }
             }
         }
+        try Poppo.deleteAllReadingHistory(directoryURL: directoryURL)
     }
 
     /// 取り込みの実体が知らせた出来事で、状態と診断の記録を移す
@@ -360,6 +369,7 @@ final class ScreenCaptureController {
         lastScreenFingerprint = nil
         lastChatReadingSelection = nil
         lastScreenChatReadingMethod = nil
+        lastScreenChatsModifiedAt = nil
         lastTriedMessages = nil
         lastTriedChatTitle = nil
         lastTriedReadingSelection = nil
@@ -462,9 +472,11 @@ final class ScreenCaptureController {
         // (読み取りの途中で開発者メニューから選び直されても、この読み取りには効かせない)
         let readingSelection = ChatReadingSelection(translationMethod: selectedTranslationMethod(), replyModel: selectedReplyModel())
         let chatReadingMethod = selectedChatReadingMethod()
+        let chatsModifiedAt = chatsFileModifiedAt()
         // 画素の並びを作れなかった画面 (nil) は、変わったかを比べられないため読む。
-        // 画面が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後は読む (選び直したもので読み直すため)
-        if let fingerprint, fingerprint == lastScreenFingerprint,
+        // 画面が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法のどれかを選び直した後と、チャットの記録を書き換えた後
+        // (チャットの言語か関係を選び直した時を含む) は読む (選び直したもので読み直すため)
+        if let fingerprint, fingerprint == lastScreenFingerprint, chatsModifiedAt == lastScreenChatsModifiedAt,
             isSameReadingChoice(
                 readingSelection: readingSelection,
                 chatReadingMethod: chatReadingMethod,
@@ -477,6 +489,7 @@ final class ScreenCaptureController {
         lastScreenFingerprint = fingerprint
         lastChatReadingSelection = readingSelection
         lastScreenChatReadingMethod = chatReadingMethod
+        lastScreenChatsModifiedAt = chatsModifiedAt
         // 訳文の控えは Translation で訳す読み取りでだけ使う。ほかの方法で読んだ後は、Translation に戻しても前の訳文を使い回さない
         // (方法を変えた後は訳し直す。https://github.com/bannzai/poppo/issues/126 )
         if chatReadingMethod != .textRecognition || readingSelection.translationMethod != .translationFramework {
@@ -525,6 +538,7 @@ final class ScreenCaptureController {
                 lastScreenFingerprint = nil
                 lastChatReadingSelection = nil
                 lastScreenChatReadingMethod = nil
+                lastScreenChatsModifiedAt = nil
             }
             recordReading(captureCount: captureCount) {
                 $0.recognition.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
@@ -776,6 +790,7 @@ final class ScreenCaptureController {
                 lastScreenFingerprint = nil
                 lastChatReadingSelection = nil
                 lastScreenChatReadingMethod = nil
+                lastScreenChatsModifiedAt = nil
             }
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
@@ -908,6 +923,14 @@ final class ScreenCaptureController {
         )
     }
 
+    /// 履歴のチャットの記録のファイルを最後に書き換えた時刻。履歴を残せない時と、ファイルが無い時は nil。
+    /// 同じ画面を読み直すかを決めるのに使う (チャットの言語と関係は、読んだ画面のチャット名が分かるまで決められないため、記録が変わったかで見る)
+    private func chatsFileModifiedAt() -> Date? {
+        readingHistoryDirectoryURL.flatMap {
+            try? FileManager.default.attributesOfItem(atPath: chatsFileURL(directoryURL: $0).path)[.modificationDate] as? Date
+        }
+    }
+
     /// 取り込み中に画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に書く。動画を残さない時は何もしない
     private func appendToCaptureVideo(image: CGImage, receivedAt: Date) {
         guard let captureRecording, let captureVideoRecorder else {
@@ -918,18 +941,20 @@ final class ScreenCaptureController {
 
     /// 取り込み中に読んだ画面 (captureReading) を、今の取り込みで前に残した時点と比べ (captureReadingMomentAction)、
     /// 新しい時点として足すか、前の時点を置き換えるか、持っておくかを決めて、読み取った時点を残す。
-    /// 持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、持っておいた画面を先に時点として残してから、
-    /// その時点と比べ直す。readingHistoryDirectoryURL が nil の時と、発言が無い時は何もしない
+    /// 別のチャットに移った時 (readsOtherChat) と、持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、
+    /// 持っておいた画面を先に時点として残してから、その時点と比べ直す (別のチャットに同じ発言があっても、持っておいた画面を前のチャットの時点として残すため)。
+    /// readingHistoryDirectoryURL が nil の時と、発言が無い時は何もしない
     private func recordCaptureReadingMoment(captureReading: CaptureReading) {
         guard readingHistoryDirectoryURL != nil, !captureReading.readingMoment.messages.isEmpty else {
             return
         }
         if let heldCaptureReading, let lastCaptureReadingMoment,
-            heldMessagesWouldBeLost(
-                heldMessages: heldCaptureReading.readingMoment.messages,
-                previousMessages: lastCaptureReadingMoment.messages,
-                newMessages: captureReading.readingMoment.messages
-            )
+            readsOtherChat(previousReadingMoment: lastCaptureReadingMoment, chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen)
+                || heldMessagesWouldBeLost(
+                    heldMessages: heldCaptureReading.readingMoment.messages,
+                    previousMessages: lastCaptureReadingMoment.messages,
+                    newMessages: captureReading.readingMoment.messages
+                )
         {
             self.heldCaptureReading = nil
             saveCaptureReadingMoment(captureReading: heldCaptureReading, replacing: nil)
@@ -953,36 +978,43 @@ final class ScreenCaptureController {
     }
 
     /// captureReading を読み取った時点として保存し、lastCaptureReadingMoment にする。replacing があればその時点を同じ id のまま置き換え
-    /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す)、nil なら新しい時点を足す。
-    /// 画面の画像は本体アプリの中のファイルに置き、今の取り込みの動画があれば、その中の位置を持たせる。
-    /// 保存できない時は、時点を残さずに取り込みを続ける (キーボードへの受け渡しには関わらないため)
+    /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す。新しい画面でチャットの名前を読めなかった時は、置き換える時点の名前を残す)、
+    /// nil なら新しい時点を足す。画面の画像は本体アプリの中のファイルに置き、今の取り込みの動画にその画面がある時は、その中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:readAt:))。
+    /// 保存できた時は readingHistoryRevision を 1 増やす。保存できない時は、時点を残さず、lastCaptureReadingMoment も変えずに取り込みを続ける
+    /// (キーボードへの受け渡しには関わらないため。次の画面は、保存してある前の時点と比べる)
     private func saveCaptureReadingMoment(captureReading: CaptureReading, replacing replacedReadingMoment: ReadingMoment?) {
         guard let readingHistoryDirectoryURL else {
             return
         }
-        lastCaptureReadingMoment = try? upsertReadingMoment(
-            readingMoment: readingMomentReplacingReading(
-                readingMoment: replacedReadingMoment.flatMap { replacedReadingMoment in
-                    loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: now()).first { $0.id == replacedReadingMoment.id }
-                } ?? captureReading.readingMoment,
-                readAt: captureReading.readingMoment.readAt,
-                chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen,
-                speakerNames: captureReading.readingMoment.speakerNames,
-                targetLanguageIdentifier: captureReading.readingMoment.targetLanguageIdentifier,
-                messages: captureReading.readingMoment.messages,
-                replySuggestions: captureReading.readingMoment.replySuggestions,
-                screenImage: captureReading.readingMoment.screenImage,
-                recordingPosition: captureRecording.map {
-                    RecordingPosition(
-                        captureRecordingID: $0.id,
-                        secondsFromStart: captureReading.readingMoment.readAt.timeIntervalSince($0.startedAt)
-                    )
-                }
-            ),
-            screenImageFileImage: captureReading.image,
-            now: now(),
-            directoryURL: readingHistoryDirectoryURL
-        )
+        do {
+            lastCaptureReadingMoment = try upsertReadingMoment(
+                readingMoment: readingMomentReplacingReading(
+                    readingMoment: replacedReadingMoment.flatMap { replacedReadingMoment in
+                        loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: now()).first { $0.id == replacedReadingMoment.id }
+                    } ?? captureReading.readingMoment,
+                    readAt: captureReading.readingMoment.readAt,
+                    // 置き換える時点の名前を残す: 同じチャットでも映像によって名前の行を読めないことがあり、読めなかった画面で置き換えた後も、
+                    // 次に別のチャットの名前を読んだ時に別のチャットへ移ったと分かるようにするため (captureReadingMomentAction は両方の名前がある時だけ比べる)
+                    chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen ?? replacedReadingMoment?.chatTitleReadFromScreen,
+                    speakerNames: captureReading.readingMoment.speakerNames,
+                    targetLanguageIdentifier: captureReading.readingMoment.targetLanguageIdentifier,
+                    messages: captureReading.readingMoment.messages,
+                    replySuggestions: captureReading.readingMoment.replySuggestions,
+                    screenImage: captureReading.readingMoment.screenImage,
+                    recordingPosition: captureRecording.flatMap { captureRecording in
+                        captureVideoRecorder.flatMap {
+                            captureVideoRecordingPosition(captureRecording: captureRecording, recorder: $0, readAt: captureReading.readingMoment.readAt)
+                        }
+                    }
+                ),
+                screenImageFileImage: captureReading.image,
+                now: now(),
+                directoryURL: readingHistoryDirectoryURL
+            )
+            readingHistoryRevision += 1
+        } catch {
+            // 保存できない時は lastCaptureReadingMoment を変えない: 保存してある前の時点と次の画面を比べ、前の時点を置き換えられるようにするため
+        }
     }
 
     /// 取り込みが終わった時に、持っておいた画面 (heldCaptureReading) を新しい時点として残し、動画を閉じる (captureVideoFinishTask)。

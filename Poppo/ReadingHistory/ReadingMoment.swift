@@ -279,10 +279,7 @@ nonisolated func captureReadingMomentAction(
     guard let previousReadingMoment else {
         return .add
     }
-    // 片方で名前を読めなかった時は、名前では比べない: 同じチャットでも映像によって名前の行を読めないことがあり、読めなかっただけで時点を分けないため
-    if chatTitleReadFromScreen.flatMap({ newTitle in
-        previousReadingMoment.chatTitleReadFromScreen.map { comparableClueText(text: $0) != comparableClueText(text: newTitle) }
-    }) == true {
+    if readsOtherChat(previousReadingMoment: previousReadingMoment, chatTitleReadFromScreen: chatTitleReadFromScreen) {
         return .add
     }
     let newTexts = Set(messages.map { comparableClueText(text: $0.originalText) })
@@ -294,6 +291,14 @@ nonisolated func captureReadingMomentAction(
     // 半分が消えた時点で新しい時点を作れば、その画面は前の時点に残った発言とその後の発言を含むため、間の発言を見返せなくなることがない
     // (前の時点を毎回置き換えると、少しずつスクロールした時に前の発言が消えていくため置き換えない)
     return lostCount * 2 >= previousReadingMoment.messages.count ? .add : .hold
+}
+
+/// 新しく読んだ画面 (chatTitleReadFromScreen) が、前に残した時点 (previousReadingMoment) と別のチャットか。両方で読めたチャットの名前が違う時だけ true。
+/// 片方で名前を読めなかった時は、名前では比べず false (同じチャットでも映像によって名前の行を読めないことがあり、読めなかっただけで時点を分けないため)
+nonisolated func readsOtherChat(previousReadingMoment: ReadingMoment, chatTitleReadFromScreen: String?) -> Bool {
+    chatTitleReadFromScreen.flatMap { newTitle in
+        previousReadingMoment.chatTitleReadFromScreen.map { comparableClueText(text: $0) != comparableClueText(text: newTitle) }
+    } == true
 }
 
 /// 取り込み中に持っておいた画面の発言 (heldMessages) のうち、前に残した時点の発言 (previousMessages) にも、
@@ -348,6 +353,12 @@ nonisolated func readingMomentsOfChat(chatID: UUID, readingMoments: [ReadingMome
     readingMoments
         .filter { $0.chatID == chatID && isShownInReadingHistory(readingMoment: $0) }
         .sorted { $0.readAt < $1.readAt }
+}
+
+/// 会話の画面で、時点 (readingMoments) を読み直した後に見せる時点の id を返す。見せていた時点 (selectedReadingMomentID) が残っていればそのまま、
+/// 無くなった時 (残す期間を過ぎた・nil) は最も新しい時点 (readingMoments の最後。古い順のため)、時点が無い時は nil
+nonisolated func retainedReadingMomentID(selectedReadingMomentID: UUID?, readingMoments: [ReadingMoment]) -> UUID? {
+    readingMoments.contains { $0.id == selectedReadingMomentID } ? selectedReadingMomentID : readingMoments.last?.id
 }
 
 /// チャットの名前を読めなかった時点 (chatID が nil) のうち、一覧と会話の画面に出すものを、新しい順に返す。

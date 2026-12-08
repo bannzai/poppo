@@ -9,6 +9,8 @@ import SwiftUI
 /// (選び直した言語と関係は、次にこのチャットを読んだ時から使う。見返している時点の翻訳と返信案は作り直さない)。
 /// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す
 struct ReadingMomentPagesView: View {
+    /// 取り込みの controller。開いている間に取り込みが履歴を変えた時 (readingHistoryRevision) に読み直すために見る
+    @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 見返すチャット (Chat の id)。名前を読めなかった時点を開いた時は nil
     let chatID: UUID?
     /// 最初に見せる時点の id。チャットの時点に無い時は、最も新しい時点を見せる
@@ -106,9 +108,11 @@ struct ReadingMomentPagesView: View {
             supportedLanguages = await translationSupportedLanguages()
         }
         .onAppear {
+            selectedReadingMomentID = firstReadingMomentID
             reloadReadingMoments()
-            selectedReadingMomentID =
-                readingMoments.contains { $0.id == firstReadingMomentID } ? firstReadingMomentID : readingMoments.last?.id
+        }
+        .onChange(of: screenCaptureController.readingHistoryRevision) {
+            reloadReadingMoments()
         }
     }
 
@@ -286,7 +290,8 @@ struct ReadingMomentPagesView: View {
         )
     }
 
-    /// 時点・チャット・セクション・取り込みの動画の記録を読み直す。チャットの時点が無くなった時 (期間を過ぎた・全部消した) は空にする
+    /// 時点・チャット・セクション・取り込みの動画の記録を読み直す。チャットの時点が無くなった時 (期間を過ぎた・全部消した) は空にする。
+    /// 見せている時点が無くなった時は、残っている時点を見せる (retainedReadingMomentID)
     private func reloadReadingMoments() {
         guard let directoryURL else {
             return
@@ -299,6 +304,7 @@ struct ReadingMomentPagesView: View {
         chat = loadChats(directoryURL: directoryURL).first { $0.id == chatID }
         chatSections = loadChatSections(directoryURL: directoryURL)
         captureRecordings = loadCaptureRecordings(directoryURL: directoryURL, now: now)
+        selectedReadingMomentID = retainedReadingMomentID(selectedReadingMomentID: selectedReadingMomentID, readingMoments: readingMoments)
     }
 
     /// 時点 (readingMomentID) のメモを memo にして保存する。前後の空白を除いて空になる時は、メモを外す

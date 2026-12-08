@@ -7,7 +7,8 @@ import SwiftUI
 struct ReadingHistoryView: View {
     /// 本体アプリが前面にいるか。前面に戻った時に、期間を過ぎた記録を消して読み直すために見る
     @Environment(\.scenePhase) private var scenePhase
-    /// 取り込みの controller。全部消す時に、取り込み中に覚えている時点と動画も捨てさせる
+    /// 取り込みの controller。全部消す時に、取り込み中に覚えている時点と動画も捨てさせる。
+    /// 開いている間に取り込みが履歴を変えた時 (readingHistoryRevision) に読み直すためにも見る
     @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 履歴を置くディレクトリの場所。作れない時は nil で、空の一覧を出す
     @State private var directoryURL = readingHistoryDirectoryURL()
@@ -74,6 +75,9 @@ struct ReadingHistoryView: View {
                 if scenePhase == .active {
                     reloadReadingHistory()
                 }
+            }
+            .onChange(of: screenCaptureController.readingHistoryRevision) {
+                reloadReadingHistory()
             }
     }
 
