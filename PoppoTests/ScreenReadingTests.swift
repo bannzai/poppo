@@ -41,8 +41,14 @@ final class FakeScreenReader {
     private(set) var translationCallCount = 0
     /// 翻訳に渡された文。呼ばれた順に並び、1 つの配列が 1 回の呼び出し
     private(set) var translatedTexts: [[String]] = []
-    /// 訳す先の言語として選ばれているもの
+    /// 翻訳に渡された訳す先の言語。呼ばれた順に並ぶ
+    private(set) var translationTargetLanguages: [Locale.Language] = []
+    /// アプリ全体で訳す先の言語として選ばれているもの
     var targetLanguage = Locale.Language(identifier: "ja")
+    /// アプリ全体で選ばれている相手との関係 (nil は未選択)
+    var chatPartnerRelationship: ChatPartnerRelationship?
+    /// 返信の文の生成・訳文と返信案を 1 回で作る処理・画像をモデルに直接渡す読み取りに渡された相手との関係。呼ばれた順に並ぶ
+    private(set) var replyChatPartnerRelationships: [ChatPartnerRelationship?] = []
     /// 返信の文の生成が呼ばれた回数
     private(set) var replyGenerationCallCount = 0
     /// 翻訳を作る方法として選ばれているもの
@@ -80,10 +86,12 @@ final class FakeScreenReader {
         return lines
     }
 
-    /// 呼ばれた回数を数えて texts を translatedTexts に足し、onTranslate を実行してから、translationError を投げるか、texts のそれぞれの頭に「訳: 」を付けて返す
-    func translate(texts: [String]) throws -> [String] {
+    /// 呼ばれた回数を数えて texts を translatedTexts に、targetLanguage を translationTargetLanguages に足し、onTranslate を実行してから、
+    /// translationError を投げるか、texts のそれぞれの頭に「訳: 」を付けて返す
+    func translate(texts: [String], targetLanguage: Locale.Language) throws -> [String] {
         translationCallCount += 1
         translatedTexts.append(texts)
+        translationTargetLanguages.append(targetLanguage)
         onTranslate?()
         if let translationError, translationErrorCallNumber.map({ $0 == translationCallCount }) ?? true {
             throw translationError
@@ -97,11 +105,12 @@ final class FakeScreenReader {
         return availableReplyModels.contains(replyModel)
     }
 
-    /// 呼ばれた回数を数え、渡されたモデル (replyModel) を replyGeneratedModels に足し、onGenerateReplies を実行してから、
-    /// replyGenerationError を投げるか replyTexts を返す
-    func generateReplyTexts(replyModel: ReplyModel) throws -> [String] {
+    /// 呼ばれた回数を数え、渡されたモデル (replyModel) を replyGeneratedModels に、関係 (chatPartnerRelationship) を replyChatPartnerRelationships に足し、
+    /// onGenerateReplies を実行してから、replyGenerationError を投げるか replyTexts を返す
+    func generateReplyTexts(replyModel: ReplyModel, chatPartnerRelationship: ChatPartnerRelationship?) throws -> [String] {
         replyGenerationCallCount += 1
         replyGeneratedModels.append(replyModel)
+        replyChatPartnerRelationships.append(chatPartnerRelationship)
         onGenerateReplies?()
         if let replyGenerationError {
             throw replyGenerationError
@@ -109,13 +118,18 @@ final class FakeScreenReader {
         return replyTexts
     }
 
-    /// 渡されたモデル (replyModel) を translationsAndRepliesModels に足し、translationsAndRepliesError を投げるか、
+    /// 渡されたモデル (replyModel) を translationsAndRepliesModels に、言語 (targetLanguage) を translationTargetLanguages に、
+    /// 関係 (chatPartnerRelationship) を replyChatPartnerRelationships に足し、translationsAndRepliesError を投げるか、
     /// 訳文 (modelTranslatedTexts。nil なら messages の頭に「モデル訳: 」を付けた文) と、返信案 1 つ (文は「Sure」、意味は「モデル訳: Sure」) を返す
     func generateTranslationsAndReplies(
         messages: [ExtractedMessage],
-        replyModel: ReplyModel
+        replyModel: ReplyModel,
+        targetLanguage: Locale.Language,
+        chatPartnerRelationship: ChatPartnerRelationship?
     ) throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
         translationsAndRepliesModels.append(replyModel)
+        translationTargetLanguages.append(targetLanguage)
+        replyChatPartnerRelationships.append(chatPartnerRelationship)
         if let translationsAndRepliesError {
             throw translationsAndRepliesError
         }
@@ -125,12 +139,17 @@ final class FakeScreenReader {
         )
     }
 
-    /// 渡されたモデル (replyModel) を imageInputReplyModels に足し、imageInputError を投げるか、
+    /// 渡されたモデル (replyModel) を imageInputReplyModels に、言語 (targetLanguage) を translationTargetLanguages に、
+    /// 関係 (chatPartnerRelationship) を replyChatPartnerRelationships に足し、imageInputError を投げるか、
     /// imageInputMessages と imageInputReplySuggestions と imageInputReplyTranslationError を返す
-    func readChatFromImage(replyModel: ReplyModel) throws -> (
-        messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?
-    ) {
+    func readChatFromImage(
+        replyModel: ReplyModel,
+        targetLanguage: Locale.Language,
+        chatPartnerRelationship: ChatPartnerRelationship?
+    ) throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
         imageInputReplyModels.append(replyModel)
+        translationTargetLanguages.append(targetLanguage)
+        replyChatPartnerRelationships.append(chatPartnerRelationship)
         if let imageInputError {
             throw imageInputError
         }
@@ -145,29 +164,35 @@ final class FakeScreenReader {
 }
 
 /// 偽物の取り込みの実体 (source) と、偽物の読む処理 (reader) をつないだ controller を作って返す。clock は時計、
-/// latestReadingFileURL は読み取り結果の場所、diagnosticsFileURL は診断の記録の場所
+/// latestReadingFileURL は読み取り結果の場所、diagnosticsFileURL は診断の記録の場所、readingHistoryDirectoryURL は読み取った時点と動画を残す場所
 private func makeScreenReadingController(
     source: FakeScreenCaptureSource,
     reader: FakeScreenReader,
     clock: TestClock,
     latestReadingFileURL: URL?,
-    diagnosticsFileURL: URL?
+    diagnosticsFileURL: URL?,
+    // nil: 履歴を残す場所を渡さない。ほとんどのテストは読み取り結果と診断の記録だけを確かめ、時点と動画のファイルを作らないため
+    readingHistoryDirectoryURL: URL? = nil
 ) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
         recognizeTextLines: { _ in try reader.recognizeTextLines() },
-        translateTexts: { try reader.translate(texts: $0) },
+        translateTexts: { try reader.translate(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { reader.selectedReplyModel },
         canGenerateReplies: { reader.canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1) },
+        generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1, chatPartnerRelationship: $2) },
         selectedTranslationMethod: { reader.selectedTranslationMethod },
         selectedTargetLanguage: { reader.targetLanguage },
-        generateTranslationsAndReplies: { try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1) },
+        selectedChatPartnerRelationship: { reader.chatPartnerRelationship },
+        generateTranslationsAndReplies: {
+            try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3)
+        },
         selectedChatReadingMethod: { reader.chatReadingMethod },
-        readChatFromImage: { try reader.readChatFromImage(replyModel: $1) },
+        readChatFromImage: { try reader.readChatFromImage(replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) },
         wait: { reader.wait(seconds: $0) }
     )
 }
@@ -613,17 +638,19 @@ private let otherChatLines = [
         makeSource: { source },
         latestReadingFileURL: temporaryFileURL(),
         diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
         recognizeTextLines: { _ in chatLines },
-        translateTexts: { _ in ["訳が 1 つだけ"] },
+        translateTexts: { _, _ in ["訳が 1 つだけ"] },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _ in [] },
+        generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
     controller.start()
@@ -2475,6 +2502,110 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
     #expect(controller.diagnostics?.reading.translationMethod == nil)
 }
 
+/// 相手と利用者の発言が交互に並ぶ画面の行。texts の発言を上から順に置く
+private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
+    texts.enumerated().map { index, text in
+        RecognizedTextLine(
+            text: text,
+            boundingBox: index.isMultiple(of: 2)
+                ? CGRect(x: 0.08, y: 0.3 + 0.1 * CGFloat(index), width: 0.5, height: 0.02)
+                : CGRect(x: 0.55, y: 0.3 + 0.1 * CGFloat(index), width: 0.37, height: 0.02)
+        )
+    }
+}
+
+/// 取り込み中に利用者が履歴を全部消すと、消す前に読んで持っておいた画面 (前の時点の発言が少しだけ消えた画面) も、
+/// 書いていた動画も、取り込みを止めた時に残し直さないこと。消した後に読んだ画面は、消した後に書き始めた動画の位置を持つ時点として残ること
+@Test(.timeLimit(.minutes(1))) func deletingAllReadingHistoryWhileCapturingDropsHeldReadingAndVideo() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    // 時計を画面を受け取った時刻に進める: 今より後に読んだ時点は、読み込む時に除かれるため
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = alternatingChatLines(texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    let deletedCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 1)
+
+    try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+    reader.lines = otherChatLines
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+    clock.now = Date(timeIntervalSinceReferenceDate: 1010)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    #expect(readingMoments.map { $0.messages.map(\.originalText) } == [["See you tomorrow"]])
+    let captureRecordings = loadCaptureRecordings(directoryURL: directoryURL, now: clock.now)
+    #expect(!captureRecordings.map(\.id).contains(deletedCaptureRecording.id))
+    #expect(readingMoments.first?.recordingPosition?.captureRecordingID == captureRecordings.first?.id)
+    #expect(!FileManager.default.fileExists(atPath: captureRecordingFileURL(captureRecordingID: deletedCaptureRecording.id, directoryURL: directoryURL).path))
+    #expect(FileManager.default.fileExists(atPath: captureRecordingFileURL(captureRecordingID: try #require(captureRecordings.first).id, directoryURL: directoryURL).path))
+}
+
+/// 画面の読み取りの途中で利用者が履歴を全部消した時は、その画面 (消す前に受け取った画面) を時点として残さないこと
+@Test func deletingAllReadingHistoryWhileReadingDoesNotKeepThatReading() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.onTranslate = { try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL) }
+    // 時計を画面を受け取った時刻に進める: 今より後に読んだ時点は読み込む時に除かれ、時点を残していても空に見えるため
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.translationCallCount >= 1)
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).isEmpty)
+}
+
+/// 読み取りの途中で受け取って見送った映像は、その後に利用者が履歴を全部消した時に捨て、消した後に読んで時点として残さないこと
+/// (消す前に映っていた画面を、消した後の読み取りとして履歴に残し直さないため)
+@Test func deletingAllReadingHistoryDropsFrameSkippedBeforeDeletion() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    let skippedImage = try makeScreenImage(gray: 0.6)
+    reader.onTranslate = {
+        reader.onTranslate = nil
+        // 読み取りの途中に、別の発言の画面を受け取って見送らせてから、全部消す
+        reader.lines = otherChatLines
+        source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1002)) { skippedImage }
+        try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+    }
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(!reader.translatedTexts.flatMap { $0 }.contains("See you tomorrow"))
+    // 見送った映像の時刻より後の時刻で読み込む: 今より後に読んだ時点は読み込む時に除かれるため
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: Date(timeIntervalSinceReferenceDate: 1100)).isEmpty)
+}
+
 /// 相手の発言 (texts) を、上から順に左寄せで離して並べた画面の行。発言ごとに 1 行で、1 つずつ別の発言として抜き出される
 private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     texts.enumerated().map { index, text in
@@ -2494,20 +2625,22 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
         recognizeTextLines: { _ in try reader.recognizeTextLines() },
-        translateTexts: { try reader.translate(texts: $0) },
+        translateTexts: { try reader.translate(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
-        generateReplyTexts: { messages, _ in
+        generateReplyTexts: { messages, _, _ in
             replyGeneratedMessageTexts.append(messages.map(\.text))
             return ["Sounds good"]
         },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
     controller.start()
@@ -2557,9 +2690,10 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
         recognizeTextLines: { _ in try reader.recognizeTextLines() },
-        translateTexts: { texts in
+        translateTexts: { texts, _ in
             try await translateForeignTexts(texts: texts, targetLanguage: Locale.Language(identifier: "ja")) { foreignTexts, _ in
                 passedForeignTexts.append(foreignTexts)
                 return foreignTexts.map { "訳: " + $0 }
@@ -2567,12 +2701,13 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _ in [] },
+        generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
     controller.start()
@@ -2605,9 +2740,10 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
         recognizeTextLines: { _ in try reader.recognizeTextLines() },
-        translateTexts: { texts in
+        translateTexts: { texts, _ in
             try await translateForeignTexts(texts: texts, targetLanguage: Locale.Language(identifier: "ja")) { foreignTexts, _ in
                 passedForeignTexts.append(foreignTexts)
                 return foreignTexts.map { "訳: " + $0 }
@@ -2615,12 +2751,13 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _ in [] },
+        generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { _ in }
     )
     controller.start()
@@ -2822,4 +2959,367 @@ func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) a
         }
     }
     #expect(rememberedTranslations == initialRememberedTranslations)
+}
+
+/// 画面の上部の中央にチャットの名前 (chatTitle) があり、その下に chatLines の発言が写った画面の行
+private func titledChatLines(chatTitle: String) -> [RecognizedTextLine] {
+    [RecognizedTextLine(text: chatTitle, boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] + chatLines
+}
+
+/// 履歴の場所 (directoryURL) に、画面から読んだ名前が titleReadFromScreen のチャットを、言語 (targetLanguageIdentifier。nil は選んでいない) と
+/// 関係 (chatPartnerRelationship) を選んだ状態で置く。アプリと同じく、そのチャットの読み取った時点を 1 つ足して作る
+/// (取り込みを始めた時に、時点の無いチャットは消えるため。removeExpiredReadingHistory)
+private func saveChat(
+    titleReadFromScreen: String,
+    targetLanguageIdentifier: String?,
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    readAt: Date,
+    directoryURL: URL
+) throws {
+    let chatID = try #require(
+        try upsertReadingMoment(
+            readingMoment: ReadingMoment(
+                id: UUID(),
+                readAt: readAt,
+                chatTitleReadFromScreen: titleReadFromScreen,
+                speakerNames: [],
+                targetLanguageIdentifier: nil,
+                messages: [TranslatedMessage(originalText: "Hello", translatedText: "訳: Hello")],
+                replySuggestions: [],
+                screenImage: nil,
+                recordingPosition: nil,
+                chatID: nil,
+                memo: nil
+            ),
+            screenImageFileImage: nil,
+            now: readAt,
+            directoryURL: directoryURL
+        ).chatID
+    )
+    if let targetLanguageIdentifier {
+        try changeChatTargetLanguage(chatID: chatID, targetLanguageIdentifier: targetLanguageIdentifier, directoryURL: directoryURL)
+    }
+    try changeChatPartnerRelationship(chatID: chatID, chatPartnerRelationship: chatPartnerRelationship, directoryURL: directoryURL)
+}
+
+/// 取り込みで読んだ画面のチャットに言語と関係を選んである時は、アプリ全体の選択ではなくチャットの言語で訳し、チャットの関係で返信案を作り、
+/// 訳した言語を読み取った時点に残すこと
+@Test func screenReadingUsesLanguageAndRelationshipOfReadChat() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    reader.chatPartnerRelationship = .friendOrFamily
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    try saveChat(
+        titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, readAt: clock.now, directoryURL: directoryURL
+    )
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
+    #expect(reader.replyChatPartnerRelationships == [.coworker])
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).first?.targetLanguageIdentifier == "de-Latn-DE")
+}
+
+/// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、選び直したもので読み直すこと
+/// (発言が同じだからと見送ると、キーボードに前の言語の訳が残るため)
+@Test func screenReadingReReadsSameMessagesAfterChatChoicesChange() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil, readAt: clock.now, directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 同じ発言の画面は、選択を変えていない間は読み直さない
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    #expect(reader.replyChatPartnerRelationships == [nil])
+
+    let chatID = try #require(loadChats(directoryURL: directoryURL).first?.id)
+    try changeChatPartnerRelationship(chatID: chatID, chatPartnerRelationship: .stranger, directoryURL: directoryURL)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+    #expect(reader.replyChatPartnerRelationships == [nil, .stranger])
+
+    try changeChatTargetLanguage(chatID: chatID, targetLanguageIdentifier: "de-Latn-DE", directoryURL: directoryURL)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1010)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1010, image: try makeScreenImage(gray: 0.8))
+    #expect(reader.translationTargetLanguages.last?.maximalIdentifier == "de-Latn-DE")
+    #expect(reader.replyChatPartnerRelationships == [nil, .stranger, .stranger])
+}
+
+/// 取り込みで、発言と選択が前の画面と同じでも、チャットの名前が違う画面に移った時は読み直し、移った先のチャットの時点を残すこと
+/// (名前だけが違い、同じ挨拶が映る会話の時点を見返せなくしないため)
+@Test func screenReadingKeepsMomentOfOtherChatWithSameMessages() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = titledChatLines(chatTitle: "Mira Solberg")
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+
+    #expect(Set(loadChats(directoryURL: directoryURL).map(\.title)) == ["Harbor Books", "Mira Solberg"])
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 2)
+}
+
+/// 取り込みで、チャットの名前を読めなかった画面はアプリ全体の関係で返信案を作り、名前を読めたがまだチャットが無い (初めて読んだ) 画面は
+/// アプリ全体の関係を使わずに未選択で作ること (スクリーンショットから読む時と同じく、関係は相手ごとに選ぶため)
+@Test func screenReadingUsesAppRelationshipOnlyWithoutChatTitle() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatPartnerRelationship = .friendOrFamily
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = [RecognizedTextLine(text: "Harbor Books", boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] + otherChatLines
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+
+    #expect(reader.replyChatPartnerRelationships == [.friendOrFamily, nil])
+}
+
+/// 画面の上部の中央にチャットの名前 (chatTitle。nil の時は名前の行を置かない) があり、その下に texts の発言が交互に写った画面の行
+private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> [RecognizedTextLine] {
+    (chatTitle.map { [RecognizedTextLine(text: $0, boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] } ?? [])
+        + alternatingChatLines(texts: texts)
+}
+
+/// 取り込みで、チャットの名前を読めなかった画面で前の時点を置き換えた後に、別のチャットの名前を読んだ時は、置き換えた時点を上書きせず
+/// 別のチャットの時点を足すこと (置き換えた時点に前のチャットの名前を残し、別のチャットに移ったと分かるようにするため)。
+/// 時点を保存するたびに、履歴を変えた回数が増えること
+@Test func screenReadingKeepsChatTitleWhenReplacingWithUntitledScreen() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Are you free today?"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 名前を読めなかった画面: 前の時点の発言がすべて残っているため、前の時点を置き換える
+    reader.lines = titledAlternatingChatLines(chatTitle: nil, texts: ["Are you free today?", "Yes, after lunch"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    reader.lines = titledAlternatingChatLines(chatTitle: "Mira Solberg", texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    let chats = loadChats(directoryURL: directoryURL)
+    #expect(readingMoments.count == 2)
+    let harborBooksReadingMoment = try #require(
+        readingMoments.first { readingMoment in chats.contains { $0.id == readingMoment.chatID && $0.title == "Harbor Books" } }
+    )
+    #expect(harborBooksReadingMoment.chatTitleReadFromScreen == "Harbor Books")
+    #expect(harborBooksReadingMoment.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
+    #expect(chats.contains { $0.title == "Mira Solberg" })
+    #expect(controller.readingHistoryRevision == 3)
+}
+
+/// 取り込みで、持っておいた画面 (前の時点の発言が少しだけ消えた画面) がある時に別のチャットへ移ったら、別のチャットに同じ発言があっても、
+/// 持っておいた画面を前のチャットの時点として先に残すこと (持っておいた画面にしか映らなかった前のチャットの訳を見返せなくしないため)。
+/// 持っておいた画面の発言はどれも前の時点か新しい画面にあり、別のチャットへ移ったことだけで先に残すことを確かめる
+@Test func screenReadingKeepsHeldReadingWhenChatChanges() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    // 別のチャットに、持っておいた画面にしか無かった発言 (At the station) が映る
+    reader.lines = titledAlternatingChatLines(chatTitle: "Mira Solberg", texts: ["At the station", "See you there"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+
+    #expect(
+        Set(
+            loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+                .filter { readingMoment in loadChats(directoryURL: directoryURL).contains { $0.id == readingMoment.chatID && $0.title == "Harbor Books" } }
+                .map { $0.messages.map(\.originalText) }
+        ) == [["Are you free today?", "Yes, after lunch", "Where should we meet?"], ["Yes, after lunch", "Where should we meet?", "At the station"]]
+    )
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 3)
+}
+
+/// 取り込みで、前の時点を置き換える保存に失敗した時は、比べる元を保存してある前の時点のまま残し、次の画面でその時点を置き換えること
+/// (比べる元を捨てると、次の画面を新しい時点として足し、古い時点と広がった時点が両方残るため)。失敗した保存では、履歴を変えた回数が増えないこと
+@Test func screenReadingKeepsLastMomentWhenSaveFails() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 時点の記録のファイルを中身のあるディレクトリにして、次の保存を失敗させる
+    let readingMomentsURL = readingMomentsFileURL(directoryURL: directoryURL)
+    let savedReadingMomentsData = try Data(contentsOf: readingMomentsURL)
+    try FileManager.default.removeItem(at: readingMomentsURL)
+    try FileManager.default.createDirectory(at: readingMomentsURL, withIntermediateDirectories: true)
+    try Data("kept".utf8).write(to: readingMomentsURL.appendingPathComponent("kept.txt"))
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    try FileManager.default.removeItem(at: readingMomentsURL)
+    try savedReadingMomentsData.write(to: readingMomentsURL)
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?", "At the station"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+
+    #expect(
+        loadReadingMoments(directoryURL: directoryURL, now: clock.now).map { $0.messages.map(\.originalText) }
+            == [["Are you free today?", "Yes, after lunch", "Where should we meet?", "At the station"]]
+    )
+    #expect(controller.readingHistoryRevision == 2)
+}
+
+/// 取り込み中に履歴を全部消す操作が失敗しても、新しい動画を書き始め、その後に読んだ時点が新しい動画の位置を持つこと
+/// (取り込みを動画なしで続けないため)
+@Test(.timeLimit(.minutes(1))) func deletingAllReadingHistoryFailureStillStartsNewCaptureVideo() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = chatLines
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    // 無いディレクトリを消そうとして失敗させる
+    #expect(throws: (any Error).self) {
+        try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL.appendingPathComponent("missing-\(UUID().uuidString)"))
+    }
+    reader.lines = otherChatLines
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    let captureRecordings = loadCaptureRecordings(directoryURL: directoryURL, now: clock.now)
+    #expect(captureRecordings.count == 2)
+    #expect(
+        loadReadingMoments(directoryURL: directoryURL, now: clock.now).first { $0.messages.map(\.originalText) == ["See you tomorrow"] }?
+            .recordingPosition?.captureRecordingID == captureRecordings.first?.id
+    )
+}
+
+/// 取り込みの間に、画面の画素が前に読んだ時と同じまま、読んでいるチャットの関係を選び直した時は、選び直した後に届いた画面を読み直すこと
+/// (画素が同じだからと見送ると、キーボードに前の関係の返信案が残るため)。選び直していない間は、同じ画素の画面を読み直さないこと
+@Test func screenReadingReadsSameScreenPixelsAgainAfterChatChoicesChange() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil, readAt: clock.now, directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    try changeChatPartnerRelationship(
+        chatID: try #require(loadChats(directoryURL: directoryURL).first?.id), chatPartnerRelationship: .stranger, directoryURL: directoryURL
+    )
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.recognitionCallCount == 2)
+    #expect(reader.replyChatPartnerRelationships == [nil, .stranger])
+
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.recognitionCallCount == 2)
+}
+
+/// 取り込みで、同じチャットのまま持っておいた画面にしか映らなかった発言がある時に、新しい画面が前の時点と大きく変わったら、
+/// 持っておいた画面を先に時点として残すこと (持っておいた画面にしか映らなかった発言の訳を見返せなくしないため)。
+/// 別のチャットへ移った時の扱いは screenReadingKeepsHeldReadingWhenChatChanges が確かめる
+@Test func screenReadingKeepsHeldReadingWhenItsMessagesWouldBeLostInSameChat() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    // 同じチャットで、持っておいた画面にしか無かった発言 (At the station) が消えた画面
+    reader.lines = titledAlternatingChatLines(chatTitle: "Harbor Books", texts: ["See you there", "Bring the book", "Thanks"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+
+    #expect(
+        Set(loadReadingMoments(directoryURL: directoryURL, now: clock.now).map { $0.messages.map(\.originalText) })
+            == [
+                ["Are you free today?", "Yes, after lunch", "Where should we meet?"],
+                ["Yes, after lunch", "Where should we meet?", "At the station"],
+                ["See you there", "Bring the book", "Thanks"],
+            ]
+    )
 }

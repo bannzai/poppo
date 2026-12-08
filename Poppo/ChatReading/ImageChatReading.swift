@@ -99,7 +99,7 @@ func imageChatReadingContent(generatedContent: GeneratedContent) throws -> (mess
 /// 画面の画像 (image) を replyModel のモデルに直接渡し、写っている発言ごとの原文と訳文と、返信案を作る。
 /// canReadImage に replyModel を渡して false が返った時は、モデルを呼ばずに ChatReadingError.modelCannotReadImage を投げる
 /// (Vision で読む方法へ切り替えると、どちらの方法の結果かが分からなくなるため)。
-/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReadingForSelectedChoices(image:replyModel:))、
+/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:targetLanguage:chatPartnerRelationship:apiKeyKeychainService:))、
 /// translateTexts は返信の文を訳す処理。返信案の意味は、モデルに書かせず返信の文そのものを訳して作る
 /// (送る前に確かめる文が、送る文の訳であるようにするため。readChat(lines:...) と同じ)。返信の文を訳せなかった時は、返信案を空にして翻訳だけを返し、
 /// 訳せなかった理由を replyTranslationError に入れる (訳す処理が投げたエラー。訳文の数が返信の文と合わない時は ChatReadingError.incompleteTranslation)。
@@ -154,51 +154,30 @@ func englishLanguageName(language: Locale.Language) -> String {
     Locale(identifier: "en").localizedString(forIdentifier: language.minimalIdentifier) ?? language.minimalIdentifier
 }
 
-/// 画面の画像 (image) を replyModel のモデルに渡して、モデルが返した値を返す処理 (generate) を、訳す先の言語と相手との関係として
-/// 選ばれているもの (selectedTargetLanguage(userDefaults:preferredLanguages:)・selectedChatPartnerRelationship(userDefaults:)) で呼ぶ。
-/// preferredLanguages は利用者が端末で選んだ言語の並び
-func generateChatReadingForSelectedChoices(
+/// 画面の画像 (image) を、replyModel のモデルに直接渡して、targetLanguage への訳文と、chatPartnerRelationship (相手との関係。nil は未選択) に合う
+/// 口調の返信案を作らせ、発言ごとの原文と訳文と、返信案を返す。返信の文の意味は端末内の Translation で targetLanguage へ訳して作る。
+/// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、画面の画像がそのモデルの提供元のサーバーへ送られる。
+/// readChat(image:replyModel:canReadImage:generateChatReading:translateTexts:) と同じエラーを投げる
+func readChat(
     image: CGImage,
-    userDefaults: UserDefaults,
-    preferredLanguages: [String],
-    generate: (_ image: CGImage, _ targetLanguage: Locale.Language, _ chatPartnerRelationship: ChatPartnerRelationship?) async throws ->
-        GeneratedContent
-) async throws -> GeneratedContent {
-    try await generate(
-        image,
-        selectedTargetLanguage(userDefaults: userDefaults, preferredLanguages: preferredLanguages),
-        selectedChatPartnerRelationship(userDefaults: userDefaults)
-    )
-}
-
-/// 画面の画像 (image) を replyModel のモデルに渡し、アプリに保存してある訳す先の言語と相手との関係で、発言・訳文・返信の文を作らせて返す。
-/// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、画面の画像がそのモデルの提供元のサーバーへ送られる
-func generateChatReadingForSelectedChoices(image: CGImage, replyModel: ReplyModel) async throws -> GeneratedContent {
-    try await generateChatReadingForSelectedChoices(
-        image: image,
-        userDefaults: .standard,
-        preferredLanguages: Locale.preferredLanguages,
-        generate: {
-            try await generateChatReading(
-                image: $0,
-                replyModel: replyModel,
-                targetLanguage: $1,
-                chatPartnerRelationship: $2,
-                apiKeyKeychainService: replyModelAPIKeyKeychainService
-            )
-        }
-    )
-}
-
-/// 画面の画像 (image) を、replyModel のモデルに直接渡して、アプリに保存してある選択 (訳す先の言語・相手との関係・返信案を作るモデル) で、
-/// 発言ごとの原文と訳文と、返信案を作る。readChat(image:...) と同じエラーを投げる
-func readChatWithSelectedChoices(image: CGImage, replyModel: ReplyModel) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
+    replyModel: ReplyModel,
+    targetLanguage: Locale.Language,
+    chatPartnerRelationship: ChatPartnerRelationship?
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
     try await readChat(
         image: image,
         replyModel: replyModel,
         canReadImage: { canReadImage(replyModel: $0) },
-        generateChatReading: { try await generateChatReadingForSelectedChoices(image: $0, replyModel: $1) },
-        translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) }
+        generateChatReading: {
+            try await generateChatReading(
+                image: $0,
+                replyModel: $1,
+                targetLanguage: targetLanguage,
+                chatPartnerRelationship: chatPartnerRelationship,
+                apiKeyKeychainService: replyModelAPIKeyKeychainService
+            )
+        },
+        translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: targetLanguage) }
     )
 }
 

@@ -59,34 +59,36 @@ struct DebugMenuView: View {
     /// 見本のチャットの動画を足している間は true。足し終わるまで次の追加を始めず、動画が 2 本入らないようにする
     @State private var isAddingSampleChatVideo = false
 
-    /// 残っているスクリーンショットからの読み取りの記録の数。この画面の操作の後と、画面を開いた時に読み直す
-    @State private var screenshotReadingChoiceCount = 0
-    /// 直前のスクリーンショットからの読み取りの記録の削除が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
-    @State private var screenshotReadingChoicesError: String?
+    /// 残っている読み取った時点の数 (一覧に出さない、発言の無い時点も数える)。この画面の操作の後と、画面を開いた時に読み直す
+    @State private var readingMomentCount = 0
+    /// 直前の読み取った時点の履歴の操作 (見本を入れる・すべて消す) が失敗した時のエラーの説明。成功した時と、まだ操作していない時は nil
+    @State private var readingHistoryError: String?
 
     /// 初回の案内を開いているか。案内を閉じても、案内を終えたかの保存は変えない
     @State private var isOnboardingPresented = false
 
-    /// スクリーンショットからの読み取りの記録をすべて消す。記録が無い時に実行しても何も起きない。
-    /// 消せなかった時は、エラーの説明を screenshotReadingChoicesError に入れる
-    private func deleteScreenshotReadingChoices() {
-        guard let fileURL = screenshotReadingChoicesFileURL() else {
-            screenshotReadingChoicesError = "Application Support の場所を作れない"
+    /// 読み取った時点の履歴に operation を行い、失敗した時はエラーの説明を readingHistoryError に入れて、時点の数を読み直す。
+    /// operation は終わるまで待つ (見本を入れる操作は動画を書き終えるまで非同期に待つため)
+    private func changeReadingHistoryAndReloadCount(operation: @escaping @MainActor (URL) async throws -> Void) {
+        guard let directoryURL = readingHistoryDirectoryURL() else {
+            readingHistoryError = "Application Support に履歴の場所を作れない"
             return
         }
-        do {
-            try save(screenshotReadingChoices: [], fileURL: fileURL)
-            screenshotReadingChoicesError = nil
-        } catch {
-            screenshotReadingChoicesError = error.localizedDescription
+        Task {
+            do {
+                try await operation(directoryURL)
+                readingHistoryError = nil
+            } catch {
+                readingHistoryError = error.localizedDescription
+            }
+            reloadReadingMomentCount()
         }
-        reloadScreenshotReadingChoiceCount()
     }
 
-    /// 残っているスクリーンショットからの読み取りの記録の数を読み直す
-    private func reloadScreenshotReadingChoiceCount() {
-        // 0: 記録の場所を作れない時は、読み取りの画面も記録を残せず (addScreenshotReadingChoice を呼べない) 記録が 1 件も無いのと同じため
-        screenshotReadingChoiceCount = screenshotReadingChoicesFileURL().map { loadScreenshotReadingChoices(fileURL: $0, now: Date()).count } ?? 0
+    /// 残っている読み取った時点の数を読み直す
+    private func reloadReadingMomentCount() {
+        // 0: 履歴の場所を作れない時は、読み取りの画面と取り込みも時点を残せず、時点が 1 件も無いのと同じため
+        readingMomentCount = readingHistoryDirectoryURL().map { loadReadingMoments(directoryURL: $0, now: Date()).count } ?? 0
     }
 
     /// 写真ライブラリへのアクセスの許可を (まだ選んでいなければ) 求めてから、見本のスクリーンショットを足す。
@@ -402,42 +404,56 @@ struct DebugMenuView: View {
                 .accessibilityIdentifier("debug_open_sample_result_without_replies")
                 NavigationLink {
                     // 訳す先の言語と相手との関係を選ぶ欄を、simulator (翻訳が動かない) で確かめるため、読み取りの処理の代わりに見本の読み取り結果を返す。
-                    // 文字を読まない (行が無い) ため、前に読んだ相手の選択は既定にならない
-                    ChatReadingView(screenshot: nil, recognizeTextLines: { [] }, readChatContent: { _ in debugSampleChatReadingContent() })
+                    // 文字を読まない (行が無い) ため、チャットの名前を読めない読み取りとして、アプリ全体の言語と関係で読む
+                    ChatReadingView(
+                        screenshot: nil,
+                        recognizeTextLines: { [] },
+                        readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
+                        screenImage: nil,
+                        loadScreenImageFileImage: nil
+                    )
                 } label: {
                     Text(verbatim: "見本の読み取り結果で読み取りの画面を開く (言語と相手との関係を選ぶ欄つき)")
                 }
                 .accessibilityIdentifier("debug_open_sample_chat_reading")
                 ForEach(Array(DebugSampleChat.allCases.enumerated()), id: \.offset) { index, sampleChat in
                     NavigationLink {
-                        // 前に読んだ同じ相手の選択が既定になるかを simulator で確かめるため、見本のチャットの画面を描いた画像を文字の読み取り (Vision) で読む。
+                        // チャットごとに選んだ言語と関係で読むかを simulator で確かめるため、見本のチャットの画面を描いた画像を文字の読み取り (Vision) で読む。
                         // 翻訳は simulator で動かないため、翻訳と返信案は見本の読み取り結果を返す
                         ChatReadingView(
                             screenshot: nil,
                             recognizeTextLines: { try await recognizeTextLines(image: try debugSampleChatScreenImage(sampleChat: sampleChat)) },
-                            readChatContent: { _ in debugSampleChatReadingContent() }
+                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
+                            screenImage: .appContainerFile,
+                            loadScreenImageFileImage: { try debugSampleChatScreenImage(sampleChat: sampleChat) }
                         )
                     } label: {
                         Text(verbatim: "見本のチャット「\(sampleChat.title)」の画面を読んで読み取りの画面を開く")
                     }
                     .accessibilityIdentifier("debug_open_sample_chat_screen_\(index + 1)")
                 }
+                Button {
+                    changeReadingHistoryAndReloadCount { try await addDebugReadingHistorySamples(now: Date(), directoryURL: $0) }
+                } label: {
+                    Text(verbatim: "読み取った時点の見本を入れる (複数のチャット・何日も前の時点・セクション)")
+                }
+                .accessibilityIdentifier("debug_add_reading_history_samples")
                 Button(role: .destructive) {
-                    deleteScreenshotReadingChoices()
+                    changeReadingHistoryAndReloadCount { try screenCaptureController.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: $0) }
                 } label: {
-                    Text(verbatim: "スクリーンショットからの読み取りの記録を消す")
+                    Text(verbatim: "読み取った時点の履歴をすべて消す")
                 }
-                .accessibilityIdentifier("debug_delete_screenshot_reading_choices")
+                .accessibilityIdentifier("debug_delete_reading_history")
                 LabeledContent {
-                    Text(verbatim: "\(screenshotReadingChoiceCount) 件")
+                    Text(verbatim: "\(readingMomentCount) 件")
                 } label: {
-                    Text(verbatim: "スクリーンショットからの読み取りの記録")
+                    Text(verbatim: "読み取った時点 (発言の無い時点も数える)")
                 }
-                .accessibilityIdentifier("debug_screenshot_reading_choices_state")
-                if let screenshotReadingChoicesError {
-                    Text(verbatim: screenshotReadingChoicesError)
+                .accessibilityIdentifier("debug_reading_moments_state")
+                if let readingHistoryError {
+                    Text(verbatim: readingHistoryError)
                         .foregroundStyle(.red)
-                        .accessibilityIdentifier("debug_screenshot_reading_choices_error")
+                        .accessibilityIdentifier("debug_reading_history_error")
                 }
                 NavigationLink {
                     ChatReadingPhaseView(
@@ -455,7 +471,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "スクリーンショットからの読み取り")
             } footer: {
-                Text(verbatim: "見本のチャットを読むと、読み取りの記録 (画面の上部のチャットの名前・発言した人の名前・選ばれていた言語と関係) が 1 件増える。同じチャットを読み直すと、前に読んだ時の言語と関係が最初から選ばれる。記録の件数はこの画面を開き直した時に読み直す")
+                Text(verbatim: "見本のチャットを読むと、読み取った時点 (画面の上部のチャットの名前・発言した人の名前・訳した言語) が 1 件増え、その名前のチャットが無ければ足す。読み取りはそのチャットで選んである言語と関係を使い、読み取りの画面で選び直すとそのチャットに残る。時点の件数はこの画面を開き直した時に読み直す")
             }
             Section {
                 Button {
@@ -533,6 +549,22 @@ struct DebugMenuView: View {
                     Text(verbatim: "iCloud から取る縮小画像の見本を開く")
                 }
                 .accessibilityIdentifier("debug_open_download_thumbnails")
+                if let sampleScreenshot = debugSampleScreenshots().first {
+                    NavigationLink {
+                        // 写真ライブラリのスクリーンショットから読んだ時点 (元の画像を指すだけで写しを置かない) を、会話の画面で開けるかを simulator で確かめるため、
+                        // 見本の 1 枚を「スクリーンショットから読む」と同じ画像の置き場所で読む。翻訳は simulator で動かないため、翻訳と返信案は見本の読み取り結果を返す
+                        ChatReadingView(
+                            screenshot: sampleScreenshot,
+                            recognizeTextLines: { try await recognizeTextLines(screenshot: sampleScreenshot) },
+                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
+                            screenImage: .photoLibraryAsset(localIdentifier: sampleScreenshot.localIdentifier),
+                            loadScreenImageFileImage: nil
+                        )
+                    } label: {
+                        Text(verbatim: "見本のスクリーンショット (最も新しい 1 枚) を見本の読み取り結果で読む")
+                    }
+                    .accessibilityIdentifier("debug_read_sample_screenshot")
+                }
                 if let sampleScreenshotError {
                     Text(verbatim: sampleScreenshotError)
                         .foregroundStyle(.red)
@@ -779,7 +811,7 @@ struct DebugMenuView: View {
             chatReadingMethod = selectedChatReadingMethod(userDefaults: .standard)
             reloadReplyModelsWithSavedAPIKey()
             reloadSampleStates()
-            reloadScreenshotReadingChoiceCount()
+            reloadReadingMomentCount()
         }
         .alert(
             Text(verbatim: "発言を端末の外へ送る"),
@@ -1211,16 +1243,17 @@ private let debugSampleMessages = [
 ]
 
 /// 開発者メニューの読み取りの画面で、読み取りの処理の代わりに返す見本の読み取り結果。
-/// 選び直した時と、前に読んだ相手の選択が既定になった時に、その選択で読み直したことを画面で確かめるため、
-/// 読み取った時に保存してあった言語と関係を返信案の先頭の行に出す
-@MainActor private func debugSampleChatReadingContent() -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
+/// 選び直した時と、チャットで選んである言語と関係で読んだ時に、その選択で読んだことを画面で確かめるため、
+/// 読み取りに渡された訳す先の言語 (targetLanguage) と相手との関係 (chatPartnerRelationship。nil は未選択) を返信案の先頭の行に出す
+@MainActor private func debugSampleChatReadingContent(
+    targetLanguage: Locale.Language,
+    chatPartnerRelationship: ChatPartnerRelationship?
+) -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     (
         messages: debugSampleMessages,
         replySuggestions: [
             ReplySuggestion(
-                text: "読み取った時の選択: "
-                    + selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages).maximalIdentifier
-                    + " / " + (selectedChatPartnerRelationship(userDefaults: .standard)?.rawValue ?? "未選択"),
+                text: "読み取った時の選択: " + targetLanguage.maximalIdentifier + " / " + (chatPartnerRelationship?.rawValue ?? "未選択"),
                 meaning: ""
             )
         ] + debugSampleReplySuggestions

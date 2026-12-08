@@ -79,11 +79,14 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
     try await recognizeTextLines(image: try await screenshotImage(screenshot: screenshot))
 }
 
-/// スクリーンショットから読んだ行 (lines) か、その画像 (loadImage が読み出す) から、発言ごとの翻訳と返信案を作って返す。
-/// 読み取りの方法・翻訳を作る方法・訳す先の言語・相手との関係・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
+/// スクリーンショットから読んだ行 (lines) か、その画像 (loadImage が読み出す) から、発言ごとの targetLanguage への翻訳と、
+/// chatPartnerRelationship (相手との関係。nil は未選択) に合う口調の返信案を作って返す。
+/// 読み取りの方法・翻訳を作る方法・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
 /// (翻訳を作る方法は、文字を読む方法 (textRecognition) の時だけ使う。画像をモデルに渡す方法では、モデルが発言・訳文・返信案をまとめて作るため)
 func readChat(
     lines: [RecognizedTextLine],
+    targetLanguage: Locale.Language,
+    chatPartnerRelationship: ChatPartnerRelationship?,
     loadImage: @MainActor () async throws -> CGImage
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     try await readChat(
@@ -95,17 +98,27 @@ func readChat(
                 lines: lines,
                 translationMethod: selectedTranslationMethod(userDefaults: .standard),
                 replyModel: selectedReplyModel(userDefaults: .standard),
-                translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
+                translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: targetLanguage) },
                 canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-                generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
+                generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: chatPartnerRelationship) },
                 generateTranslationsAndReplies: {
-                    try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(messages: $0, replyModel: $1)
+                    try await generateTranslationsAndRepliesIfTranslatable(
+                        messages: $0,
+                        targetLanguage: targetLanguage,
+                        chatPartnerRelationship: chatPartnerRelationship,
+                        replyModel: $1
+                    )
                 }
             )
         },
         readChatFromImage: { image in
             // 画面の表示は返信案が空の理由を出さないため、発言と返信案だけを渡す
-            let reading = try await readChatWithSelectedChoices(image: image, replyModel: selectedReplyModel(userDefaults: .standard))
+            let reading = try await readChat(
+                image: image,
+                replyModel: selectedReplyModel(userDefaults: .standard),
+                targetLanguage: targetLanguage,
+                chatPartnerRelationship: chatPartnerRelationship
+            )
             return (reading.messages, reading.replySuggestions)
         }
     )
@@ -214,43 +227,45 @@ func chatReadingPhaseUnlessCancelled(
     return Task.isCancelled ? nil : readPhase
 }
 
-/// 読み取りの画面の、読み取りを動かすタスクの id。選んでいる言語・関係・読み直しを頼んだ回数のどれかが変わると、違う id を返す
-/// (id が変わると、SwiftUI が前の読み取りを取りやめて読み直す)
+/// 読み取りの画面の、読み取りを動かすタスクの id。chatTitleReadFromScreen は画面で読んだチャットの名前 (まだ読んでいない・読めなかった時は nil)、
+/// chats は履歴のチャット、appTargetLanguage・appChatPartnerRelationship はアプリ全体で選んでいる言語と関係、readRequestCount は読み直しを頼んだ回数。
+/// 読む言語 (readingTargetLanguage)・関係 (readingChatPartnerRelationship)・読み直しを頼んだ回数のどれかが変わると、違う id を返す
+/// (id が変わると、SwiftUI が前の読み取りを取りやめて読み直す。文字を読んでチャットが分かった後に id が変わった時は、そのチャットの選択で読み直す)
 func chatReadingTaskID(
-    targetLanguageIdentifier: String,
-    chatPartnerRelationship: ChatPartnerRelationship?,
+    chatTitleReadFromScreen: String?,
+    chats: [Chat],
+    appTargetLanguage: Locale.Language,
+    appChatPartnerRelationship: ChatPartnerRelationship?,
     readRequestCount: Int
 ) -> [String?] {
-    [targetLanguageIdentifier, chatPartnerRelationship?.rawValue, String(readRequestCount)]
+    [
+        readingTargetLanguage(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appTargetLanguage: appTargetLanguage).maximalIdentifier,
+        readingChatPartnerRelationship(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appChatPartnerRelationship: appChatPartnerRelationship)?
+            .rawValue,
+        String(readRequestCount),
+    ]
 }
 
-/// 過去の読み取りの記録の既定 (defaultChoice) を今の選択 (savedTargetLanguageIdentifier・chatPartnerRelationship) に当てると、
-/// 読み取りの画面が読み取りを始め直すか (読み取りのタスクの id chatReadingTaskID が変わるか) を返す。
-/// savedTargetLanguageIdentifier は端末に保存してある書き方のまま (未選択は空文字) で受け取る。訳す先の言語は保存の書き方ではなく、
-/// 未選択の時に端末の言語 (preferredLanguages) へ置き換えた後の言語で比べる (タスクの id がその言語から作られるため)
-func defaultChoiceRestartsChatReading(
-    defaultChoice: ScreenshotReadingChoice,
-    savedTargetLanguageIdentifier: String,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    preferredLanguages: [String]
-) -> Bool {
-    // 0: 既定を当てても読み直しを頼んだ回数は変わらないため、両方に同じ値を渡す
-    chatReadingTaskID(
-        targetLanguageIdentifier: targetLanguage(
-            savedIdentifier: defaultChoice.targetLanguageIdentifier,
-            preferredLanguages: preferredLanguages
-        ).maximalIdentifier,
-        chatPartnerRelationship: defaultChoice.chatPartnerRelationship,
-        readRequestCount: 0
-    )
-        != chatReadingTaskID(
-            targetLanguageIdentifier: targetLanguage(
-                savedIdentifier: savedTargetLanguageIdentifier,
-                preferredLanguages: preferredLanguages
-            ).maximalIdentifier,
-            chatPartnerRelationship: chatPartnerRelationship,
-            readRequestCount: 0
+/// 読み取りの画面で読み終えた時の画面の状態 (phase) が翻訳と返信案を出している時、その翻訳と返信案と、訳した言語 (targetLanguage) を、
+/// directoryURL の id が readingMomentID の読み取った時点に書き足す (一覧と会話の画面で見返すため。選び直して読み直した時は、最後に読んだ内容に置き換える)。
+/// 翻訳と返信案を出していない時は何もしない。書き足せない時はエラーを投げる
+func recordChatReadingContent(readingMomentID: UUID, phase: ChatReadingPhase, targetLanguage: Locale.Language, now: Date, directoryURL: URL) throws {
+    guard case .loaded(let messages, let replySuggestions) = phase else {
+        return
+    }
+    try updateReadingMoment(id: readingMomentID, now: now, directoryURL: directoryURL) { readingMoment in
+        readingMomentReplacingReading(
+            readingMoment: readingMoment,
+            readAt: readingMoment.readAt,
+            chatTitleReadFromScreen: readingMoment.chatTitleReadFromScreen,
+            speakerNames: readingMoment.speakerNames,
+            targetLanguageIdentifier: targetLanguage.maximalIdentifier,
+            messages: messages,
+            replySuggestions: replySuggestions,
+            screenImage: readingMoment.screenImage,
+            recordingPosition: readingMoment.recordingPosition
         )
+    }
 }
 
 /// 相手との関係 (nil は未選択) の、選ぶ画面に出す名前
@@ -275,45 +290,88 @@ func chatPartnerRelationshipText(chatPartnerRelationship: ChatPartnerRelationshi
 }
 
 /// 読み取りの画面。訳す先の言語と相手との関係を選ぶ欄を上に置き、その下に読み取りの状態 (翻訳と返信案など) を出す。
-/// 画面を開いて文字を読んだ時に、前に読んだ同じ相手のスクリーンショットで選ばれていた言語と関係を既定として選ぶ (addScreenshotReadingChoice)。
-/// 言語か関係を選び直すと、選んだものを端末に保存して読み取りをやり直す。選択は端末の保存 (UserDefaults) だけを正として読み書きする
+/// 画面を開いて文字を読んだ時に、読み取った時点を履歴に足し (addScreenshotReadingMoment)、読んだチャットの名前のチャット (Chat) で選んである
+/// 言語と関係で読む (readingTargetLanguage(chatTitleReadFromScreen:chats:appTargetLanguage:)・
+/// readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。読み終えた時は、翻訳と返信案と訳した言語をその時点に書き足す。
+/// 言語か関係を選び直すと、選び直したものだけを、チャットがある時はそのチャットに、無い時 (チャットの名前を読めなかった・時点を残せなかった) は
+/// アプリ全体の選択 (UserDefaults) に書いて、読み取りをやり直す。名前を読めたが時点を残せなかった時は、関係の欄を選ばせない
+/// (名前を読めた時の関係はそのチャットの関係だけで決まり、アプリ全体の関係を使わないため、選んでも読み取りに使われない)
 struct ChatReadingView: View {
     /// 読んでいるスクリーンショット。開発者メニューのあるビルドで撮影日時を出すのに使う。開発者メニューの見本から開いた時は nil
     let screenshot: PHAsset?
     /// 画像に写っている文字を行ごとに読む処理 (本物は recognizeTextLines(screenshot:))。画面を開いて最初の読み取りで 1 度だけ呼び、
     /// 読めなかった時は読み直しを頼んだ時にもう一度呼ぶ
     let recognizeTextLines: @MainActor () async throws -> [RecognizedTextLine]
-    /// 読み取りの処理。読んだ行を受け取り、発言ごとの翻訳と返信案を返す。訳す先の言語と相手との関係は、処理の中で端末に保存してある選択を読む
-    /// (本物は readChat(lines:loadImage:)。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。開発者メニューは見本の読み取り結果を返す処理を渡す)
-    let readChatContent: @MainActor (_ lines: [RecognizedTextLine]) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
+    /// 読み取りの処理。読んだ行と、訳す先の言語と、相手との関係 (nil は未選択) を受け取り、発言ごとの翻訳と返信案を返す
+    /// (本物は readChat(lines:targetLanguage:chatPartnerRelationship:loadImage:)。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。
+    /// 開発者メニューは見本の読み取り結果を返す処理を渡す)
+    let readChatContent:
+        @MainActor (_ lines: [RecognizedTextLine], _ targetLanguage: Locale.Language, _ chatPartnerRelationship: ChatPartnerRelationship?) async throws -> (
+            messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
+        )
+    /// 読み取った時点に残す画面の画像の置き場所。写真ライブラリのスクリーンショットは photoLibraryAsset、動画の場面と見本の画像は appContainerFile。
+    /// 画像を残さない時 (画像の無い見本) は nil
+    let screenImage: ScreenImage?
+    /// 本体アプリの中に置く画面の画像を作る処理。screenImage が appContainerFile の時に渡す。作れなかった時は、画像を置かずに時点を残す
+    let loadScreenImageFileImage: (@MainActor () async throws -> CGImage)?
     /// 画面の状態
     @State private var phase = ChatReadingPhase.reading
     /// 画面を開いてから読んだ文字の行。まだ読んでいない時と、読めなかった時は nil
     @State private var recognizedLines: [RecognizedTextLine]?
-    /// この画面の読み取りを残した記録 (ScreenshotReadingChoice) の id。利用者が選び直した時に、この記録の言語と関係を書き換える。
-    /// まだ文字を読んでいない時と、記録を残せなかった時は nil
-    @State private var screenshotReadingChoiceID: UUID?
-    /// この画面で利用者が言語か関係を選び直したか。選び直した後に文字を読み終えた時は、過去の記録の選択で上書きしないために使う
-    @State private var hasUserChangedChoice = false
+    /// この画面の読み取りを残した読み取った時点 (ReadingMoment) の id。読み終えた時に翻訳と返信案を書き足す。
+    /// まだ文字を読んでいない時と、時点を残せなかった時は nil
+    @State private var readingMomentID: UUID?
+    /// 履歴のチャット。この画面で読んだチャットの名前に当たるチャットの、言語と関係の選択を読み書きする。
+    /// 時点を残した時と、選択を書き換えた時に読み直す。まだ文字を読んでいない時と、時点を残せなかった時は空
+    @State private var chats: [Chat] = []
     /// 言語のダウンロードをシステムに頼むための設定。利用者がダウンロードを選ぶまでは nil
     @State private var languageDownloadConfiguration: TranslationSession.Configuration?
-    /// 端末に保存してある、訳す先として選んだ言語の maximalIdentifier。選択の正は端末の保存だけに置き、画面に写しを持たない
+    /// 端末に保存してある、アプリ全体で訳す先として選んだ言語の maximalIdentifier。選択の正は端末の保存だけに置き、画面に写しを持たない
     /// (写しを持つと、画面を開き直した時に古い写しで保存を上書きするため)
     // 既定の空文字は未選択 (targetLanguage(savedIdentifier:preferredLanguages:) が空文字を端末の言語として扱う)。
-    // 画面を開いただけでは書かず、利用者が欄で選んだ時と、前に読んだ同じ相手の選択を既定にした時だけ書くため、
-    // どちらも無いまま後で端末の言語を変えると訳す先も変わる
+    // 画面を開いただけでは書かず、チャットが分からない読み取りで利用者が欄で選んだ時だけ書くため、選ばないまま後で端末の言語を変えると訳す先も変わる
     @AppStorage(selectedTargetLanguageUserDefaultsKey) private var savedTargetLanguageIdentifier = ""
-    /// 端末に保存してある、選んだ相手との関係。nil は未選択。選択の正は端末の保存だけに置く
-    @AppStorage(selectedChatPartnerRelationshipUserDefaultsKey) private var chatPartnerRelationship: ChatPartnerRelationship?
+    /// 端末に保存してある、アプリ全体で選んだ相手との関係。nil は未選択。選択の正は端末の保存だけに置く。チャットの名前を読めなかった時にだけ使う
+    @AppStorage(selectedChatPartnerRelationshipUserDefaultsKey) private var appChatPartnerRelationship: ChatPartnerRelationship?
     /// Translation が端末で訳せる言語。読み出すまでは空
     @State private var supportedLanguages: [Locale.Language] = []
     /// 読み直しを頼んだ回数 (「もう一度試す」と、言語のダウンロードが終わった時に増やす)。
     /// 読み取りを 1 つの .task(id:) だけから始めるために使い、新しい読み取りが前の読み取りを取りやめるようにする
     @State private var readRequestCount = 0
 
-    /// 訳す先として選ばれている言語の maximalIdentifier (保存してある選択。無ければ端末の言語)
-    private var targetLanguageIdentifier: String {
-        targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages).maximalIdentifier
+    /// この画面で読んだチャットの名前。まだ文字を読んでいない時と、名前を読めなかった時は nil
+    private var chatTitle: String? {
+        recognizedLines.flatMap { chatTitleReadFromScreen(lines: $0) }
+    }
+
+    /// この画面で読んだチャットの名前に当たるチャット。言語と関係を選び直した時に書き換える。無い時は nil (アプリ全体の選択を書き換える)
+    private var chat: Chat? {
+        chatMatchingTitle(chatTitleReadFromScreen: chatTitle, chats: chats)
+    }
+
+    /// この画面の読み取りで訳す先の言語 (チャットで選んだ言語。無ければアプリ全体で選んだ言語)
+    private var chatTargetLanguage: Locale.Language {
+        readingTargetLanguage(
+            chatTitleReadFromScreen: chatTitle,
+            chats: chats,
+            appTargetLanguage: targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages)
+        )
+    }
+
+    /// この画面の読み取りで返信案の口調に使う相手との関係 (チャットの名前を読めた時はチャットで選んだ関係、読めなかった時はアプリ全体で選んだ関係)
+    private var chatPartnerRelationship: ChatPartnerRelationship? {
+        readingChatPartnerRelationship(chatTitleReadFromScreen: chatTitle, chats: chats, appChatPartnerRelationship: appChatPartnerRelationship)
+    }
+
+    /// 読み取りを動かすタスクの id (chatReadingTaskID)。読む言語・関係・読み直しを頼んだ回数のどれかが変わると変わる
+    private var readingTaskID: [String?] {
+        chatReadingTaskID(
+            chatTitleReadFromScreen: chatTitle,
+            chats: chats,
+            appTargetLanguage: targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages),
+            appChatPartnerRelationship: appChatPartnerRelationship,
+            readRequestCount: readRequestCount
+        )
     }
     #if DEBUG
     /// 一覧でタップしてからこの画面が出るまでの時間 (ミリ秒)。一覧からのタップを控えていない時 (開発者メニューから開いた時等) は nil
@@ -341,21 +399,15 @@ struct ChatReadingView: View {
                     targetLanguageFieldTitle()
                         .font(.caption)
                         .foregroundStyle(.poppoSecondaryText)
-                    // 表示は保存してある選択 (無ければ端末の言語) で、利用者が選んだ時だけ保存する
+                    // 表示はこの読み取りで訳す言語で、利用者が選んだ時だけ保存する
                     Picker(
                         selection: Binding(
-                            get: { targetLanguageIdentifier },
-                            set: {
-                                savedTargetLanguageIdentifier = $0
-                                recordUserChoice()
-                            }
+                            get: { chatTargetLanguage.maximalIdentifier },
+                            set: { selectTargetLanguage(targetLanguageIdentifier: $0) }
                         )
                     ) {
                         ForEach(
-                            targetLanguageOptions(
-                                supportedLanguages: supportedLanguages,
-                                selectedLanguage: Locale.Language(identifier: targetLanguageIdentifier)
-                            ),
+                            targetLanguageOptions(supportedLanguages: supportedLanguages, selectedLanguage: chatTargetLanguage),
                             id: \.maximalIdentifier
                         ) { language in
                             Text(verbatim: languageName(language: language))
@@ -374,10 +426,7 @@ struct ChatReadingView: View {
                     Picker(
                         selection: Binding(
                             get: { chatPartnerRelationship },
-                            set: {
-                                chatPartnerRelationship = $0
-                                recordUserChoice()
-                            }
+                            set: { selectChatPartnerRelationship(chatPartnerRelationship: $0) }
                         )
                     ) {
                         chatPartnerRelationshipText(chatPartnerRelationship: nil)
@@ -390,11 +439,16 @@ struct ChatReadingView: View {
                         chatPartnerRelationshipFieldTitle()
                     }
                     .labelsHidden()
+                    // 名前を読めたのにチャットが無い (時点を残せなかった) 時は、選んだ関係を書くチャットが無く、アプリ全体の関係も使わないため選ばせない
+                    .disabled(chatTitle != nil && chat == nil)
                     .accessibilityIdentifier("chat_partner_relationship_picker")
                 }
                 Spacer(minLength: 0)
             }
             .pickerStyle(.menu)
+            // 文字を読み終えるまでは、選び直した言語と関係を書くチャットが分からないため選ばせない
+            // (読み終えてチャットが分かると、アプリ全体に書いた選択ではなくチャットの選択で読むため、選んだものが使われない)
+            .disabled(recognizedLines == nil)
             .padding(.horizontal)
             .padding(.vertical, 8)
             .background(.poppoSurface)
@@ -418,20 +472,18 @@ struct ChatReadingView: View {
         .task {
             supportedLanguages = await translationSupportedLanguages()
         }
-        // 最初に開いた時、言語か関係を選び直した時、読み直しを頼んだ時に読み取る。どの時も、途中の前の読み取りを取りやめて読み直す
-        .task(
-            id: chatReadingTaskID(
-                targetLanguageIdentifier: targetLanguageIdentifier,
-                chatPartnerRelationship: chatPartnerRelationship,
-                readRequestCount: readRequestCount
-            )
-        ) {
+        // 最初に開いた時、読んだチャットの選択が分かって言語か関係が変わった時、言語か関係を選び直した時、読み直しを頼んだ時に読み取る。
+        // どの時も、途中の前の読み取りを取りやめて読み直す
+        .task(id: readingTaskID) {
             phase = .reading
             guard let lines = await linesForReading() else {
                 return
             }
-            if let readPhase = await chatReadingPhaseUnlessCancelled(read: { try await readChatContent(lines) }) {
+            // 読み取りに渡した言語を、読み終えた時に時点へ残すため、読む前に決める
+            let readingLanguage = chatTargetLanguage
+            if let readPhase = await chatReadingPhaseUnlessCancelled(read: { try await readChatContent(lines, readingLanguage, chatPartnerRelationship) }) {
                 phase = readPhase
+                recordReadContent(phase: readPhase, targetLanguage: readingLanguage)
             }
         }
         .translationTask(languageDownloadConfiguration) { session in
@@ -446,9 +498,9 @@ struct ChatReadingView: View {
         }
     }
 
-    /// この画面の読み取りに使う文字の行を返す。画面を開いて最初の 1 回だけ文字を読み、読み取りを記録して、
-    /// 前に読んだ同じ相手のスクリーンショットで選ばれていた言語と関係を既定として選ぶ (この画面で利用者が既に選び直していた時は選ばない)。
-    /// 既定を選んで、読み取りのタスクの id (chatReadingTaskID) が変わった時 (.task(id:) がその選択で読み取りを始め直すため) と、読んでいる途中で取りやめられた時は nil を返す。
+    /// この画面の読み取りに使う文字の行を返す。画面を開いて最初の 1 回だけ文字を読み、読み取った時点を残して、履歴のチャットを chats に読み込む。
+    /// チャットで選んである言語か関係が今の読み取りと違い、読み取りのタスクの id が変わった時 (.task(id:) がその選択で読み取りを始め直すため) と、
+    /// 読んでいる途中で取りやめられた時は nil を返す。時点を残す前に取りやめられた時は、次に呼ばれた時に文字を読み直して残す。
     /// 文字を読めなかった時は、画面を失敗の状態にして nil を返す
     private func linesForReading() async -> [RecognizedTextLine]? {
         if let recognizedLines {
@@ -466,43 +518,71 @@ struct ChatReadingView: View {
         guard !Task.isCancelled else {
             return nil
         }
-        recognizedLines = lines
-        let reading = recordScreenshotReading(
-            lines: lines,
-            savedTargetLanguageIdentifier: savedTargetLanguageIdentifier,
-            chatPartnerRelationship: chatPartnerRelationship,
-            hasUserChangedChoice: hasUserChangedChoice,
-            preferredLanguages: Locale.preferredLanguages,
-            id: UUID(),
-            now: Date(),
-            fileURL: screenshotReadingChoicesFileURL()
-        )
-        guard let defaultChoice = reading.choice else {
-            return lines
+        // 画像を作れない時も、時点は残す (翻訳と返信案は見返せるため。画像の無い時点にするのは addScreenshotReadingMoment)
+        let screenImageFileImage = try? await loadScreenImageFileImage?()
+        // 取りやめられた時は行を覚えない。行だけを覚えると、次の読み取りが時点を残さずに読み進め、翻訳と返信案が履歴に残らないため
+        guard !Task.isCancelled else {
+            return nil
         }
-        screenshotReadingChoiceID = defaultChoice.id
-        // 保存の書き方が違うだけで訳す先の言語が同じ時 (記録は未選択で、今は端末の言語と同じ言語を選んでいる等) も、記録のとおりに書き換える。
-        // 空文字: 記録で何も選んでいなかった (nil) 時は、この保存の「未選択」(端末の言語へ訳す) の書き方に戻すため
-        savedTargetLanguageIdentifier = defaultChoice.targetLanguageIdentifier ?? ""
-        chatPartnerRelationship = defaultChoice.chatPartnerRelationship
-        return reading.restartsReading ? nil : lines
+        let previousReadingTaskID = readingTaskID
+        recognizedLines = lines
+        // 時点を残せない時も、翻訳と返信案は出す (見返せないだけのため)
+        guard
+            let directoryURL = readingHistoryDirectoryURL(),
+            let readingMoment = try? addScreenshotReadingMoment(
+                lines: lines,
+                screenImage: screenImage,
+                screenImageFileImage: screenImageFileImage,
+                id: UUID(),
+                now: Date(),
+                directoryURL: directoryURL
+            )
+        else {
+            return readingTaskID == previousReadingTaskID ? lines : nil
+        }
+        readingMomentID = readingMoment.id
+        chats = loadChats(directoryURL: directoryURL)
+        return readingTaskID == previousReadingTaskID ? lines : nil
     }
 
-    /// 利用者が言語か関係を選び直したことを覚え、この画面の読み取りの記録の言語と関係を、選び直したものに書き換える
-    /// (次に同じ相手のスクリーンショットを読んだ時の既定にするため)。まだ文字を読んでいない時は、読み終えた時に今の選択で記録する
-    private func recordUserChoice() {
-        hasUserChangedChoice = true
-        guard let screenshotReadingChoiceID, let fileURL = screenshotReadingChoicesFileURL() else {
+    /// 利用者が選び直した訳す先の言語 (targetLanguageIdentifier。Locale.Language の maximalIdentifier) を保存する。この画面のチャットがある時は
+    /// チャットの言語を書き換え (アプリ全体の選択は変えない)、無い時はアプリ全体の言語を書き換える。
+    /// チャットの言語を書き換えられなかった時は、選択を変えずに今の言語のまま読む
+    private func selectTargetLanguage(targetLanguageIdentifier: String) {
+        guard let chat else {
+            savedTargetLanguageIdentifier = targetLanguageIdentifier
             return
         }
-        // 書き換えられない時は、次に同じ相手を読んだ時の既定が前の選択のままになるだけで、この画面の読み取りには関わらないため、読み取りを止めない
-        try? updateScreenshotReadingChoice(
-            id: screenshotReadingChoiceID,
-            targetLanguageIdentifier: recordedTargetLanguageIdentifier(savedIdentifier: savedTargetLanguageIdentifier),
-            chatPartnerRelationship: chatPartnerRelationship,
-            now: Date(),
-            fileURL: fileURL
-        )
+        changeChats { try changeChatTargetLanguage(chatID: chat.id, targetLanguageIdentifier: targetLanguageIdentifier, directoryURL: $0) }
+    }
+
+    /// 利用者が選び直した相手との関係 (chatPartnerRelationship。nil は未選択) を保存する。この画面のチャットがある時は
+    /// チャットの関係を書き換え (アプリ全体の選択は変えない)、無い時はアプリ全体の関係を書き換える。
+    /// チャットの関係を書き換えられなかった時は、選択を変えずに今の関係のまま読む
+    private func selectChatPartnerRelationship(chatPartnerRelationship: ChatPartnerRelationship?) {
+        guard let chat else {
+            appChatPartnerRelationship = chatPartnerRelationship
+            return
+        }
+        changeChats { try changeChatPartnerRelationship(chatID: chat.id, chatPartnerRelationship: chatPartnerRelationship, directoryURL: $0) }
+    }
+
+    /// 履歴のチャットに operation を行ってから、chats を読み直す。履歴の場所を作れない・operation が失敗した時は何もしない
+    private func changeChats(operation: (URL) throws -> Void) {
+        guard let directoryURL = readingHistoryDirectoryURL(), (try? operation(directoryURL)) != nil else {
+            return
+        }
+        chats = loadChats(directoryURL: directoryURL)
+    }
+
+    /// 読み終えた時の画面の状態 (phase) の翻訳と返信案と訳した言語 (targetLanguage) を、この画面の読み取った時点に書き足す (recordChatReadingContent)。
+    /// 時点を残せなかった時は何もしない
+    private func recordReadContent(phase: ChatReadingPhase, targetLanguage: Locale.Language) {
+        guard let readingMomentID, let directoryURL = readingHistoryDirectoryURL() else {
+            return
+        }
+        // 書き足せない時は、この時点を一覧で見返せないだけで、今の画面の翻訳と返信案には関わらないため、画面を止めない
+        try? recordChatReadingContent(readingMomentID: readingMomentID, phase: phase, targetLanguage: targetLanguage, now: Date(), directoryURL: directoryURL)
     }
 
     #if DEBUG

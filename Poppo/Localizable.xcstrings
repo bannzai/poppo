@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Add a memo to this moment" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この時点にメモを残す"
+          }
+        }
+      }
+    },
     "Add the keyboard" : {
       "localizations" : {
         "ja" : {
@@ -71,6 +81,16 @@
         }
       }
     },
+    "Cancel" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
     "Capturing your screen" : {
       "localizations" : {
         "ja" : {
@@ -87,6 +107,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "絞り込みで種類を変えるかチャットの画像か動画を写真に保存してからこのアプリを開き直してください"
+          }
+        }
+      }
+    },
+    "Chat name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットの名前"
+          }
+        }
+      }
+    },
+    "Chat name not read" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットの名前を読めなかった時点"
           }
         }
       }
@@ -191,12 +231,62 @@
         }
       }
     },
+    "Couldn't update your readings" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "履歴を変更できませんでした"
+          }
+        }
+      }
+    },
     "Coworker" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "仕事の仲間"
+          }
+        }
+      }
+    },
+    "Create" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "作る"
+          }
+        }
+      }
+    },
+    "Delete all" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部消す"
+          }
+        }
+      }
+    },
+    "Delete all readings?" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読み取った履歴を全部消しますか"
+          }
+        }
+      }
+    },
+    "Delete section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セクションを消す"
           }
         }
       }
@@ -351,6 +441,66 @@
         }
       }
     },
+    "Memo" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモ"
+          }
+        }
+      }
+    },
+    "More" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "その他"
+          }
+        }
+      }
+    },
+    "Move chats here from the menu on each chat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットの画面のメニューから移せます"
+          }
+        }
+      }
+    },
+    "Move to section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セクションへ移す"
+          }
+        }
+      }
+    },
+    "Name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前"
+          }
+        }
+      }
+    },
+    "New section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セクションを作る"
+          }
+        }
+      }
+    },
     "Next" : {
       "localizations" : {
         "ja" : {
@@ -381,12 +531,32 @@
         }
       }
     },
+    "No readings yet" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "まだ読み取りがありません"
+          }
+        }
+      }
+    },
     "No screenshots yet" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "スクリーンショットがまだありません"
+          }
+        }
+      }
+    },
+    "No section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セクションに入れない"
           }
         }
       }
@@ -521,6 +691,26 @@
         }
       }
     },
+    "Read a screenshot" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットから読む"
+          }
+        }
+      }
+    },
+    "Read a screenshot or start screen capture and the translations and replies stay here for 14 days" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スクリーンショットを読むか画面の取り込みを始めると読み取った翻訳と返信案がここに14日間残ります"
+          }
+        }
+      }
+    },
     "Read from a screenshot" : {
       "localizations" : {
         "ja" : {
@@ -601,6 +791,16 @@
         }
       }
     },
+    "Rename" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を変える"
+          }
+        }
+      }
+    },
     "Reply suggestions" : {
       "localizations" : {
         "ja" : {
@@ -621,6 +821,16 @@
         }
       }
     },
+    "Save" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        }
+      }
+    },
     "Screen capture" : {
       "localizations" : {
         "ja" : {
@@ -637,6 +847,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "エラーで画面の取り込みが止まりました"
+          }
+        }
+      }
+    },
+    "Screen images, translations, replies, memos, capture videos, chat names, and sections are all deleted\n\nThis can't be undone" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の画像・翻訳・返信案・メモ・取り込みの動画・チャットの名前・セクションを全部消します\n\n元に戻せません"
           }
         }
       }
@@ -667,6 +887,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "スクリーンショット"
+          }
+        }
+      }
+    },
+    "Search messages, memos, and chats" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "発言・メモ・チャットの名前を検索"
+          }
+        }
+      }
+    },
+    "Section" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セクション"
+          }
+        }
+      }
+    },
+    "Section name" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "セクションの名前"
           }
         }
       }
@@ -781,12 +1031,22 @@
         }
       }
     },
-    "The screen video is never saved and never leaves this device" : {
+    "The capture video and the screens read stay on this device for 14 days and never leave it" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画面の映像は保存せずこの端末の外へ送りません"
+            "value" : "取り込みの動画と読み取った画面はこの端末の中に14日間残り外へは送りません"
+          }
+        }
+      }
+    },
+    "The screen image isn't available" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の画像は見られません"
           }
         }
       }
@@ -861,12 +1121,52 @@
         }
       }
     },
+    "Unnamed chat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "名前を読めなかったチャット"
+          }
+        }
+      }
+    },
+    "Used from your next reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "次に読んだ時から使います"
+          }
+        }
+      }
+    },
     "Videos" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "動画"
+          }
+        }
+      }
+    },
+    "Watch the video at this moment" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この時点の動画を見る"
+          }
+        }
+      }
+    },
+    "You can move chats into this section from the menu on each chat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットの画面のメニューからこのセクションへ移せます"
           }
         }
       }

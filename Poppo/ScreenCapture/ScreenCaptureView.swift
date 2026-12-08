@@ -8,6 +8,8 @@ struct ScreenCaptureEntryView: View {
     let failedToDeleteLatestReading: Bool
     /// 入口を押した時に呼ぶ処理。同意の画面を開く
     let openConsent: () -> Void
+    /// 「スクリーンショットから読む」を押した時に呼ぶ処理。直近のスクリーンショットを選ぶ画面を開く
+    let openScreenshots: () -> Void
 
     var body: some View {
         VStack(spacing: 8) {
@@ -21,13 +23,23 @@ struct ScreenCaptureEntryView: View {
                     .foregroundStyle(.poppoError)
                     .accessibilityIdentifier("screen_capture_delete_failed")
             }
-            Button(action: openConsent) {
-                // ja: 画面の取り込みを始める
-                Label("Start screen capture", systemImage: "record.circle")
-                    .frame(maxWidth: .infinity)
+            // 12: 2 つの入口が別の操作だと分かるよう、文と文の間隔 (8) より広く空ける
+            HStack(spacing: 12) {
+                Button(action: openScreenshots) {
+                    // ja: スクリーンショットから読む
+                    Label("Read a screenshot", systemImage: "photo.on.rectangle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PoppoTintedButtonStyle())
+                .accessibilityIdentifier("read_screenshot_link")
+                Button(action: openConsent) {
+                    // ja: 画面の取り込みを始める
+                    Label("Start screen capture", systemImage: "record.circle")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PoppoTintedButtonStyle())
+                .accessibilityIdentifier("screen_capture_start_link")
             }
-            .buttonStyle(PoppoTintedButtonStyle())
-            .accessibilityIdentifier("screen_capture_start_link")
         }
         .padding()
         .background(.poppoBackground)
@@ -47,8 +59,8 @@ struct ScreenCaptureConsentView: View {
             Section {
                 // ja: 取り込み中は他のアプリを含む画面全体の文字を読み取ります
                 Label("The text on your entire screen including other apps is read while screen capture is on", systemImage: "text.viewfinder")
-                // ja: 画面の映像は保存せずこの端末の外へ送りません
-                Label("The screen video is never saved and never leaves this device", systemImage: "lock")
+                // ja: 取り込みの動画と読み取った画面はこの端末の中に14日間残り外へは送りません
+                Label("The capture video and the screens read stay on this device for 14 days and never leave it", systemImage: "lock")
                 // ja: このアプリからいつでも止められます
                 Label("You can stop anytime from this app", systemImage: "stop.circle")
             } header: {

@@ -202,12 +202,17 @@ struct VideoFrameSelectionView: View {
                         ChatReadingView(
                             screenshot: video,
                             recognizeTextLines: { [selectedSeconds] in try await recognizeTextLines(videoAsset: asset, seconds: selectedSeconds) },
-                            readChatContent: { [selectedSeconds] lines in
+                            readChatContent: { [selectedSeconds] lines, targetLanguage, chatPartnerRelationship in
                                 try await readChat(
                                     lines: lines,
+                                    targetLanguage: targetLanguage,
+                                    chatPartnerRelationship: chatPartnerRelationship,
                                     loadImage: { try await videoFrameImageForReading(videoAsset: asset, seconds: selectedSeconds) }
                                 )
-                            }
+                            },
+                            // 動画の場面は写真ライブラリに 1 枚の画像として無いため、読んだ場面の画像を本体アプリの中に置く
+                            screenImage: .appContainerFile,
+                            loadScreenImageFileImage: { [selectedSeconds] in try await videoFrameImageForReading(videoAsset: asset, seconds: selectedSeconds) }
                         )
                     } label: {
                         // ja: この場面を読み取る

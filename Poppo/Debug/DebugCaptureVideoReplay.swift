@@ -210,28 +210,33 @@ struct CaptureVideoReplayResult {
 /// keyboardVisibilityEvents は、録画した時に本体アプリが受け取った Poppo のキーボードの合図と、その時刻 (録画の先頭からの秒)。
 /// 録画の中の時刻の順に、その時刻より後の映像を渡す前に controller に渡す (最後の映像より後の合図は、最後の映像の後に渡す)。合図を控えていない録画では空を渡す。
 /// 録画の終わりで Poppo のキーボードが出ている (controller が、キーボードが出ているとみなして画面を読まずにいる) 時は、見送った映像を読まずに終える。
-/// 録画が終わったのは取り込みが終わったのと同じで、キーボードが出ている間に見送った映像を、その後に読む時が来ないため
+/// 録画が終わったのは取り込みが終わったのと同じで、キーボードが出ている間に見送った映像を、その後に読む時が来ないため。
+/// startedAt は録画の先頭を取り込んだことにする時刻 (間引きには録画の中の時刻の差だけが効く)。
+/// readingHistoryDirectoryURL は、流した取り込みの読み取った時点と動画を残す場所 (nil なら残さない)。
+/// 残す時は、読み取った時点の時刻が startedAt からの時刻になるため、一覧に出すには今の時刻を渡す (14 日より前の時刻は消される)
 func replayCaptureVideo(
     videoFileURL: URL,
     latestReadingFileURL: URL,
-    keyboardVisibilityEvents: [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)]
+    keyboardVisibilityEvents: [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)],
+    startedAt: Date,
+    readingHistoryDirectoryURL: URL?
 ) async throws -> CaptureVideoReplayResult {
-    // 時刻の起点は任意で、録画の中の時刻の差だけが間引きに効く。2001-01-01 の起点 (0) を使う
-    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
+    let clock = CaptureVideoReplayClock(now: startedAt)
     let recorder = CaptureVideoReplayRecorder()
     let source = VideoFileScreenCaptureSource(videoFileURL: videoFileURL, clock: clock)
     let controller = ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
         recognizeTextLines: { image in
             // controller は映像を画像にしてすぐに文字を読むため、最後に画像にした映像が読んでいる映像。
             // 画像にした映像が無いのに文字を読むことは今の controller では無い。もし起きた時は、時計 (最後に渡した映像の時刻) を読んだ映像の時刻の見当にする
-            recorder.readingFrameSeconds.append((source.lastImageFrameDate ?? clock.now).timeIntervalSinceReferenceDate)
+            recorder.readingFrameSeconds.append((source.lastImageFrameDate ?? clock.now).timeIntervalSince(startedAt))
             return try await recognizeTextLines(image: image)
         },
-        translateTexts: { texts in
+        translateTexts: { texts, _ in
             guard texts != recorder.replyTextsWaitingForMeanings else {
                 recorder.replyTextsWaitingForMeanings = nil
                 // 正解の返信案に無い文は、偽物の返信案 (generateReplyTexts) が正解の返信案だけを返すため来ない。来た時も、発言の翻訳として数えず読み取りを続けるため、原文をそのまま意味として返す
@@ -240,25 +245,27 @@ func replayCaptureVideo(
             recorder.translatedMessageTexts.append(texts)
             // 翻訳は、その読み取りで文字を読んだすぐ後に呼ばれるため、最後に文字を読んだ映像の時刻がこの原文の映像の時刻。
             // 文字を読む前に翻訳が呼ばれることは今の controller では無い。もし起きた時は、時計 (最後に渡した映像の時刻) を見当にする
-            recorder.translatedFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
+            recorder.translatedFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSince(startedAt))
             return texts.map { debugChatScreenTranslatedText(originalText: $0) }
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
         // 返信案は、発言の訳文がそろった後に、画面のすべての発言を受けて作られるため、ここで読み取りごとの発言を控える
-        generateReplyTexts: { messages, _ in
+        generateReplyTexts: { messages, _, _ in
             recorder.translatedReadingMessages.append(messages)
-            recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
+            recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSince(startedAt))
             recorder.replyTextsWaitingForMeanings = debugChatScreenReplySuggestions.map(\.text)
             return debugChatScreenReplySuggestions.map(\.text)
         },
         // 翻訳に渡す原文を偽物の Translation (translateTexts) で集めるため、翻訳を作る方法は Translation にする
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
-        generateTranslationsAndReplies: { _, _ in throw CocoaError(.featureUnsupported) },
+        // 返信案は偽物 (generateReplyTexts) が関係に関わらず正解の返信案を返すため、関係は使わない
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { await clock.wait(seconds: $0) }
     )
     /// 今の controller と控えから、録画を流した結果を作って返す
@@ -293,10 +300,10 @@ func replayCaptureVideo(
     func deliverKeyboardVisibilityEvents(date: Date?) async {
         while recorder.deliveredKeyboardVisibilityEventCount < sortedKeyboardVisibilityEvents.count,
             case (let seconds, let keyboardVisibilityEvent) = sortedKeyboardVisibilityEvents[recorder.deliveredKeyboardVisibilityEventCount],
-            date.map({ Date(timeIntervalSinceReferenceDate: seconds) <= $0 }) ?? true
+            date.map({ startedAt.addingTimeInterval(seconds) <= $0 }) ?? true
         {
             recorder.deliveredKeyboardVisibilityEventCount += 1
-            clock.advance(date: Date(timeIntervalSinceReferenceDate: seconds))
+            clock.advance(date: startedAt.addingTimeInterval(seconds))
             await finishReadingResumedByClock()
             controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent)
             await finishReadingResumedByClock()
@@ -330,11 +337,13 @@ func replayCaptureVideo(
     }
     guard let resultBeforeStoppingWithKeyboardShown = recorder.resultBeforeStoppingWithKeyboardShown else {
         // 止めると controller が読み取り結果を消すため、結果を取った後に止める
-        defer {
-            controller.stop()
-        }
-        return replayResult()
+        let result = replayResult()
+        controller.stop()
+        // 止めた時に閉じ始めた動画を、閉じ終えるまで待つ (流し終えた後に動画のファイルを読めるようにするため)
+        await controller.captureVideoFinishTask?.value
+        return result
     }
+    await controller.captureVideoFinishTask?.value
     return resultBeforeStoppingWithKeyboardShown
 }
 
@@ -509,13 +518,23 @@ struct DebugCaptureVideoReplayView: View {
             guard let videoFile = try await video.loadTransferable(type: CaptureVideoFile.self) else {
                 throw CocoaError(.fileReadNoSuchFile)
             }
+            // 今の時刻から始めたことにする: 流した取り込みの読み取った時点を、本物の取り込みと同じく今の履歴として一覧に出すため。
+            // 今より前から始めたことにすると、controller の時計が今より前になり、直前に残した本物の時点が「今より後の時点」として履歴から消されるため
+            let startedAt = Date()
             let result = try await replayCaptureVideo(
                 videoFileURL: videoFile.fileURL,
                 // 流すたびに別のファイルにする: controller は作った時と止めた時に読み取り結果を消すため、前の画面で流している途中の録画と同じファイルを使うと、
                 // その録画のキーボードの判定が読み取り結果を見失う
                 latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-latest-reading-\(UUID().uuidString).json"),
                 // 写真から選んだ録画には、録った時のキーボードの合図の控えが付いていない
-                keyboardVisibilityEvents: []
+                keyboardVisibilityEvents: [],
+                startedAt: startedAt,
+                readingHistoryDirectoryURL: readingHistoryDirectoryURL()
+            )
+            // 実際の時間より速く流した時は、録画の長さの分の時刻が今に追いつくまで待ってから終える。
+            // 流した取り込みの読み取った時点の時刻は今より後になり、追いつく前に一覧を開き直すと「今より後の時点」として消されるため
+            try await Task.sleep(
+                for: .seconds(max(0, startedAt.addingTimeInterval(try await AVURLAsset(url: videoFile.fileURL).load(.duration).seconds).timeIntervalSinceNow))
             )
             replayed = (
                 result: result,

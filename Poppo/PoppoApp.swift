@@ -6,7 +6,8 @@ struct PoppoApp: App {
     /// 取り込みの状態。どの画面へ進んでも取り込み中の表示と停止の操作を出せるよう、アプリの入口で 1 つだけ持つ
     @State private var screenCaptureController = makeOnDeviceScreenCaptureController(
         latestReadingFileURL: latestReadingFileURL(),
-        diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
+        diagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL()
     )
     /// キーボードの出入りと覆う範囲の合図の受け取りと記録。受け取った出入りの合図を取り込みの状態に渡す。記録は開発者メニューが表示する
     @State private var keyboardVisibilityRecorder = KeyboardVisibilityRecorder(
@@ -36,25 +37,32 @@ struct PoppoApp: App {
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所
-func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnosticsFileURL: URL?) -> ScreenCaptureController {
+/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所、
+/// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)
+func makeOnDeviceScreenCaptureController(
+    latestReadingFileURL: URL?,
+    diagnosticsFileURL: URL?,
+    readingHistoryDirectoryURL: URL?
+) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { Date() },
         recognizeTextLines: { try await recognizeTextLines(image: $0) },
-        // 訳す先の言語と相手との関係は、スクリーンショットからの読み取りの画面で選んで保存したものを使う
-        // (取り込みの間は本体アプリが背面にいて、選ぶ画面を出せないため)
-        translateTexts: { try await translateIntoSelectedLanguageOnDevice(texts: $0) },
+        translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
         canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
+        generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: $2) },
         selectedTranslationMethod: { selectedTranslationMethod(userDefaults: .standard) },
         selectedTargetLanguage: { selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages) },
-        generateTranslationsAndReplies: { try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(messages: $0, replyModel: $1) },
+        selectedChatPartnerRelationship: { selectedChatPartnerRelationship(userDefaults: .standard) },
+        generateTranslationsAndReplies: {
+            try await generateTranslationsAndRepliesIfTranslatable(messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyModel: $1)
+        },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
-        readChatFromImage: { try await readChatWithSelectedChoices(image: $0, replyModel: $1) },
+        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) },
         wait: { try? await Task.sleep(for: .seconds($0)) }
     )
 }

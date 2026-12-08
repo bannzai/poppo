@@ -1,4 +1,5 @@
 #if DEBUG
+import AVFoundation
 import Foundation
 import Testing
 
@@ -139,7 +140,8 @@ nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
 /// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとの映像だけのため)
 @Test(.timeLimit(.minutes(5)))
 func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation() async throws {
-    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"), latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [])
+    let result = try await replayCaptureVideo(
+        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"), latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
     let comparison = compareCaptureVideoReplay(
         translatedMessageTexts: result.translatedMessageTexts,
         messages: debugChatScreenMessages,
@@ -165,7 +167,9 @@ private func replayedDevChatVideo(
     try await replayCaptureVideo(
         videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"),
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: keyboardVisibilityEvents
+        keyboardVisibilityEvents: keyboardVisibilityEvents,
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
     )
 }
 
@@ -234,7 +238,9 @@ func captureVideoReplayReadsSkippedFrameBeforeKeyboardSignalThatArrivesAfterRead
     let result = try await replayCaptureVideo(
         videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-keyboard-standard.mp4"),
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [(10.5, .appeared)]
+        keyboardVisibilityEvents: [(10.5, .appeared)],
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
     )
 
     // 10.2: 合図の前に最後に届いた映像の時刻 (ffprobe で確かめた 10.2045 秒)
@@ -253,12 +259,16 @@ func captureVideoReplayDeliversKeyboardSignalAfterLastFrameAndSkipsLastFrameOnly
     let readingFrameSecondsWithExpiredSignal = try await replayCaptureVideo(
         videoFileURL: videoFileURL,
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [(0, .appeared), (2, .shown)]
+        keyboardVisibilityEvents: [(0, .appeared), (2, .shown)],
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
     ).readingFrameSeconds
     let readingFrameSecondsWithSignalAfterLastFrame = try await replayCaptureVideo(
         videoFileURL: videoFileURL,
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (13, .shown)]
+        keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (13, .shown)],
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
     ).readingFrameSeconds
 
     // 12.4: 録画の最後の映像の時刻 (12.419 秒。合図なしで流した CI の実測で、最後に読んだ映像の時刻)
@@ -278,7 +288,7 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try await writeDebugSampleChatVideo(fileURL: videoFileURL)
 
-    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [])
+    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
 
     #expect(result.diagnostics?.stopReason == nil)
     #expect(result.translatedReadingMessages.count == DebugSampleChat.allCases.count)
@@ -406,7 +416,7 @@ func videoFileScreenCaptureSourceCallsAfterLastFrameOnlyWhenVideoIsReplayedToEnd
     let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try Data("not a video".utf8).write(to: videoFileURL)
 
-    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [])
+    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
 
     #expect(result.translatedMessageTexts.isEmpty)
     guard case .error = result.diagnostics?.stopReason else {
@@ -554,6 +564,36 @@ func captureVideoReplayClockDoesNotWaitForZeroOrNegativeSeconds(seconds: TimeInt
     #expect(
         comparison.keyboardTextLines
             == ["金曜日の夕食の予定は", debugChatScreenReplySuggestions[0].text, "席を予約してくれて", "ありがとうございます。"]
+    )
+}
+/// Simulator でゆっくりスクロールした録画を、履歴を残す場所を渡して流すと、翻訳に渡した発言がすべて、どれかの読み取った時点に残ること
+/// (時点を置き換える・持っておく扱いで、見返せない発言を作らないこと)。時点はどれも同じ取り込みの動画の位置を持ち、
+/// 動画のファイルは再生できる長さで残ること。残った時点の数と動画の大きさを、残す量の見積もりのためにテストの出力に出す
+@Test(.timeLimit(.minutes(5)))
+func simulatorScrollCaptureVideoReplayKeepsEveryTranslatedMessageInReadingHistory() async throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let startedAt = Date(timeIntervalSinceReferenceDate: 0)
+    let result = try await replayCaptureVideo(
+        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-sim-scroll-thread-english.mp4"),
+        latestReadingFileURL: temporaryFileURL(),
+        keyboardVisibilityEvents: [],
+        startedAt: startedAt,
+        readingHistoryDirectoryURL: directoryURL
+    )
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: startedAt.addingTimeInterval(60 * 60))
+    let keptTexts = Set(readingMoments.flatMap(\.messages).map { comparableClueText(text: $0.originalText) })
+    let lostTexts = Set(result.translatedMessageTexts.flatMap { $0 }).filter { !keptTexts.contains(comparableClueText(text: $0)) }
+    #expect(!result.translatedMessageTexts.isEmpty)
+    #expect(lostTexts.isEmpty, "どの時点にも残っていない発言: \(lostTexts.sorted())")
+    let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: startedAt.addingTimeInterval(60 * 60)).first)
+    #expect(readingMoments.allSatisfy { $0.recordingPosition?.captureRecordingID == captureRecording.id })
+    #expect(readingMoments.allSatisfy { FileManager.default.fileExists(atPath: screenImageFileURL(readingMomentID: $0.id, directoryURL: directoryURL).path) })
+    let videoFileURL = captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL)
+    #expect(try await AVURLAsset(url: videoFileURL).load(.duration).seconds > 0)
+    print(
+        "simulatorScrollReadingHistory: \(readingMoments.count) moments from \(result.translatedMessageTexts.count) translated readings, "
+            + "video \(try #require(try FileManager.default.attributesOfItem(atPath: videoFileURL.path)[.size] as? Int)) bytes"
     )
 }
 #endif
