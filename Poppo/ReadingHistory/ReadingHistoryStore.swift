@@ -51,10 +51,16 @@ nonisolated func prepareReadingHistoryDirectory(directoryURL: URL) throws -> URL
 
 /// 足す前に読み取りの記録 (ScreenshotReadingChoice) を置いていたファイル (legacyFileURL) を、directoryURL の読み取った時点の記録のファイルへ移す。
 /// 記録の中身は書き換えない (足した項目は、読む時に空として読む。ReadingMoment の init(from:))。
-/// legacyFileURL が無い時と、読み取った時点の記録のファイルが既にある時は何もしない。移せない時はエラーを投げる
+/// 読み取った時点の記録のファイルが既にある時は、移さずに legacyFileURL を消す (今の記録を上書きせず、残す期間と「全部消す」の外に前の記録を残さないため。
+/// 前の記録は発言を持たず、一覧と会話の画面に出ないため、消しても見返せる時点は減らない)。
+/// legacyFileURL が無い時は何もしない。移せない時と消せない時はエラーを投げる
 nonisolated func migrateLegacyScreenshotReadingChoicesFile(legacyFileURL: URL, directoryURL: URL) throws {
     let readingMomentsURL = readingMomentsFileURL(directoryURL: directoryURL)
-    guard FileManager.default.fileExists(atPath: legacyFileURL.path), !FileManager.default.fileExists(atPath: readingMomentsURL.path) else {
+    guard FileManager.default.fileExists(atPath: legacyFileURL.path) else {
+        return
+    }
+    guard !FileManager.default.fileExists(atPath: readingMomentsURL.path) else {
+        try FileManager.default.removeItem(at: legacyFileURL)
         return
     }
     try FileManager.default.moveItem(at: legacyFileURL, to: readingMomentsURL)
@@ -113,7 +119,7 @@ nonisolated func loadReadingHistoryFile<Value: Decodable>(type: Value.Type, file
 }
 
 /// value を JSON にして fileURL に保存し、そのファイルを端末のバックアップから外す。前の中身は上書きされる。
-/// 書き込めない時はエラーを投げる。バックアップから外せない時は、書いたファイルを消してからエラーを投げる
+/// 書き込めない時と、バックアップから外せない時はエラーを投げる (前の中身はそのまま残る。saveReadingHistoryData)
 nonisolated func saveReadingHistoryFile<Value: Encodable>(value: Value, fileURL: URL) throws {
     try saveReadingHistoryData(data: JSONEncoder().encode(value), fileURL: fileURL)
 }
@@ -151,19 +157,34 @@ nonisolated func loadCaptureRecordings(directoryURL: URL, now: Date) -> [Capture
 /// readingMoment を directoryURL の読み取った時点に保存して返す。同じ id の時点があれば置き換え、無ければ足す。
 /// readingMoment の chatID が nil で、画面から読んだチャットの名前がある時は、その名前のチャットを決めて (無ければ足して) chatID に入れる
 /// (chatIDAddingChatIfNeeded)。screenImageFileImage があれば、その時点の画面の画像のファイルとして書く (前の画像は上書きされる)。
-/// 保存する時に、残す期間を過ぎた時点を記録から除く。保存できなかった時はエラーを投げる
+/// 画像は時点の記録を保存できた後に置き換える (時点の記録を保存できなかった時に、前の発言と訳文のまま新しい画面を見せないため)。
+/// 保存する時に、残す期間を過ぎた時点を記録から除く。保存できなかった時はエラーを投げる (時点の記録を保存できた後に画像を置き換えられなかった時は、
+/// 記録は新しいまま画像だけが前のまま (足した時点は画像が無いまま) になる)
 nonisolated func upsertReadingMoment(
     readingMoment: ReadingMoment,
     screenImageFileImage: CGImage?,
     now: Date,
     directoryURL: URL
 ) throws -> ReadingMoment {
-    if let screenImageFileImage {
-        try writeScreenImageFile(
-            image: screenImageFileImage,
-            fileURL: screenImageFileURL(readingMomentID: readingMoment.id, directoryURL: directoryURL)
-        )
+    let screenImageFile = screenImageFileURL(readingMomentID: readingMoment.id, directoryURL: directoryURL)
+    let stagedScreenImageFileURL = try screenImageFileImage.map {
+        try stageReadingHistoryData(data: screenImageFileData(image: $0), fileURL: screenImageFile)
     }
+    let savedReadingMoment: ReadingMoment
+    do {
+        savedReadingMoment = try saveReadingMomentRecord(readingMoment: readingMoment, now: now, directoryURL: directoryURL)
+    } catch {
+        // 消す: 置き換えなかった画像のファイルを残さないため (残っても、次に残す期間を過ぎた記録を消す時に、記録に無いファイルとして消える)
+        try? stagedScreenImageFileURL.map { try FileManager.default.removeItem(at: $0) }
+        throw error
+    }
+    try stagedScreenImageFileURL.map { try replaceReadingHistoryFile(stagedFileURL: $0, fileURL: screenImageFile) }
+    return savedReadingMoment
+}
+
+/// readingMoment を directoryURL の読み取った時点の記録に保存して返す (画面の画像のファイルは書かない。upsertReadingMoment の記録の部分)。
+/// chatID の決め方と、残す期間を過ぎた時点を除くことは upsertReadingMoment と同じ。保存できなかった時はエラーを投げる
+private nonisolated func saveReadingMomentRecord(readingMoment: ReadingMoment, now: Date, directoryURL: URL) throws -> ReadingMoment {
     var savedReadingMoment = readingMoment
     if savedReadingMoment.chatID == nil {
         let chats = loadChats(directoryURL: directoryURL)
@@ -233,6 +254,11 @@ nonisolated func readingMomentReplacingReading(
 
 /// image を JPEG にして fileURL に書き、端末のバックアップから外す。前のファイルは上書きされる。書けない時はエラーを投げる
 nonisolated func writeScreenImageFile(image: CGImage, fileURL: URL) throws {
+    try saveReadingHistoryData(data: screenImageFileData(image: image), fileURL: fileURL)
+}
+
+/// image を、画面の画像のファイルに書く JPEG にして返す。JPEG にできない時はエラーを投げる
+private nonisolated func screenImageFileData(image: CGImage) throws -> Data {
     let data = NSMutableData()
     guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else {
         throw CocoaError(.fileWriteUnknown)
@@ -243,20 +269,42 @@ nonisolated func writeScreenImageFile(image: CGImage, fileURL: URL) throws {
     guard CGImageDestinationFinalize(destination) else {
         throw CocoaError(.fileWriteUnknown)
     }
-    try saveReadingHistoryData(data: data as Data, fileURL: fileURL)
+    return data as Data
 }
 
-/// data を fileURL に書き、端末のバックアップから外す。書けない時と外せない時はエラーを投げる (外せない時は書いたファイルを消す)
+/// data を fileURL に書き、端末のバックアップから外す。書けない時と外せない時はエラーを投げる (前の fileURL はそのまま残る)
 nonisolated func saveReadingHistoryData(data: Data, fileURL: URL) throws {
-    // atomic: 書いている途中で本体アプリが終了しても、前の記録を壊さないため
-    try data.write(to: fileURL, options: .atomic)
+    try replaceReadingHistoryFile(stagedFileURL: stageReadingHistoryData(data: data, fileURL: fileURL), fileURL: fileURL)
+}
+
+/// data を fileURL と同じディレクトリの一時ファイルに書いて端末のバックアップから外し、その一時ファイルの場所を返す (fileURL はまだ変えない)。
+/// 書けない時と外せない時は、一時ファイルを消してエラーを投げる
+nonisolated func stageReadingHistoryData(data: Data, fileURL: URL) throws -> URL {
+    // 同じディレクトリ: 置き換え (rename(2)) は同じボリュームの中でしかできないため。名前の先頭の「.」と末尾の「.staging」で、記録のファイルと分ける
+    let stagedFileURL = fileURL.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).staging")
     do {
-        // atomic の書き込みはファイルを置き換えるため、書くたびに付け直す
-        try (fileURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
+        try data.write(to: stagedFileURL)
+        try (stagedFileURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
     } catch {
-        // 消す: バックアップに入りうるファイルを残さないため
-        try? FileManager.default.removeItem(at: fileURL)
+        // 消す: バックアップに入りうるファイルと、置き換えに使わないファイルを残さないため
+        try? FileManager.default.removeItem(at: stagedFileURL)
         throw error
+    }
+    return stagedFileURL
+}
+
+/// stageReadingHistoryData で書いた一時ファイル (stagedFileURL) で fileURL を置き換える。置き換えられない時は、一時ファイルを消してエラーを投げる (前の fileURL はそのまま残る)
+nonisolated func replaceReadingHistoryFile(stagedFileURL: URL, fileURL: URL) throws {
+    // rename(2): 前のファイルを 1 回で置き換えるため、途中で本体アプリが終了しても前の記録か新しい記録のどちらかが残る
+    // (macOS の man 2 rename: 「If new exists, it is first removed.」「must reside on the same file system」)。
+    // バックアップから外す印は一時ファイルに付けたもので、名前を変えた後も残ることを ReadingHistoryStoreTests の
+    // saveReadingHistoryDataKeepsBackupExclusionWhenReplacingFile で確かめている
+    guard rename(stagedFileURL.path, fileURL.path) == 0 else {
+        // 一時ファイルを消す前に errno を読む (消す処理が errno を書き換えるため)。
+        // EIO: errno が POSIXErrorCode に無い値の時に、入出力の失敗として投げるため
+        let renameError = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        try? FileManager.default.removeItem(at: stagedFileURL)
+        throw renameError
     }
 }
 

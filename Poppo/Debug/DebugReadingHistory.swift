@@ -26,9 +26,14 @@ import Foundation
         fileURL: captureRecordingFileURL(captureRecordingID: debugSampleCaptureRecordingID, directoryURL: directoryURL),
         maxFileSize: captureVideoMaxFileSize
     )
-    // 0 秒に「Harbor Books」、2 秒に「# design-review」の画面を映し、6 秒で閉じる (4 秒の位置で「# design-review」の画面が見える)
-    recorder.append(image: harborBooksImage, secondsFromStart: 0)
-    recorder.append(image: designReviewImage, secondsFromStart: 2)
+    // 0 秒に「Harbor Books」、2 秒に「# design-review」の画面を映し、6 秒で閉じる (4 秒の位置で「# design-review」の画面が見える)。
+    // 5 秒: 1 枚の符号化を待つ上限。見本を入れる操作が止まって見えない長さとして置いた (1 枚の符号化にかかる時間は測っていない)
+    guard
+        await recorder.appendWaitingForWriter(image: harborBooksImage, secondsFromStart: 0, timeout: .seconds(5)),
+        await recorder.appendWaitingForWriter(image: designReviewImage, secondsFromStart: 2, timeout: .seconds(5))
+    else {
+        throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "見本の動画に画面を書けない: \(String(describing: recorder.stopReason))"])
+    }
     await recorder.finish(secondsFromStart: 6)
     if case .failed(let description) = recorder.stopReason {
         throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "見本の動画を書けない: \(description)"])

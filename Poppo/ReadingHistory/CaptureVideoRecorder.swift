@@ -2,6 +2,17 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 
+/// recorder が書いている取り込みの動画 (captureRecording) の中の、readAt に受け取った画面の位置を返す。
+/// その画面が動画に無い時 (大きさの上限に達した・書けなくなった・やめた後に受け取った画面) は nil
+/// (位置を持たせると、動画を開いた時に、その時点の画面ではなく最後に書いた画面が出るため)
+func captureVideoRecordingPosition(captureRecording: CaptureRecording, recorder: CaptureVideoRecorder, readAt: Date) -> RecordingPosition? {
+    let secondsFromStart = readAt.timeIntervalSince(captureRecording.startedAt)
+    guard recorder.stopReason == nil || recorder.lastSecondsFromStart.map({ secondsFromStart <= $0 }) == true else {
+        return nil
+    }
+    return RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: secondsFromStart)
+}
+
 /// 取り込み 1 回の動画を、取り込み中に画像にした画面から 1 本のファイルに書くもの (CaptureRecording の動画)。
 /// ScreenCaptureKit の録画 (SCRecordingOutput) を使わず、取り込みの controller が受け取った画面を書くのは、取り込みの実体を差し替えた時
 /// (録画を取り込みの代わりに流すテストと開発者メニュー) にも同じ書き方で動画ができるようにするため。
@@ -18,7 +29,7 @@ final class CaptureVideoRecorder {
     /// writer に画面を渡す口。writer と同時に作る
     private var pixelBufferReceiver: AVAssetWriterInput.PixelBufferReceiver?
     /// 最後に書いた画面の、動画の先頭からの秒数。まだ書いていない時は nil
-    private var lastSecondsFromStart: Double?
+    private(set) var lastSecondsFromStart: Double?
     /// 動画の縦横 (画素)。最初の画面を受け取った時に決める (それまでは 0)
     private var writerSize = (width: 0, height: 0)
 
@@ -28,29 +39,30 @@ final class CaptureVideoRecorder {
         self.maxFileSize = maxFileSize
     }
 
-    /// image を、動画の先頭から secondsFromStart 秒の画面として書く。
-    /// 前に書いた画面より前か同じ秒数の時 (端末の時計が戻った時) と、書けなくなった後は書かない
-    func append(image: CGImage, secondsFromStart: Double) {
+    /// image を、動画の先頭から secondsFromStart 秒の画面として書き、書けたかを返す。
+    /// 前に書いた画面より前か同じ秒数の時 (端末の時計が戻った時)、書けなくなった後、前の画面を符号化している途中の時は書かずに false を返す
+    @discardableResult
+    func append(image: CGImage, secondsFromStart: Double) -> Bool {
         guard stopReason == nil, lastSecondsFromStart.map({ secondsFromStart > $0 }) ?? (secondsFromStart >= 0) else {
-            return
+            return false
         }
         if writer == nil {
             do {
                 try startWriting(firstImage: image)
             } catch {
                 stopReason = .failed(screenCaptureFailureDescription(error: error))
-                return
+                return false
             }
         }
         guard let writer, let pixelBufferReceiver else {
-            return
+            return false
         }
         guard writer.status == .writing else {
             stopReason = .failed(captureVideoWriterFailureDescription(writer: writer))
-            return
+            return false
         }
         guard let pixelBuffer = makePixelBuffer(image: image, width: writerSize.width, height: writerSize.height) else {
-            return
+            return false
         }
         do {
             // 受け取れない間 (前の画面を符号化している途中。false が返る) は、この画面を書かずに次の画面を待つ。
@@ -61,16 +73,32 @@ final class CaptureVideoRecorder {
                     with: CMTime(seconds: secondsFromStart, preferredTimescale: captureVideoTimescale)
                 )
             else {
-                return
+                return false
             }
         } catch {
             stopReason = .failed(screenCaptureFailureDescription(error: error))
-            return
+            return false
         }
         lastSecondsFromStart = secondsFromStart
         if let fileSize = try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int, fileSize >= maxFileSize {
             stopReason = .reachedMaxFileSize
         }
+        return true
+    }
+
+    /// image を、動画の先頭から secondsFromStart 秒の画面として、受け取られるまで (前の画面の符号化が終わるまで) 書き直し、書けたかを返す。
+    /// 見本の動画とテストで、決めた秒数の画面を確実に書くために使う (取り込みでは待たずに append で書き、受け取られない画面は捨てる)。
+    /// 書けなくなった時と、timeout だけ待っても受け取られない時は false を返す
+    func appendWaitingForWriter(image: CGImage, secondsFromStart: Double, timeout: Duration) async -> Bool {
+        let deadline = ContinuousClock.now + timeout
+        while stopReason == nil, ContinuousClock.now < deadline {
+            if append(image: image, secondsFromStart: secondsFromStart) {
+                return true
+            }
+            // 10 ミリ秒: 符号化が終わるのを見直す間隔。短くしても受け取られるまでに見直す回数が増えるだけのため
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
     }
 
     /// 動画を、先頭から secondsFromStart 秒で終わるように閉じる (最後の画面はその秒まで出る)。一度も画面を書いていない時はファイルを作らない。

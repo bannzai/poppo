@@ -81,7 +81,7 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
 }
 
 /// 足す前の記録のファイルを、履歴のディレクトリの読み取った時点の記録へ移すこと。移したファイルはバックアップから外れ、元のファイルは無くなること。
-/// 読み取った時点の記録が既にある時は移さず、元のファイルも残すこと (後から読み取った時点を上書きしないため)
+/// 読み取った時点の記録が既にある時は移さず (後から読み取った時点を上書きしないため)、元のファイルを消すこと (残す期間と「全部消す」の外に残さないため)
 @Test func legacyScreenshotReadingChoicesFileIsMovedOnlyWhenReadingMomentsFileIsMissing() throws {
     let legacy = readingMoment(chatTitle: "# design-review", texts: [], readAt: testReadAt)
     let directoryURL = try makeReadingHistoryDirectoryURL()
@@ -98,7 +98,7 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     try migrateLegacyScreenshotReadingChoicesFile(legacyFileURL: legacyFileURL, directoryURL: directoryURL)
 
     #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt) == [legacy])
-    #expect(FileManager.default.fileExists(atPath: legacyFileURL.path))
+    #expect(!FileManager.default.fileExists(atPath: legacyFileURL.path))
 }
 
 /// 足す前の記録のファイルが無い時は、何もしないこと (エラーも投げない)
@@ -229,6 +229,72 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(CGImageSourceCreateImageAtIndex(try #require(CGImageSourceCreateWithURL(fileURL as CFURL, nil)), 0, nil)?.width == image.width)
 }
 #endif
+
+/// 記録のファイルを置き換えた時: 新しい中身になり、バックアップから外れたままで、置き換えに使った一時ファイルが残らないこと
+@Test func saveReadingHistoryDataKeepsBackupExclusionWhenReplacingFile() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let fileURL = directoryURL.appendingPathComponent("record.json")
+
+    try saveReadingHistoryData(data: Data("first".utf8), fileURL: fileURL)
+    try saveReadingHistoryData(data: Data("second".utf8), fileURL: fileURL)
+
+    #expect(try Data(contentsOf: fileURL) == Data("second".utf8))
+    #expect(try fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directoryURL.path).filter { $0.hasSuffix(".staging") } == [])
+}
+
+/// 記録のファイルを置き換えられない時 (置き換える先が中身のあるディレクトリ): エラーを投げ、前の中身を残し、一時ファイルを残さないこと
+@Test func saveReadingHistoryDataKeepsPreviousFileWhenReplaceFails() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let fileURL = directoryURL.appendingPathComponent("record.json")
+    try FileManager.default.createDirectory(at: fileURL, withIntermediateDirectories: true)
+    try Data("kept".utf8).write(to: fileURL.appendingPathComponent("kept.txt"))
+
+    #expect(throws: (any Error).self) {
+        try saveReadingHistoryData(data: Data("new".utf8), fileURL: fileURL)
+    }
+
+    #expect(try Data(contentsOf: fileURL.appendingPathComponent("kept.txt")) == Data("kept".utf8))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: directoryURL.path).filter { $0.hasSuffix(".staging") } == [])
+}
+
+/// 時点を置き換える時に時点の記録を保存できない時: エラーを投げ、時点の画面の画像を前の画像のまま残し、新しい画像の一時ファイルを残さないこと
+/// (前の発言と訳文のまま新しい画面を見せないため)
+@Test func upsertReadingMomentKeepsPreviousScreenImageWhenRecordSaveFails() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let savedReadingMoment = try upsertReadingMoment(
+        readingMoment: readingMoment(chatTitle: "# design-review", texts: ["Hello"], readAt: testReadAt),
+        screenImageFileImage: try makeSolidImage(width: 10, height: 20, gray: 0.5),
+        now: testReadAt,
+        directoryURL: directoryURL
+    )
+    // 時点の記録のファイルを中身のあるディレクトリにして、置き換えられなくする
+    let readingMomentsURL = readingMomentsFileURL(directoryURL: directoryURL)
+    try FileManager.default.removeItem(at: readingMomentsURL)
+    try FileManager.default.createDirectory(at: readingMomentsURL, withIntermediateDirectories: true)
+    try Data("kept".utf8).write(to: readingMomentsURL.appendingPathComponent("kept.txt"))
+
+    #expect(throws: (any Error).self) {
+        try upsertReadingMoment(
+            readingMoment: savedReadingMoment,
+            screenImageFileImage: try makeSolidImage(width: 30, height: 40, gray: 0.5),
+            now: testReadAt,
+            directoryURL: directoryURL
+        )
+    }
+
+    #expect(
+        CGImageSourceCreateImageAtIndex(
+            try #require(CGImageSourceCreateWithURL(screenImageFileURL(readingMomentID: savedReadingMoment.id, directoryURL: directoryURL) as CFURL, nil)),
+            0,
+            nil
+        )?.width == 10
+    )
+    #expect(
+        try FileManager.default.contentsOfDirectory(atPath: screenImagesDirectoryURL(directoryURL: directoryURL).path)
+            .filter { $0.hasSuffix(".staging") } == []
+    )
+}
 
 /// 残す期間を過ぎた記録を消す時: 期間を過ぎた時点と、時刻が今より後の時点、期間を過ぎた動画の記録を除き、
 /// 時点が無くなったチャット、残す時点の無い画像、残す記録の無い動画のファイルを消すこと。
@@ -544,6 +610,41 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(readingMomentsWithoutChat(readingMoments: readingMoments) == [withoutChatNewer, withoutChatOlder])
 }
 
+/// 会話の画面で読み直した後: 見せていた時点が残っていればそのまま、無くなった時は最も新しい時点 (古い順の最後)、時点が無い時は nil を見せること
+@Test func retainedReadingMomentIDKeepsSelectionOrFallsBackToLatest() {
+    let older = readingMoment(chatTitle: "A", texts: ["1"], readAt: testReadAt)
+    let newer = readingMoment(chatTitle: "A", texts: ["2"], readAt: testReadAt.addingTimeInterval(10))
+
+    #expect(retainedReadingMomentID(selectedReadingMomentID: older.id, readingMoments: [older, newer]) == older.id)
+    #expect(retainedReadingMomentID(selectedReadingMomentID: UUID(), readingMoments: [older, newer]) == newer.id)
+    #expect(retainedReadingMomentID(selectedReadingMomentID: nil, readingMoments: [older, newer]) == newer.id)
+    #expect(retainedReadingMomentID(selectedReadingMomentID: older.id, readingMoments: []) == nil)
+}
+
+/// 取り込みの動画の中の時点の位置: 書けている間は受け取った時刻の位置を返すこと。書けなくなった (やめた) 後は、
+/// 最後に書いた画面までの時刻だけ位置を返し、その後に受け取った画面には位置を返さないこと (動画にその画面が無いため)
+@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionIsNilAfterRecorderStops() async throws {
+    let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: captureVideoMaxFileSize
+    )
+    let image = try makeSolidImage(width: 1206, height: 2622, gray: 0.2)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 0, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .seconds(5)))
+
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3))
+            == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 3)
+    )
+    recorder.cancel()
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(2))
+            == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 2)
+    )
+    #expect(captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3)) == nil)
+}
+
 /// 動画の縦横: 長い辺を 1280 までに縮めて縦横の比を保ち、縦横を 2 の倍数にそろえること。小さい画面は縮めないこと
 @Test func captureVideoSizeFitsLongEdgeAndKeepsEvenDimensions() {
     // iPhone 17 の画面の画素 (1206 x 2622)
@@ -583,12 +684,18 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
 
     // 40 秒分: 動画は 10 秒ごとにファイルへ書き出される (CaptureVideoRecorder の movieFragmentInterval) ため、書き出しを何回かはさむ
     for index in 0..<20 {
-        recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index % 2)), secondsFromStart: Double(index) * 2)
+        // AVAssetWriter は画面の符号化とファイルへの書き出しを別のスレッドで後から行い、その間に渡した画面は受け取らないため、
+        // 受け取られるまで同じ画面を渡し直す (受け取られなかった画面を飛ばすと、残りの画面がすべて受け取られずに終わることがある)。
+        // 5 秒: 1 枚の符号化を待つ上限。テストの上限 (1 分) の中に収まる長さとして置いた
+        _ = await recorder.appendWaitingForWriter(
+            image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index % 2)),
+            secondsFromStart: Double(index) * 2,
+            timeout: .seconds(5)
+        )
         if recorder.stopReason != nil {
             break
         }
-        // AVAssetWriter は画面の符号化とファイルへの書き出しを別のスレッドで後から行い、その間に渡した画面は受け取らないため、
-        // 次の画面を渡す前に、ファイルに書かれるか 0.5 秒たつまで待つ (本物の取り込みでは画面は 2 秒に 1 枚)
+        // 次の画面を渡す前に、ファイルに書かれるか 0.5 秒たつまで待つ (上限に達するのは、ファイルに何かが書かれた後に受け取られた画面のため)
         try await waitUntilFileHasBytes(fileURL: fileURL, timeout: .milliseconds(500))
     }
     let stopReasonBeforeFinish = recorder.stopReason
@@ -623,6 +730,21 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
 
     #expect(recorder.stopReason == .cancelled)
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+}
+
+/// 受け取られるまで書き直す書き方: 書けた画面には true を返すこと。前と同じ秒数の画面と、やめた後の画面には false を返すこと
+@Test(.timeLimit(.minutes(1))) func captureVideoRecorderAppendWaitingForWriterReportsWhetherWritten() async throws {
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: captureVideoMaxFileSize
+    )
+    let image = try makeSolidImage(width: 1206, height: 2622, gray: 0.2)
+
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 0, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .milliseconds(100)) == false)
+    recorder.cancel()
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 4, timeout: .seconds(5)) == false)
 }
 
 /// 入力したメモは前後の空白と改行を除いて残し、何も残らない時はメモを外すこと。間の空白と改行は残すこと
