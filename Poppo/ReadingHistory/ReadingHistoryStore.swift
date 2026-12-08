@@ -11,7 +11,7 @@ nonisolated let readingHistoryRetentionInterval: TimeInterval = 14 * 24 * 60 * 6
 /// 読み取った時点・チャット・セクション・取り込みの動画の記録と、画面の画像・動画のファイルを置くディレクトリの場所を返す。
 /// 本体アプリの Application Support の中で、キーボードと共有する場所 (App Group) には置かない。
 /// ディレクトリを作り、端末のバックアップから外す。足す前に読み取りの記録を置いていたファイル (Application Support の screenshot-reading-choices.json) があれば、
-/// 読み取った時点の記録としてディレクトリへ移す (読み取った時点の記録が既にある時は消す。migrateLegacyScreenshotReadingChoicesFile)。場所を作れない時と、バックアップから外せない時は nil を返す (残さない)
+/// 読み取った時点の記録としてディレクトリへ移す (読み取った時点の記録が既にある時は、その記録に足してから消す。migrateLegacyScreenshotReadingChoicesFile)。場所を作れない時と、バックアップから外せない時は nil を返す (残さない)
 func readingHistoryDirectoryURL() -> URL? {
     guard
         let applicationSupportURL = try? FileManager.default.url(
@@ -51,15 +51,25 @@ nonisolated func prepareReadingHistoryDirectory(directoryURL: URL) throws -> URL
 
 /// 足す前に読み取りの記録 (ScreenshotReadingChoice) を置いていたファイル (legacyFileURL) を、directoryURL の読み取った時点の記録のファイルへ移す。
 /// 記録の中身は書き換えない (足した項目は、読む時に空として読む。ReadingMoment の init(from:))。
-/// 読み取った時点の記録のファイルが既にある時は、移さずに legacyFileURL を消す (今の記録を上書きせず、残す期間と「全部消す」の外に前の記録を残さないため。
-/// 前の記録は発言を持たず、一覧と会話の画面に出ないため、消しても見返せる時点は減らない)。
-/// legacyFileURL が無い時は何もしない。移せない時と消せない時はエラーを投げる
+/// 読み取った時点の記録のファイルが既にある時は、前の記録のうち同じ id の時点が無いものを今の記録に足してから legacyFileURL を消す
+/// (今の記録を上書きせず、前の記録も消さずに、残す期間と「全部消す」の外に前の記録のファイルを残さないため)。
+/// legacyFileURL が無い時は何もしない。移せない時・読めない時・足せない時はエラーを投げる (legacyFileURL は残る)
 nonisolated func migrateLegacyScreenshotReadingChoicesFile(legacyFileURL: URL, directoryURL: URL) throws {
     let readingMomentsURL = readingMomentsFileURL(directoryURL: directoryURL)
     guard FileManager.default.fileExists(atPath: legacyFileURL.path) else {
         return
     }
     guard !FileManager.default.fileExists(atPath: readingMomentsURL.path) else {
+        guard
+            let legacyReadingMoments = loadReadingHistoryFile(type: [ReadingMoment].self, fileURL: legacyFileURL),
+            let readingMoments = loadReadingHistoryFile(type: [ReadingMoment].self, fileURL: readingMomentsURL)
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try saveReadingHistoryFile(
+            value: readingMoments + legacyReadingMoments.filter { legacy in !readingMoments.contains { $0.id == legacy.id } },
+            fileURL: readingMomentsURL
+        )
         try FileManager.default.removeItem(at: legacyFileURL)
         return
     }

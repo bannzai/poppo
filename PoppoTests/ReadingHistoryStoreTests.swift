@@ -81,8 +81,9 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
 }
 
 /// 足す前の記録のファイルを、履歴のディレクトリの読み取った時点の記録へ移すこと。移したファイルはバックアップから外れ、元のファイルは無くなること。
-/// 読み取った時点の記録が既にある時は移さず (後から読み取った時点を上書きしないため)、元のファイルを消すこと (残す期間と「全部消す」の外に残さないため)
-@Test func legacyScreenshotReadingChoicesFileIsMovedOnlyWhenReadingMomentsFileIsMissing() throws {
+/// 読み取った時点の記録が既にある時は、上書きせずに前の記録の時点 (同じ id の時点が無いもの) を足し (前の記録を消さないため)、
+/// 元のファイルを消すこと (残す期間と「全部消す」の外に残さないため)
+@Test func legacyScreenshotReadingChoicesFileIsMergedWhenReadingMomentsFileExists() throws {
     let legacy = readingMoment(chatTitle: "# design-review", texts: [], readAt: testReadAt)
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let legacyFileURL = directoryURL.deletingLastPathComponent().appendingPathComponent("legacy-\(UUID().uuidString).json")
@@ -94,10 +95,11 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(!FileManager.default.fileExists(atPath: legacyFileURL.path))
     #expect(try readingMomentsFileURL(directoryURL: directoryURL).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
 
-    try JSONEncoder().encode([readingMoment(chatTitle: "Harbor Books", texts: [], readAt: testReadAt)]).write(to: legacyFileURL)
+    let olderLegacy = readingMoment(chatTitle: "Harbor Books", texts: [], readAt: testReadAt.addingTimeInterval(-60))
+    try JSONEncoder().encode([legacy, olderLegacy]).write(to: legacyFileURL)
     try migrateLegacyScreenshotReadingChoicesFile(legacyFileURL: legacyFileURL, directoryURL: directoryURL)
 
-    #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt) == [legacy])
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt) == [legacy, olderLegacy])
     #expect(!FileManager.default.fileExists(atPath: legacyFileURL.path))
 }
 
