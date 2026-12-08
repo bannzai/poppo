@@ -8,7 +8,7 @@ enum KeyboardViewLifecycleMoment: Equatable {
     case didAppear
     /// viewDidLayoutSubviews
     case layout
-    /// 出ている間に keyboardShownSignalInterval 秒ごとに呼ぶ timer
+    /// viewWillAppear から viewDidDisappear までの間、keyboardShownSignalInterval 秒ごとに呼ぶ timer。画面に出ない表示の間も呼ぶ
     case tick
     /// viewDidDisappear
     case didDisappear
