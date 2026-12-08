@@ -33,7 +33,7 @@ private func readingMoment(
 }
 
 /// 全面を 1 つの明るさ (gray。0 が黒、1 が白) で塗った、縦横 width・height の画像を返す
-private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
+func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     let context = try #require(
         CGContext(
             data: nil,

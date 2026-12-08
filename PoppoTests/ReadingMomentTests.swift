@@ -247,6 +247,43 @@ private func pastReadingMoment(
     #expect(try JSONDecoder().decode([ReadingMoment].self, from: Data(contentsOf: readingMomentsFileURL(directoryURL: directoryURL))) == [readingMoment])
 }
 
+/// スクリーンショットから読んだ時点は、本体アプリの中に置く画像を作れなかった時は画像の無い時点になり、
+/// 写真ライブラリの画像は画像を渡さなくても識別子を残すこと (置かない画像を指す時点にせず、写真ライブラリの画像は後から開けるようにするため)
+@Test func addScreenshotReadingMomentDropsAppContainerImageOnlyWhenImageIsMissing() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+
+    #expect(
+        try addScreenshotReadingMoment(
+            lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
+            screenImage: .appContainerFile,
+            screenImageFileImage: nil,
+            id: UUID(),
+            now: testReadAt,
+            directoryURL: directoryURL
+        ).screenImage == nil
+    )
+    #expect(
+        try addScreenshotReadingMoment(
+            lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
+            screenImage: .photoLibraryAsset(localIdentifier: "asset-1"),
+            screenImageFileImage: nil,
+            id: UUID(),
+            now: testReadAt,
+            directoryURL: directoryURL
+        ).screenImage == .photoLibraryAsset(localIdentifier: "asset-1")
+    )
+    #expect(
+        try addScreenshotReadingMoment(
+            lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
+            screenImage: .appContainerFile,
+            screenImageFileImage: makeSolidImage(width: 4, height: 4, gray: 0.5),
+            id: UUID(),
+            now: testReadAt,
+            directoryURL: directoryURL
+        ).screenImage == .appContainerFile
+    )
+}
+
 /// 手がかりの文字は数字も残すこと (数字だけが違うチャンネルを同じ相手にしないため)
 @Test func comparableClueTextKeepsDigits() {
     #expect(comparableClueText(text: "# team-1") != comparableClueText(text: "# team-2"))

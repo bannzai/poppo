@@ -263,7 +263,8 @@ func chatPartnerRelationshipText(chatPartnerRelationship: ChatPartnerRelationshi
 /// 言語と関係で読む (readingTargetLanguage(chatTitleReadFromScreen:chats:appTargetLanguage:)・
 /// readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。読み終えた時は、翻訳と返信案と訳した言語をその時点に書き足す。
 /// 言語か関係を選び直すと、選び直したものだけを、チャットがある時はそのチャットに、無い時 (チャットの名前を読めなかった・時点を残せなかった) は
-/// アプリ全体の選択 (UserDefaults) に書いて、読み取りをやり直す
+/// アプリ全体の選択 (UserDefaults) に書いて、読み取りをやり直す。名前を読めたが時点を残せなかった時は、関係の欄を選ばせない
+/// (名前を読めた時の関係はそのチャットの関係だけで決まり、アプリ全体の関係を使わないため、選んでも読み取りに使われない)
 struct ChatReadingView: View {
     /// 読んでいるスクリーンショット。開発者メニューのあるビルドで撮影日時を出すのに使う。開発者メニューの見本から開いた時は nil
     let screenshot: PHAsset?
@@ -405,6 +406,8 @@ struct ChatReadingView: View {
                         chatPartnerRelationshipFieldTitle()
                     }
                     .labelsHidden()
+                    // 名前を読めたのにチャットが無い (時点を残せなかった) 時は、選んだ関係を書くチャットが無く、アプリ全体の関係も使わないため選ばせない
+                    .disabled(chatTitle != nil && chat == nil)
                     .accessibilityIdentifier("chat_partner_relationship_picker")
                 }
                 Spacer(minLength: 0)
@@ -482,7 +485,7 @@ struct ChatReadingView: View {
         guard !Task.isCancelled else {
             return nil
         }
-        // 画像を作れない時も、時点は残す (翻訳と返信案は見返せるため)
+        // 画像を作れない時も、時点は残す (翻訳と返信案は見返せるため。画像の無い時点にするのは addScreenshotReadingMoment)
         let screenImageFileImage = try? await loadScreenImageFileImage?()
         // 取りやめられた時は行を覚えない。行だけを覚えると、次の読み取りが時点を残さずに読み進め、翻訳と返信案が履歴に残らないため
         guard !Task.isCancelled else {
@@ -495,7 +498,7 @@ struct ChatReadingView: View {
             let directoryURL = readingHistoryDirectoryURL(),
             let readingMoment = try? addScreenshotReadingMoment(
                 lines: lines,
-                screenImage: screenImage == .appContainerFile && screenImageFileImage == nil ? nil : screenImage,
+                screenImage: screenImage,
                 screenImageFileImage: screenImageFileImage,
                 id: UUID(),
                 now: Date(),

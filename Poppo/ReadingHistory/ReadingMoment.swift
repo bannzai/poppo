@@ -223,6 +223,8 @@ nonisolated func isShownInReadingHistory(readingMoment: ReadingMoment) -> Bool {
 /// 返す時点の chatID は、読んだチャットの名前のチャット (無ければ足したチャット。upsertReadingMoment)。
 /// 発言・返信案・訳した言語は、読み終えた時に updateReadingMoment で書き足す (足す時は空)。
 /// screenImage は画面の画像の置き場所、screenImageFileImage は本体アプリの中に置く画像 (screenImage が appContainerFile の時に渡す)。
+/// screenImage が appContainerFile で screenImageFileImage が nil (画像を作れなかった) の時は、画像の無い時点として残す
+/// (置かない画像を指す時点にしないため)。写真ライブラリの画像 (photoLibraryAsset) は、画像を渡さなくても識別子を残す。
 /// 保存できなかった時はエラーを投げる
 nonisolated func addScreenshotReadingMoment(
     lines: [RecognizedTextLine],
@@ -241,7 +243,7 @@ nonisolated func addScreenshotReadingMoment(
             targetLanguageIdentifier: nil,
             messages: [],
             replySuggestions: [],
-            screenImage: screenImage,
+            screenImage: screenImage == .appContainerFile && screenImageFileImage == nil ? nil : screenImage,
             recordingPosition: nil,
             chatID: nil,
             memo: nil
