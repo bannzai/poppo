@@ -201,6 +201,42 @@ private func pastReadingMoment(
     #expect(loadReadingMoments(directoryURL: directoryURL, now: Date()).isEmpty)
 }
 
+/// 読み取りの画面で読み終えた時: 翻訳と返信案を出している時は、その翻訳と返信案と訳した言語を時点に書き足すこと。
+/// 出していない時 (発言を読めなかった等) は時点を変えないこと
+@Test func recordChatReadingContentAddsLoadedReadingOnly() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let readingMoment = try addScreenshotReadingMoment(
+        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
+        screenImage: nil,
+        screenImageFileImage: nil,
+        id: UUID(),
+        now: testReadAt,
+        directoryURL: directoryURL
+    )
+
+    try recordChatReadingContent(
+        readingMomentID: readingMoment.id, phase: .noMessages, targetLanguage: Locale.Language(identifier: "ja"), now: testReadAt, directoryURL: directoryURL
+    )
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: testReadAt) == [readingMoment])
+
+    try recordChatReadingContent(
+        readingMomentID: readingMoment.id,
+        phase: .loaded(
+            messages: [TranslatedMessage(originalText: "Hello", translatedText: "こんにちは")],
+            replySuggestions: [ReplySuggestion(text: "Hi there", meaning: "やあ")]
+        ),
+        targetLanguage: Locale.Language(identifier: "ja"),
+        now: testReadAt,
+        directoryURL: directoryURL
+    )
+    let recorded = try #require(loadReadingMoments(directoryURL: directoryURL, now: testReadAt).first)
+    #expect(recorded.id == readingMoment.id)
+    #expect(recorded.messages.map(\.originalText) == ["Hello"])
+    #expect(recorded.messages.map(\.translatedText) == ["こんにちは"])
+    #expect(recorded.replySuggestions.map(\.text) == ["Hi there"])
+    #expect(recorded.targetLanguageIdentifier == Locale.Language(identifier: "ja").maximalIdentifier)
+}
+
 /// 書き換える記録が無い時 (消えた時) は、ほかの記録を書き換えず、記録を足さないこと
 @Test func updateReadingMomentDoesNothingForMissingRecord() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()

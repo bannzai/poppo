@@ -227,14 +227,45 @@ func chatReadingPhaseUnlessCancelled(
     return Task.isCancelled ? nil : readPhase
 }
 
-/// 読み取りの画面の、読み取りを動かすタスクの id。読む言語・関係・読み直しを頼んだ回数のどれかが変わると、違う id を返す
-/// (id が変わると、SwiftUI が前の読み取りを取りやめて読み直す)
+/// 読み取りの画面の、読み取りを動かすタスクの id。chatTitleReadFromScreen は画面で読んだチャットの名前 (まだ読んでいない・読めなかった時は nil)、
+/// chats は履歴のチャット、appTargetLanguage・appChatPartnerRelationship はアプリ全体で選んでいる言語と関係、readRequestCount は読み直しを頼んだ回数。
+/// 読む言語 (readingTargetLanguage)・関係 (readingChatPartnerRelationship)・読み直しを頼んだ回数のどれかが変わると、違う id を返す
+/// (id が変わると、SwiftUI が前の読み取りを取りやめて読み直す。文字を読んでチャットが分かった後に id が変わった時は、そのチャットの選択で読み直す)
 func chatReadingTaskID(
-    targetLanguageIdentifier: String,
-    chatPartnerRelationship: ChatPartnerRelationship?,
+    chatTitleReadFromScreen: String?,
+    chats: [Chat],
+    appTargetLanguage: Locale.Language,
+    appChatPartnerRelationship: ChatPartnerRelationship?,
     readRequestCount: Int
 ) -> [String?] {
-    [targetLanguageIdentifier, chatPartnerRelationship?.rawValue, String(readRequestCount)]
+    [
+        readingTargetLanguage(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appTargetLanguage: appTargetLanguage).maximalIdentifier,
+        readingChatPartnerRelationship(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appChatPartnerRelationship: appChatPartnerRelationship)?
+            .rawValue,
+        String(readRequestCount),
+    ]
+}
+
+/// 読み取りの画面で読み終えた時の画面の状態 (phase) が翻訳と返信案を出している時、その翻訳と返信案と、訳した言語 (targetLanguage) を、
+/// directoryURL の id が readingMomentID の読み取った時点に書き足す (一覧と会話の画面で見返すため。選び直して読み直した時は、最後に読んだ内容に置き換える)。
+/// 翻訳と返信案を出していない時は何もしない。書き足せない時はエラーを投げる
+func recordChatReadingContent(readingMomentID: UUID, phase: ChatReadingPhase, targetLanguage: Locale.Language, now: Date, directoryURL: URL) throws {
+    guard case .loaded(let messages, let replySuggestions) = phase else {
+        return
+    }
+    try updateReadingMoment(id: readingMomentID, now: now, directoryURL: directoryURL) { readingMoment in
+        readingMomentReplacingReading(
+            readingMoment: readingMoment,
+            readAt: readingMoment.readAt,
+            chatTitleReadFromScreen: readingMoment.chatTitleReadFromScreen,
+            speakerNames: readingMoment.speakerNames,
+            targetLanguageIdentifier: targetLanguage.maximalIdentifier,
+            messages: messages,
+            replySuggestions: replySuggestions,
+            screenImage: readingMoment.screenImage,
+            recordingPosition: readingMoment.recordingPosition
+        )
+    }
 }
 
 /// 相手との関係 (nil は未選択) の、選ぶ画面に出す名前
@@ -335,8 +366,10 @@ struct ChatReadingView: View {
     /// 読み取りを動かすタスクの id (chatReadingTaskID)。読む言語・関係・読み直しを頼んだ回数のどれかが変わると変わる
     private var readingTaskID: [String?] {
         chatReadingTaskID(
-            targetLanguageIdentifier: chatTargetLanguage.maximalIdentifier,
-            chatPartnerRelationship: chatPartnerRelationship,
+            chatTitleReadFromScreen: chatTitle,
+            chats: chats,
+            appTargetLanguage: targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages),
+            appChatPartnerRelationship: appChatPartnerRelationship,
             readRequestCount: readRequestCount
         )
     }
@@ -542,27 +575,14 @@ struct ChatReadingView: View {
         chats = loadChats(directoryURL: directoryURL)
     }
 
-    /// 読み終えた時の画面の状態 (phase) が翻訳と返信案を出している時、その翻訳と返信案と、訳した言語 (targetLanguage) を、
-    /// この画面の読み取った時点に書き足す (一覧と会話の画面で見返すため。選び直して読み直した時は、最後に読んだ内容に置き換える)。
+    /// 読み終えた時の画面の状態 (phase) の翻訳と返信案と訳した言語 (targetLanguage) を、この画面の読み取った時点に書き足す (recordChatReadingContent)。
     /// 時点を残せなかった時は何もしない
     private func recordReadContent(phase: ChatReadingPhase, targetLanguage: Locale.Language) {
-        guard case .loaded(let messages, let replySuggestions) = phase, let readingMomentID, let directoryURL = readingHistoryDirectoryURL() else {
+        guard let readingMomentID, let directoryURL = readingHistoryDirectoryURL() else {
             return
         }
         // 書き足せない時は、この時点を一覧で見返せないだけで、今の画面の翻訳と返信案には関わらないため、画面を止めない
-        try? updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
-            readingMomentReplacingReading(
-                readingMoment: readingMoment,
-                readAt: readingMoment.readAt,
-                chatTitleReadFromScreen: readingMoment.chatTitleReadFromScreen,
-                speakerNames: readingMoment.speakerNames,
-                targetLanguageIdentifier: targetLanguage.maximalIdentifier,
-                messages: messages,
-                replySuggestions: replySuggestions,
-                screenImage: readingMoment.screenImage,
-                recordingPosition: readingMoment.recordingPosition
-            )
-        }
+        try? recordChatReadingContent(readingMomentID: readingMomentID, phase: phase, targetLanguage: targetLanguage, now: Date(), directoryURL: directoryURL)
     }
 
     #if DEBUG

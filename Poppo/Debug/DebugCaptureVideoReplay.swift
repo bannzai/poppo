@@ -518,6 +518,9 @@ struct DebugCaptureVideoReplayView: View {
             guard let videoFile = try await video.loadTransferable(type: CaptureVideoFile.self) else {
                 throw CocoaError(.fileReadNoSuchFile)
             }
+            // 今の時刻から始めたことにする: 流した取り込みの読み取った時点を、本物の取り込みと同じく今の履歴として一覧に出すため。
+            // 今より前から始めたことにすると、controller の時計が今より前になり、直前に残した本物の時点が「今より後の時点」として履歴から消されるため
+            let startedAt = Date()
             let result = try await replayCaptureVideo(
                 videoFileURL: videoFile.fileURL,
                 // 流すたびに別のファイルにする: controller は作った時と止めた時に読み取り結果を消すため、前の画面で流している途中の録画と同じファイルを使うと、
@@ -525,10 +528,13 @@ struct DebugCaptureVideoReplayView: View {
                 latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-latest-reading-\(UUID().uuidString).json"),
                 // 写真から選んだ録画には、録った時のキーボードの合図の控えが付いていない
                 keyboardVisibilityEvents: [],
-                // 今の時刻から動画の長さだけ前に始めたことにする: 流した取り込みの読み取った時点を、本物の取り込みと同じく今の履歴として一覧に出すため。
-                // 今の時刻から始めると、実際の時間より速く流した時に読み取った時点が未来の時刻になり、一覧を読み直す時に消されるため
-                startedAt: Date().addingTimeInterval(-(try await AVURLAsset(url: videoFile.fileURL).load(.duration).seconds)),
+                startedAt: startedAt,
                 readingHistoryDirectoryURL: readingHistoryDirectoryURL()
+            )
+            // 実際の時間より速く流した時は、録画の長さの分の時刻が今に追いつくまで待ってから終える。
+            // 流した取り込みの読み取った時点の時刻は今より後になり、追いつく前に一覧を開き直すと「今より後の時点」として消されるため
+            try await Task.sleep(
+                for: .seconds(max(0, startedAt.addingTimeInterval(try await AVURLAsset(url: videoFile.fileURL).load(.duration).seconds).timeIntervalSinceNow))
             )
             replayed = (
                 result: result,

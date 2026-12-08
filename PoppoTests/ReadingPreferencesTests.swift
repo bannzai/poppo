@@ -74,15 +74,80 @@ func targetLanguageIsPreferredLanguageWhenNothingIsSaved(savedIdentifier: String
     userDefaults.removePersistentDomain(forName: suiteName)
 }
 
-/// 読み取りのタスクの id は、言語だけ・関係だけ・読み直しを頼んだ回数だけが変わった時のどれでも変わり、どれも変わらなければ同じであること
-/// (id が変わった時だけ読み直すため)
+/// 読み取りのタスクの id は、アプリ全体の言語だけ・関係だけ・読み直しを頼んだ回数だけが変わった時のどれでも変わり、
+/// どれも変わらなければ同じであること (id が変わった時だけ読み直すため)
 @Test func chatReadingTaskIDChangesWhenAnyOfLanguageRelationshipOrReadRequestChanges() {
-    let base = chatReadingTaskID(targetLanguageIdentifier: "ja-Jpan-JP", chatPartnerRelationship: nil, readRequestCount: 0)
+    let base = chatReadingTaskID(
+        chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: Locale.Language(identifier: "ja"), appChatPartnerRelationship: nil, readRequestCount: 0
+    )
 
-    #expect(chatReadingTaskID(targetLanguageIdentifier: "ja-Jpan-JP", chatPartnerRelationship: nil, readRequestCount: 0) == base)
-    #expect(chatReadingTaskID(targetLanguageIdentifier: "en-Latn-US", chatPartnerRelationship: nil, readRequestCount: 0) != base)
-    #expect(chatReadingTaskID(targetLanguageIdentifier: "ja-Jpan-JP", chatPartnerRelationship: .coworker, readRequestCount: 0) != base)
-    #expect(chatReadingTaskID(targetLanguageIdentifier: "ja-Jpan-JP", chatPartnerRelationship: nil, readRequestCount: 1) != base)
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: Locale.Language(identifier: "ja"), appChatPartnerRelationship: nil, readRequestCount: 0
+        ) == base
+    )
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: Locale.Language(identifier: "en"), appChatPartnerRelationship: nil, readRequestCount: 0
+        ) != base
+    )
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: Locale.Language(identifier: "ja"), appChatPartnerRelationship: .coworker, readRequestCount: 0
+        ) != base
+    )
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: Locale.Language(identifier: "ja"), appChatPartnerRelationship: nil, readRequestCount: 1
+        ) != base
+    )
+}
+
+/// 読み取りの画面で、文字を読む前 (チャットが分からない) と、文字を読んでチャットが分かった後の読み取りのタスクの id を比べ、
+/// チャットで選んである言語か関係がアプリ全体の選択と違う時だけ id が変わること (変わった時は、読み取りを止めてそのチャットの選択で読み直す。
+/// 変わらない時は止めずに読み進める。読み進めないと画面が読み取り中のまま止まる)。
+/// 初めて読んだチャット (チャットがまだ無い) は関係を未選択にするため、アプリ全体で関係を選んでいると id が変わること
+@Test func chatReadingTaskIDChangesAfterRecognizingOnlyWhenChatChoicesDiffer() {
+    let appTargetLanguage = Locale.Language(identifier: "ja")
+    let beforeRecognizing = chatReadingTaskID(
+        chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: appTargetLanguage, appChatPartnerRelationship: nil, readRequestCount: 0
+    )
+
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: "Harbor Books",
+            chats: [Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil)],
+            appTargetLanguage: appTargetLanguage,
+            appChatPartnerRelationship: nil,
+            readRequestCount: 0
+        ) == beforeRecognizing
+    )
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: "Harbor Books",
+            chats: [Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil, chatPartnerRelationship: .coworker)],
+            appTargetLanguage: appTargetLanguage,
+            appChatPartnerRelationship: nil,
+            readRequestCount: 0
+        ) != beforeRecognizing
+    )
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: "Harbor Books",
+            chats: [Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil, targetLanguageIdentifier: "es")],
+            appTargetLanguage: appTargetLanguage,
+            appChatPartnerRelationship: nil,
+            readRequestCount: 0
+        ) != beforeRecognizing
+    )
+    #expect(
+        chatReadingTaskID(
+            chatTitleReadFromScreen: "Harbor Books", chats: [], appTargetLanguage: appTargetLanguage, appChatPartnerRelationship: .coworker, readRequestCount: 0
+        )
+            != chatReadingTaskID(
+                chatTitleReadFromScreen: nil, chats: [], appTargetLanguage: appTargetLanguage, appChatPartnerRelationship: .coworker, readRequestCount: 0
+            )
+    )
 }
 
 /// 選べる相手との関係は、友人・家族、仕事の仲間、目上・取引先、初めての相手の 4 つで、保存に書く生の値がこの 4 つの文字列であること
