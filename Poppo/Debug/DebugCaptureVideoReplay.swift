@@ -525,8 +525,9 @@ struct DebugCaptureVideoReplayView: View {
                 latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-latest-reading-\(UUID().uuidString).json"),
                 // 写真から選んだ録画には、録った時のキーボードの合図の控えが付いていない
                 keyboardVisibilityEvents: [],
-                // 今の時刻から流す: 流した取り込みの読み取った時点を、本物の取り込みと同じく今の履歴として一覧に出すため
-                startedAt: Date(),
+                // 今の時刻から動画の長さだけ前に始めたことにする: 流した取り込みの読み取った時点を、本物の取り込みと同じく今の履歴として一覧に出すため。
+                // 今の時刻から始めると、実際の時間より速く流した時に読み取った時点が未来の時刻になり、一覧を読み直す時に消されるため
+                startedAt: Date().addingTimeInterval(-(try await AVURLAsset(url: videoFile.fileURL).load(.duration).seconds)),
                 readingHistoryDirectoryURL: readingHistoryDirectoryURL()
             )
             replayed = (
