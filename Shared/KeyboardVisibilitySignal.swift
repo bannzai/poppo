@@ -6,12 +6,15 @@ import notify
 /// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。
 /// この合図は通知の名前だけで、画面から読んだ文字や入力欄の内容は載せない (覆う範囲の数は KeyboardCoverage で別に送る)
 enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
-    /// キーボードが出た (キーボードの viewWillAppear)
+    /// キーボードが出た (キーボードの viewDidAppear か、その後のレイアウト・出ている合図の時点のうち、view が画面に出ていると分かった最初の時点。
+    /// 引っ込まないまま次の表示が始まった時は、その表示の viewDidAppear より前のレイアウトの時点もあり、
+    /// appeared を送った表示が viewDidDisappear 無しのまま次の表示が始まった時は、その表示でもう一度送る)
     case appeared
     /// キーボードが出ている。出ている間、keyboardShownSignalInterval 秒ごとに送る。
     /// 引っ込んだ合図を本体アプリが取りこぼした時に、この合図が途絶えたことで読み取りを再開させるため
     case shown
-    /// キーボードが引っ込んだ (キーボードの viewDidDisappear)
+    /// キーボードが引っ込んだ (キーボードの viewDidDisappear か、appeared を送った後の viewDidAppear で view が画面に出ていないと分かった時点。
+    /// appeared を送った表示が viewDidDisappear 無しのまま次の表示が始まった時は、その表示の viewDidAppear の時点を含む。どれも appeared を送った後の時だけ)
     case disappeared
 
     /// この合図を送る Darwin notification の名前。本体アプリとキーボード拡張の bundle identifier の前に付く部分 (com.bannzai.poppo) で始め、
@@ -106,7 +109,7 @@ private func unpackedKeyboardCoverageComponent(packed: Int16) -> Double? {
 }
 
 /// キーボードが画面を覆う範囲を渡す Darwin notification の名前。値は通知の状態の値 (notify_set_state) に置く。
-/// 出入りの合図 (KeyboardVisibilityEvent) と別の名前にするのは、出た合図を送る viewWillAppear の時点で測ると、キーボードの大きさではなく画面全体の大きさが返るため (simtunnel の Simulator での実測)
+/// 出入りの合図 (KeyboardVisibilityEvent) と別の名前にするのは、キーボード拡張の viewWillAppear の時点で測ると、キーボードの大きさではなく画面全体の大きさが返るため (simtunnel の Simulator での実測)
 let keyboardCoverageDarwinNotificationName = "com.bannzai.poppo.keyboard-coverage"
 
 /// キーボードが覆う範囲を測ったが、Darwin notification の状態の値に置けなかった時に送る Darwin notification の名前。
