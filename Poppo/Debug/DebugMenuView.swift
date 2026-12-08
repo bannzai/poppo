@@ -67,19 +67,22 @@ struct DebugMenuView: View {
     /// 初回の案内を開いているか。案内を閉じても、案内を終えたかの保存は変えない
     @State private var isOnboardingPresented = false
 
-    /// 読み取った時点の履歴に operation を行い、失敗した時はエラーの説明を readingHistoryError に入れて、時点の数を読み直す
-    private func changeReadingHistory(operation: (URL) throws -> Void) {
+    /// 読み取った時点の履歴に operation を行い、失敗した時はエラーの説明を readingHistoryError に入れて、時点の数を読み直す。
+    /// operation は終わるまで待つ (見本を入れる操作は動画を書き終えるまで非同期に待つため)
+    private func changeReadingHistory(operation: @escaping @MainActor (URL) async throws -> Void) {
         guard let directoryURL = readingHistoryDirectoryURL() else {
             readingHistoryError = "Application Support に履歴の場所を作れない"
             return
         }
-        do {
-            try operation(directoryURL)
-            readingHistoryError = nil
-        } catch {
-            readingHistoryError = error.localizedDescription
+        Task {
+            do {
+                try await operation(directoryURL)
+                readingHistoryError = nil
+            } catch {
+                readingHistoryError = error.localizedDescription
+            }
+            reloadReadingMomentCount()
         }
-        reloadReadingMomentCount()
     }
 
     /// 残っている読み取った時点の数を読み直す
@@ -430,7 +433,7 @@ struct DebugMenuView: View {
                     .accessibilityIdentifier("debug_open_sample_chat_screen_\(index + 1)")
                 }
                 Button {
-                    changeReadingHistory { try addDebugReadingHistorySamples(now: Date(), directoryURL: $0) }
+                    changeReadingHistory { try await addDebugReadingHistorySamples(now: Date(), directoryURL: $0) }
                 } label: {
                     Text(verbatim: "読み取った時点の見本を入れる (複数のチャット・何日も前の時点・セクション)")
                 }
