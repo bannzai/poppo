@@ -331,66 +331,33 @@ func changeReadingHistory(directoryURL: URL?, operation: (URL) throws -> Void) -
 /// 保存できなかった時はエラーを投げる
 nonisolated func renameChat(chatID: UUID, title: String, directoryURL: URL) throws {
     let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    let chats = loadChats(directoryURL: directoryURL)
-    guard !trimmedTitle.isEmpty, chats.contains(where: { $0.id == chatID }) else {
+    guard !trimmedTitle.isEmpty else {
         return
     }
-    try saveReadingHistoryFile(
-        value: chats.map { chat in
-            guard chat.id == chatID else {
-                return chat
-            }
-            var renamedChat = chat
-            renamedChat.title = trimmedTitle
-            return renamedChat
-        },
-        fileURL: chatsFileURL(directoryURL: directoryURL)
-    )
+    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.title = trimmedTitle }
 }
 
 /// directoryURL のチャット (chatID) を、セクション (sectionID。nil はセクションに置かない) へ移す。チャットが無い時は何もしない。
 /// 保存できなかった時はエラーを投げる
 nonisolated func moveChat(chatID: UUID, sectionID: UUID?, directoryURL: URL) throws {
-    let chats = loadChats(directoryURL: directoryURL)
-    guard chats.contains(where: { $0.id == chatID }) else {
-        return
-    }
-    try saveReadingHistoryFile(
-        value: chats.map { chat in
-            guard chat.id == chatID else {
-                return chat
-            }
-            var movedChat = chat
-            movedChat.sectionID = sectionID
-            return movedChat
-        },
-        fileURL: chatsFileURL(directoryURL: directoryURL)
-    )
+    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.sectionID = sectionID }
 }
 
 /// directoryURL のチャット (chatID) の、発言を訳す先の言語を targetLanguageIdentifier (Locale.Language の maximalIdentifier) にする。
 /// 相手との関係は変えない。チャットが無い時は何もしない。保存できなかった時はエラーを投げる
 nonisolated func changeChatTargetLanguage(chatID: UUID, targetLanguageIdentifier: String, directoryURL: URL) throws {
-    let chats = loadChats(directoryURL: directoryURL)
-    guard chats.contains(where: { $0.id == chatID }) else {
-        return
-    }
-    try saveReadingHistoryFile(
-        value: chats.map { chat in
-            guard chat.id == chatID else {
-                return chat
-            }
-            var changedChat = chat
-            changedChat.targetLanguageIdentifier = targetLanguageIdentifier
-            return changedChat
-        },
-        fileURL: chatsFileURL(directoryURL: directoryURL)
-    )
+    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.targetLanguageIdentifier = targetLanguageIdentifier }
 }
 
 /// directoryURL のチャット (chatID) の相手との関係を chatPartnerRelationship (nil は未選択) にする。訳す先の言語は変えない。
 /// チャットが無い時は何もしない。保存できなかった時はエラーを投げる
 nonisolated func changeChatPartnerRelationship(chatID: UUID, chatPartnerRelationship: ChatPartnerRelationship?, directoryURL: URL) throws {
+    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.chatPartnerRelationship = chatPartnerRelationship }
+}
+
+/// directoryURL のチャット (chatID) を change で書き換えて保存する。ほかのチャットは変えない。チャットが無い時は何もしない。
+/// 保存できなかった時はエラーを投げる
+nonisolated private func changeChat(chatID: UUID, directoryURL: URL, change: (inout Chat) -> Void) throws {
     let chats = loadChats(directoryURL: directoryURL)
     guard chats.contains(where: { $0.id == chatID }) else {
         return
@@ -401,7 +368,7 @@ nonisolated func changeChatPartnerRelationship(chatID: UUID, chatPartnerRelation
                 return chat
             }
             var changedChat = chat
-            changedChat.chatPartnerRelationship = chatPartnerRelationship
+            change(&changedChat)
             return changedChat
         },
         fileURL: chatsFileURL(directoryURL: directoryURL)

@@ -628,12 +628,19 @@ final class ScreenCaptureController {
         if readingHistoryDeletionCount == self.readingHistoryDeletionCount {
             recordCaptureReadingMoment(
                 captureReading: CaptureReading(
-                    capturedAt: capturedAt,
-                    chatTitleReadFromScreen: chatTitle,
-                    speakerNames: speakerNames(lines: lines),
-                    targetLanguageIdentifier: targetLanguage.maximalIdentifier,
-                    messages: reading.messages,
-                    replySuggestions: reading.replySuggestions,
+                    readingMoment: ReadingMoment(
+                        id: UUID(),
+                        readAt: capturedAt,
+                        chatTitleReadFromScreen: chatTitle,
+                        speakerNames: speakerNames(lines: lines),
+                        targetLanguageIdentifier: targetLanguage.maximalIdentifier,
+                        messages: reading.messages,
+                        replySuggestions: reading.replySuggestions,
+                        screenImage: .appContainerFile,
+                        recordingPosition: nil,
+                        chatID: nil,
+                        memo: nil
+                    ),
                     image: image
                 )
             )
@@ -907,14 +914,14 @@ final class ScreenCaptureController {
     /// 持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、持っておいた画面を先に時点として残してから、
     /// その時点と比べ直す。readingHistoryDirectoryURL が nil の時と、発言が無い時は何もしない
     private func recordCaptureReadingMoment(captureReading: CaptureReading) {
-        guard readingHistoryDirectoryURL != nil, !captureReading.messages.isEmpty else {
+        guard readingHistoryDirectoryURL != nil, !captureReading.readingMoment.messages.isEmpty else {
             return
         }
         if let heldCaptureReading, let lastCaptureReadingMoment,
             heldMessagesWouldBeLost(
-                heldMessages: heldCaptureReading.messages,
+                heldMessages: heldCaptureReading.readingMoment.messages,
                 previousMessages: lastCaptureReadingMoment.messages,
-                newMessages: captureReading.messages
+                newMessages: captureReading.readingMoment.messages
             )
         {
             self.heldCaptureReading = nil
@@ -924,8 +931,8 @@ final class ScreenCaptureController {
         }
         switch captureReadingMomentAction(
             previousReadingMoment: lastCaptureReadingMoment,
-            chatTitleReadFromScreen: captureReading.chatTitleReadFromScreen,
-            messages: captureReading.messages
+            chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen,
+            messages: captureReading.readingMoment.messages
         ) {
         case .add:
             heldCaptureReading = nil
@@ -950,29 +957,19 @@ final class ScreenCaptureController {
             readingMoment: readingMomentReplacingReading(
                 readingMoment: replacedReadingMoment.flatMap { replacedReadingMoment in
                     loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: now()).first { $0.id == replacedReadingMoment.id }
-                }
-                    ?? ReadingMoment(
-                        id: UUID(),
-                        readAt: captureReading.capturedAt,
-                        chatTitleReadFromScreen: nil,
-                        speakerNames: [],
-                        targetLanguageIdentifier: nil,
-                        messages: [],
-                        replySuggestions: [],
-                        screenImage: nil,
-                        recordingPosition: nil,
-                        chatID: nil,
-                        memo: nil
-                    ),
-                readAt: captureReading.capturedAt,
-                chatTitleReadFromScreen: captureReading.chatTitleReadFromScreen,
-                speakerNames: captureReading.speakerNames,
-                targetLanguageIdentifier: captureReading.targetLanguageIdentifier,
-                messages: captureReading.messages,
-                replySuggestions: captureReading.replySuggestions,
-                screenImage: .appContainerFile,
+                } ?? captureReading.readingMoment,
+                readAt: captureReading.readingMoment.readAt,
+                chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen,
+                speakerNames: captureReading.readingMoment.speakerNames,
+                targetLanguageIdentifier: captureReading.readingMoment.targetLanguageIdentifier,
+                messages: captureReading.readingMoment.messages,
+                replySuggestions: captureReading.readingMoment.replySuggestions,
+                screenImage: captureReading.readingMoment.screenImage,
                 recordingPosition: captureRecording.map {
-                    RecordingPosition(captureRecordingID: $0.id, secondsFromStart: captureReading.capturedAt.timeIntervalSince($0.startedAt))
+                    RecordingPosition(
+                        captureRecordingID: $0.id,
+                        secondsFromStart: captureReading.readingMoment.readAt.timeIntervalSince($0.startedAt)
+                    )
                 }
             ),
             screenImageFileImage: captureReading.image,
@@ -1025,20 +1022,11 @@ final class ScreenCaptureController {
     }
 }
 
-/// 取り込み中に読んだ画面 1 枚の、読み取った時点に残す内容
+/// 取り込み中に読んだ画面 1 枚と、それを読み取った時点。時点を足すか、前の時点を置き換えるか、持っておくかは保存する時に決める
 struct CaptureReading {
-    /// 画面を受け取った時刻
-    let capturedAt: Date
-    /// 画面の上部から読んだチャットの名前。読めなかった時は nil
-    let chatTitleReadFromScreen: String?
-    /// 発言の見出し行から読んだ、発言した人の名前
-    let speakerNames: [String]
-    /// 発言を訳した言語 (Locale.Language の maximalIdentifier)
-    let targetLanguageIdentifier: String
-    /// 読んだ発言と翻訳
-    let messages: [TranslatedMessage]
-    /// 作った返信案
-    let replySuggestions: [ReplySuggestion]
+    /// 読んだ画面から作った時点。読み取った時刻・チャットの名前・発言・翻訳・返信案を持つ。
+    /// 前の時点を置き換えて保存する時は、id・チャット・メモは置き換える時点のものを使い、動画の中の位置は保存する時に決める
+    let readingMoment: ReadingMoment
     /// 読んだ画面の画像
     let image: CGImage
 }

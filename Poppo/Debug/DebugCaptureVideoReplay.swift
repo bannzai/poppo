@@ -253,7 +253,7 @@ func replayCaptureVideo(
         // 返信案は、発言の訳文がそろった後に、画面のすべての発言を受けて作られるため、ここで読み取りごとの発言を控える
         generateReplyTexts: { messages, _, _ in
             recorder.translatedReadingMessages.append(messages)
-            recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
+            recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSince(startedAt))
             recorder.replyTextsWaitingForMeanings = debugChatScreenReplySuggestions.map(\.text)
             return debugChatScreenReplySuggestions.map(\.text)
         },
