@@ -244,10 +244,13 @@ func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String)
     let readings = try result.readingFrameSeconds.map { seconds in
         ChatReadingCaseReading(
             checkpoint: try #require(nearestCheckpoint(seconds: seconds, checkpoints: checkpoints)),
-            passedTexts: result.translatedFrameSeconds.firstIndex(of: seconds).map { result.translatedMessageTexts[$0] }
+            // 前に訳した発言は翻訳に渡らないため、翻訳に渡った原文ではなく、訳文がそろった読み取りの画面のすべての発言と比べる
+            // (キーボードに出る読み取り結果の発言はこちら。 https://github.com/bannzai/poppo/issues/126 )
+            passedTexts: result.translatedReadingFrameSeconds.firstIndex(of: seconds).map { result.translatedReadingMessages[$0].map(\.text) }
         )
     }
     let comparison = compareChatReadingCase(readings: readings, sample: sample)
+    let speakerNameMismatches = speakerNameMismatches(readingMessages: result.translatedReadingMessages.flatMap { $0 }, sample: sample)
     let report = chatReadingCaseReport(
         path: "vision",
         videoFileName: videoFileName,
@@ -263,6 +266,25 @@ func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String)
     #expect(result.diagnostics?.reading.shownLatestReadingCount == 0, Comment(rawValue: report))
     #expect(!readings.isEmpty, Comment(rawValue: report))
     expectMatches(comparison: comparison, knownIssues: sample.knownIssues, report: report)
+    print("[reading-case-speaker-name] file=\(videoFileName) mismatches=\(speakerNameMismatches.count)\n\(speakerNameMismatches.joined(separator: "\n"))")
+    withKnownIssue(sample.speakerNameKnownIssue.map { Comment(rawValue: $0) }) {
+        #expect(speakerNameMismatches.isEmpty, Comment(rawValue: speakerNameMismatches.joined(separator: "\n")))
+    } when: {
+        sample.speakerNameKnownIssue != nil
+    }
+}
+
+/// 名前と時刻の見出しで始まる正解の発言 (sample の発言のうち、1 行目が「記録の名前 + 空白」で始まるもの) ごとに、その発言の全体と同じ文に抜き出した
+/// 発言 (readingMessages) の発言した人の名前が、記録の名前と同じ人を指さないものを、「正解の名前 / 読んだ名前: 発言の 1 行目」の形で返す。
+/// 名前は Vision の空白とアクセント記号の読み違いをそろえるため comparableSpeakerName(text:) の形で比べる。
+/// 発言の全体と同じ文に抜き出せなかった発言 (切れた・つながった発言) は、発言の抜き出しの項目で数えるため、ここでは比べない。
+/// 見出しの無い発言 (吹き出しのチャット) は、記録の名前が画面に名前として出ていないため比べない
+func speakerNameMismatches(readingMessages: [ExtractedMessage], sample: CaptureVideoSample) -> [String] {
+    sample.messages.filter { $0.text.hasPrefix("\($0.speakerName) ") }.flatMap { sampleMessage in
+        readingMessages.filter { comparableText(text: $0.text) == comparableText(text: sampleMessage.text) }
+            .filter { readingMessage in readingMessage.speakerName.map { comparableSpeakerName(text: $0) } != comparableSpeakerName(text: sampleMessage.speakerName) }
+            .map { "\(sampleMessage.speakerName) / \($0.speakerName ?? "nil"): \(sampleMessage.text.split(separator: "\n").first ?? "")" }
+    }
 }
 
 /// 試すケースの録画の、controller が読む時刻の見当の映像ごとに、文字の行の正解 (文字の読み取りが正しく読めた時に返す行) から発言を抜き出し、正解と比べる。
@@ -309,6 +331,7 @@ private func comparisonTestSample(messages: [CaptureVideoSampleMessage] = compar
         checkpoints: [],
         knownIssues: nil,
         knownIssuesWithIdealLines: nil,
+        speakerNameKnownIssue: nil,
         keyboardEvents: nil,
         poppoKeyboardFirstShownSeconds: nil
     )
@@ -532,3 +555,10 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
     )
 }
 #endif
+
+/// 発言した人の名前を比べる形。Vision の空白・記号・大文字小文字の読み違い (comparableClueText(text:)) に加え、アクセント記号の読み違いもそろえる。
+/// 名前は読んだままの文字を出す (読み違いを直さない) 作りのため、テストでは読み違いを人の取り違えとして数えない
+/// (CI の実測で「Lucía」を「Lucia」、「Inès」を「Inés」と読んだ。 https://github.com/bannzai/poppo/actions/runs/47912928619 )
+func comparableSpeakerName(text: String) -> String {
+    comparableClueText(text: text.folding(options: .diacriticInsensitive, locale: nil))
+}

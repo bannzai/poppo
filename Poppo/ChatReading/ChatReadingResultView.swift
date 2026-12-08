@@ -29,6 +29,11 @@ struct ChatReadingResultSections: View {
         Section {
             ForEach(messages.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 4) {
+                    if let speakerName = messages[index].speakerName {
+                        Text(verbatim: speakerName)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.poppoSecondaryText)
+                    }
                     Text(verbatim: messages[index].translatedText)
                     Text(verbatim: messages[index].originalText)
                         .font(.footnote)

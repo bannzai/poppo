@@ -56,7 +56,8 @@ private func replayComment(result: CaptureVideoReplayResult) -> Comment {
 /// 数え方は試すケースと同じ (compareChatReadingCase の発言でない文。4 文字より短い行は数えない)
 private func nonMessageTextLines(result: CaptureVideoReplayResult, videoFileName: String) throws -> [String] {
     compareChatReadingCase(
-        readings: zip(result.translatedFrameSeconds, result.translatedMessageTexts).map { seconds, passedTexts in
+        // 前に訳した発言は翻訳に渡らないため、訳文がそろった読み取りの画面のすべての発言を見る
+        readings: zip(result.translatedReadingFrameSeconds, result.translatedReadingMessages.map { $0.map(\.text) }).map { seconds, passedTexts in
             // 映っている発言の正解は使わない (発言でない文の行だけを見る) ため、空にする
             ChatReadingCaseReading(
                 checkpoint: CaptureVideoSampleCheckpoint(seconds: seconds, fullyShownMessageIndices: [], partlyShownMessageIndices: [], idealLines: nil),

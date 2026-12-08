@@ -107,6 +107,11 @@ struct KeyboardContentView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             ForEach(latestReading.messages.indices, id: \.self) { index in
                                 VStack(alignment: .leading, spacing: 2) {
+                                    if let speakerName = latestReading.messages[index].speakerName {
+                                        Text(verbatim: speakerName)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundStyle(.poppoSecondaryText)
+                                    }
                                     Text(verbatim: latestReading.messages[index].translatedText)
                                         .font(.subheadline)
                                     Text(verbatim: latestReading.messages[index].originalText)

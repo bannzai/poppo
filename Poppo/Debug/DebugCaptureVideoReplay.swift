@@ -170,6 +170,10 @@ private final class CaptureVideoReplayRecorder {
     var translatedMessageTexts: [[String]] = []
     /// 発言の翻訳に原文を渡した読み取りの、読んだ映像の時刻 (録画の先頭からの秒)。translatedMessageTexts と同じ順
     var translatedFrameSeconds: [Double] = []
+    /// 発言の訳文がそろった読み取りごとの、画面から抜き出したすべての発言 (前に訳して翻訳に渡らなかった発言も入る)。読んだ順
+    var translatedReadingMessages: [[ExtractedMessage]] = []
+    /// translatedReadingMessages のそれぞれを読んだ映像の時刻 (録画の先頭からの秒)。translatedReadingMessages と同じ順
+    var translatedReadingFrameSeconds: [Double] = []
     /// 文字を読んだ映像の時刻 (録画の先頭からの秒)。読んだ順
     var readingFrameSeconds: [Double] = []
     /// 偽物の返信案が返した返信の文。この後の翻訳は返信案の意味を作る翻訳で、発言の翻訳として控えない。返信案を返していない時は nil
@@ -182,10 +186,15 @@ private final class CaptureVideoReplayRecorder {
 
 /// 録画を流した結果
 struct CaptureVideoReplayResult {
-    /// 発言の翻訳として翻訳に渡された原文の配列。渡された順で、1 つの配列が 1 回の画面の読み取りの発言
+    /// 発言の翻訳として翻訳に渡された原文の配列。渡された順で、1 つの配列が 1 回の画面の読み取りの発言のうち、前に訳していなかったもの
     let translatedMessageTexts: [[String]]
     /// translatedMessageTexts のそれぞれを読んだ映像の時刻 (録画の先頭からの秒)。translatedMessageTexts と同じ順
     let translatedFrameSeconds: [Double]
+    /// 発言の訳文がそろった (キーボードに出る読み取り結果を作った) 読み取りごとの、画面から抜き出したすべての発言。読んだ順。
+    /// 前に訳した発言を訳し直さない (translatedMessageTexts に入らない) 読み取りでも、画面の発言のすべてが入る
+    let translatedReadingMessages: [[ExtractedMessage]]
+    /// translatedReadingMessages のそれぞれを読んだ映像の時刻 (録画の先頭からの秒)。translatedReadingMessages と同じ順
+    let translatedReadingFrameSeconds: [Double]
     /// 文字を読んだすべての映像の時刻 (録画の先頭からの秒)。読んだ順。翻訳へ進まなかった読み取り (発言が無い・前と同じ) も入る
     let readingFrameSeconds: [Double]
     /// 流し終えた時の診断の記録 (各段の成功と失敗の数)
@@ -241,12 +250,16 @@ func replayCaptureVideo(
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
-        generateReplyTexts: { _, _ in
+        // 返信案は、発言の訳文がそろった後に、画面のすべての発言を受けて作られるため、ここで読み取りごとの発言を控える
+        generateReplyTexts: { messages, _ in
+            recorder.translatedReadingMessages.append(messages)
+            recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSinceReferenceDate)
             recorder.replyTextsWaitingForMeanings = debugChatScreenReplySuggestions.map(\.text)
             return debugChatScreenReplySuggestions.map(\.text)
         },
         // 翻訳に渡す原文を偽物の Translation (translateTexts) で集めるため、翻訳を作る方法は Translation にする
         selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         generateTranslationsAndReplies: { _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
@@ -258,6 +271,8 @@ func replayCaptureVideo(
         CaptureVideoReplayResult(
             translatedMessageTexts: recorder.translatedMessageTexts,
             translatedFrameSeconds: recorder.translatedFrameSeconds,
+            translatedReadingMessages: recorder.translatedReadingMessages,
+            translatedReadingFrameSeconds: recorder.translatedReadingFrameSeconds,
             readingFrameSeconds: recorder.readingFrameSeconds,
             diagnostics: controller.diagnostics,
             latestReading: loadLatestReading(fileURL: latestReadingFileURL)

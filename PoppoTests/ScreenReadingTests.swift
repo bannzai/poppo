@@ -39,6 +39,10 @@ final class FakeScreenReader {
     private(set) var recognitionCallCount = 0
     /// 翻訳が呼ばれた回数
     private(set) var translationCallCount = 0
+    /// 翻訳に渡された文。呼ばれた順に並び、1 つの配列が 1 回の呼び出し
+    private(set) var translatedTexts: [[String]] = []
+    /// 訳す先の言語として選ばれているもの
+    var targetLanguage = Locale.Language(identifier: "ja")
     /// 返信の文の生成が呼ばれた回数
     private(set) var replyGenerationCallCount = 0
     /// 翻訳を作る方法として選ばれているもの
@@ -76,9 +80,10 @@ final class FakeScreenReader {
         return lines
     }
 
-    /// 呼ばれた回数を数え、onTranslate を実行してから、translationError を投げるか、texts のそれぞれの頭に「訳: 」を付けて返す
+    /// 呼ばれた回数を数えて texts を translatedTexts に足し、onTranslate を実行してから、translationError を投げるか、texts のそれぞれの頭に「訳: 」を付けて返す
     func translate(texts: [String]) throws -> [String] {
         translationCallCount += 1
+        translatedTexts.append(texts)
         onTranslate?()
         if let translationError, translationErrorCallNumber.map({ $0 == translationCallCount }) ?? true {
             throw translationError
@@ -162,6 +167,7 @@ private func makeScreenReadingController(
         canGenerateReplies: { reader.canGenerateReplies(replyModel: $0) },
         generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1) },
         selectedTranslationMethod: { reader.selectedTranslationMethod },
+        selectedTargetLanguage: { reader.targetLanguage },
         generateTranslationsAndReplies: { try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1) },
         selectedChatReadingMethod: { reader.chatReadingMethod },
         readChatFromImage: { try reader.readChatFromImage(replyModel: $1) },
@@ -618,6 +624,7 @@ private let otherChatLines = [
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         generateTranslationsAndReplies: { _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
@@ -2544,4 +2551,356 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
 
     #expect(reader.translationCallCount >= 1)
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).isEmpty)
+}
+
+/// 相手の発言 (texts) を、上から順に左寄せで離して並べた画面の行。発言ごとに 1 行で、1 つずつ別の発言として抜き出される
+private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
+    texts.enumerated().map { index, text in
+        RecognizedTextLine(text: text, boundingBox: CGRect(x: 0.08, y: 0.3 + 0.1 * CGFloat(index), width: 0.5, height: 0.02))
+    }
+}
+
+/// 取り込み中に 2 枚目以降の画面を読んだ時、前に訳した原文は翻訳に渡らず新しい原文だけが渡り、保存される読み取り結果は、
+/// 画面の順に、全部を訳した時と同じ原文と訳文になること。全部が前に訳した原文の画面 (スクロールで戻った画面) では発言の翻訳を呼ばず、
+/// その時も翻訳の成功を記録すること。返信案は、どの画面でも画面に見えている発言の全体から作ること
+@Test func screenReadingPassesOnlyNewMessagesToTranslationWhileCapturing() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    var replyGeneratedMessageTexts: [[String]] = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { try reader.translate(texts: $0) },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in true },
+        generateReplyTexts: { messages, _ in
+            replyGeneratedMessageTexts.append(messages.map(\.text))
+            return ["Sounds good"]
+        },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        wait: { _ in }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Lunch at noon?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Lunch at noon?", "Or after six"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(
+        reader.translatedTexts == [
+            ["Are you free today?", "Lunch at noon?"], ["Sounds good"],
+            ["Or after six"], ["Sounds good"],
+        ]
+    )
+    let latestReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
+    #expect(latestReading.messages.map(\.originalText) == ["Are you free today?", "Lunch at noon?", "Or after six"])
+    #expect(latestReading.messages.map(\.translatedText) == ["訳: Are you free today?", "訳: Lunch at noon?", "訳: Or after six"])
+
+    reader.lines = leftChatLines(texts: ["Lunch at noon?", "Are you free today?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.4))
+
+    #expect(reader.translatedTexts.count == 5)
+    #expect(reader.translatedTexts.last == ["Sounds good"])
+    let reusedReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
+    #expect(reusedReading.messages.map(\.originalText) == ["Lunch at noon?", "Are you free today?"])
+    #expect(reusedReading.messages.map(\.translatedText) == ["訳: Lunch at noon?", "訳: Are you free today?"])
+    #expect(controller.diagnostics?.reading.translation.successCount == 3)
+    #expect(
+        replyGeneratedMessageTexts == [
+            ["Are you free today?", "Lunch at noon?"],
+            ["Are you free today?", "Lunch at noon?", "Or after six"],
+            ["Lunch at noon?", "Are you free today?"],
+        ]
+    )
+}
+
+/// 前に訳した原文を控えから使い回す画面で、新しい発言がどれも訳す先の言語で書かれている時は、読み取りを失敗にせず、
+/// 新しい発言を訳さずにそのまま訳文にすること (画面の発言を全部訳した時に、訳す先の言語の発言がそのまま残るのと同じ結果)
+@Test func screenReadingKeepsNewTargetLanguageMessagesWhenOthersAreRemembered() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    var passedForeignTexts: [[String]] = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { texts in
+            try await translateForeignTexts(texts: texts, targetLanguage: Locale.Language(identifier: "ja")) { foreignTexts, _ in
+                passedForeignTexts.append(foreignTexts)
+                return foreignTexts.map { "訳: " + $0 }
+            }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        wait: { _ in }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = leftChatLines(texts: [
+        "Are you free this afternoon?", "We could get lunch together at noon", "了解です。あとで連絡しますね",
+    ])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(passedForeignTexts == [["Are you free this afternoon?", "We could get lunch together at noon"]])
+    #expect(
+        try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText) == [
+            "訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "了解です。あとで連絡しますね",
+        ]
+    )
+    #expect(controller.diagnostics?.reading.untranslatableCount == 0)
+}
+
+/// 前に訳した原文を控えから使い回す画面で、新しい発言が原文の言語を判定できない発言 (絵文字だけ) の時は、読み取りを失敗にせず、
+/// 新しい発言を訳さずにそのまま訳文にすること
+@Test func screenReadingKeepsNewUndetectableMessagesWhenOthersAreRemembered() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    var passedForeignTexts: [[String]] = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { texts in
+            try await translateForeignTexts(texts: texts, targetLanguage: Locale.Language(identifier: "ja")) { foreignTexts, _ in
+                passedForeignTexts.append(foreignTexts)
+                return foreignTexts.map { "訳: " + $0 }
+            }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        generateTranslationsAndReplies: { _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _ in throw CocoaError(.featureUnsupported) },
+        wait: { _ in }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(passedForeignTexts == [["Are you free this afternoon?", "We could get lunch together at noon"]])
+    #expect(
+        try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText) == [
+            "訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "🎉🙌😄",
+        ]
+    )
+    #expect(controller.diagnostics?.reading.untranslatableCount == 0)
+}
+
+/// 返信案を作るモデルを変えた画面の翻訳が失敗した後に、モデルを元に戻しても、変える前に控えた訳文を使い回さず、もう一度翻訳に渡すこと
+@Test func screenReadingDropsRememberedTranslationsWhenTranslationFailsAfterSelectionChange() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.availableReplyModels = []
+    reader.lines = leftChatLines(texts: ["Are you free today?"])
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    reader.selectedReplyModel = .privateCloudCompute
+    reader.translationError = ChatReadingError.untranslatableLanguage
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Lunch?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+    reader.selectedReplyModel = .onDevice
+    reader.translationError = nil
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Or after six"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.4))
+
+    #expect(
+        reader.translatedTexts == [
+            ["Are you free today?"], ["Are you free today?", "Lunch?"], ["Are you free today?", "Or after six"],
+        ]
+    )
+}
+
+/// 発言の文が前の画面と同じでも、発言した人の名前が変わった時は読み直し、保存する読み取り結果の名前を新しい名前にすること
+@Test func screenReadingReadsAgainWhenOnlySpeakerNameChanges() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil
+    )
+    /// 吹き出しの上に名前だけの行 (firstName・secondName) があるグループのトークの画面の行
+    func labeledBubbleLines(firstName: String, secondName: String) -> [RecognizedTextLine] {
+        [
+            RecognizedTextLine(text: firstName, boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+            RecognizedTextLine(text: "Should we book the cabin?", boundingBox: CGRect(x: 0.16, y: 0.234, width: 0.5, height: 0.02)),
+            RecognizedTextLine(text: secondName, boundingBox: CGRect(x: 0.14, y: 0.32, width: 0.17, height: 0.013)),
+            RecognizedTextLine(text: "Camping sounds fun", boundingBox: CGRect(x: 0.16, y: 0.354, width: 0.4, height: 0.02)),
+        ]
+    }
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = labeledBubbleLines(firstName: "Aiko Brandt", secondName: "Sam Rivera")
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = labeledBubbleLines(firstName: "Aiko Brandt", secondName: "Noah Kim")
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.speakerName) == ["Aiko Brandt", "Noah Kim"])
+    #expect(controller.diagnostics?.reading.unchangedMessagesCount == 0)
+}
+
+/// 取り込みを始め直した後・訳す先の言語を変えた後・翻訳を作る方法か読み取りの方法を変えて戻した後・返信案を作るモデルを変えた後は、
+/// 前に訳した原文も、もう一度翻訳に渡すこと (訳文が変わりうるため、前の訳文を使い回さない)
+@Test(arguments: ["restart", "targetLanguage", "translationMethod", "chatReadingMethod", "replyModel"])
+func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.availableReplyModels = []
+    reader.lines = leftChatLines(texts: ["Are you free today?"])
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    switch change {
+    case "restart":
+        controller.stop()
+        controller.start()
+        source.onEvent?(.started)
+    case "targetLanguage":
+        reader.targetLanguage = Locale.Language(identifier: "en")
+    case "translationMethod":
+        reader.selectedTranslationMethod = .replyModel
+        reader.lines = leftChatLines(texts: ["Are you free today?", "Lunch?"])
+        await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+        reader.selectedTranslationMethod = .translationFramework
+    case "chatReadingMethod":
+        reader.chatReadingMethod = .imageInput
+        reader.lines = leftChatLines(texts: ["Are you free today?", "Lunch?"])
+        await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+        reader.chatReadingMethod = .textRecognition
+    default:
+        reader.selectedReplyModel = .privateCloudCompute
+    }
+    reader.lines = leftChatLines(texts: ["Are you free today?", "Or after six"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.4))
+
+    #expect(reader.translatedTexts == [["Are you free today?"], ["Are you free today?", "Or after six"]])
+}
+
+/// 控えが上限を超えた時は、最後に使ったのが古い原文から捨て、捨てた原文はもう一度翻訳に渡すこと。
+/// 使い回した原文は最後に使ったものになり、先に捨てられないこと
+@Test func rememberedTranslationsDropLeastRecentlyUsedOverLimit() async throws {
+    var passedTexts: [[String]] = []
+    var rememberedTranslations = RememberedTranslations(
+        readingSelection: ChatReadingSelection(translationMethod: .translationFramework, replyModel: .onDevice),
+        targetLanguage: Locale.Language(identifier: "ja")
+    )
+    /// 原文 (texts) を、控えを使い回して上限 2 で訳す。翻訳に渡した原文を passedTexts に足す
+    func translate(texts: [String]) async throws -> [String] {
+        try await translateReusingRememberedTranslations(texts: texts, rememberedTranslations: &rememberedTranslations, limit: 2) { texts in
+            passedTexts.append(texts)
+            return texts.map { "訳: " + $0 }
+        }
+    }
+
+    #expect(try await translate(texts: ["a", "b"]) == ["訳: a", "訳: b"])
+    #expect(try await translate(texts: ["a"]) == ["訳: a"])
+    #expect(try await translate(texts: ["c"]) == ["訳: c"])
+    #expect(rememberedTranslations.originalTextsByRecency == ["a", "c"])
+    #expect(try await translate(texts: ["b", "a"]) == ["訳: b", "訳: a"])
+
+    #expect(passedTexts == [["a", "b"], ["c"], ["b"]])
+    #expect(rememberedTranslations.originalTextsByRecency == ["b", "a"])
+    #expect(Set(rememberedTranslations.translatedTexts.keys) == ["a", "b"])
+}
+
+/// 1 つの画面に同じ原文が 2 つある時は 1 回だけ翻訳に渡し、両方に同じ訳文を返すこと。
+/// 1 つの画面の発言が上限より多い時も、画面のすべての発言の訳文を返すこと
+@Test func rememberedTranslationsTranslateDuplicatesOnceAndKeepWholeScreenOverLimit() async throws {
+    var passedTexts: [[String]] = []
+    var rememberedTranslations = RememberedTranslations(
+        readingSelection: ChatReadingSelection(translationMethod: .translationFramework, replyModel: .onDevice),
+        targetLanguage: Locale.Language(identifier: "ja")
+    )
+
+    let translatedTexts = try await translateReusingRememberedTranslations(
+        texts: ["ok", "a", "ok", "b"],
+        rememberedTranslations: &rememberedTranslations,
+        limit: 2
+    ) { texts in
+        passedTexts.append(texts)
+        return texts.map { "訳: " + $0 }
+    }
+
+    #expect(translatedTexts == ["訳: ok", "訳: a", "訳: ok", "訳: b"])
+    #expect(passedTexts == [["ok", "a", "b"]])
+    #expect(rememberedTranslations.originalTextsByRecency == ["a", "b"])
+}
+
+/// 翻訳が返した訳文の数が渡した原文の数と合わない時と、翻訳が失敗した時は、控えを変えずに失敗すること
+@Test func rememberedTranslationsStayUnchangedWhenTranslationFails() async throws {
+    let initialRememberedTranslations = RememberedTranslations(
+        readingSelection: ChatReadingSelection(translationMethod: .translationFramework, replyModel: .onDevice),
+        targetLanguage: Locale.Language(identifier: "ja"),
+        translatedTexts: ["a": "訳: a"],
+        originalTextsByRecency: ["a"]
+    )
+    var rememberedTranslations = initialRememberedTranslations
+
+    await #expect(throws: ChatReadingError.incompleteTranslation) {
+        try await translateReusingRememberedTranslations(texts: ["a", "b", "c"], rememberedTranslations: &rememberedTranslations, limit: 200) { _ in
+            ["訳: b"]
+        }
+    }
+    await #expect(throws: CocoaError.self) {
+        try await translateReusingRememberedTranslations(texts: ["b"], rememberedTranslations: &rememberedTranslations, limit: 200) { _ in
+            throw CocoaError(.featureUnsupported)
+        }
+    }
+    #expect(rememberedTranslations == initialRememberedTranslations)
 }

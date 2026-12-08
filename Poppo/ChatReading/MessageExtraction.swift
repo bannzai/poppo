@@ -2,11 +2,16 @@ import CoreGraphics
 import Foundation
 
 /// 読み取った文字から抜き出した 1 つの発言
-nonisolated struct ExtractedMessage: Sendable {
+nonisolated struct ExtractedMessage: Sendable, Equatable {
     /// 発言の文。複数の行にわたる発言は改行でつなぐ
     let text: String
     /// 利用者自身の発言か。右に寄った吹き出しの発言を利用者のものとして扱う
     let isFromUser: Bool
+    /// 発言した人の名前。画面から読んだままの文字 (Vision の読み違えも直さない)。名前を画面から読めなかった発言は nil。
+    /// 名前と時刻の見出しで始まる発言は見出しの名前、吹き出しの上の名前だけの行 (グループのトーク) の下の吹き出しはその行の名前。
+    /// 見出しは text にも残る (見出しを本文と取り違えた時に、本文が名前に移って翻訳から消えないため)
+    // nil: 名前を読まない画面と、名前を持たない作り方 (テストの発言) の既定。memberwise initializer で省けるよう var にする
+    var speakerName: String? = nil
 }
 
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
@@ -55,7 +60,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
-    let messageLines =
+    let groupedMessageLines =
         rowLines
         .enumerated()
         .filter { index, line in
@@ -82,8 +87,23 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
             }
         }
         // リンクの見出しと引用 (attachedLines) も、発言にまとめた後で除く: 先に除くと、引用を挟んだ見出しと本文の間が広く見え、発言が分かれるため
-        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) }.map(\.element) }
+        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) } }
         .filter { !$0.isEmpty }
+    // 吹き出しの上の名前だけの行は、引用を除く前の発言の 1 行目のすぐ上で探す: 引用を除いた後の 1 行目のすぐ上は引用の行になり、名前の行が見つからないため。
+    // 引用を除いた後の 1 行目の rowLines の添字から、その発言の名前を引く。名前の行が指すのは、すぐ下の吹き出しだけ
+    let labeledSpeakerNames = [Int: String](
+        uniqueKeysWithValues: groupedMessageLines.compactMap { group in
+            speakerNameLabels.contains(group[0].offset - 1)
+                ? (
+                    group[group.count - linesRemovingQuoteAboveReply(messageLines: group.map(\.element)).count].offset,
+                    rowLines[group[0].offset - 1].text.trimmingCharacters(in: .whitespaces)
+                )
+                : nil
+        }
+    )
+    let messageLines =
+        groupedMessageLines
+        .map { $0.map(\.element) }
         .map { isHeaded ? $0 : linesRemovingQuoteAboveReply(messageLines: $0) }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
@@ -93,7 +113,31 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
         // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
         .filter { !($0.count == 1 && isCentered(line: $0[0])) }
-        .map { ExtractedMessage(text: $0.map(\.text).joined(separator: "\n"), isFromUser: isShiftedRight(lines: $0)) }
+        .map {
+            ExtractedMessage(
+                text: $0.map(\.text).joined(separator: "\n"),
+                isFromUser: isShiftedRight(lines: $0),
+                // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
+                speakerName: isHeaded
+                    ? (isHeaderLine(line: $0[0]) ? messageHeaderSpeakerName(text: $0[0].text) : nil)
+                    : rowLines.firstIndex { [firstLine = $0[0]] in $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }
+                        .flatMap { labeledSpeakerNames[$0] }
+            )
+        }
+}
+
+/// 名前と時刻の見出し (text) から、発言した人の名前を読んだままの形 (空白を残す) で返す。見出しでない時と、時刻の前に文字が無い時は nil。
+/// 時刻の前の日の言葉 (「Today at」「hoy a las」「Aujourd'hui à」「今日」等) は名前に入れない
+nonisolated func messageHeaderSpeakerName(text: String) -> String? {
+    guard let timeRange = messageHeaderTimeRange(text: text) else {
+        return nil
+    }
+    // 日の言葉は、試すケースの録画の見出し (Discord・LINE に似せた画面。CaptureVideoSamples/capture-video-samples.json) に出る書き方と、その前の日の書き方。
+    // ここに無い書き方の見出しでは、日の言葉も名前として出る (読んだ文字を出すだけで、発言の区切りと翻訳には効かない)
+    let name = String(text[..<timeRange.lowerBound])
+        .replacing(#/\s*(today at|yesterday at|hoy a las|ayer a las|aujourd['’]hui à|hier à|今日|昨日)\s*$/#.ignoresCase(), with: "")
+        .trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
 }
 
 /// 名前と時刻の見出しが 2 つ以上ある画面で、上から順に並んだ発言ごとの行 (messageLines) から、発言として返すものだけを返す。
