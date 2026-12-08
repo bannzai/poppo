@@ -1197,3 +1197,196 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         ]).map(\.text) == ["Lucia 6:01 PM\nWe are planning the trip", "Clara 6:03 PM\n| Lucia: Call me tomorrow.", "Thanks!"]
     )
 }
+
+/// 開発用のチャットの画面の 4 つの発言 (Poppo のキーボードを出した録画を Vision で読んだ行の位置:
+/// https://github.com/bannzai/poppo/actions/runs/47844169072 の capture-video-keyboard-poppo-retranslate.mp4 の 20.1 秒)
+private let autoFillSampleMessageLines = [
+    textLine(text: "Are we still on for dinner on Friday?", minX: 0.0745, minY: 0.1640, width: 0.6407, height: 0.0214),
+    textLine(text: "I booked a table at the Italian place.", minX: 0.0698, minY: 0.2243, width: 0.6549, height: 0.0219),
+    textLine(text: "Yes! What time should we meet?", minX: 0.3178, minY: 0.2864, width: 0.6074, height: 0.0196),
+    textLine(text: "Let's meet at the station at seven.", minX: 0.0745, minY: 0.3446, width: 0.6221, height: 0.0198),
+]
+
+/// autoFillSampleMessageLines の 4 つの発言の原文
+private let autoFillSampleMessageTexts = [
+    "Are we still on for dinner on Friday?", "I booked a table at the Italian place.", "Yes! What time should we meet?",
+    "Let's meet at the station at seven.",
+]
+
+/// キーボードが引っ込んだ後の、入力欄のすぐ上の iOS の「AutoFill」のボタンの文字を、発言として返さないこと (issue #117)。
+/// 行の位置は autoFillSampleMessageLines と同じ録画の 20.1 秒を読んだ値
+@Test func autoFillButtonAboveInputFieldIsNotExtracted() {
+    #expect(
+        extractMessages(
+            lines: autoFillSampleMessageLines + [
+                textLine(text: "AutoFill", minX: 0.0888, minY: 0.8621, width: 0.1308, height: 0.0129),
+                textLine(text: "Message", minX: 0.0462, minY: 0.9150, width: 0.1833, height: 0.0219),
+            ]
+        ).map(\.text) == autoFillSampleMessageTexts
+    )
+}
+
+/// 標準のキーボードが出ている時の、入力欄のすぐ上の「AutoFill」のボタンの文字を、発言として返さないこと (issue #117)。
+/// 行の位置は https://github.com/bannzai/poppo/actions/runs/47844169072 の capture-video-keyboard-poppo-switch.mp4 の 10.5 秒を読んだ値
+/// (ボタンの下端 0.5716 は、キーボードとそのすぐ上の入力欄として除く範囲の上端 (約 0.573) より上にあり、キーボードの行としては除かれない)
+@Test func autoFillButtonAboveStandardKeyboardIsNotExtracted() {
+    #expect(
+        extractMessages(
+            lines: autoFillSampleMessageLines + [
+                textLine(text: "AutoFill", minX: 0.0838, minY: 0.5534, width: 0.1361, height: 0.0182),
+                textLine(text: "Message", minX: 0.0501, minY: 0.6096, width: 0.1753, height: 0.0204),
+            ]
+                // キーの段の上端は録画の実測。キーの左端の間隔 0.098 も実測 (Q 0.0374・W 0.1262・E 0.2336・R 0.3318)
+                + [
+                    (keys: ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"], minY: 0.6983),
+                    (keys: ["A", "S", "D", "F", "G", "H", "J", "K", "L"], minY: 0.7608), (keys: ["Z", "X", "C", "V", "B", "N", "M"], minY: 0.8233),
+                ].flatMap { row in
+                    row.keys.enumerated().map { index, key in
+                        textLine(text: key, minX: 0.0374 + 0.098 * Double(index), minY: row.minY, width: 0.04, height: 0.0216)
+                    }
+                }
+        ).map(\.text) == autoFillSampleMessageTexts
+    )
+}
+
+/// 「AutoFill」のボタンが最後の発言のすぐ下に詰まって出ても、最後の発言を「AutoFill」抜きで返すこと。
+/// 入力欄の帯にかかって出ても、最後の発言ごと落とさないこと (issue #117)
+@Test(arguments: [
+    // 発言の中の行間 (約 0.026) で続く: ボタンを先に除かないと、最後の発言の 2 行目としてまとまる
+    0.826,
+    // 下端が入力欄の帯 (chatAreaBottomEdge) にかかる: ボタンを先に除かないと、帯にかかった発言として最後の発言ごと落ちる
+    0.893,
+])
+func autoFillButtonRightBelowLastMessageIsExcludedFromLastMessage(autoFillMinY: Double) {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner on Friday?", minX: 0.0745, minY: autoFillMinY - 0.086, width: 0.6407),
+            textLine(text: "Let's meet at the station at seven.", minX: 0.0745, minY: autoFillMinY - 0.026, width: 0.6221),
+            textLine(text: "AutoFill", minX: 0.0888, minY: autoFillMinY, width: 0.1308, height: 0.0129),
+        ]).map(\.text) == ["Are we still on for dinner on Friday?", "Let's meet at the station at seven."]
+    )
+}
+
+/// 一番下でない「AutoFill」の行は、発言として残すこと (ボタンは入力欄のすぐ上の一番下の行だけ)
+@Test func autoFillMessageAboveOtherMessagesIsExtracted() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner on Friday?", minX: 0.0745, minY: 0.3, width: 0.6407),
+            textLine(text: "AutoFill", minX: 0.0745, minY: 0.36, width: 0.15),
+            textLine(text: "Let's meet at the station at seven.", minX: 0.0745, minY: 0.42, width: 0.6221),
+        ]).map(\.text) == ["Are we still on for dinner on Friday?", "AutoFill", "Let's meet at the station at seven."]
+    )
+}
+
+/// 一番下の段で「AutoFill」と同じ段に別の行がある時は、ボタンとみなさず、段をつないだ発言として返すこと
+@Test func autoFillSplitFromSameRowTextIsKeptInLastMessage() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner on Friday?", minX: 0.08, minY: 0.3, width: 0.6407),
+            textLine(text: "AutoFill", minX: 0.08, minY: 0.36, width: 0.15),
+            textLine(text: "is enabled", minX: 0.24, minY: 0.36, width: 0.25),
+        ]).map(\.text) == ["Are we still on for dinner on Friday?", "AutoFill is enabled"]
+    )
+}
+
+/// 「AutoFill」の行のすぐ下に、枠が少し重なって次の発言がある時は、一番下でないため発言として残すこと
+@Test func autoFillMessageOverlappingNextMessageIsExtracted() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "AutoFill", minX: 0.0745, minY: 0.36, width: 0.15),
+            textLine(text: "Let's meet at the station at seven.", minX: 0.3, minY: 0.379, width: 0.6),
+        ]).map(\.text) == ["AutoFill", "Let's meet at the station at seven."]
+    )
+}
+
+/// 名前と時刻の見出しが 2 つ以上ある画面では、発言ごとに見出しの名前を、空白を残した読んだままの形で発言した人の名前にし、
+/// 見出しは発言の文にも残すこと。時刻の前の日の言葉 (「Today at」「hoy a las」「Aujourd'hui à」「今日」) は名前に入れず、
+/// 日の言葉に似ていても時刻のすぐ前に無い語 (「Today Atkins」) は名前に残すこと
+@Test(arguments: [
+    ("Mira Solberg 10:42 AM", "Tobias Lindqvist 10:45 AM", "Mira Solberg", "Tobias Lindqvist"),
+    ("Lena Hartmann Today at 5:44 PM", "Noah Kim Yesterday at 6:01 PM", "Lena Hartmann", "Noah Kim"),
+    ("luna_verde hoy a las 18:05", "ElZorroAzul ayer a las 18:07", "luna_verde", "ElZorroAzul"),
+    ("Inès Garnier Aujourd’hui à 18:01", "Paul Hier à 18:02", "Inès Garnier", "Paul"),
+    ("水瀬 あおい 今日 14:05", "槙原 そうた 昨日 14:12", "水瀬 あおい", "槙原 そうた"),
+    // 日の言葉に似ていても、時刻のすぐ前に無い語は名前に残す
+    ("Today Atkins 9:15 AM", "Hoy Martinez 9:20 AM", "Today Atkins", "Hoy Martinez"),
+])
+func headedChatGivesHeaderNameAsSpeakerName(firstHeader: String, secondHeader: String, firstName: String, secondName: String) {
+    let messages = extractMessages(lines: [
+        textLine(text: firstHeader, minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.224, width: 0.45),
+        textLine(text: secondHeader, minX: 0.15, minY: 0.248, width: 0.28),
+        textLine(text: "Sure", minX: 0.15, minY: 0.272, width: 0.1),
+    ])
+
+    #expect(messages.map(\.speakerName) == [firstName, secondName])
+    #expect(messages.map(\.text) == ["\(firstHeader)\nCan you review my PR?", "\(secondHeader)\nSure"])
+}
+
+/// 見出しの画面で、前後の発言から離れて読まれた、時刻で終わる本文の行 (すぐ下に行が無く見出しでない) から始まる発言には、
+/// 時刻より前の文字 (「Meet at」) を名前として付けないこと。前後の見出しの発言には、見出しの名前を付けること
+@Test func headedChatGivesNoSpeakerNameToBodyLineEndingWithTime() {
+    let messages = extractMessages(lines: [
+        textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.224, width: 0.45),
+        textLine(text: "Meet at 10:45", minX: 0.15, minY: 0.35, width: 0.2),
+        textLine(text: "Bob 10:50 AM", minX: 0.15, minY: 0.5, width: 0.28),
+        textLine(text: "Sure", minX: 0.15, minY: 0.524, width: 0.1),
+    ])
+
+    #expect(messages.map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Meet at 10:45", "Bob 10:50 AM\nSure"])
+    #expect(messages.map(\.speakerName) == ["Alice", nil, "Bob"])
+}
+
+/// 吹き出しの上の名前だけの行のすぐ下の吹き出しが引用 (返信先の発言の写し) で始まる時も、引用を除いた返信の発言に、その名前を付けること
+@Test func speakerNameLabelGivesNameToReplyBelowQuote() {
+    let messages = extractMessages(lines: [
+        RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+        textLine(text: "Did you get the tickets?", minX: 0.177, minY: 0.234, width: 0.45),
+        textLine(text: "Yes, two for Friday", minX: 0.156, minY: 0.258, width: 0.4),
+        RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.14, y: 0.32, width: 0.17, height: 0.013)),
+        textLine(text: "Camping sounds fun", minX: 0.156, minY: 0.354, width: 0.4),
+    ])
+
+    #expect(messages.map(\.text) == ["Yes, two for Friday", "Camping sounds fun"])
+    #expect(messages.map(\.speakerName) == ["Aiko Brandt", "Sam Rivera"])
+}
+
+/// 時刻の前に日の言葉しか無い見出し (名前が空になる) と、時刻だけの見出しからは、発言した人の名前を返さないこと
+@Test(arguments: ["Today at 5:44 PM", "hoy a las 18:15", "今日 14:05", "10:42 AM"])
+func headerWithoutNameGivesNoSpeakerName(header: String) {
+    #expect(messageHeaderSpeakerName(text: header) == nil)
+}
+
+/// 名前と時刻の見出しが 1 つだけの画面 (吹き出しの画面として扱う) と、見出しの無い吹き出しの画面では、発言した人の名前を付けないこと
+@Test func chatWithoutRepeatedHeadersGivesNoSpeakerName() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.224, width: 0.45),
+        ]).map(\.speakerName) == [nil]
+    )
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are you free today?", minX: 0.08, minY: 0.3, width: 0.5),
+            textLine(text: "Yes, after lunch", minX: 0.55, minY: 0.4, width: 0.37),
+        ]).map(\.speakerName) == [nil, nil]
+    )
+}
+
+/// 吹き出しの上の名前だけの行が発言から除かれる時 (同じ左端に 2 つ以上ある時) は、その名前を、すぐ下の吹き出しの発言した人の名前にすること。
+/// 名前の行が 1 つだけで吹き出しの 1 行目に残る時と、名前の行のすぐ下でない吹き出しには、名前を付けないこと
+@Test func speakerNameLabelsGiveSpeakerNameOnlyToBubbleRightBelow() {
+    let labeledBubbles = [
+        RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+        textLine(text: "Should we book the cabin?", minX: 0.16, minY: 0.234, width: 0.5),
+        textLine(text: "Yes, this weekend", minX: 0.55, minY: 0.27, width: 0.37),
+        RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.14, y: 0.32, width: 0.17, height: 0.013)),
+        textLine(text: "Camping sounds fun", minX: 0.16, minY: 0.354, width: 0.4),
+    ]
+    let messages = extractMessages(lines: labeledBubbles)
+
+    #expect(messages.map(\.text) == ["Should we book the cabin?", "Yes, this weekend", "Camping sounds fun"])
+    #expect(messages.map(\.speakerName) == ["Aiko Brandt", nil, "Sam Rivera"])
+    #expect(extractMessages(lines: Array(labeledBubbles.prefix(2))).map(\.speakerName) == [nil, nil])
+}

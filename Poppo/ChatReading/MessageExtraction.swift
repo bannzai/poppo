@@ -2,17 +2,22 @@ import CoreGraphics
 import Foundation
 
 /// 読み取った文字から抜き出した 1 つの発言
-nonisolated struct ExtractedMessage: Sendable {
+nonisolated struct ExtractedMessage: Sendable, Equatable {
     /// 発言の文。複数の行にわたる発言は改行でつなぐ
     let text: String
     /// 利用者自身の発言か。右に寄った吹き出しの発言を利用者のものとして扱う
     let isFromUser: Bool
+    /// 発言した人の名前。画面から読んだままの文字 (Vision の読み違えも直さない)。名前を画面から読めなかった発言は nil。
+    /// 名前と時刻の見出しで始まる発言は見出しの名前、吹き出しの上の名前だけの行 (グループのトーク) の下の吹き出しはその行の名前。
+    /// 見出しは text にも残る (見出しを本文と取り違えた時に、本文が名前に移って翻訳から消えないため)
+    // nil: 名前を読まない画面と、名前を持たない作り方 (テストの発言) の既定。memberwise initializer で省けるよう var にする
+    var speakerName: String? = nil
 }
 
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)、キーボードとそのすぐ上の入力欄の行、
-/// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)。
+/// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)、入力欄のすぐ上の iOS の「AutoFill」のボタンの行。
 /// URL のすぐ下のリンクの見出し (題と配信元)、返信先の発言の引用、発言の間の知らせ (参加・取り消し)、入力欄のすぐ上の入力中の知らせも発言に含めない。
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
@@ -33,7 +38,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         // 帯にかかる発言として発言ごと落ちないようにするため。帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
             && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
-            && !isMarkStackedOnTime(line: $0, lines: lines)
+            && !isMarkStackedOnTime(line: $0, lines: lines) && !isAutoFillButton(line: $0, lines: lines)
     }
     let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let rowLines = linesWithHeaderTimes(
@@ -55,7 +60,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
-    let messageLines =
+    let groupedMessageLines =
         rowLines
         .enumerated()
         .filter { index, line in
@@ -82,8 +87,23 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
             }
         }
         // リンクの見出しと引用 (attachedLines) も、発言にまとめた後で除く: 先に除くと、引用を挟んだ見出しと本文の間が広く見え、発言が分かれるため
-        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) }.map(\.element) }
+        .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) } }
         .filter { !$0.isEmpty }
+    // 吹き出しの上の名前だけの行は、引用を除く前の発言の 1 行目のすぐ上で探す: 引用を除いた後の 1 行目のすぐ上は引用の行になり、名前の行が見つからないため。
+    // 引用を除いた後の 1 行目の rowLines の添字から、その発言の名前を引く。名前の行が指すのは、すぐ下の吹き出しだけ
+    let labeledSpeakerNames = [Int: String](
+        uniqueKeysWithValues: groupedMessageLines.compactMap { group in
+            speakerNameLabels.contains(group[0].offset - 1)
+                ? (
+                    group[group.count - linesRemovingQuoteAboveReply(messageLines: group.map(\.element)).count].offset,
+                    rowLines[group[0].offset - 1].text.trimmingCharacters(in: .whitespaces)
+                )
+                : nil
+        }
+    )
+    let messageLines =
+        groupedMessageLines
+        .map { $0.map(\.element) }
         .map { isHeaded ? $0 : linesRemovingQuoteAboveReply(messageLines: $0) }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
@@ -93,7 +113,31 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
         // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
         .filter { !($0.count == 1 && isCentered(line: $0[0])) }
-        .map { ExtractedMessage(text: $0.map(\.text).joined(separator: "\n"), isFromUser: isShiftedRight(lines: $0)) }
+        .map {
+            ExtractedMessage(
+                text: $0.map(\.text).joined(separator: "\n"),
+                isFromUser: isShiftedRight(lines: $0),
+                // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
+                speakerName: isHeaded
+                    ? (isHeaderLine(line: $0[0]) ? messageHeaderSpeakerName(text: $0[0].text) : nil)
+                    : rowLines.firstIndex { [firstLine = $0[0]] in $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }
+                        .flatMap { labeledSpeakerNames[$0] }
+            )
+        }
+}
+
+/// 名前と時刻の見出し (text) から、発言した人の名前を読んだままの形 (空白を残す) で返す。見出しでない時と、時刻の前に文字が無い時は nil。
+/// 時刻の前の日の言葉 (「Today at」「hoy a las」「Aujourd'hui à」「今日」等) は名前に入れない
+nonisolated func messageHeaderSpeakerName(text: String) -> String? {
+    guard let timeRange = messageHeaderTimeRange(text: text) else {
+        return nil
+    }
+    // 日の言葉は、試すケースの録画の見出し (Discord・LINE に似せた画面。CaptureVideoSamples/capture-video-samples.json) に出る書き方と、その前の日の書き方。
+    // ここに無い書き方の見出しでは、日の言葉も名前として出る (読んだ文字を出すだけで、発言の区切りと翻訳には効かない)
+    let name = String(text[..<timeRange.lowerBound])
+        .replacing(#/\s*(today at|yesterday at|hoy a las|ayer a las|aujourd['’]hui à|hier à|今日|昨日)\s*$/#.ignoresCase(), with: "")
+        .trimmingCharacters(in: .whitespaces)
+    return name.isEmpty ? nil : name
 }
 
 /// 名前と時刻の見出しが 2 つ以上ある画面で、上から順に並んだ発言ごとの行 (messageLines) から、発言として返すものだけを返す。
@@ -320,6 +364,22 @@ private nonisolated func messagesRemovingTypingNotice(messages: [[RecognizedText
         return messages
     }
     return (messages.dropLast() + [Array(messages[messages.count - 1].dropLast())]).filter { !$0.isEmpty }
+}
+
+/// 行が、入力欄のすぐ上に出る iOS の「AutoFill」のボタンの文字か。lines は、キーボードとそのすぐ上の入力欄の行を除いた、画面の行。
+/// 文字が「AutoFill」で、入力欄の段 (chatAreaBottomEdge より下) を除いた中で一番下にあり、同じ段にほかの行が無い行を、ボタンとみなす。
+/// 同じ段の行 (「AutoFill」と「is enabled」が別々に読まれた 1 行の発言) と、枠が重なるほど近い下の行は、ほかの行の上下の中央が line の上端より下にあるかで見分ける
+/// 発言にまとめる前に除く: 最後の発言のすぐ下に出ると、その発言の続きの行としてまとまるため。
+/// 一番下の行だけを見て、それより上の「AutoFill」という発言は残す。一番新しい発言が「AutoFill」だけの時は、その発言も渡らない。
+/// 位置と大きさだけでは見分けない: 実測では、ボタンの文字の高さ (0.013〜0.019) は発言の行 (0.020〜0.022) より低いが差が小さく、
+/// 左端 (0.084〜0.089) も相手の発言の左端 (0.070〜0.075) と近かった (Poppo のキーボードを出した 2 本の録画を Vision で読んだ行:
+/// https://github.com/bannzai/poppo/actions/runs/47844169072 の capture-video-keyboard-poppo-retranslate.mp4 と capture-video-keyboard-poppo-switch.mp4)。
+/// 文字は英語の端末の表示で、ほかの言語の端末の文字は確かめていない
+private nonisolated func isAutoFillButton(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    line.text.trimmingCharacters(in: .whitespaces) == "AutoFill"
+        && !lines.contains {
+            $0.boundingBox != line.boundingBox && $0.boundingBox.midY > line.boundingBox.minY && $0.boundingBox.minY < chatAreaBottomEdge
+        }
 }
 
 /// リンクの見出し (URL の下に出る、リンク先の題と配信元の行) の、lines の中の位置を返す。lines は、段をつないで上から下に並べた行。

@@ -138,3 +138,36 @@ func sampleLatestReading(capturedAt: Date, label: String) -> LatestReading {
 @Test func latestReadingCapturedInTheFutureIsNotStale() {
     #expect(!isStale(capturedAt: Date(timeIntervalSinceReferenceDate: 2000), now: Date(timeIntervalSinceReferenceDate: 1000)))
 }
+
+/// 発言した人の名前を保存した読み取り結果は、名前も保存した時と同じ値で読み出せること (名前を読めなかった発言は nil のまま)
+@Test func savedLatestReadingLoadsSpeakerNames() throws {
+    let fileURL = temporaryFileURL()
+    try save(
+        latestReading: LatestReading(
+            capturedAt: Date(timeIntervalSinceReferenceDate: 1000),
+            messages: [
+                TranslatedMessage(originalText: "Hi", translatedText: "やあ", speakerName: "Mira Solberg"),
+                TranslatedMessage(originalText: "Yes", translatedText: "はい"),
+            ],
+            replySuggestions: []
+        ),
+        fileURL: fileURL
+    )
+
+    #expect(try #require(loadLatestReading(fileURL: fileURL)).messages.map(\.speakerName) == ["Mira Solberg", nil])
+}
+
+/// 発言した人の名前を足す前の形で保存した読み取り結果 (発言に speakerName のキーが無いファイル) も読み出せ、名前は nil になること。
+/// アプリを更新した直後に、キーボードが更新前に保存された読み取り結果を出せなくならないため
+@Test func latestReadingSavedBeforeSpeakerNamesLoads() throws {
+    let fileURL = temporaryFileURL()
+    try Data(
+        #"{"capturedAt":1000,"messages":[{"originalText":"Hi","translatedText":"やあ"}],"replySuggestions":[{"text":"Sure","meaning":"もちろん"}]}"#
+            .utf8
+    ).write(to: fileURL)
+
+    let loaded = try #require(loadLatestReading(fileURL: fileURL))
+    #expect(loaded.messages.map(\.originalText) == ["Hi"])
+    #expect(loaded.messages.map(\.translatedText) == ["やあ"])
+    #expect(loaded.messages.map(\.speakerName) == [nil])
+}
