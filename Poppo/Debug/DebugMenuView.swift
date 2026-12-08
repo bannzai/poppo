@@ -1196,11 +1196,13 @@ private func debugDiagnosticsText(stopReason: ScreenCaptureStopReason?) -> Strin
 /// App Group の共有コンテナを使えない時に、開発者メニューに出す文
 private let debugAppGroupUnavailableMessage = "App Group の共有コンテナを使えない (署名していないビルド等)"
 
-/// 開発者メニューで結果の画面を開く時と、見本の読み取り結果を保存する時に使う、見本の発言と翻訳
+/// 開発者メニューで結果の画面を開く時と、見本の読み取り結果を保存する時に使う、見本の発言と翻訳。
+/// 発言した人の名前を読めた発言と読めなかった発言の両方の出方を確かめるため、1 つ目だけに名前を持たせる
 private let debugSampleMessages = [
     TranslatedMessage(
         originalText: "Hey, are you free for a quick call this afternoon?",
-        translatedText: "今日の午後、少し通話する時間はありますか？"
+        translatedText: "今日の午後、少し通話する時間はありますか？",
+        speakerName: "Mira Solberg"
     ),
     TranslatedMessage(
         originalText: "I want to go over the release plan before Friday.",

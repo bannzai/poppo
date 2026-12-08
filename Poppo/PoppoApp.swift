@@ -51,6 +51,7 @@ func makeOnDeviceScreenCaptureController(latestReadingFileURL: URL?, diagnostics
         canGenerateReplies: { canGenerateReplies(replyModel: $0) },
         generateReplyTexts: { try await generateReplyTextsForSelectedRelationship(messages: $0, replyModel: $1) },
         selectedTranslationMethod: { selectedTranslationMethod(userDefaults: .standard) },
+        selectedTargetLanguage: { selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages) },
         generateTranslationsAndReplies: { try await generateTranslationsAndRepliesForSelectedLanguageAndRelationship(messages: $0, replyModel: $1) },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
         readChatFromImage: { try await readChatWithSelectedChoices(image: $0, replyModel: $1) },

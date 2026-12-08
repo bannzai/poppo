@@ -45,7 +45,7 @@ func readChat(
         throw ChatReadingError.incompleteTranslation
     }
     let messages = zip(extractedMessages, translatedTexts).map {
-        TranslatedMessage(originalText: $0.text, translatedText: $1)
+        TranslatedMessage(originalText: $0.text, translatedText: $1, speakerName: $0.speakerName)
     }
     guard canGenerateReplies(replyModel) else {
         return (messages, [])
@@ -97,7 +97,9 @@ func readChatWithReplyModel(
         throw ChatReadingError.incompleteTranslation
     }
     return (
-        zip(extractedMessages, generated.translatedTexts).map { TranslatedMessage(originalText: $0.text, translatedText: $1) },
+        zip(extractedMessages, generated.translatedTexts).map {
+            TranslatedMessage(originalText: $0.text, translatedText: $1, speakerName: $0.speakerName)
+        },
         // 文が空の返信案は、選んでも入力欄に何も入らないため除く (画像をモデルに渡す方法と同じ)
         generated.replySuggestions.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     )
