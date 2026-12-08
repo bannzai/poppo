@@ -12,8 +12,8 @@ enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
     /// キーボードが出ている。出ている間、keyboardShownSignalInterval 秒ごとに送る。
     /// 引っ込んだ合図を本体アプリが取りこぼした時に、この合図が途絶えたことで読み取りを再開させるため
     case shown
-    /// キーボードが引っ込んだ (キーボードの viewDidDisappear か、appeared を送った後の viewDidAppear で view が画面に出ていないと分かった時点。
-    /// どちらも appeared を送った表示の時だけ)
+    /// キーボードが引っ込んだ (キーボードの viewDidDisappear か、appeared を送った後の viewDidAppear で view が画面に出ていないと分かった時点か、
+    /// appeared を送った表示が viewDidDisappear 無しのまま次の viewWillAppear が来た時点。どれも appeared を送った表示の時だけ)
     case disappeared
 
     /// この合図を送る Darwin notification の名前。本体アプリとキーボード拡張の bundle identifier の前に付く部分 (com.bannzai.poppo) で始め、
