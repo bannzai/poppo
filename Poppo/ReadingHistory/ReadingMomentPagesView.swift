@@ -401,7 +401,7 @@ private struct CaptureRecordingPlayerView: View {
             .task {
                 let newPlayer = AVPlayer(url: fileURL)
                 // 前後の許容 0: 読み取った時点の画面と同じ場面から見せるため (既定の許容では前の鍵の画面まで戻ることがある)
-                await newPlayer.seek(to: CMTime(seconds: secondsFromStart, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                await newPlayer.seek(to: CMTime(seconds: secondsFromStart, preferredTimescale: captureVideoTimescale), toleranceBefore: .zero, toleranceAfter: .zero)
                 player = newPlayer
             }
     }
