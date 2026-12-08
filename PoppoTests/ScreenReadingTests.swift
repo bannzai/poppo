@@ -2497,15 +2497,19 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     controller.start()
     source.onEvent?(.started)
     reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    // 時計を画面を受け取った時刻に進める: 今より後に読んだ時点は、読み込む時に除かれるため
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
     // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
     reader.lines = alternatingChatLines(texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
     await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
     let deletedCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 1)
 
     try controller.deleteAllReadingHistory(directoryURL: directoryURL)
     reader.lines = otherChatLines
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
     await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
     clock.now = Date(timeIntervalSinceReferenceDate: 1010)
     controller.stop()
@@ -2533,6 +2537,8 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     controller.start()
     source.onEvent?(.started)
     reader.onTranslate = { try? controller.deleteAllReadingHistory(directoryURL: directoryURL) }
+    // 時計を画面を受け取った時刻に進める: 今より後に読んだ時点は読み込む時に除かれ、時点を残していても空に見えるため
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
 

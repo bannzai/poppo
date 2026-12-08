@@ -549,24 +549,37 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
 /// 書いた動画のファイルが大きさの上限に達したら、それ以降の画面を書かずに大きさの上限で止まったと知らせること。
 /// 閉じた後も、止まった理由は上限のまま残ること
 @Test(.timeLimit(.minutes(1))) func captureVideoRecorderStopsAtMaxFileSize() async throws {
-    // 1 バイト: 書き始めたファイルは必ずこの大きさを超えるため、最初の画面を書いた時点で上限に達する
-    let recorder = CaptureVideoRecorder(
-        fileURL: captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL()),
-        maxFileSize: 1
-    )
+    let fileURL = captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL())
+    // 1 バイト: ファイルに何かが書かれた後の最初の画面で上限に達する
+    let recorder = CaptureVideoRecorder(fileURL: fileURL, maxFileSize: 1)
 
-    // 20 秒分: 動画は 10 秒ごとにファイルへ書き出される (CaptureVideoRecorder の movieFragmentInterval) ため、書き出しを 1 回以上はさむ
-    for index in 0..<10 {
-        recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index) / 10), secondsFromStart: Double(index) * 2)
+    // 40 秒分: 動画は 10 秒ごとにファイルへ書き出される (CaptureVideoRecorder の movieFragmentInterval) ため、書き出しを何回かはさむ
+    for index in 0..<20 {
+        recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index % 2)), secondsFromStart: Double(index) * 2)
         if recorder.stopReason != nil {
             break
         }
+        // AVAssetWriter は画面の符号化とファイルへの書き出しを別のスレッドで後から行い、その間に渡した画面は受け取らないため、
+        // 次の画面を渡す前に、ファイルに書かれるか 0.5 秒たつまで待つ (本物の取り込みでは画面は 2 秒に 1 枚)
+        try await waitUntilFileHasBytes(fileURL: fileURL, timeout: .milliseconds(500))
     }
     let stopReasonBeforeFinish = recorder.stopReason
     await recorder.finish(secondsFromStart: 20)
 
     #expect(stopReasonBeforeFinish == .reachedMaxFileSize)
     #expect(recorder.stopReason == .reachedMaxFileSize)
+}
+
+/// fileURL のファイルに 1 バイト以上が書かれるまで、最大 timeout だけ待つ。時間内に書かれなくてもエラーにしない
+private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws {
+    let deadline = ContinuousClock.now + timeout
+    while ContinuousClock.now < deadline {
+        if ((try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int) ?? 0) > 0 {
+            return
+        }
+        // 50 ミリ秒: 待つ上限 (0.5 秒) の中で 10 回見直すため
+        try await Task.sleep(for: .milliseconds(50))
+    }
 }
 
 /// 書いている途中でやめると、書いた所までのファイルが消え、その後に画面を渡してもファイルを作り直さないこと
