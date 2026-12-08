@@ -56,6 +56,9 @@ final class ScreenCaptureController {
     /// 今の取り込みで読んだが、まだ時点として残していない画面 (captureReadingMomentAction が hold を返した画面)。無い時は nil。
     /// 取り込みが終わった時に、新しい時点として残す (最後に読んだ画面を見返せるようにするため)
     private var heldCaptureReading: CaptureReading?
+    /// 利用者が履歴を全部消した回数 (deleteAllReadingHistory(directoryURL:))。
+    /// 消す前に始めた画面の読み取りが消した後に終わった時に、その画面を時点として残さないために、読み取りを始めた時の回数と比べる
+    private var readingHistoryDeletionCount = 0
     /// 今の時刻を返す処理
     private let now: () -> Date
     /// makeSource が作った取り込みの実体。始める操作をするまでは nil
@@ -197,6 +200,31 @@ final class ScreenCaptureController {
         }
         stopFailureDescription = nil
         source?.stop()
+    }
+
+    /// 利用者の「全部消す」。directoryURL の記録とファイルをすべて消し (deleteAllReadingHistory(directoryURL:) の関数)、
+    /// 今の取り込みで覚えている時点と持っておいた画面を捨て、書いている動画をやめてファイルを消す
+    /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
+    /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始める。
+    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
+    func deleteAllReadingHistory(directoryURL: URL) throws {
+        readingHistoryDeletionCount += 1
+        heldCaptureReading = nil
+        lastCaptureReadingMoment = nil
+        captureVideoRecorder?.cancel()
+        captureRecording = nil
+        captureVideoRecorder = nil
+        try Poppo.deleteAllReadingHistory(directoryURL: directoryURL)
+        if status == .capturing {
+            startCaptureRecording()
+        }
+        if let previousFinishTask = captureVideoFinishTask {
+            captureVideoFinishTask = Task {
+                await previousFinishTask.value
+                // 消せない時は、次に一覧を開いた時か次の取り込みで、記録に無い動画のファイルとして消し直す
+                try? removeExpiredReadingHistory(now: now(), directoryURL: directoryURL)
+            }
+        }
     }
 
     /// 取り込みの実体が知らせた出来事で、状態と診断の記録を移す
@@ -418,11 +446,12 @@ final class ScreenCaptureController {
         lastScreenFingerprint = fingerprint
         lastChatReadingSelection = readingSelection
         lastScreenChatReadingMethod = chatReadingMethod
-        readingTask = Task { [captureCount] in
+        readingTask = Task { [captureCount, readingHistoryDeletionCount] in
             await self.readScreen(
                 image: image,
                 capturedAt: receivedAt,
                 captureCount: captureCount,
+                readingHistoryDeletionCount: readingHistoryDeletionCount,
                 readingSelection: readingSelection,
                 chatReadingMethod: chatReadingMethod
             )
@@ -432,6 +461,7 @@ final class ScreenCaptureController {
 
     /// 取り込んだ画面の画像 (image) から読み取り結果を作り、latestReadingFileURL に保存する。前の読み取り結果は上書きされる。
     /// capturedAt は画面を受け取った時刻、captureCount は読み取りを始めた時の取り込みの回、
+    /// readingHistoryDeletionCount は読み取りを始めた時に利用者が履歴を全部消していた回数 (読み取りの途中で消された時は、時点を残さない)、
     /// readingSelection は読み取りを始めた時に選ばれていた、翻訳を作る方法と返信案を作るモデル、
     /// chatReadingMethod は読み取りを始めた時に選ばれていた読み取りの方法。
     /// 各段 (文字の読み取り・翻訳・返信案の生成・保存) の成功と失敗を診断の記録に残す。
@@ -444,6 +474,7 @@ final class ScreenCaptureController {
         image: CGImage,
         capturedAt: Date,
         captureCount: Int,
+        readingHistoryDeletionCount: Int,
         readingSelection: ChatReadingSelection,
         chatReadingMethod: ChatReadingMethod
     ) async {
@@ -536,16 +567,19 @@ final class ScreenCaptureController {
         guard isCapturing(captureCount: captureCount) else {
             return
         }
-        recordCaptureReadingMoment(
-            captureReading: CaptureReading(
-                capturedAt: capturedAt,
-                chatTitleReadFromScreen: chatTitleReadFromScreen(lines: lines),
-                speakerNames: speakerNames(lines: lines),
-                messages: reading.messages,
-                replySuggestions: reading.replySuggestions,
-                image: image
+        // 読み取りの途中で利用者が履歴を全部消した時は、消す前の画面を時点として残し直さない
+        if readingHistoryDeletionCount == self.readingHistoryDeletionCount {
+            recordCaptureReadingMoment(
+                captureReading: CaptureReading(
+                    capturedAt: capturedAt,
+                    chatTitleReadFromScreen: chatTitleReadFromScreen(lines: lines),
+                    speakerNames: speakerNames(lines: lines),
+                    messages: reading.messages,
+                    replySuggestions: reading.replySuggestions,
+                    image: image
+                )
             )
-        )
+        }
         guard let latestReadingFileURL else {
             recordReading(captureCount: captureCount) {
                 $0.saving.recordFailure(date: now(), failureDescription: "App Group の共有コンテナを使えない")
@@ -765,7 +799,8 @@ final class ScreenCaptureController {
         }
         captureRecording = newCaptureRecording
         captureVideoRecorder = CaptureVideoRecorder(
-            fileURL: captureRecordingFileURL(captureRecordingID: newCaptureRecording.id, directoryURL: readingHistoryDirectoryURL)
+            fileURL: captureRecordingFileURL(captureRecordingID: newCaptureRecording.id, directoryURL: readingHistoryDirectoryURL),
+            maxFileSize: captureVideoMaxFileSize
         )
     }
 
@@ -831,7 +866,7 @@ final class ScreenCaptureController {
                         readAt: captureReading.capturedAt,
                         chatTitleReadFromScreen: nil,
                         speakerNames: [],
-                        // 取り込みでは言語と関係を時点ごとに選ばないため、未選択として残す (スクリーンショットから読む時の既定の手がかりにしない)
+                        // 取り込みでは言語と関係を時点ごとに選ばないため、未選択として残す
                         targetLanguageIdentifier: nil,
                         chatPartnerRelationship: nil,
                         messages: [],
@@ -839,7 +874,8 @@ final class ScreenCaptureController {
                         screenImage: nil,
                         recordingPosition: nil,
                         chatID: nil,
-                        memo: nil
+                        memo: nil,
+                        isReadByScreenCapture: true
                     ),
                 readAt: captureReading.capturedAt,
                 chatTitleReadFromScreen: captureReading.chatTitleReadFromScreen,

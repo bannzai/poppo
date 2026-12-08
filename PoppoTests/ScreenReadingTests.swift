@@ -140,19 +140,21 @@ final class FakeScreenReader {
 }
 
 /// 偽物の取り込みの実体 (source) と、偽物の読む処理 (reader) をつないだ controller を作って返す。clock は時計、
-/// latestReadingFileURL は読み取り結果の場所、diagnosticsFileURL は診断の記録の場所
+/// latestReadingFileURL は読み取り結果の場所、diagnosticsFileURL は診断の記録の場所、readingHistoryDirectoryURL は読み取った時点と動画を残す場所
 private func makeScreenReadingController(
     source: FakeScreenCaptureSource,
     reader: FakeScreenReader,
     clock: TestClock,
     latestReadingFileURL: URL?,
-    diagnosticsFileURL: URL?
+    diagnosticsFileURL: URL?,
+    // nil: 履歴を残す場所を渡さない。ほとんどのテストは読み取り結果と診断の記録だけを確かめ、時点と動画のファイルを作らないため
+    readingHistoryDirectoryURL: URL? = nil
 ) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
-        readingHistoryDirectoryURL: nil,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
         recognizeTextLines: { _ in try reader.recognizeTextLines() },
         translateTexts: { try reader.translate(texts: $0) },
@@ -2468,4 +2470,72 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
     #expect(controller.diagnostics?.reading.translation.failureCount == 1)
     #expect(controller.diagnostics?.reading.chatReadingMethod == .imageInput)
     #expect(controller.diagnostics?.reading.translationMethod == nil)
+}
+
+/// 相手と利用者の発言が交互に並ぶ画面の行。texts の発言を上から順に置く
+private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
+    texts.enumerated().map { index, text in
+        RecognizedTextLine(
+            text: text,
+            boundingBox: index.isMultiple(of: 2)
+                ? CGRect(x: 0.08, y: 0.3 + 0.1 * CGFloat(index), width: 0.5, height: 0.02)
+                : CGRect(x: 0.55, y: 0.3 + 0.1 * CGFloat(index), width: 0.37, height: 0.02)
+        )
+    }
+}
+
+/// 取り込み中に利用者が履歴を全部消すと、消す前に読んで持っておいた画面 (前の時点の発言が少しだけ消えた画面) も、
+/// 書いていた動画も、取り込みを止めた時に残し直さないこと。消した後に読んだ画面は、消した後に書き始めた動画の位置を持つ時点として残ること
+@Test(.timeLimit(.minutes(1))) func deletingAllReadingHistoryWhileCapturingDropsHeldReadingAndVideo() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = alternatingChatLines(texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
+    let deletedCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 1)
+
+    try controller.deleteAllReadingHistory(directoryURL: directoryURL)
+    reader.lines = otherChatLines
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+    clock.now = Date(timeIntervalSinceReferenceDate: 1010)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    #expect(readingMoments.map { $0.messages.map(\.originalText) } == [["See you tomorrow"]])
+    let captureRecordings = loadCaptureRecordings(directoryURL: directoryURL, now: clock.now)
+    #expect(!captureRecordings.map(\.id).contains(deletedCaptureRecording.id))
+    #expect(readingMoments.first?.recordingPosition?.captureRecordingID == captureRecordings.first?.id)
+    #expect(!FileManager.default.fileExists(atPath: captureRecordingFileURL(captureRecordingID: deletedCaptureRecording.id, directoryURL: directoryURL).path))
+    #expect(FileManager.default.fileExists(atPath: captureRecordingFileURL(captureRecordingID: try #require(captureRecordings.first).id, directoryURL: directoryURL).path))
+}
+
+/// 画面の読み取りの途中で利用者が履歴を全部消した時は、その画面 (消す前に受け取った画面) を時点として残さないこと
+@Test func deletingAllReadingHistoryWhileReadingDoesNotKeepThatReading() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.onTranslate = { try? controller.deleteAllReadingHistory(directoryURL: directoryURL) }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.translationCallCount >= 1)
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).isEmpty)
 }

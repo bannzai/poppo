@@ -64,7 +64,8 @@ private nonisolated func debugReadingMomentSamples(now: Date) -> [(readingMoment
                     screenImage: sample.sampleChat.map { _ in .appContainerFile },
                     recordingPosition: nil,
                     chatID: nil,
-                    memo: sample.memo
+                    memo: sample.memo,
+                    isReadByScreenCapture: false
                 ),
                 sampleChat: sample.sampleChat
             )

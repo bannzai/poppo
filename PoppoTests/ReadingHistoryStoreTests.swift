@@ -29,7 +29,8 @@ private func readingMoment(
         screenImage: nil,
         recordingPosition: nil,
         chatID: chatID,
-        memo: memo
+        memo: memo,
+        isReadByScreenCapture: false
     )
 }
 
@@ -76,7 +77,8 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
                 screenImage: nil,
                 recordingPosition: nil,
                 chatID: nil,
-                memo: nil
+                memo: nil,
+                isReadByScreenCapture: false
             )
         ]
     )
@@ -204,7 +206,8 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
                 screenImage: .appContainerFile,
                 recordingPosition: recordingPosition,
                 chatID: previous.chatID,
-                memo: "金曜までに返事する"
+                memo: "金曜までに返事する",
+                isReadByScreenCapture: false
             )
     )
 }
@@ -391,6 +394,39 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
     #expect(captureReadingMomentAction(previousReadingMoment: previous, chatTitleReadFromScreen: nil, messages: messages) == .replace)
 }
 
+/// 前の時点の名前を読めず、新しい画面の名前を読めた時は、名前では分けずに発言で決めること (同じ発言なら置き換え、すべて消えたら足す)
+@Test func captureReadingMomentActionUsesMessagesWhenPreviousTitleIsMissing() {
+    let previous = readingMoment(chatTitle: nil, texts: ["A", "B"], readAt: testReadAt)
+
+    #expect(captureReadingMomentAction(previousReadingMoment: previous, chatTitleReadFromScreen: "# random", messages: previous.messages) == .replace)
+    #expect(
+        captureReadingMomentAction(
+            previousReadingMoment: previous,
+            chatTitleReadFromScreen: "# random",
+            messages: [TranslatedMessage(originalText: "C", translatedText: "")]
+        ) == .add
+    )
+}
+
+/// 読んだ名前のチャットが一覧にあればその id を返して一覧を変えず (記号と大文字小文字の違いは同じ名前とみなす)、無ければ新しいチャットを末尾に足すこと。
+/// 名前を読めなかった時と、記号だけで比べる文字が残らない名前の時は、チャットを決めないこと
+@Test func chatIDAddingChatIfNeededFindsOrAddsChatByComparableTitle() {
+    let existingChat = Chat(id: UUID(), title: "デザインの相談", titleReadFromScreen: "# design-review", sectionID: nil)
+    let newChatID = UUID()
+
+    let sameChat = chatIDAddingChatIfNeeded(chatTitleReadFromScreen: "#Design Review", chats: [existingChat], newChatID: newChatID)
+    #expect(sameChat.chatID == existingChat.id)
+    #expect(sameChat.chats == [existingChat])
+    let newChat = chatIDAddingChatIfNeeded(chatTitleReadFromScreen: "# random", chats: [existingChat], newChatID: newChatID)
+    #expect(newChat.chatID == newChatID)
+    #expect(newChat.chats == [existingChat, Chat(id: newChatID, title: "# random", titleReadFromScreen: "# random", sectionID: nil)])
+    for chatTitleReadFromScreen in [nil, "###", " "] {
+        let noChat = chatIDAddingChatIfNeeded(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: [existingChat], newChatID: newChatID)
+        #expect(noChat.chatID == nil)
+        #expect(noChat.chats == [existingChat])
+    }
+}
+
 /// 取り込み中に読んだ画面の扱い: 前の時点の発言がすべて残る時 (新しい発言が下に増えた・同じ画面) は置き換え、
 /// 前の時点の発言の半分以上が消えた時は足し、半分より少なく消えた時は持つこと (半分ちょうどが境目)
 @Test func captureReadingMomentActionDependsOnHowManyPreviousMessagesAreLost() {
@@ -493,7 +529,7 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
 /// 前に書いた画面より前の秒数の画面は書かないこと。書いた動画の大きさを、残す量の見積もりのためにテストの出力に出す
 @Test(.timeLimit(.minutes(1))) func captureVideoRecorderWritesPlayableMovie() async throws {
     let fileURL = captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL())
-    let recorder = CaptureVideoRecorder(fileURL: fileURL)
+    let recorder = CaptureVideoRecorder(fileURL: fileURL, maxFileSize: captureVideoMaxFileSize)
 
     for index in 0..<5 {
         recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index) / 5), secondsFromStart: Double(index) * 2)
@@ -510,10 +546,78 @@ private func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CG
     print("captureVideoFileSize: \(try #require(try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int)) bytes (10 seconds)")
 }
 
+/// 書いた動画のファイルが大きさの上限に達したら、それ以降の画面を書かずに大きさの上限で止まったと知らせること。
+/// 閉じた後も、止まった理由は上限のまま残ること
+@Test(.timeLimit(.minutes(1))) func captureVideoRecorderStopsAtMaxFileSize() async throws {
+    // 1 バイト: 書き始めたファイルは必ずこの大きさを超えるため、最初の画面を書いた時点で上限に達する
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: 1
+    )
+
+    // 20 秒分: 動画は 10 秒ごとにファイルへ書き出される (CaptureVideoRecorder の movieFragmentInterval) ため、書き出しを 1 回以上はさむ
+    for index in 0..<10 {
+        recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index) / 10), secondsFromStart: Double(index) * 2)
+        if recorder.stopReason != nil {
+            break
+        }
+    }
+    let stopReasonBeforeFinish = recorder.stopReason
+    await recorder.finish(secondsFromStart: 20)
+
+    #expect(stopReasonBeforeFinish == .reachedMaxFileSize)
+    #expect(recorder.stopReason == .reachedMaxFileSize)
+}
+
+/// 書いている途中でやめると、書いた所までのファイルが消え、その後に画面を渡してもファイルを作り直さないこと
+@Test(.timeLimit(.minutes(1))) func captureVideoRecorderCancelRemovesFileAndStopsWriting() async throws {
+    let fileURL = captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL())
+    let recorder = CaptureVideoRecorder(fileURL: fileURL, maxFileSize: captureVideoMaxFileSize)
+    recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: 0.2), secondsFromStart: 0)
+    #expect(FileManager.default.fileExists(atPath: fileURL.path))
+
+    recorder.cancel()
+    recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: 0.4), secondsFromStart: 2)
+    await recorder.finish(secondsFromStart: 4)
+
+    #expect(recorder.stopReason == .cancelled)
+    #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+}
+
+/// 入力したメモは前後の空白と改行を除いて残し、何も残らない時はメモを外すこと。間の空白と改行は残すこと
+@Test func savedMemoTrimsWhitespaceAndRemovesEmptyMemo() {
+    #expect(savedMemo(enteredMemo: "  金曜までに返事する \n") == "金曜までに返事する")
+    #expect(savedMemo(enteredMemo: "1 行目\n2 行目") == "1 行目\n2 行目")
+    #expect(savedMemo(enteredMemo: " \n\t") == nil)
+    #expect(savedMemo(enteredMemo: "") == nil)
+}
+
+/// 履歴を変える操作は、場所があり操作がエラーを投げない時だけできたと返すこと。場所が無い時は操作を呼ばないこと
+@Test func changeReadingHistoryReportsWhetherOperationSucceeded() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    var operatedDirectoryURLs: [URL] = []
+
+    #expect(changeReadingHistory(directoryURL: directoryURL) { operatedDirectoryURLs.append($0) })
+    #expect(!changeReadingHistory(directoryURL: directoryURL) { _ in throw CocoaError(.fileWriteUnknown) })
+    #expect(!changeReadingHistory(directoryURL: nil) { operatedDirectoryURLs.append($0) })
+    #expect(operatedDirectoryURLs == [directoryURL])
+}
+
+/// 最初の画面の秒数が負の時 (端末の時計が取り込みを始めた時刻より戻った時) は書かず、ファイルを作らないこと
+@Test func captureVideoRecorderDoesNotWriteNegativeSecondsFirstImage() async throws {
+    let fileURL = captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL())
+    let recorder = CaptureVideoRecorder(fileURL: fileURL, maxFileSize: captureVideoMaxFileSize)
+
+    recorder.append(image: try makeSolidImage(width: 1206, height: 2622, gray: 0.2), secondsFromStart: -1)
+    await recorder.finish(secondsFromStart: 10)
+
+    #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+}
+
 /// 一度も画面を書かずに閉じた時は、動画のファイルを作らないこと
 @Test func captureVideoRecorderWithoutImagesDoesNotCreateFile() async throws {
     let fileURL = captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: try makeReadingHistoryDirectoryURL())
-    await CaptureVideoRecorder(fileURL: fileURL).finish(secondsFromStart: 10)
+    await CaptureVideoRecorder(fileURL: fileURL, maxFileSize: captureVideoMaxFileSize).finish(secondsFromStart: 10)
 
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
 }

@@ -81,7 +81,8 @@ private func pastReadingMoment(
         screenImage: nil,
         recordingPosition: nil,
         chatID: nil,
-        memo: nil
+        memo: nil,
+        isReadByScreenCapture: false
     )
 }
 
@@ -409,6 +410,71 @@ private func pastReadingMoment(
 
     #expect(choice.targetLanguageIdentifier == nil)
     #expect(choice.chatPartnerRelationship == nil)
+}
+
+/// 同じチャットを取り込みで読んだ時点 (言語と関係を選ばずに残す) が、スクリーンショットで読んだ時点より新しくても、
+/// スクリーンショットで選んだ言語と関係を既定にすること。動画を残せなかった取り込みの時点 (動画の位置が無い) も既定にしないこと
+@Test func addChoiceIgnoresNewerCaptureReadingOfSameChat() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    _ = try addScreenshotReadingMoment(
+        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
+        targetLanguageIdentifier: "en-Latn-US",
+        chatPartnerRelationship: .coworker,
+        usesMostSimilarReadingMoment: true,
+        screenImage: nil,
+        screenImageFileImage: nil,
+        id: UUID(),
+        now: testReadAt,
+        directoryURL: directoryURL
+    )
+    for recordingPosition in [RecordingPosition(captureRecordingID: UUID(), secondsFromStart: 1), nil] {
+        _ = try upsertReadingMoment(
+            readingMoment: ReadingMoment(
+                id: UUID(),
+                readAt: testReadAt.addingTimeInterval(30),
+                chatTitleReadFromScreen: "# design-review",
+                speakerNames: [],
+                targetLanguageIdentifier: nil,
+                chatPartnerRelationship: nil,
+                messages: [TranslatedMessage(originalText: "Hi", translatedText: "訳")],
+                replySuggestions: [],
+                screenImage: nil,
+                recordingPosition: recordingPosition,
+                chatID: nil,
+                memo: nil,
+                isReadByScreenCapture: true
+            ),
+            screenImageFileImage: nil,
+            now: testReadAt.addingTimeInterval(30),
+            directoryURL: directoryURL
+        )
+    }
+
+    let choice = try addScreenshotReadingMoment(
+        lines: chatScreenLines(chatTitle: "# design-review", speakers: []),
+        targetLanguageIdentifier: "fr-Latn-FR",
+        chatPartnerRelationship: .stranger,
+        usesMostSimilarReadingMoment: true,
+        screenImage: nil,
+        screenImageFileImage: nil,
+        id: UUID(),
+        now: testReadAt.addingTimeInterval(60),
+        directoryURL: directoryURL
+    )
+
+    #expect(choice.targetLanguageIdentifier == "en-Latn-US")
+    #expect(choice.chatPartnerRelationship == .coworker)
+    #expect(!choice.isReadByScreenCapture)
+}
+
+/// 取り込みで時点を残すより前の記録 (取り込みで読んだかのキーが無い) は、スクリーンショットから読んだ時点として読むこと
+@Test func readingMomentWithoutCaptureKeyIsReadAsScreenshotReading() throws {
+    #expect(
+        try JSONDecoder().decode(
+            [ReadingMoment].self,
+            from: Data(#"[{"id":"00000000-0000-0000-0000-0000000000AB","readAt":800000000,"speakerNames":[]}]"#.utf8)
+        ).map(\.isReadByScreenCapture) == [false]
+    )
 }
 
 /// 利用者が既に選び直していた時 (usesMostSimilarReadingMoment が false) は、似ている記録があっても今の選択を既定にして記録すること

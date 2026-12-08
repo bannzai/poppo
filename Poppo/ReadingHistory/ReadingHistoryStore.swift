@@ -115,16 +115,7 @@ nonisolated func loadReadingHistoryFile<Value: Decodable>(type: Value.Type, file
 /// value を JSON にして fileURL に保存し、そのファイルを端末のバックアップから外す。前の中身は上書きされる。
 /// 書き込めない時はエラーを投げる。バックアップから外せない時は、書いたファイルを消してからエラーを投げる
 nonisolated func saveReadingHistoryFile<Value: Encodable>(value: Value, fileURL: URL) throws {
-    // atomic: 書いている途中で本体アプリが終了しても、前の記録を壊さないため
-    try JSONEncoder().encode(value).write(to: fileURL, options: .atomic)
-    do {
-        // atomic の書き込みはファイルを置き換えるため、書くたびに付け直す
-        try (fileURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
-    } catch {
-        // 消す: バックアップに入りうるファイルを残さないため
-        try? FileManager.default.removeItem(at: fileURL)
-        throw error
-    }
+    try saveReadingHistoryData(data: JSONEncoder().encode(value), fileURL: fileURL)
 }
 
 /// directoryURL の読み取った時点のうち、残す期間の中のもの (isRetainedInReadingHistory) を新しい順に返す。
@@ -213,7 +204,7 @@ nonisolated func updateReadingMoment(
 
 /// readingMoment の発言と返信案を messages・replySuggestions に、画面の画像を screenImage に、動画の中の位置を recordingPosition に、
 /// 読んだ時刻を readAt に、画面から読んだ名前を chatTitleReadFromScreen・speakerNames に置き換えた時点を返す。
-/// id・言語と関係・チャット・メモは readingMoment のまま (利用者が付けたメモを、同じ時点を新しい画面で置き換えた時に消さないため)
+/// id・言語と関係・チャット・メモ・取り込みで読んだかは readingMoment のまま (利用者が付けたメモを、同じ時点を新しい画面で置き換えた時に消さないため)
 nonisolated func readingMomentReplacingReading(
     readingMoment: ReadingMoment,
     readAt: Date,
@@ -236,7 +227,8 @@ nonisolated func readingMomentReplacingReading(
         screenImage: screenImage,
         recordingPosition: recordingPosition,
         chatID: readingMoment.chatID,
-        memo: readingMoment.memo
+        memo: readingMoment.memo,
+        isReadByScreenCapture: readingMoment.isReadByScreenCapture
     )
 }
 
@@ -257,10 +249,13 @@ nonisolated func writeScreenImageFile(image: CGImage, fileURL: URL) throws {
 
 /// data を fileURL に書き、端末のバックアップから外す。書けない時と外せない時はエラーを投げる (外せない時は書いたファイルを消す)
 nonisolated func saveReadingHistoryData(data: Data, fileURL: URL) throws {
+    // atomic: 書いている途中で本体アプリが終了しても、前の記録を壊さないため
     try data.write(to: fileURL, options: .atomic)
     do {
+        // atomic の書き込みはファイルを置き換えるため、書くたびに付け直す
         try (fileURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
     } catch {
+        // 消す: バックアップに入りうるファイルを残さないため
         try? FileManager.default.removeItem(at: fileURL)
         throw error
     }
@@ -317,6 +312,20 @@ nonisolated func deleteAllReadingHistory(directoryURL: URL) throws {
         try FileManager.default.removeItem(at: fileURL)
     }
     _ = try prepareReadingHistoryDirectory(directoryURL: directoryURL)
+}
+
+/// directoryURL の履歴に operation を行い、できたかを返す。directoryURL が nil (履歴の場所を作れない) の時と、operation がエラーを投げた時は false。
+/// 一覧と会話の画面が、操作の後に失敗の表示を出すかを決めるのに使う
+func changeReadingHistory(directoryURL: URL?, operation: (URL) throws -> Void) -> Bool {
+    guard let directoryURL else {
+        return false
+    }
+    do {
+        try operation(directoryURL)
+        return true
+    } catch {
+        return false
+    }
 }
 
 /// directoryURL のチャット (chatID) の、一覧と会話の画面に出す名前を title に書き換える。前後の空白を除いて空になる時と、チャットが無い時は何もしない。

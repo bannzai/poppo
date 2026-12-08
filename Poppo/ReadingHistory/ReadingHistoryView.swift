@@ -7,6 +7,8 @@ import SwiftUI
 struct ReadingHistoryView: View {
     /// 本体アプリが前面にいるか。前面に戻った時に、期間を過ぎた記録を消して読み直すために見る
     @Environment(\.scenePhase) private var scenePhase
+    /// 取り込みの controller。全部消す時に、取り込み中に覚えている時点と動画も捨てさせる
+    @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 履歴を置くディレクトリの場所。作れない時は nil で、空の一覧を出す
     @State private var directoryURL = readingHistoryDirectoryURL()
     /// 残す期間の中の読み取った時点。新しい順
@@ -160,7 +162,7 @@ struct ReadingHistoryView: View {
     /// 全部消すかを確かめる表示の操作
     private var deleteAllConfirmationActions: some View {
         Button(role: .destructive) {
-            changeReadingHistory { try deleteAllReadingHistory(directoryURL: $0) }
+            changeReadingHistory { try screenCaptureController.deleteAllReadingHistory(directoryURL: $0) }
         } label: {
             // ja: 全部消す
             Text("Delete all")
@@ -296,16 +298,7 @@ struct ReadingHistoryView: View {
 
     /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を一覧の上に出す
     private func changeReadingHistory(operation: (URL) throws -> Void) {
-        guard let directoryURL else {
-            failedToChangeReadingHistory = true
-            return
-        }
-        do {
-            try operation(directoryURL)
-            failedToChangeReadingHistory = false
-        } catch {
-            failedToChangeReadingHistory = true
-        }
+        failedToChangeReadingHistory = !Poppo.changeReadingHistory(directoryURL: directoryURL, operation: operation)
         reloadReadingHistory()
     }
 }

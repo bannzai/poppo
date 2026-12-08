@@ -456,6 +456,7 @@ struct ChatReadingView: View {
     /// この画面の読み取りに使う文字の行を返す。画面を開いて最初の 1 回だけ文字を読み、読み取りを記録して、
     /// 前に読んだ同じ相手のスクリーンショットで選ばれていた言語と関係を既定として選ぶ (この画面で利用者が既に選び直していた時は選ばない)。
     /// 既定を選んで、読み取りのタスクの id (chatReadingTaskID) が変わった時 (.task(id:) がその選択で読み取りを始め直すため) と、読んでいる途中で取りやめられた時は nil を返す。
+    /// 読み取りを記録する前に取りやめられた時は、次に呼ばれた時に文字を読み直して記録する。
     /// 文字を読めなかった時は、画面を失敗の状態にして nil を返す
     private func linesForReading() async -> [RecognizedTextLine]? {
         if let recognizedLines {
@@ -473,12 +474,13 @@ struct ChatReadingView: View {
         guard !Task.isCancelled else {
             return nil
         }
-        recognizedLines = lines
         // 画像を作れない時も、時点は残す (翻訳と返信案は見返せるため)
         let screenImageFileImage = try? await loadScreenImageFileImage?()
+        // 取りやめられた時は行を覚えない。行だけを覚えると、次の読み取りが時点を残さずに読み進め、翻訳と返信案が履歴に残らないため
         guard !Task.isCancelled else {
             return nil
         }
+        recognizedLines = lines
         let reading = recordScreenshotReading(
             lines: lines,
             savedTargetLanguageIdentifier: savedTargetLanguageIdentifier,

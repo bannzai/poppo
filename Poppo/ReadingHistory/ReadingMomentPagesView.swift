@@ -223,11 +223,10 @@ struct ReadingMomentPagesView: View {
 
     /// 時点 (readingMomentID) のメモを memo にして保存する。前後の空白を除いて空になる時は、メモを外す
     private func saveMemo(readingMomentID: UUID, memo: String) {
-        let trimmedMemo = memo.trimmingCharacters(in: .whitespacesAndNewlines)
         changeReadingHistory { directoryURL in
             try updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
                 var updatedReadingMoment = readingMoment
-                updatedReadingMoment.memo = trimmedMemo.isEmpty ? nil : trimmedMemo
+                updatedReadingMoment.memo = savedMemo(enteredMemo: memo)
                 return updatedReadingMoment
             }
         }
@@ -235,16 +234,7 @@ struct ReadingMomentPagesView: View {
 
     /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を画面の下に出す
     private func changeReadingHistory(operation: (URL) throws -> Void) {
-        guard let directoryURL else {
-            failedToChangeReadingHistory = true
-            return
-        }
-        do {
-            try operation(directoryURL)
-            failedToChangeReadingHistory = false
-        } catch {
-            failedToChangeReadingHistory = true
-        }
+        failedToChangeReadingHistory = !Poppo.changeReadingHistory(directoryURL: directoryURL, operation: operation)
         reloadReadingMoments()
     }
 }

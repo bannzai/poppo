@@ -9,6 +9,8 @@ import CoreVideo
 final class CaptureVideoRecorder {
     /// 動画のファイルの場所
     let fileURL: URL
+    /// 動画のファイルの大きさの上限 (バイト)。書いた後のファイルがこの大きさに達したら、それ以降の画面を書かない
+    let maxFileSize: Int
     /// 書けなくなった理由。書けている間は nil
     private(set) var stopReason: CaptureVideoRecorderStopReason?
     /// 書いているもの。最初の画面を受け取るまで (画面の大きさが決まるまで) は nil
@@ -20,9 +22,10 @@ final class CaptureVideoRecorder {
     /// 動画の縦横 (画素)。最初の画面を受け取った時に決める (それまでは 0)
     private var writerSize = (width: 0, height: 0)
 
-    /// fileURL に動画を書く。ファイルは最初の画面を受け取った時に作る (前のファイルがあれば消す)
-    init(fileURL: URL) {
+    /// fileURL に、maxFileSize バイトまで動画を書く。ファイルは最初の画面を受け取った時に作る (前のファイルがあれば消す)
+    init(fileURL: URL, maxFileSize: Int) {
         self.fileURL = fileURL
+        self.maxFileSize = maxFileSize
     }
 
     /// image を、動画の先頭から secondsFromStart 秒の画面として書く。
@@ -65,7 +68,7 @@ final class CaptureVideoRecorder {
             return
         }
         lastSecondsFromStart = secondsFromStart
-        if let fileSize = try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int, fileSize >= captureVideoMaxFileSize {
+        if let fileSize = try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int, fileSize >= maxFileSize {
             stopReason = .reachedMaxFileSize
         }
     }
@@ -87,6 +90,16 @@ final class CaptureVideoRecorder {
         if stopReason == nil {
             stopReason = .finished
         }
+    }
+
+    /// 動画を書くのをやめ、書いた所までのファイルを消す (利用者が履歴を全部消した時)。この後は書かない
+    func cancel() {
+        // SDK の AVAssetWriter.h: 「If an output file was created by the receiver during the writing process, -cancelWriting will delete the file.」
+        // 「this method will block until writing is canceled」のため、戻った後にファイルが書き足されることはない
+        writer?.cancelWriting()
+        writer = nil
+        pixelBufferReceiver = nil
+        stopReason = .cancelled
     }
 
     /// 最初の画面 (firstImage) の縦横の比で、動画を書き始める。書き始められない時はエラーを投げる
@@ -131,10 +144,12 @@ final class CaptureVideoRecorder {
 enum CaptureVideoRecorderStopReason: Equatable {
     /// 取り込みが終わって、動画を閉じた
     case finished
-    /// 動画のファイルが大きさの上限 (captureVideoMaxFileSize) に達した
+    /// 動画のファイルが大きさの上限 (maxFileSize) に達した
     case reachedMaxFileSize
     /// 書けなかった。値はエラーの種類と説明
     case failed(String)
+    /// 利用者が履歴を全部消したため、書くのをやめてファイルを消した
+    case cancelled
 }
 
 /// 動画の時刻の刻み (1 秒をいくつに分けるか)。600: 画面を受け取った時刻 (秒の小数) を 1/600 秒まで残せば、
@@ -143,7 +158,7 @@ private nonisolated let captureVideoTimescale: CMTimeScale = 600
 
 /// 動画の 1 秒あたりの平均の大きさ (ビット)。250_000: 長い取り込みでも端末の容量を使いすぎないよう、1 時間あたりの上限を 113MB ほどに抑える値。
 /// 画面は多くても 2 秒に 1 枚で、画面が変わらない間は届かないため、実際の大きさはこれより小さい見込み
-/// (見本の録画で測った大きさは CaptureVideoRecordingTests が CI のログに出す)
+/// (見本の録画で測った大きさは captureVideoRecorderWritesPlayableMovie のテストが CI のログに出す)
 private nonisolated let captureVideoAverageBitRate = 250_000
 
 /// 取り込み 1 回の動画の大きさの上限 (バイト)。200MB: 平均の大きさ (captureVideoAverageBitRate) で 3 時間半ほど続けた取り込みに当たる。

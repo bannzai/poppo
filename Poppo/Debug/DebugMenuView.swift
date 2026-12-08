@@ -436,7 +436,7 @@ struct DebugMenuView: View {
                 }
                 .accessibilityIdentifier("debug_add_reading_history_samples")
                 Button(role: .destructive) {
-                    changeReadingHistory { try deleteAllReadingHistory(directoryURL: $0) }
+                    changeReadingHistory { try screenCaptureController.deleteAllReadingHistory(directoryURL: $0) }
                 } label: {
                     Text(verbatim: "読み取った時点の履歴をすべて消す")
                 }
@@ -546,6 +546,22 @@ struct DebugMenuView: View {
                     Text(verbatim: "iCloud から取る縮小画像の見本を開く")
                 }
                 .accessibilityIdentifier("debug_open_download_thumbnails")
+                if let sampleScreenshot = debugSampleScreenshots().first {
+                    NavigationLink {
+                        // 写真ライブラリのスクリーンショットから読んだ時点 (元の画像を指すだけで写しを置かない) を、会話の画面で開けるかを simulator で確かめるため、
+                        // 見本の 1 枚を「スクリーンショットから読む」と同じ画像の置き場所で読む。翻訳は simulator で動かないため、翻訳と返信案は見本の読み取り結果を返す
+                        ChatReadingView(
+                            screenshot: sampleScreenshot,
+                            recognizeTextLines: { try await recognizeTextLines(screenshot: sampleScreenshot) },
+                            readChatContent: { _ in debugSampleChatReadingContent() },
+                            screenImage: .photoLibraryAsset(localIdentifier: sampleScreenshot.localIdentifier),
+                            loadScreenImageFileImage: nil
+                        )
+                    } label: {
+                        Text(verbatim: "見本のスクリーンショット (最も新しい 1 枚) を見本の読み取り結果で読む")
+                    }
+                    .accessibilityIdentifier("debug_read_sample_screenshot")
+                }
                 if let sampleScreenshotError {
                     Text(verbatim: sampleScreenshotError)
                         .foregroundStyle(.red)

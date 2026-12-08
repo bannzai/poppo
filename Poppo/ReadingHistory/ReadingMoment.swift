@@ -29,6 +29,9 @@ nonisolated struct ReadingMoment: Codable, Equatable, Identifiable, Sendable {
     var chatID: UUID?
     /// 利用者がこの時点に付けたメモ。付けていない時は nil
     var memo: String?
+    /// 取り込みで読んだ時点か。スクリーンショット・動画の場面から読んだ時点は false。
+    /// 取り込みの時点は言語と関係を選ばずに残すため、スクリーンショットから読む時の既定の手がかりにしない (addScreenshotReadingMoment)
+    let isReadByScreenCapture: Bool
 }
 
 nonisolated extension ReadingMoment {
@@ -48,7 +51,15 @@ nonisolated extension ReadingMoment {
         recordingPosition = try container.decodeIfPresent(RecordingPosition.self, forKey: .recordingPosition)
         chatID = try container.decodeIfPresent(UUID.self, forKey: .chatID)
         memo = try container.decodeIfPresent(String.self, forKey: .memo)
+        // 取り込みで時点を残すより前の記録 (ScreenshotReadingChoice) はこのキーを持たず、どれもスクリーンショットから読んだもののため
+        isReadByScreenCapture = try container.decodeIfPresent(Bool.self, forKey: .isReadByScreenCapture) ?? false
     }
+}
+
+/// 利用者が入力したメモ (enteredMemo) を、時点に残すメモにして返す。前後の空白と改行を除き、何も残らない時は nil (メモを外す)
+nonisolated func savedMemo(enteredMemo: String) -> String? {
+    let trimmedMemo = enteredMemo.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmedMemo.isEmpty ? nil : trimmedMemo
 }
 
 /// 読み取った時の画面の画像の置き場所
@@ -243,7 +254,8 @@ nonisolated func addScreenshotReadingMoment(
         ? mostSimilarReadingMoment(
             chatTitleReadFromScreen: chatTitle,
             speakerNames: names,
-            pastReadingMoments: loadReadingMoments(directoryURL: directoryURL, now: now)
+            // 取り込みの時点は言語と関係を選ばずに残すため、既定の手がかりにしない
+            pastReadingMoments: loadReadingMoments(directoryURL: directoryURL, now: now).filter { !$0.isReadByScreenCapture }
         )
         : nil)
         .map { ($0.targetLanguageIdentifier, $0.chatPartnerRelationship) } ?? (targetLanguageIdentifier, chatPartnerRelationship)
@@ -260,7 +272,8 @@ nonisolated func addScreenshotReadingMoment(
             screenImage: screenImage,
             recordingPosition: nil,
             chatID: nil,
-            memo: nil
+            memo: nil,
+            isReadByScreenCapture: false
         ),
         screenImageFileImage: screenImageFileImage,
         now: now,
