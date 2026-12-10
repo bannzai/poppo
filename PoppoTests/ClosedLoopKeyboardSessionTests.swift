@@ -38,6 +38,7 @@ nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible 
     /// 合図の届き方
     let signalMode: ClosedLoopSignalMode
 
+    /// テストの結果に出す、この組の名前 (場面・画面の形・外観・合図の届き方)
     var testDescription: String {
         "\(kind.rawValue)-\(layout)-\(isDarkMode ? "dark" : "light")-\(signalMode)"
     }
@@ -331,6 +332,8 @@ private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [Close
             // 同じ文の発言が画面に 2 つある場面は作っていないため、どの発言も読み取り結果に 1 回までしか出ない
             return latestReading.messages.flatMap { lineViolations(originalText: $0.originalText, seconds: step.seconds, place: "\(step.seconds) 秒の読み取り結果") }
                 + Set(step.screen.messages.map(\.text)).filter { messageText in
+                    // 10 文字に 1 文字 (最低 1 文字) までの違いを、同じ発言として数える。行を探す時の幅 (isContained の 5 文字に 1 文字) より狭くする:
+                    // 発言の全体で比べるため文字数が多く、広い幅だと、書き出しが同じ別の発言を同じ発言と数えるため
                     originalTexts.filter {
                         minimumEditDistanceToSubstring(pattern: normalizedForComparison(text: messageText), text: $0) <= max(1, messageText.count / 10)
                     }.count > 1
@@ -400,7 +403,7 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     #expect((result.latestReadings.dropFirst(2).first??.messages.count ?? 0) > 0)
     // 最後の画面の最後の発言が、最後の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
     // キーボードを引っ込めなくても読めている (合図で止めている間も、印が映った画面は読む)。
-    // 始めの 12 文字で比べる: 吹き出しの画面は、長い発言を途中で切って出すため
+    // 始めの 12 文字で比べる: 吹き出しの画面は、長い発言を途中で切って出すため。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
     let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps.last?.screen.messages.last?.text)).prefix(12))
     let lastReadingOriginalTexts = normalizedForComparison(text: (result.latestReadings.last??.messages.map(\.originalText) ?? []).joined(separator: "\n"))
     #expect(

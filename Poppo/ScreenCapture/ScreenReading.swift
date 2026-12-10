@@ -142,6 +142,8 @@ nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLi
 /// line が、入力欄の一番上の行 (draftTopLine) から上へ、行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
 private nonisolated func continuesDraft(line: RecognizedTextLine, draftTopLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
     var topLine = draftTopLine
+    // 行の高さの半分までの重なり: Vision が返す行の枠は、文字の上下の余白ぶん、上下の行の枠と少し重なることがある。
+    // 半分より深く重なる行は、上の行ではなく、同じ高さに並んだ別の文字として扱う
     for candidate in lines.sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) where candidate.boundingBox.maxY <= topLine.boundingBox.minY + topLine.boundingBox.height / 2 {
         // 行の高さの 0.6 倍より狭い間: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は行の高さより広い。
         // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、

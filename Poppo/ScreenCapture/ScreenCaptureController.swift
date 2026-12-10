@@ -368,7 +368,8 @@ final class ScreenCaptureController {
         return (try? makeImage()).flatMap { poppoKeyboardTopEdge(image: $0) } != nil
     }
 
-    /// キーボードが出ているとみなして、取り込んだ画面を読まずにいる残りの秒数を返す。読んでよい時は 0 以下。
+    /// キーボードが出ているとみなして、キーボードの印が映っていない画面を読まずにいる残りの秒数を返す。どの画面も読んでよい時は 0 以下
+    /// (この値が正の間も、印が映っている画面は読む: showsKeyboardMarker)。
     /// 録画を取り込みの代わりに流す処理が、録画の終わりでキーボードが出ているかを同じ判定で知るために、このファイルの外からも呼べる
     func secondsUntilKeyboardPauseEnds() -> TimeInterval {
         lastKeyboardShownSignalAt.map { $0.addingTimeInterval(keyboardShownSignalTimeout).timeIntervalSince(now()) } ?? 0

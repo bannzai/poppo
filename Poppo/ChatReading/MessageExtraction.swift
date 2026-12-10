@@ -31,11 +31,8 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let linesAboveKeyboard = linesAboveKeyboard(lines: allLines)
     // キーボードが出ていない画面でも、書きかけの文で入力欄が 2 行以上に伸びていると、伸びたぶんの行が入力欄の段 (chatAreaBottomEdge より下) より上に出る。
     // 入力欄の段の行から上へ、行の間を詰めて続く行を除く (キーボードが出ている時は、linesAboveKeyboard(lines:) と linesAboveKeyboardTopEdge が同じことをする)
-    let lines =
-        linesNotContinuingDraft(
-            lines: linesAboveKeyboard.filter { $0.boundingBox.minY < chatAreaBottomEdge },
-            inputBarLines: linesAboveKeyboard.filter { $0.boundingBox.minY >= chatAreaBottomEdge }
-        ) + linesAboveKeyboard.filter { $0.boundingBox.minY >= chatAreaBottomEdge }
+    let inputBarAreaLines = linesAboveKeyboard.filter { $0.boundingBox.minY >= chatAreaBottomEdge }
+    let lines = linesNotContinuingDraft(lines: linesAboveKeyboard.filter { $0.boundingBox.minY < chatAreaBottomEdge }, inputBarLines: inputBarAreaLines) + inputBarAreaLines
     guard !showsIconGrid(lines: lines.filter { isInsideChatArea(line: $0) }), !showsConversationList(lines: lines.filter { isInsideChatArea(line: $0) })
     else {
         return []

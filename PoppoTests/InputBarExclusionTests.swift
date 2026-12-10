@@ -57,6 +57,17 @@ private let inputBarTestDraftLines = [
             inputBarTopEdge: 0.44
         ).map(\.text) == ["11:02"]
     )
+    // 入力欄の文の左の外にある行 (足すボタンの名前など)
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: "Add", minX: 0.02, minY: 0.419, width: 0.1),
+                inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.45, width: 0.4),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.44
+        ).map(\.text) == ["Add"]
+    )
 }
 
 /// 入力欄の高さの中に行が無い時 (何も打っていない入力欄の薄い文字が読めなかった時) は、上の行を除かないこと
@@ -150,4 +161,47 @@ private let inputBarTestKeyRowLines = [
     #expect(keyboardReadingAgeText(capturedAt: now.addingTimeInterval(-120), now: now, locale: Locale(identifier: "ja_JP")) == "2 分前")
     #expect(keyboardReadingAgeText(capturedAt: now, now: now, locale: Locale(identifier: "en_US")) == "now")
     #expect(keyboardReadingAgeText(capturedAt: now.addingTimeInterval(120), now: now, locale: Locale(identifier: "en_US")) == "now")
+}
+
+/// キーの段として読めた 2 つの段 (3 段目と、その下の段ではなく「z x c…」と「a s d…」) の上に、1 文字の語だけの段が 2 段続く時は、2 段ともキーの段として数えること。
+/// 3 段続いても、数えるのは 2 段までであること (3 段目の 1 文字の語の段は、発言の行として残る)
+@Test func extractMessagesCountsUpToTwoSingleLetterRowsAboveKeyRows() {
+    /// 1 文字の語だけの段を、上端の位置 (minY) に置いた行
+    func singleLetterRow(minY: Double) -> [RecognizedTextLine] {
+        [inputBarTestLine(text: "t", minX: 0.44, minY: minY, width: 0.02), inputBarTestLine(text: "9", minX: 0.04, minY: minY, width: 0.02)]
+    }
+    let keyRows = [
+        inputBarTestLine(text: "a s d f g h j k l", minX: 0.05, minY: 0.8125, width: 0.9),
+        inputBarTestLine(text: "z x c v b n m", minX: 0.15, minY: 0.875, width: 0.7),
+    ]
+    // 入力欄の文は、2 段たどった先 (0.6875) から段の間隔の 1.8 倍上。1 段しかたどらないと、除く範囲の外になる
+    #expect(
+        extractMessages(
+            lines: inputBarTestChatLines + [inputBarTestLine(text: "Sounds good to me, let us do that.", minX: 0.15, minY: 0.575, width: 0.62)] + singleLetterRow(minY: 0.6875)
+                + singleLetterRow(minY: 0.75) + keyRows
+        ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
+    )
+    // 3 段続く時: 3 段目 (0.625) はキーの段に数えない。入力欄の文 (0.5125) は 2 段たどった先から 2.8 倍上で、除く範囲の外に残る
+    #expect(
+        extractMessages(
+            lines: inputBarTestChatLines + [inputBarTestLine(text: "Sounds good to me, let us do that.", minX: 0.15, minY: 0.5125, width: 0.62)]
+                + singleLetterRow(minY: 0.625) + singleLetterRow(minY: 0.6875) + singleLetterRow(minY: 0.75) + keyRows
+        ).map(\.text).contains { $0.contains("Sounds good to me, let us do that.") }
+    )
+}
+
+/// 1 段ぶん上にある 1 文字の語の段でも、記号だけの段 (「+」「>」) は、キーの段として数えないこと
+@Test func extractMessagesDoesNotCountSymbolRowAsKeyRow() {
+    #expect(
+        extractMessages(
+            lines: [
+                inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.455, width: 0.45),
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.48, width: 0.6),
+                inputBarTestLine(text: "+", minX: 0.05, minY: 0.63, width: 0.02),
+                inputBarTestLine(text: ">", minX: 0.9, minY: 0.63, width: 0.02),
+                inputBarTestLine(text: "q w e r t y u i o p", minX: 0.02, minY: 0.6925, width: 0.96),
+                inputBarTestLine(text: "a s d f g h j k l", minX: 0.05, minY: 0.755, width: 0.9),
+            ]
+        ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
+    )
 }
