@@ -31,6 +31,16 @@
         }
       }
     },
+    "All text on your screen including other apps is read while capturing\n\nThe video and the screens read stay on this device for 14 days and never leave it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込み中は他のアプリを含む画面全体の文字を読み取ります\n\n動画と読み取った画面はこの端末に14日間残り外へは送りません"
+          }
+        }
+      }
+    },
     "Allow access to all photos in Settings to see new photos and videos" : {
       "localizations" : {
         "ja" : {
@@ -67,16 +77,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "写真へのアクセスを許可すると直近のスクリーンショットがここに並びます"
-          }
-        }
-      }
-    },
-    "Before you start" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "始める前に"
           }
         }
       }
@@ -127,16 +127,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "チャットの名前を読めなかった時点"
-          }
-        }
-      }
-    },
-    "Choose your entire screen on the next system screen" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "次に出るシステムの画面で画面全体を選んでください"
           }
         }
       }
@@ -691,16 +681,6 @@
         }
       }
     },
-    "Read a screenshot" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スクリーンショットから読む"
-          }
-        }
-      }
-    },
     "Read a screenshot or start screen capture and the translations and replies stay here for 14 days" : {
       "localizations" : {
         "ja" : {
@@ -971,16 +951,6 @@
         }
       }
     },
-    "Start screen capture" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画面の取り込みを始める"
-          }
-        }
-      }
-    },
     "Start screen capture in this app\nthen switch to the '%@' keyboard in a chat\nto see translations and replies" : {
       "localizations" : {
         "ja" : {
@@ -1031,32 +1001,12 @@
         }
       }
     },
-    "The capture video and the screens read stay on this device for 14 days and never leave it" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取り込みの動画と読み取った画面はこの端末の中に14日間残り外へは送りません"
-          }
-        }
-      }
-    },
     "The screen image isn't available" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面の画像は見られません"
-          }
-        }
-      }
-    },
-    "The text on your entire screen including other apps is read while screen capture is on" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取り込み中は他のアプリを含む画面全体の文字を読み取ります"
           }
         }
       }
@@ -1167,16 +1117,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "チャットの画面のメニューからこのセクションへ移せます"
-          }
-        }
-      }
-    },
-    "You can stop anytime from this app" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このアプリからいつでも止められます"
           }
         }
       }

@@ -823,7 +823,7 @@ func makeScreenCaptureController(
 }
 
 /// ScreenCaptureKit が無い環境では、本体アプリが使う取り込みの実体で始める操作をすると「エラーで止まった」になり、
-/// 取り込めない理由が診断の記録に残ること (simulator で「同意して始める」を押した時の動き)
+/// 取り込めない理由が診断の記録に残ること (simulator で取り込みの入口か同意のアラートの「同意して始める」を押した時の動き)
 @Test func screenCaptureFailsOnStartWhenScreenCaptureKitIsUnavailable() {
     let controller = ScreenCaptureController(
         makeSource: makeScreenCaptureSource,

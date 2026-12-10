@@ -686,18 +686,12 @@ struct DebugMenuView: View {
                 Text(verbatim: "初回の起動と同じ案内を開く。「スキップ」か「はじめる」で閉じる")
             }
             Section {
-                NavigationLink {
-                    ScreenCaptureConsentView(status: .notStarted, start: {})
+                Button {
+                    forgetScreenCaptureConsent(userDefaults: .standard)
                 } label: {
-                    Text(verbatim: "同意の画面を開く")
+                    Text(verbatim: "取り込みの同意を取り消す")
                 }
-                .accessibilityIdentifier("debug_open_capture_consent")
-                NavigationLink {
-                    ScreenCaptureConsentView(status: .failed, start: {})
-                } label: {
-                    Text(verbatim: "同意の画面を開く (エラーで止まった後)")
-                }
-                .accessibilityIdentifier("debug_open_capture_consent_failed")
+                .accessibilityIdentifier("debug_forget_capture_consent")
                 NavigationLink {
                     Color.clear
                         .safeAreaInset(edge: .bottom) {
@@ -718,6 +712,8 @@ struct DebugMenuView: View {
                 .accessibilityIdentifier("debug_open_capture_capturing_stop_failed")
             } header: {
                 Text(verbatim: "画面の取り込みの画面")
+            } footer: {
+                Text(verbatim: "同意を取り消すと、次に最初の画面の「画面の取り込み」を押した時に、初回と同じ同意のアラートが出る")
             }
             Section {
                 if let diagnostics = screenCaptureController.diagnostics {
