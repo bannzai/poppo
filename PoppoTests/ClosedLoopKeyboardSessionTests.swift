@@ -117,18 +117,27 @@ private func closedLoopDesignTeamScreen(
     )
 }
 
-/// 場面 (kind) の段を、画面の形 (layout) で作って返す。どの場面も、始めの 3 枚 (0〜4 秒) はキーボード無しで読ませてから、6 秒でキーボードを出す
+/// 場面 (kind) の段を、画面の形 (layout) と外観で作って返す。どの場面も、始めの 3 枚 (0〜4 秒) はキーボード無しで読ませてから、6 秒でキーボードを出し始める
 private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChatLayout, isDarkMode: Bool) -> [ClosedLoopStep] {
     let messages = closedLoopDesignTeamMessages
-    let start = closedLoopSteps(fromSeconds: 0, untilSeconds: 4, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false))
+    // 始めの 3 枚 (0〜4 秒) はキーボード無し。6 秒の 1 枚は、キーボードが出てくる動きの途中 (下の端から 4 割だけ見えている) の映像。
+    // 取り込みは 2 秒に 1 枚の映像を読むため、キーボードを出すたびに、動きの途中の映像に当たることがある
+    var slidingKeyboardScreen = closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true)
+    slidingKeyboardScreen.keyboardVisibleFraction = 0.4
+    let start =
+        closedLoopSteps(
+            fromSeconds: 0,
+            untilSeconds: 4,
+            screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false)
+        ) + [ClosedLoopStep(seconds: 6, screen: slidingKeyboardScreen)]
     switch kind {
     case .idleKeyboard:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
     case .replyFlow:
         let sentMessage = ClosedLoopChatMessage(speakerName: closedLoopUserName, timeText: "11:06 AM", text: closedLoopReplies[0].text, isFromUser: true)
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(
                 fromSeconds: 12,
                 untilSeconds: 14,
@@ -146,12 +155,12 @@ private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChat
             )
     case .retranslate:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(fromSeconds: 14, untilSeconds: 18, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false))
             + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
     case .scrollWithKeyboard:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(
                 fromSeconds: 12,
                 untilSeconds: 18,
@@ -166,7 +175,7 @@ private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChat
             + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
     case .switchChat:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(
                 fromSeconds: 14,
                 untilSeconds: 30,

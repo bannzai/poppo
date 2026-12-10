@@ -55,10 +55,7 @@ struct KeyboardPanelView: View {
             onInsertText: onInsertText,
             onRetranslate: onRetranslate
         )
-        // 340: 開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さとして置いた値。
-        // simulator (iPhone 17) で見本の読み取り結果を出して測った: 返信案 3 つ (うち 1 つは 2 行) が約 200pt を使い、
-        // 280 では直前の発言が 30pt ほどしか見えなかった。実機での見え方を確かめて決め直す (documents/DIRECTION.md「決めたこと」)
-        .frame(height: 340)
+        .frame(height: keyboardPanelHeight)
         .poppoThemed()
         // 地は角を丸めた板にして、左右を少し空ける。システムが敷くキーボードの地は上の角が丸く、
         // 四角い地を端まで敷くと角からはみ出して帯に見えた (simulator の画面で確かめた)。
@@ -67,6 +64,12 @@ struct KeyboardPanelView: View {
         .padding(.horizontal, 4)
     }
 }
+
+/// キーボードの板の高さ。
+/// 340: 開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さとして置いた値。
+/// simulator (iPhone 17) で見本の読み取り結果を出して測った: 返信案 3 つ (うち 1 つは 2 行) が約 200pt を使い、
+/// 280 では直前の発言が 30pt ほどしか見えなかった。実機での見え方を確かめて決め直す (documents/DIRECTION.md「決めたこと」)
+let keyboardPanelHeight: CGFloat = 340
 
 /// キーボードの地の上下の端から中身までの余白。
 /// 8: 中身どうしの間隔 (8) と同じにして、限られた高さ (340) を余白で使いすぎない

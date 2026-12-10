@@ -43,6 +43,9 @@ nonisolated struct ClosedLoopScreen: Equatable, Sendable {
     let isKeyboardShown: Bool
     /// 端末が暗い外観 (ダークモード) か
     let isDarkMode: Bool
+    /// キーボードのうち、画面に出ている割合 (0〜1)。1 より小さい時は、出てくる動きの途中で、下の端からその割合だけ見えている
+    // 1: 出きったキーボードが、キーボードを出している段のほとんどのため。出てくる途中の段だけ値を渡す
+    var keyboardVisibleFraction: Double = 1
 }
 
 /// 再現する端末の画面の大きさ (point)。iPhone 17 の画面
@@ -109,40 +112,63 @@ struct ClosedLoopDeviceScreenView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            if screen.isKeyboardShown {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: closedLoopKeyboardTopInset)
-                    KeyboardPanelView(
-                        latestReading: keyboardReading,
-                        now: now,
-                        needsInputModeSwitchKey: false,
-                        onSwitchKeyboard: {},
-                        onInsertText: { _ in },
-                        onRetranslate: {}
-                    )
-                    HStack {
-                        Image(systemName: "globe")
-                        Spacer()
-                        Image(systemName: "mic")
-                    }
-                    .font(.system(size: 24))
-                    .foregroundStyle(Color(white: screen.isDarkMode ? 0.8 : 0.3))
-                    .padding(.horizontal, 36)
-                    .frame(height: closedLoopKeyboardDockHeight)
-                }
-                // システムのキーボードの地に近い灰色
-                .background(screen.isDarkMode ? Color(white: 0.17) : Color(red: 0.82, green: 0.83, blue: 0.86))
+            if screen.isKeyboardShown, screen.keyboardVisibleFraction >= 1 {
+                ClosedLoopKeyboardAreaView(isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
             } else {
                 // ホームへ戻る印の帯
                 Color.clear.frame(height: 34)
             }
         }
+        // 出てくる途中のキーボードは、チャットの画面を動かさずに、下の端から上へ重ねて描く (キーボードが出る動きの途中の映像)
+        .overlay(alignment: .bottom) {
+            if screen.isKeyboardShown, screen.keyboardVisibleFraction < 1 {
+                ClosedLoopKeyboardAreaView(isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
+                    .offset(y: (1 - screen.keyboardVisibleFraction) * (closedLoopKeyboardTopInset + keyboardPanelHeight + closedLoopKeyboardDockHeight))
+            }
+        }
+        .clipped()
         .foregroundStyle(screen.isDarkMode ? Color.white : Color.black)
         .background(screen.isDarkMode ? Color(red: 0.1, green: 0.11, blue: 0.13) : Color.white)
         .frame(width: closedLoopScreenSize.width, height: closedLoopScreenSize.height)
         .environment(\.colorScheme, screen.isDarkMode ? .dark : .light)
         // 端末の言葉は日本語 (キーボードの「何分前」の文が日本語で出る)
         .environment(\.locale, Locale(identifier: "ja_JP"))
+    }
+}
+
+/// キーボードが画面を覆う範囲。システムが置く上の余白・Poppo のキーボードの板・システムが置く下の帯
+private struct ClosedLoopKeyboardAreaView: View {
+    /// 端末が暗い外観か
+    let isDarkMode: Bool
+    /// キーボードに出す読み取り結果。保存されていない時は nil
+    let keyboardReading: LatestReading?
+    /// キーボードが「何分前の内容か」を出すのに使う今の時刻
+    let now: Date
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: closedLoopKeyboardTopInset)
+            KeyboardPanelView(
+                latestReading: keyboardReading,
+                now: now,
+                needsInputModeSwitchKey: false,
+                onSwitchKeyboard: {},
+                onInsertText: { _ in },
+                onRetranslate: {}
+            )
+            HStack {
+                Image(systemName: "globe")
+                Spacer()
+                Image(systemName: "mic")
+            }
+            .font(.system(size: 24))
+            .foregroundStyle(Color(white: isDarkMode ? 0.8 : 0.3))
+            .padding(.horizontal, 36)
+            .frame(height: closedLoopKeyboardDockHeight)
+        }
+        .frame(maxWidth: .infinity)
+        // システムのキーボードの地に近い灰色
+        .background(isDarkMode ? Color(white: 0.17) : Color(red: 0.82, green: 0.83, blue: 0.86))
     }
 }
 
