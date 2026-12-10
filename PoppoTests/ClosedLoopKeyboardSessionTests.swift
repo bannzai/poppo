@@ -327,7 +327,8 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: [.idleKeyboard]))
 func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
     let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
-    let settledReading = try #require(result.latestReadings[try #require(steps.firstIndex { $0.seconds >= 10 })])
+    // どの場面も 10 秒の段を持つ (closedLoopSteps(kind:layout:isDarkMode:))。無い時は範囲の外を読んで落ちる
+    let settledReading = try #require(result.latestReadings[steps.firstIndex { $0.seconds >= 10 } ?? steps.count])
     let batchesAfterSettled = result.translatedMessageTexts.filter { $0.seconds > 10 }
     print(
         "CLOSED_LOOP_IDLE case=\(sessionCase.testDescription) batchesAfterSettled=\(batchesAfterSettled.count)"
