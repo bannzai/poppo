@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// 取り込みを始める入口。最初の画面の下端に出し、同意の画面へ進ませる。直前の取り込みがエラーで止まった時はそのことも出す
+/// 取り込みを始める入口と、スクリーンショットから読む入口。最初の画面の下端に縦に並べて出す。直前の取り込みがエラーで止まった時はそのことも出す
 struct ScreenCaptureEntryView: View {
     /// 今の取り込みの状態
     let status: ScreenCaptureStatus
     /// 取り込みが終わった時に、読み取り結果を削除できなかったか
     let failedToDeleteLatestReading: Bool
-    /// 入口を押した時に呼ぶ処理。同意の画面を開く
-    let openConsent: () -> Void
-    /// 「スクリーンショットから読む」を押した時に呼ぶ処理。直近のスクリーンショットを選ぶ画面を開く
+    /// 取り込みの入口を押した時に呼ぶ処理。まだ同意していなければ同意のアラートを出し、同意済みなら取り込みを始める
+    let startScreenCapture: () -> Void
+    /// スクリーンショットの入口を押した時に呼ぶ処理。直近のスクリーンショットを選ぶ画面を開く
     let openScreenshots: () -> Void
+    /// 入口の記号を置く幅。縦に並べた 2 つの入口で、記号の幅が違っても文の書き出しをそろえるために同じ幅にする。
+    /// 28: body の大きさの photo.on.rectangle (2 つの記号のうち広い方) が収まる幅。文字の大きさの設定に合わせて広げる
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
 
     var body: some View {
         VStack(spacing: 8) {
@@ -24,18 +27,28 @@ struct ScreenCaptureEntryView: View {
                     .accessibilityIdentifier("screen_capture_delete_failed")
             }
             // 12: 2 つの入口が別の操作だと分かるよう、文と文の間隔 (8) より広く空ける
-            HStack(spacing: 12) {
+            VStack(spacing: 12) {
                 Button(action: openScreenshots) {
-                    // ja: スクリーンショットから読む
-                    Label("Read a screenshot", systemImage: "photo.on.rectangle")
-                        .frame(maxWidth: .infinity)
+                    Label {
+                        // ja: スクリーンショット
+                        Text("Screenshot")
+                    } icon: {
+                        Image(systemName: "photo.on.rectangle")
+                            .frame(width: iconWidth)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(PoppoTintedButtonStyle())
                 .accessibilityIdentifier("read_screenshot_link")
-                Button(action: openConsent) {
-                    // ja: 画面の取り込みを始める
-                    Label("Start screen capture", systemImage: "record.circle")
-                        .frame(maxWidth: .infinity)
+                Button(action: startScreenCapture) {
+                    Label {
+                        // ja: 画面の取り込み
+                        Text("Screen capture")
+                    } icon: {
+                        Image(systemName: "record.circle")
+                            .frame(width: iconWidth)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(PoppoTintedButtonStyle())
                 .accessibilityIdentifier("screen_capture_start_link")
@@ -43,54 +56,6 @@ struct ScreenCaptureEntryView: View {
         }
         .padding()
         .background(.poppoBackground)
-    }
-}
-
-/// 取り込みを始める前の同意の画面。何を読むか・端末の外へ送らないこと・いつでも止められることを説明し、同意の操作で取り込みを始める。
-/// 取り込みが始まった時にこの画面を閉じるのは、この画面を開いた側 (ContentView) が行う
-struct ScreenCaptureConsentView: View {
-    /// 今の取り込みの状態
-    let status: ScreenCaptureStatus
-    /// 利用者が同意した時に呼ぶ処理。取り込む対象を選ぶシステムの画面を出す
-    let start: () -> Void
-
-    var body: some View {
-        List {
-            Section {
-                // ja: 取り込み中は他のアプリを含む画面全体の文字を読み取ります
-                Label("The text on your entire screen including other apps is read while screen capture is on", systemImage: "text.viewfinder")
-                // ja: 取り込みの動画と読み取った画面はこの端末の中に14日間残り外へは送りません
-                Label("The capture video and the screens read stay on this device for 14 days and never leave it", systemImage: "lock")
-                // ja: このアプリからいつでも止められます
-                Label("You can stop anytime from this app", systemImage: "stop.circle")
-            } header: {
-                // ja: 始める前に
-                Text("Before you start")
-            }
-            .listRowBackground(Color.poppoSurface)
-            Section {
-                Button(action: start) {
-                    // ja: 同意して始める
-                    Text("Agree and start")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.poppoAccentFilled)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .accessibilityIdentifier("screen_capture_consent_button")
-            } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    // ja: 次に出るシステムの画面で画面全体を選んでください
-                    Text("Choose your entire screen on the next system screen")
-                    if status == .failed {
-                        ScreenCaptureFailedText()
-                    }
-                }
-            }
-        }
-        .poppoScreenBackground()
-        // ja: 画面の取り込み
-        .navigationTitle(Text("Screen capture"))
     }
 }
 

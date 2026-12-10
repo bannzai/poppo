@@ -6,7 +6,8 @@ import SwiftUI
 /// DEBUG ビルドにだけ入る。書き換えるデータは、キーボードに渡す読み取り結果 (見本の保存と削除)、返信案を作るモデルの選択、翻訳を作る方法の選択、
 /// 返信案を作るモデルの API キー (端末の Keychain)、写真ライブラリ (見本のスクリーンショットを足す。消さない)、
 /// 見本の読み取りの画面で選び直した訳す先の言語と相手との関係 (本物の読み取りと取り込みでも使う選択)、
-/// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所) だけ
+/// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所)、
+/// 取り込みに同意したことの保存 (UserDefaults。取り消す操作で消す。本物の同意と同じ場所) だけ
 struct DebugMenuView: View {
     /// 取り込みの状態。診断の記録を出すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -686,18 +687,12 @@ struct DebugMenuView: View {
                 Text(verbatim: "初回の起動と同じ案内を開く。「スキップ」か「はじめる」で閉じる")
             }
             Section {
-                NavigationLink {
-                    ScreenCaptureConsentView(status: .notStarted, start: {})
+                Button {
+                    forgetScreenCaptureConsent(userDefaults: .standard)
                 } label: {
-                    Text(verbatim: "同意の画面を開く")
+                    Text(verbatim: "取り込みの同意を取り消す")
                 }
-                .accessibilityIdentifier("debug_open_capture_consent")
-                NavigationLink {
-                    ScreenCaptureConsentView(status: .failed, start: {})
-                } label: {
-                    Text(verbatim: "同意の画面を開く (エラーで止まった後)")
-                }
-                .accessibilityIdentifier("debug_open_capture_consent_failed")
+                .accessibilityIdentifier("debug_forget_capture_consent")
                 NavigationLink {
                     Color.clear
                         .safeAreaInset(edge: .bottom) {
@@ -718,6 +713,8 @@ struct DebugMenuView: View {
                 .accessibilityIdentifier("debug_open_capture_capturing_stop_failed")
             } header: {
                 Text(verbatim: "画面の取り込みの画面")
+            } footer: {
+                Text(verbatim: "同意を取り消すと、次に最初の画面の「画面の取り込み」を押した時に、初回と同じ同意のアラートが出る")
             }
             Section {
                 if let diagnostics = screenCaptureController.diagnostics {

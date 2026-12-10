@@ -24,7 +24,7 @@ private let noReplySuggestionsFailureDescription = "返信案が 1 つも作ら�
 let keyboardShownSignalTimeout = keyboardShownSignalInterval * 3
 
 /// 取り込みの状態と診断の記録を持ち、取り込みの実体 (ScreenCaptureSource) の出来事で状態を移す。
-/// 画面はこの状態を見て、同意の画面・取り込み中の表示・停止の操作を出す
+/// 画面はこの状態を見て、取り込みの入口・取り込み中の表示・停止の操作を出す
 @Observable
 final class ScreenCaptureController {
     /// 今の取り込みの状態
