@@ -454,7 +454,7 @@ nonisolated func containsJapaneseCharacter(text: String) -> Bool {
 /// steps の段の間でキーボードが出た・引っ込んだ時刻から、signalMode のとおりに届く合図を、届く時刻の順に並べて返す。
 /// 届かない時は空。届く時は、出た段の時刻の delaySeconds 秒後に appeared、その後は引っ込む段まで keyboardShownSignalInterval 秒ごとに shown、
 /// 引っ込んだ段の時刻の delaySeconds 秒後に disappeared。最後の段でも出ている時は、最後の段の時刻まで shown を並べる
-nonisolated func closedLoopKeyboardVisibilityEvents(
+func closedLoopKeyboardVisibilityEvents(
     steps: [ClosedLoopStep],
     signalMode: ClosedLoopSignalMode
 ) -> [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)] {
@@ -480,7 +480,7 @@ nonisolated func closedLoopKeyboardVisibilityEvents(
 }
 
 /// fromSeconds (appeared を送った時刻) の後、untilSeconds より前まで、keyboardShownSignalInterval 秒ごとの shown の合図を返す
-private nonisolated func closedLoopShownEvents(
+private func closedLoopShownEvents(
     fromSeconds: Double,
     untilSeconds: Double
 ) -> [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)] {
