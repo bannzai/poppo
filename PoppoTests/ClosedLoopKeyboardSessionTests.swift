@@ -368,20 +368,21 @@ private nonisolated let closedLoopSignalModes: [ClosedLoopSignalMode] = [.notDel
 
 /// kinds の場面ごとの、確かめる画面の形・外観・合図の届き方の組を返す。
 /// 環境変数 POPPO_CLOSED_LOOP_ALL_CASES がある時 (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_ALL_CASES=1 で渡す) は、すべての組 (場面ごとに 9 つ) を返す。
-/// 無い時は、場面ごとに 2 つの組 (全員の発言が左に並ぶ明るい画面で合図が届かない・吹き出しの暗い画面で合図が 3 秒遅れて届く) だけを返す:
-/// 1 つの組に 17 秒前後かかり (手元の Mac の simulator で 81 の組に 1550 秒)、マージの前に毎回流す `make test` を、すべての組のぶん (20 分以上) 延ばさないため。
-/// 読み取り・キーボードの表示・合図の扱いを変えた時は、すべての組を流す
+/// 無い時は、3 つの場面 (キーボードを出して置く・返信案を入れて送る・システムの英語のキーボードで自分で打つ) の 1 つの組
+/// (全員の発言が左に並ぶ明るい画面で、合図が届かない) だけを返す:
+/// 画面を描いて文字を読むため、GitHub Actions の runner (仮想マシン) では 1 つの組に 40〜80 秒かかる (2026-12-10 の実測で、場面ごとに 2 つの組・18 の組に
+/// 834 秒かかり、`make test` が job の制限時間の 45 分を超えた。https://github.com/bannzai/poppo/actions/runs/48586393027 )。
+/// マージの前に毎回流す `make test` では、直した不具合が戻っていないことだけを 3 つの組で見る。
+/// 読み取り・キーボードの表示・合図の扱いを変えた時は、仮想マシンでない Mac の simulator ですべての組を流す (81 の組に 1550 秒)
 private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) -> [ClosedLoopSessionCase] {
-    kinds.flatMap { kind in
-        ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_ALL_CASES"] != nil
-            ? closedLoopAppearances.flatMap { appearance in
+    ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_ALL_CASES"] != nil
+        ? kinds.flatMap { kind in
+            closedLoopAppearances.flatMap { appearance in
                 closedLoopSignalModes.map { ClosedLoopSessionCase(kind: kind, layout: appearance.layout, isDarkMode: appearance.isDarkMode, signalMode: $0) }
             }
-            : [
-                ClosedLoopSessionCase(kind: kind, layout: .thread, isDarkMode: false, signalMode: .notDelivered),
-                ClosedLoopSessionCase(kind: kind, layout: .bubble, isDarkMode: true, signalMode: .delivered(delaySeconds: 3)),
-            ]
-    }
+        }
+        : kinds.filter { [.idleKeyboard, .replyFlow, .typeWithSystemQwerty].contains($0) }
+            .map { ClosedLoopSessionCase(kind: $0, layout: .thread, isDarkMode: false, signalMode: .notDelivered) }
 }
 
 /// どの場面・画面の形・合図の届き方でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと。
