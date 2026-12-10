@@ -243,3 +243,20 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     #expect(makeImageTimes == [1001, 1003.5, 995])
     #expect(recorder.translatedTextBatches.isEmpty)
 }
+
+/// 「キーボードを除いて読んだ回数」の項目が無い診断の記録 (この項目を足す前のビルドが保存した記録) も読めて、回数は 0 になること。
+/// ほかの項目は保存してあった値のまま読めること
+@Test func screenReadingDiagnosticsDecodesRecordSavedBeforeKeyboardAreaExcludedCount() throws {
+    var diagnostics = ScreenReadingDiagnostics()
+    diagnostics.noMessagesCount = 3
+    diagnostics.keyboardAreaExcludedCount = 5
+    var savedObject = try #require(try JSONSerialization.jsonObject(with: try JSONEncoder().encode(diagnostics)) as? [String: Any])
+    #expect(savedObject["keyboardAreaExcludedCount"] as? Int == 5)
+    #expect(try JSONDecoder().decode(ScreenReadingDiagnostics.self, from: try JSONSerialization.data(withJSONObject: savedObject)) == diagnostics)
+
+    savedObject["keyboardAreaExcludedCount"] = nil
+    let decoded = try JSONDecoder().decode(ScreenReadingDiagnostics.self, from: try JSONSerialization.data(withJSONObject: savedObject))
+    #expect(decoded.keyboardAreaExcludedCount == 0)
+    #expect(decoded.noMessagesCount == 3)
+}
+
