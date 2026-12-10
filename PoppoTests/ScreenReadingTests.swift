@@ -696,7 +696,8 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
 }
 
-/// Poppo のキーボードが出た合図を受け取ってから引っ込んだ合図を受け取るまでに届いた映像は、画像にせず、文字の読み取り・翻訳・返信案の生成を呼ばないこと。
+/// Poppo のキーボードが出た合図を受け取ってから引っ込んだ合図を受け取るまでに届いた映像は、文字の読み取り・翻訳・返信案の生成を呼ばないこと。
+/// その間は、キーボードの印が映っているかを見るために 2 秒に 1 回だけ画像にする (印が無い画像は読まない)。
 /// 引っ込んだ合図を受け取った後も、その間に届いた映像は読まず (キーボードが映っている見込みがあるため)、引っ込んだ後に届いた映像を読むこと
 @Test func screenReadingPausesWhileKeyboardIsShownAndReadsFrameArrivingAfterKeyboardDisappears() async throws {
     let source = FakeScreenCaptureSource()
@@ -740,7 +741,7 @@ private let otherChatLines = [
     await waitUntilIdle(controller: controller)
 
     #expect(callCountsWhileKeyboardIsShown == [0, 0, 0])
-    #expect(makeImageCallCountsWhileKeyboardIsShown == [0, 0])
+    #expect(makeImageCallCountsWhileKeyboardIsShown == [1, 0])
     #expect(afterKeyboardMakeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 1)
     #expect(reader.translationCallCount >= 1)
@@ -748,7 +749,7 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1002))
 }
 
-/// 引っ込んだ合図を受け取った後に映像が届かない時も、キーボードが出ている間に届いた映像は読まないこと
+/// 引っ込んだ合図を受け取った後に映像が届かない時も、キーボードが出ている間に届いた映像は読まないこと (印を見るために 1 回だけ画像にする)
 @Test func screenReadingDiscardsFrameSkippedWhileKeyboardIsShownWhenKeyboardDisappears() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -776,7 +777,7 @@ private let otherChatLines = [
     }
     await waitUntilIdle(controller: controller)
 
-    #expect(makeImageCallCount == 0)
+    #expect(makeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 0)
 }
 
@@ -968,11 +969,11 @@ private let otherChatLines = [
     }
     await waitUntilIdle(controller: controller)
 
-    #expect(makeImageTimes == [Date(timeIntervalSinceReferenceDate: 1001.5), Date(timeIntervalSinceReferenceDate: 1003.5)])
+    #expect(makeImageTimes == [Date(timeIntervalSinceReferenceDate: 1000), Date(timeIntervalSinceReferenceDate: 1001.5), Date(timeIntervalSinceReferenceDate: 1003.5)])
     #expect(reader.waitedSeconds == [2, 2])
 }
 
-/// 出た合図を取りこぼし、出ている合図だけが届いた時も、届いた映像を読まずに止め、引っ込んだ後に届いた映像から読むこと
+/// 出た合図を取りこぼし、出ている合図だけが届いた時も、届いた映像を読まずに止め、引っ込んだ後に届いた映像から読むこと (止めている間は、印を見るために 1 回だけ画像にする)
 @Test func screenReadingPausesOnKeyboardShownSignalWithoutAppearedSignal() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -1005,7 +1006,7 @@ private let otherChatLines = [
     await waitUntilIdle(controller: controller)
 
     #expect(recognitionCallCountWhileKeyboardIsShown == 0)
-    #expect(whileKeyboardIsShownMakeImageCallCount == 0)
+    #expect(whileKeyboardIsShownMakeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 1)
 }
 

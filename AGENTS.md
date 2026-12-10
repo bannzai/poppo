@@ -40,6 +40,8 @@ simtunnel と webtunnel は、リポジトリの Secrets の `TS_OIDC_CLIENT_ID`
 
 そのため、取り込み・翻訳・生成に依存しない部分 (読み取った文字から発言を抜き出す処理、読み取り結果の保存と読み出し、画面の表示) は、外から値を渡せる形にしてユニットテストと simtunnel で確かめる。
 
+キーボードが映った画面の読み取りは、描いたチャットの画面と本物のキーボードの板を読み取りに通す通しの再現 (`PoppoTests/ClosedLoopKeyboardSessionTests.swift`) で確かめる。`make test` は 3 つの組だけを流す (画面を描いて文字を読むため、GitHub Actions の runner では 1 つの組に 40〜80 秒かかる)。読み取り・キーボードの表示・出入りの合図の扱いを変えた時は、仮想マシンでない Mac の simulator で、すべての組 (81) を `TEST_RUNNER_POPPO_CLOSED_LOOP_ALL_CASES=1` を付けた `xcodebuild test` で流す (手元の Mac で 1550 秒)。返信の文の言語を端末内のモデルで確かめるテスト (`PoppoTests/ReplyLanguageOnDeviceModelTests.swift`) は、同じ Mac で `TEST_RUNNER_POPPO_ON_DEVICE_MODEL_CHECK=1` を付けた時だけ動く。
+
 文字の読み取り (Vision) は simulator で動く。`ci.yml` の `build-and-test` の `make test` で、`PoppoTests/ChatScreenSamples/` のチャットの画面の画像の見本を `recognizeTextLines(image:)` と `extractMessages(lines:)` に通している (CI の実測: https://github.com/bannzai/poppo/actions/runs/45577168564 )。実機の Vision と読み取りの結果が同じかは未確認。
 
 ### 開発マシンで実行する時 (最後の手段)

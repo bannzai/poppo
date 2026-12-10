@@ -56,6 +56,135 @@ nonisolated func screenFingerprint(image: CGImage) -> [UInt8]? {
     return pixels
 }
 
+/// 画面の画像 (image) の中から、Poppo のキーボードの板の上の端の印 (Shared/KeyboardView.swift の KeyboardMarkerView) を探し、
+/// 見つけた時は、印の上の端の位置を、画像の高さを 1 とした上からの距離で返す。見つからない時 (キーボードが映っていない) は nil を返す。
+/// キーボードが出てくる動きの途中の映像でも、印が画面に入っていれば見つかる。
+/// 画像を幅 400 画素に縮め、上から 1 行ずつ、印の色の並び (keyboardMarkerBits) が印の位置にあるかを見る
+nonisolated func poppoKeyboardTopEdge(image: CGImage) -> CGFloat? {
+    guard image.width > 0, image.height > 0 else {
+        return nil
+    }
+    // 400: iPhone の画面の幅 (point) とほぼ同じで、印の 1 つの色の幅が 26 画素、印の高さが 4 画素ほど残る。全部の画素を見るより軽い
+    let width = 400
+    let height = max(1, image.height * width / image.width)
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    guard
+        pixels.withUnsafeMutableBytes({ buffer -> Bool in
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: width * 4,
+                    // 印の色は sRGB の値で決めてある (keyboardMarkerOnColor・keyboardMarkerOffColor)。sRGB の色空間を作れない時は、
+                    // 色を直さずに値をそのまま読む端末の RGB で描く (印を描いた側も同じ画面の色のため、値は近いまま届く)
+                    space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                )
+            else {
+                return false
+            }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        })
+    else {
+        return nil
+    }
+    // 印の色ごとの、見る画素の横の位置 (印は板の中央に、板の幅の keyboardMarkerWidthRatio の幅で描かれ、板は画面の幅いっぱいにある)
+    let sampleColumns = keyboardMarkerBits.indices.map { index in
+        Int((0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * (CGFloat(index) + 0.5) / CGFloat(keyboardMarkerBits.count)) * CGFloat(width))
+    }
+    return (0..<height).first { row in
+        zip(keyboardMarkerBits, sampleColumns).allSatisfy { isOn, column in
+            let offset = (row * width + column) * 4
+            return isKeyboardMarkerColor(red: Int(pixels[offset]), green: Int(pixels[offset + 1]), blue: Int(pixels[offset + 2]), isOn: isOn)
+        }
+    }.map { CGFloat($0) / CGFloat(height) }
+}
+
+/// 画素の色 (赤・緑・青。0〜255) が、キーボードの印の色 (isOn が true なら明るい色、false なら暗い色) とみなせるかを返す。
+/// 印の 2 色はどちらも緑がかった青 (緑と青が赤より大きい) で、明るさ (緑の値) で見分ける。
+/// 色を広めにとるのは、取り込みの映像と画面の色の表し方の違い (広い色域の画面) や、動画にした時の色のずれで、値が描いた色から動くため
+private nonisolated func isKeyboardMarkerColor(red: Int, green: Int, blue: Int, isOn: Bool) -> Bool {
+    // 20 と 12: 印の 2 色の、緑と赤の差 (138・65) と青と赤の差 (117・56) より十分小さく、灰色や白・黒 (差がほぼ 0) を印とみなさない幅
+    guard green - red >= 20, blue - red >= 12 else {
+        return false
+    }
+    // 128: 印の明るい色の緑 (181) と暗い色の緑 (75) の中間
+    return isOn ? green >= 128 : green < 128
+}
+
+/// 画面から読んだ行 (lines) のうち、Poppo のキーボードとそのすぐ上の入力欄の行を除いて返す。
+/// keyboardTopEdge は、キーボードの板の上の端の位置 (poppoKeyboardTopEdge(image:) が返した値)
+nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboardTopEdge: CGFloat) -> [RecognizedTextLine] {
+    linesAboveInputBar(lines: lines, inputBarBottomEdge: keyboardTopEdge, inputBarTopEdge: keyboardTopEdge - inputBarHeightAboveKeyboard)
+}
+
+/// 画像をモデルに直接渡す読み取りで、Poppo のキーボードが映った画面から切り出す範囲の下の端 (画像の高さを 1 とした位置) を返す。
+/// lines は画面から読んだ行、keyboardTopEdge はキーボードの板の上の端の位置。
+/// キーボードとそのすぐ上の入力欄 (打った文が上に伸びたぶんを含む) を除くため、文字で読む時に除く行 (linesAboveKeyboardTopEdge が残さない行) のうち
+/// 一番上の行の上の端と、入力欄が 1 行の時の上の端のうち、上にある方を返す
+nonisolated func imageBottomEdgeAboveKeyboard(lines: [RecognizedTextLine], keyboardTopEdge: CGFloat) -> CGFloat {
+    let keptLines = linesAboveKeyboardTopEdge(lines: lines, keyboardTopEdge: keyboardTopEdge)
+    return min(
+        // 除いた行のうち一番上の行の上の端より下は、入力欄の文とキーボード。除いた行が無い時は、キーボードの上の端
+        lines.filter { line in !keptLines.contains { $0.boundingBox == line.boundingBox && $0.text == line.text } }.map(\.boundingBox.minY).min() ?? keyboardTopEdge,
+        keyboardTopEdge - inputBarHeightAboveKeyboard
+    )
+}
+
+/// 画面から読んだ行 (lines) のうち、入力欄とそれより下の行を除いて返す。
+/// inputBarBottomEdge は入力欄の下の端 (キーボードの上の端)、inputBarTopEdge は入力欄が 1 行の時の上の端の位置 (画面の高さを 1 とした値)。
+/// 入力欄は、打った文が 2 行以上になると上へ伸びる。伸びたぶんは、入力欄の行のすぐ上に、行の間を詰めて続く行 (同じ段落の行) をたどって除く
+nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomEdge: CGFloat, inputBarTopEdge: CGFloat) -> [RecognizedTextLine] {
+    linesNotContinuingDraft(
+        lines: lines.filter { $0.boundingBox.maxY <= inputBarTopEdge },
+        // 入力欄の行: 1 行の時の入力欄の高さの中にある行
+        inputBarLines: lines.filter { $0.boundingBox.maxY > inputBarTopEdge && $0.boundingBox.maxY <= inputBarBottomEdge }
+    )
+}
+
+/// lines のうち、入力欄の行 (inputBarLines。入力欄が 1 行の時の高さの中にある行) のどれかから上へ、行の間を詰めて続く行
+/// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す。
+/// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため
+nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    lines.filter { line in !inputBarLines.contains { continuesDraft(line: line, inputBarLine: $0, lines: lines) } }
+}
+
+/// line が、入力欄の高さの中にある 1 つの行 (inputBarLine。打った文の行とは限らず、送るボタンの名前のこともある) から上へ、
+/// 行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
+private nonisolated func continuesDraft(line: RecognizedTextLine, inputBarLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    var topLine = inputBarLine
+    // 行の高さの半分までの重なり: Vision が返す行の枠は、文字の上下の余白ぶん、上下の行の枠と少し重なることがある。
+    // 半分より深く重なる行は、上の行ではなく、同じ高さに並んだ別の文字として扱う
+    for candidate in lines.sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) where candidate.boundingBox.maxY <= topLine.boundingBox.minY + topLine.boundingBox.height / 2 {
+        // 行の高さの 0.45 倍より狭い間: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は
+        // 行の高さの 0.8 倍 (行の高さ 20 point に、入力欄の中と外の余白 8 point ずつ) より広い。2 つの真ん中 (0.55) より狭い側に置く:
+        // 入力欄の文を 1 行読んでしまうことより、画面の発言を 1 つ消すことの方が悪いため。
+        // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、
+        // 行の高さは 1.7%、最後の発言との間は 2.4% だった。
+        // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
+        guard topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.45 else {
+            return false
+        }
+        // 横に重ならない行 (入力欄の文の外にある別の文字) は、続きの行ではないが、たどるのは止めない (その上に、続きの行があることがある)
+        guard candidate.boundingBox.minX < topLine.boundingBox.maxX, candidate.boundingBox.maxX > topLine.boundingBox.minX else {
+            continue
+        }
+        if candidate.boundingBox == line.boundingBox, candidate.text == line.text {
+            return true
+        }
+        topLine = candidate
+    }
+    return false
+}
+
+/// キーボードの板の上の端から、チャットアプリの入力欄の上の端までの高さ (画面の高さを 1 とした値)。
+/// 0.08: キーボードの板の上にシステムが置く余白 (18 point) と、入力欄 (1 行の時に 50 point 前後) を合わせた高さ (iPhone 17 の画面の高さ 874 point の約 8%)。
+/// キーボードが出ていない時に入力欄の段として除く高さ (chatAreaBottomEdge より下の 10%) のうち、ホームへ戻る印の帯のぶんを除いた値にあたる
+nonisolated let inputBarHeightAboveKeyboard: CGFloat = 0.08
+
 /// 画面から読んだ行に、Poppo のキーボードが出している読み取り結果 (latestReading) の文が映っているか。
 /// 映っている画面を読み直すと、キーボードに出ている訳文と返信案を発言として読み、読み取り結果を上書きしてしまうため、
 /// 読み直さない判断に使う。画面全体の取り込みにキーボードが映ることは実機で確かめていない仮説
@@ -77,7 +206,7 @@ func showsLatestReading(lines: [RecognizedTextLine], latestReading: LatestReadin
         // たまたま文の一部に一致して読み直しを止めないよう、4 文字以上の行だけを見る。見積もりで、実機では測っていない
         lineText.count >= 4 && !chatTexts.contains { $0.contains(lineText) }
     }
-    // 2 つ: キーボードは開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さにしてある (PoppoKeyboard/KeyboardView.swift) ため、
+    // 2 つ: キーボードは開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さにしてある (Shared/KeyboardView.swift) ため、
     // キーボードが映っていれば 2 つ以上の文が映る。1 つだけの一致は、チャットの発言との偶然の一致として扱う
     return !shownTexts.isEmpty
         && shownTexts.filter { shownText in lineTexts.contains { shownText.contains($0) } }.count >= min(2, shownTexts.count)

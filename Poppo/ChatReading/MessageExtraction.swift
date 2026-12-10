@@ -28,7 +28,11 @@ nonisolated struct ExtractedMessage: Sendable, Equatable {
 /// リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
 nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [ExtractedMessage] {
-    let lines = linesAboveKeyboard(lines: allLines)
+    let linesAboveKeyboard = linesAboveKeyboard(lines: allLines)
+    // キーボードが出ていない画面でも、書きかけの文で入力欄が 2 行以上に伸びていると、伸びたぶんの行が入力欄の段 (chatAreaBottomEdge より下) より上に出る。
+    // 入力欄の段の行から上へ、行の間を詰めて続く行を除く (キーボードが出ている時は、linesAboveKeyboard(lines:) と linesAboveKeyboardTopEdge が同じことをする)
+    let inputBarAreaLines = linesAboveKeyboard.filter { $0.boundingBox.minY >= chatAreaBottomEdge }
+    let lines = linesNotContinuingDraft(lines: linesAboveKeyboard.filter { $0.boundingBox.minY < chatAreaBottomEdge }, inputBarLines: inputBarAreaLines) + inputBarAreaLines
     guard !showsIconGrid(lines: lines.filter { isInsideChatArea(line: $0) }), !showsConversationList(lines: lines.filter { isInsideChatArea(line: $0) })
     else {
         return []
@@ -609,7 +613,7 @@ private nonisolated func rows(lines: [RecognizedTextLine]) -> [[RecognizedTextLi
         .map { $0.sorted { $0.boundingBox.minX < $1.boundingBox.minX } }
 }
 
-/// キーボードが映っている時、キーボードとそのすぐ上の入力欄より上にある行だけを返す。映っていない時は lines をそのまま返す。
+/// システムのキーボードが映っている時、キーボードとそのすぐ上の入力欄より上にある行だけを返す。映っていない時は lines をそのまま返す。
 /// キーボードが出ると入力欄が画面の中ほどまで上がり、isInsideChatArea(line:) の下端では入力欄の文とキーを除けないため
 private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
     let keyRowTopEdges = rows(lines: lines).filter { isKeyRow(row: $0) }.map { $0[0].boundingBox.minY }
@@ -627,8 +631,27 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     // 実測では、キーの段の間隔は 0.0625、1 段目の上端は 0.688、変換の候補は 0.623、入力欄の文は 0.569、最後の発言の下端は 0.536 以下で、
     // 除く範囲の上端は 0.562〜0.563 になった (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
     // capture-video-case-keyboard-scroll-*.mp4 の 4 本)
-    return lines.filter {
-        $0.boundingBox.maxY <= keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch) - 2 * keyRowPitch
+    let topKeyRowTopEdge = topKeyRowTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch, lines: lines)
+    return linesAboveInputBar(lines: lines, inputBarBottomEdge: topKeyRowTopEdge, inputBarTopEdge: topKeyRowTopEdge - 2 * keyRowPitch)
+}
+
+/// キーボードのキーの 1 段目の上端 (画像の高さを 1 とした位置) を返す。keyRowTopEdges は、上から下に並んだ、キーの段として読めた段の上端で、1 つ以上ある。
+/// lines は画面から読んだすべての行。
+/// キーの段として読めた一番上の段が 1 段目とは限らない: Vision はキーの文字を一部しか読まないことがあり、1 段目で読めた文字が 2 つ以下だと、
+/// その段はキーの段とみなされない (通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の typeWithSystemQwerty) の実測では、
+/// 1 段目で読めたのは「t」「e」の 2 文字だけで、2 段目が一番上のキーの段になり、入力欄の文が発言として残った)。
+/// 暗い外観では「q」を「9」と読み、1 段目が「t」「9」になった。
+/// そのため、読めた一番上の段のちょうど 1 段ぶん上に、1 文字の語 (英字か数字。1 文字の漢字やかなが並ぶ変換の候補の列を数えないため) が 2 つ以上あり、それだけでできた段がある間は、その段もキーの段として上へたどる
+private nonisolated func topKeyRowTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat, lines: [RecognizedTextLine]) -> CGFloat {
+    let singleLetterRowTopEdges = rows(lines: lines)
+        .map { row in (topEdge: row[0].boundingBox.minY, words: row.flatMap { $0.text.split(separator: " ") }) }
+        // 2 つ以上: 1 文字の語が 1 つだけの段 (予測の候補の列の「I」) を、キーの段と数えないため
+        .filter { row in row.words.count >= 2 && row.words.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } } }
+        .map(\.topEdge)
+    // 2 段まで: 文字のキーは 3 段 (日本語のかな入力は 4 段) で、キーの段として 2 段以上読めた後に、読めていない段は多くて 2 段
+    return (0..<2).reduce(keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)) { topEdge, _ in
+        // 段の間隔との差が 0.25 倍以内: keyboardTopEdge(keyRowTopEdges:keyRowPitch:) がキーの段の並びを見る時と同じ幅
+        singleLetterRowTopEdges.first { abs((topEdge - $0) / keyRowPitch - 1) <= 0.25 } ?? topEdge
     }
 }
 

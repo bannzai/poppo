@@ -49,6 +49,15 @@ func capturedAtNotAfterNow(capturedAt: Date, now: Date) -> Date {
     min(capturedAt, now)
 }
 
+/// キーボードが出す「何分前の内容か」の文 (「2 分前」等) を、locale の言葉で返す。capturedAt は画面を読んだ時刻、now は今の時刻。
+/// 端末の今の時刻ではなく now から数える (キーボードの板に渡した時刻と、出る文を同じにするため)
+func keyboardReadingAgeText(capturedAt: Date, now: Date, locale: Locale) -> String {
+    let formatter = RelativeDateTimeFormatter()
+    formatter.locale = locale
+    formatter.dateTimeStyle = .named
+    return formatter.localizedString(for: capturedAtNotAfterNow(capturedAt: capturedAt, now: now), relativeTo: now)
+}
+
 /// 読み取り結果が古いか。古い読み取り結果は、キーボードが色を変えて出す。
 /// capturedAt は画面を読んだ時刻、now は今の時刻
 func isStale(capturedAt: Date, now: Date) -> Bool {

@@ -161,7 +161,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         let messages = try #require(body["messages"] as? [[String: String]])
         #expect(messages.map { $0["role"] } == ["system", "user"])
         #expect(messages[0]["content"]?.isEmpty == false)
-        #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check")
+        #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check\n\nWrite every reply in English, the language of the \"Them:\" lines.")
         let responseFormat = try #require(body["response_format"] as? [String: Any])
         #expect(responseFormat["type"] as? String == "json_schema")
         let jsonSchema = try #require(responseFormat["json_schema"] as? [String: Any])
@@ -461,7 +461,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             messages[0]["content"]
                 == translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil)
         )
-        #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check")
+        #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check\n\nWrite every reply in English, the language of the \"Them:\" lines.")
         let jsonSchema = try #require((body["response_format"] as? [String: Any])?["json_schema"] as? [String: Any])
         #expect(jsonSchema["name"] as? String == "GeneratedTranslationsAndReplies")
         #expect(((jsonSchema["schema"] as? [String: Any])?["properties"] as? [String: Any])?.keys.sorted() == ["replies", "translations"])

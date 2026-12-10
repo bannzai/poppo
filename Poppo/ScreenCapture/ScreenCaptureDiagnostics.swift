@@ -70,6 +70,31 @@ struct ScreenReadingDiagnostics: Codable, Equatable {
     var untranslatableCount = 0
     /// 画面に Poppo のキーボードが出している読み取り結果が映っていたため、読み直さなかった回数。失敗には数えない
     var shownLatestReadingCount = 0
+    /// 画面に Poppo のキーボードの印が映っていたため、キーボードとそのすぐ上の入力欄を除いて読んだ回数。失敗には数えない
+    var keyboardAreaExcludedCount = 0
+}
+
+extension ScreenReadingDiagnostics {
+    /// 保存してある記録から読む。keyboardAreaExcludedCount が無い記録 (この項目を足す前のビルドが保存した記録) は 0 回として読む:
+    /// 自動で作られる読み込みは、項目が 1 つ無いだけで記録の全体を読めなくし、アプリを更新した後に前の取り込みの診断の記録が見られなくなるため
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            recognition: try container.decode(ScreenReadingStageDiagnostics.self, forKey: .recognition),
+            translation: try container.decode(ScreenReadingStageDiagnostics.self, forKey: .translation),
+            translationMethod: try container.decodeIfPresent(TranslationMethod.self, forKey: .translationMethod),
+            replyGeneration: try container.decode(ScreenReadingStageDiagnostics.self, forKey: .replyGeneration),
+            replyGenerationModel: try container.decodeIfPresent(ReplyModel.self, forKey: .replyGenerationModel),
+            chatReadingMethod: try container.decodeIfPresent(ChatReadingMethod.self, forKey: .chatReadingMethod),
+            saving: try container.decode(ScreenReadingStageDiagnostics.self, forKey: .saving),
+            noMessagesCount: try container.decode(Int.self, forKey: .noMessagesCount),
+            unchangedMessagesCount: try container.decode(Int.self, forKey: .unchangedMessagesCount),
+            untranslatableCount: try container.decode(Int.self, forKey: .untranslatableCount),
+            shownLatestReadingCount: try container.decode(Int.self, forKey: .shownLatestReadingCount),
+            // 0: この項目が無い記録は、印を探さないビルドの記録で、キーボードを除いて読んだ回は無い
+            keyboardAreaExcludedCount: try container.decodeIfPresent(Int.self, forKey: .keyboardAreaExcludedCount) ?? 0
+        )
+    }
 }
 
 /// 取り込みの診断の記録。直近の 1 回の取り込みについて、いつ始まり、いつ・なぜ止まり、映像をいくつ受け取り、
