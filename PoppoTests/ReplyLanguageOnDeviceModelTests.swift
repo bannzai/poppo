@@ -59,7 +59,7 @@ private func replyLanguageCheckMessages(input: ReplyLanguageCheckInput) -> [Extr
 }
 
 /// 端末内のモデルで input の一覧から返信の文を 3 回作り、文と、日本語の文字が入った文の数を出力する。
-/// 英語の発言だけの一覧では、日本語の文字が入った返信の文が 1 つも無いこと
+/// どの一覧でも相手の発言は英語なので、日本語の文字が入った返信の文が 1 つも無いこと
 @Test(
     .enabled(if: ProcessInfo.processInfo.environment["POPPO_ON_DEVICE_MODEL_CHECK"] != nil),
     .timeLimit(.minutes(10)),
@@ -77,7 +77,5 @@ func onDeviceModelRepliesInChatLanguage(input: ReplyLanguageCheckInput) async th
         print("REPLY_LANGUAGE input=\(input.rawValue) run=\(run) replies=\(replyTexts)")
     }
     print("REPLY_LANGUAGE_SUMMARY input=\(input.rawValue) japanese=\(japaneseReplyCount) total=\(replyCount)")
-    if input == .cleanEnglish {
-        #expect(japaneseReplyCount == 0)
-    }
+    #expect(japaneseReplyCount == 0)
 }

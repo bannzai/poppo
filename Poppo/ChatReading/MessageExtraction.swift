@@ -609,7 +609,7 @@ private nonisolated func rows(lines: [RecognizedTextLine]) -> [[RecognizedTextLi
         .map { $0.sorted { $0.boundingBox.minX < $1.boundingBox.minX } }
 }
 
-/// キーボードが映っている時、キーボードとそのすぐ上の入力欄より上にある行だけを返す。映っていない時は lines をそのまま返す。
+/// システムのキーボードが映っている時、キーボードとそのすぐ上の入力欄より上にある行だけを返す。映っていない時は lines をそのまま返す。
 /// キーボードが出ると入力欄が画面の中ほどまで上がり、isInsideChatArea(line:) の下端では入力欄の文とキーを除けないため
 private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
     let keyRowTopEdges = rows(lines: lines).filter { isKeyRow(row: $0) }.map { $0[0].boundingBox.minY }
@@ -627,9 +627,27 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     // 実測では、キーの段の間隔は 0.0625、1 段目の上端は 0.688、変換の候補は 0.623、入力欄の文は 0.569、最後の発言の下端は 0.536 以下で、
     // 除く範囲の上端は 0.562〜0.563 になった (試すケースの録画を Vision で読んだ行: https://github.com/bannzai/poppo/actions/runs/47616081332 の
     // capture-video-case-keyboard-scroll-*.mp4 の 4 本)
-    return lines.filter {
-        $0.boundingBox.maxY <= keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch) - 2 * keyRowPitch
+    let topKeyRowTopEdge = topKeyRowTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)
+    return linesAboveInputBar(lines: lines, inputBarBottomEdge: topKeyRowTopEdge, inputBarTopEdge: topKeyRowTopEdge - 2 * keyRowPitch)
+}
+
+/// キーボードのキーの 1 段目の上端 (画像の高さを 1 とした位置) を返す。keyRowTopEdges は、上から下に並んだ、キーの段として読めた段の上端で、1 つ以上ある。
+/// キーの段として読めた一番上の段が 1 段目とは限らない: Vision はキーの文字を一部しか読まないことがあり、1 段目で読めた文字が 2 つ以下だと、
+/// その段はキーの段とみなされない (通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の typeWithSystemQwerty) の実測では、
+/// 1 段目で読めたのは「t」「e」の 2 文字だけで、2 段目が一番上のキーの段になり、入力欄の文が発言として残った)。
+/// そのため、画面の下の端に付いたキーボードでは、1 段目の位置を画面の下の端から数える
+private nonisolated func topKeyRowTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat) -> CGFloat {
+    let detectedTopEdge = keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)
+    // 画面の下の端から一番下のキーの段までが、段の間隔の何段ぶんか
+    let bottomRowDistance = (1 - keyRowTopEdges[keyRowTopEdges.count - 1]) / keyRowPitch
+    // 3〜5 段ぶんで、整数倍との差が 0.25 倍以内: 画面の下の端に付いたシステムのキーボードでは、キーの段の上端は下の端から 5・4・3 段ぶん
+    // (文字のキーの 1〜3 段目) と 2 段ぶん (「123」「space」「return」の段) の位置にある。実測では、1 段目の上端は 0.688、段の間隔は 0.0625 で、
+    // 下の端から 4.99 段ぶんだった (linesAboveKeyboard(lines:) のコメントの 4 本)。日本語のかな入力のキーボードも 4 段で同じ高さ。
+    // この並びに合わない時 (画面の下の端に付いていないキーボード・1 文字の語が並んだ発言) は、読めた段のままにする
+    guard (2.75...5.25).contains(bottomRowDistance), abs(bottomRowDistance - bottomRowDistance.rounded()) <= 0.25 else {
+        return detectedTopEdge
     }
+    return min(detectedTopEdge, 1 - 5 * keyRowPitch)
 }
 
 /// キーボードの一番上のキーの段の上端 (画像の高さを 1 とした位置) を返す。一番下のキーの段から上へ、段の間隔 (keyRowPitch) の 1〜3 段ぶんの間で並ぶ段をたどり、

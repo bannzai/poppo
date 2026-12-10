@@ -79,8 +79,30 @@ import Testing
             ExtractedMessage(text: "Are you free today?", isFromUser: false),
             ExtractedMessage(text: "Yes, after lunch", isFromUser: true),
             ExtractedMessage(text: "Great, see you then", isFromUser: false),
-        ]) == "Them: Are you free today?\n\nMe: Yes, after lunch\n\nThem: Great, see you then"
+        ]) == "Them: Are you free today?\n\nMe: Yes, after lunch\n\nThem: Great, see you then\n\nWrite every reply in English, the language of the \"Them:\" lines."
     )
+}
+
+/// 会話の文の最後で名指しする返信の言語は、相手の発言の言語であること。利用者自身の発言が別の言語 (日本語) でも、相手の発言の言語 (英語) を名指しする
+@Test func replyLanguageInstructionNamesLanguageOfOtherPeoplesMessages() {
+    #expect(
+        replyLanguageInstruction(messages: [
+            ExtractedMessage(text: "Can you review the new onboarding flow today?", isFromUser: false),
+            ExtractedMessage(text: "了解です、あとで見ます。今日の午後に確認してから連絡します", isFromUser: true),
+        ]) == "Write every reply in English, the language of the \"Them:\" lines."
+    )
+    #expect(
+        replyLanguageInstruction(messages: [
+            ExtractedMessage(text: "今日の午後に新しい画面の流れを確認してもらえますか？", isFromUser: false),
+            ExtractedMessage(text: "Sure, I will take a look after lunch.", isFromUser: true),
+        ]) == "Write every reply in Japanese, the language of the \"Them:\" lines."
+    )
+}
+
+/// 相手の発言が無い時 (利用者自身の発言だけ・発言が無い) は、返信の言語を名指ししないこと
+@Test func replyLanguageInstructionIsNilWithoutOtherPeoplesMessages() {
+    #expect(replyLanguageInstruction(messages: [ExtractedMessage(text: "了解です、あとで見ます", isFromUser: true)]) == nil)
+    #expect(replyLanguageInstruction(messages: []) == nil)
 }
 
 /// 相手との関係が未選択の時は、モデルへの指示の文が、関係を選べるようにする前と同じ文 (replyInstructions) のままであること

@@ -116,7 +116,43 @@ private nonisolated func isKeyboardMarkerColor(red: Int, green: Int, blue: Int, 
 /// 画面から読んだ行 (lines) のうち、Poppo のキーボードとそのすぐ上の入力欄の行を除いて返す。
 /// keyboardTopEdge は、キーボードの板の上の端の位置 (poppoKeyboardTopEdge(image:) が返した値)
 nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboardTopEdge: CGFloat) -> [RecognizedTextLine] {
-    lines.filter { $0.boundingBox.maxY <= keyboardTopEdge - inputBarHeightAboveKeyboard }
+    linesAboveInputBar(lines: lines, inputBarBottomEdge: keyboardTopEdge, inputBarTopEdge: keyboardTopEdge - inputBarHeightAboveKeyboard)
+}
+
+/// 画面から読んだ行 (lines) のうち、入力欄とそれより下の行を除いて返す。
+/// inputBarBottomEdge は入力欄の下の端 (キーボードの上の端)、inputBarTopEdge は入力欄が 1 行の時の上の端の位置 (画面の高さを 1 とした値)。
+/// 入力欄は、打った文が 2 行以上になると上へ伸びる。伸びたぶんは、入力欄の行のすぐ上に、行の間を詰めて続く行 (同じ段落の行) をたどって除く
+nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomEdge: CGFloat, inputBarTopEdge: CGFloat) -> [RecognizedTextLine] {
+    let keptLines = lines.filter { $0.boundingBox.maxY <= inputBarTopEdge }
+    // 入力欄の行: 1 行の時の入力欄の高さの中にある行。ここから上へ、同じ段落の行をたどる
+    let draftTopLine = lines.filter { $0.boundingBox.maxY > inputBarTopEdge && $0.boundingBox.maxY <= inputBarBottomEdge }.min { $0.boundingBox.minY < $1.boundingBox.minY }
+    guard let draftTopLine else {
+        return keptLines
+    }
+    return keptLines.filter { line in !continuesDraft(line: line, draftTopLine: draftTopLine, lines: keptLines) }
+}
+
+/// line が、入力欄の一番上の行 (draftTopLine) から上へ、行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
+private nonisolated func continuesDraft(line: RecognizedTextLine, draftTopLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    var topLine = draftTopLine
+    for candidate in lines.sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) where candidate.boundingBox.maxY <= topLine.boundingBox.minY + topLine.boundingBox.height / 2 {
+        // 行の高さの 0.6 倍より狭い間: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は行の高さより広い。
+        // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、
+        // 行の高さは 1.7%、最後の発言との間は 2.4% だった。
+        // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
+        guard
+            topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.6,
+            candidate.boundingBox.minX < topLine.boundingBox.maxX,
+            candidate.boundingBox.maxX > topLine.boundingBox.minX
+        else {
+            return false
+        }
+        if candidate.boundingBox == line.boundingBox, candidate.text == line.text {
+            return true
+        }
+        topLine = candidate
+    }
+    return false
 }
 
 /// キーボードの板の上の端から、チャットアプリの入力欄の上の端までの高さ (画面の高さを 1 とした値)。

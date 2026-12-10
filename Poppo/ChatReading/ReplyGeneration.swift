@@ -1,5 +1,6 @@
 import Foundation
 import FoundationModels
+import NaturalLanguage
 
 // Claude をつなぐ package (ClaudeForFoundationModels) は iOS 27 の SDK (Swift 6.4 以降) でしかコンパイルできないため、
 // 同じ条件でだけ依存に入れる PoppoClaude (Packages/PoppoClaude/Package.swift) を通して、下の #if と同じ条件で読み込む
@@ -19,8 +20,21 @@ nonisolated struct GeneratedReplyTexts {
 
 /// 返信の文を作るモデルに渡す会話の文。
 /// 発言を画面の上から下の順に、利用者自身の発言には「Me:」、相手の発言には「Them:」を付けて並べる
+/// 相手の発言がある時は、最後に、返信の文を書く言語を名指しする文 (replyLanguageInstruction(messages:)) を足す
 nonisolated func replyPrompt(messages: [ExtractedMessage]) -> String {
-    messages.map { ($0.isFromUser ? "Me: " : "Them: ") + $0.text }.joined(separator: "\n\n")
+    (messages.map { ($0.isFromUser ? "Me: " : "Them: ") + $0.text } + [replyLanguageInstruction(messages: messages)].compactMap { $0 })
+        .joined(separator: "\n\n")
+}
+
+/// 返信の文を書く言語を、相手の発言 (「Them:」の発言) の言語の名前で名指しする文を返す。相手の発言が無い・言語を判定できない時は nil。
+/// 指示の文 (replyInstructions) の「Write every reply in the same language as the "Them:" lines.」だけでは、端末内のモデルは
+/// 利用者自身の発言 (「Me:」) が別の言語の時にその言語で返信を書いた (英語の相手の発言 4 つと日本語の自分の発言 1 つの会話で、
+/// 返信の文 9 つのうち 9 つが日本語。PoppoTests/ReplyLanguageOnDeviceModelTests.swift の 2026-12-10 の実測) ため、言語を名前で渡す
+nonisolated func replyLanguageInstruction(messages: [ExtractedMessage]) -> String? {
+    NLLanguageRecognizer.dominantLanguage(for: messages.filter { !$0.isFromUser }.map(\.text).joined(separator: "\n"))
+        // 言語の名前は英語で書く: 指示の文 (replyInstructions) が英語のため
+        .flatMap { Locale(identifier: "en").localizedString(forIdentifier: $0.rawValue) }
+        .map { "Write every reply in \($0), the language of the \"Them:\" lines." }
 }
 
 /// 返信の文を作るモデルへの指示の文。どのモデルでも同じ文を使う。
