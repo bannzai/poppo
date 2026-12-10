@@ -77,6 +77,8 @@ nonisolated func poppoKeyboardTopEdge(image: CGImage) -> CGFloat? {
                     height: height,
                     bitsPerComponent: 8,
                     bytesPerRow: width * 4,
+                    // 印の色は sRGB の値で決めてある (keyboardMarkerOnColor・keyboardMarkerOffColor)。sRGB の色空間を作れない時は、
+                    // 色を直さずに値をそのまま読む端末の RGB で描く (印を描いた側も同じ画面の色のため、値は近いまま届く)
                     space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
                     bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
                 )
@@ -145,12 +147,14 @@ private nonisolated func continuesDraft(line: RecognizedTextLine, draftTopLine: 
     // 行の高さの半分までの重なり: Vision が返す行の枠は、文字の上下の余白ぶん、上下の行の枠と少し重なることがある。
     // 半分より深く重なる行は、上の行ではなく、同じ高さに並んだ別の文字として扱う
     for candidate in lines.sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) where candidate.boundingBox.maxY <= topLine.boundingBox.minY + topLine.boundingBox.height / 2 {
-        // 行の高さの 0.6 倍より狭い間: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は行の高さより広い。
+        // 行の高さの 0.45 倍より狭い間: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は
+        // 行の高さの 0.8 倍 (行の高さ 20 point に、入力欄の中と外の余白 8 point ずつ) より広い。2 つの真ん中 (0.55) より狭い側に置く:
+        // 入力欄の文を 1 行読んでしまうことより、画面の発言を 1 つ消すことの方が悪いため。
         // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、
         // 行の高さは 1.7%、最後の発言との間は 2.4% だった。
         // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
         guard
-            topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.6,
+            topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.45,
             candidate.boundingBox.minX < topLine.boundingBox.maxX,
             candidate.boundingBox.maxX > topLine.boundingBox.minX
         else {

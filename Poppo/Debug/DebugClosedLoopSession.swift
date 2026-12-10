@@ -136,7 +136,7 @@ struct ClosedLoopDeviceScreenView: View {
         .overlay(alignment: .bottom) {
             if let keyboard = screen.keyboard, screen.keyboardVisibleFraction < 1 {
                 ClosedLoopKeyboardAreaView(keyboard: keyboard, isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
-                    // 433: 出きったキーボードが覆う高さ (closedLoopKeyboardTopInset + keyboardPanelHeight + closedLoopKeyboardDockHeight)。システムのキーボードはこれより低いが、動きの途中の見え方を確かめるのは Poppo のキーボードだけ
+                    // ずらす幅の元は、出きった Poppo のキーボードが覆う高さ。システムのキーボードはこれより低いが、動きの途中の見え方を確かめるのは Poppo のキーボードだけ
                     .offset(y: (1 - screen.keyboardVisibleFraction) * (closedLoopKeyboardTopInset + keyboardPanelHeight + closedLoopKeyboardDockHeight))
             }
         }

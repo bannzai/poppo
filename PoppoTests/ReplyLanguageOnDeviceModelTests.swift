@@ -35,7 +35,7 @@ private func replyLanguageCheckMessages(input: ReplyLanguageCheckInput) -> [Extr
     case .cleanEnglish:
         replyLanguageCheckEnglishMessages
     case .pollutedByPoppoKeyboard:
-        // 直す前の読み方で通しの再現を流した時に、発言として読まれた行 (tmp/closed-loop/run-7.log の CLOSED_LOOP_VIOLATION) の形
+        // 直す前の読み方で通しの再現 (PoppoTests/ClosedLoopKeyboardSessionTests.swift) を流した時に、発言として読まれた行の形
         replyLanguageCheckEnglishMessages + [
             ExtractedMessage(text: "2 秒前", isFromUser: false),
             ExtractedMessage(text: "Retranslate", isFromUser: false),
@@ -59,6 +59,7 @@ private func replyLanguageCheckMessages(input: ReplyLanguageCheckInput) -> [Extr
 }
 
 /// 端末内のモデルで input の一覧から返信の文を 3 回作り、文と、日本語の文字が入った文の数を出力する。
+/// 10 分で打ち切る: 返信の文を 1 回作るのに Mac の simulator で数秒から 20 秒ほどかかり、3 回で 1 分前後のため、止まった時にだけ当たる長さ。
 /// どの一覧でも相手の発言は英語なので、日本語の文字が入った返信の文が 1 つも無いこと
 @Test(
     .enabled(if: ProcessInfo.processInfo.environment["POPPO_ON_DEVICE_MODEL_CHECK"] != nil),

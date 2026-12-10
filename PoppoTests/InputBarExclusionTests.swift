@@ -31,11 +31,11 @@ private let inputBarTestDraftLines = [
     )
 }
 
-/// 入力欄の行のすぐ上にあっても、行の間が行の高さの 0.6 倍以上空いた行 (0.012 以上。ここでは 0.013) は、発言として残すこと。0.011 の間の行は除くこと
+/// 入力欄の行のすぐ上にあっても、行の間が行の高さの 0.45 倍 (0.009) 以上空いた行は、発言として残すこと (ここでは 0.010)。0.006 の間の行は除くこと
 @Test func linesAboveInputBarKeepsLineSeparatedByGap() {
-    let draftLine = inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.45, width: 0.4)
+    let draftLine = inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.445, width: 0.4)
     #expect(
-        linesAboveInputBar(lines: [inputBarTestLine(text: "See you tomorrow.", minX: 0.15, minY: 0.417, width: 0.4), draftLine], inputBarBottomEdge: 0.5, inputBarTopEdge: 0.44)
+        linesAboveInputBar(lines: [inputBarTestLine(text: "See you tomorrow.", minX: 0.15, minY: 0.415, width: 0.4), draftLine], inputBarBottomEdge: 0.5, inputBarTopEdge: 0.44)
             .map(\.text) == ["See you tomorrow."]
     )
     #expect(
@@ -44,26 +44,32 @@ private let inputBarTestDraftLines = [
     )
 }
 
-/// 入力欄の行のすぐ上に行の間を詰めてあっても、横に重ならない行 (入力欄の文の右の外にある行) は残すこと
+/// 入力欄の行と枠が重なる上の行は、重なりが行の高さの半分 (0.01) までなら続きの行として除き (ここでは 0.009)、半分より深ければ残すこと (ここでは 0.011)
+@Test func linesAboveInputBarFollowsLineOverlappingUpToHalfOfLineHeight() {
+    let draftLine = inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.445, width: 0.4)
+    #expect(
+        linesAboveInputBar(lines: [inputBarTestLine(text: "That sounds fine and", minX: 0.15, minY: 0.434, width: 0.4), draftLine], inputBarBottomEdge: 0.5, inputBarTopEdge: 0.457)
+            .isEmpty
+    )
+    #expect(
+        linesAboveInputBar(lines: [inputBarTestLine(text: "That sounds fine and", minX: 0.15, minY: 0.437, width: 0.4, height: 0.019), draftLine], inputBarBottomEdge: 0.5, inputBarTopEdge: 0.457)
+            .map(\.text) == ["That sounds fine and"]
+    )
+}
+
+/// 入力欄の行のすぐ上に行の間を詰めてあっても、横に重ならない行 (入力欄の文の右の外・左の外にある行) は残すこと
 @Test func linesAboveInputBarKeepsLineNotOverlappingHorizontally() {
+    // 上の行の下の端は 0.439 で、入力欄の高さ (0.44 から) の外。入力欄の行 (0.445 から) との間は 0.006 で、横に重なっていれば除かれる近さ
     #expect(
         linesAboveInputBar(
-            lines: [
-                // 下の端は 0.439 で、入力欄の高さ (0.44 から) の外。入力欄の行 (0.45 から) との間は 0.011 で、横に重なっていれば除かれる近さ
-                inputBarTestLine(text: "11:02", minX: 0.8, minY: 0.419, width: 0.1),
-                inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.45, width: 0.4),
-            ],
+            lines: [inputBarTestLine(text: "11:02", minX: 0.8, minY: 0.419, width: 0.1), inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.445, width: 0.4)],
             inputBarBottomEdge: 0.5,
             inputBarTopEdge: 0.44
         ).map(\.text) == ["11:02"]
     )
-    // 入力欄の文の左の外にある行 (足すボタンの名前など)
     #expect(
         linesAboveInputBar(
-            lines: [
-                inputBarTestLine(text: "Add", minX: 0.02, minY: 0.419, width: 0.1),
-                inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.45, width: 0.4),
-            ],
+            lines: [inputBarTestLine(text: "Add", minX: 0.02, minY: 0.419, width: 0.1), inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.445, width: 0.4)],
             inputBarBottomEdge: 0.5,
             inputBarTopEdge: 0.44
         ).map(\.text) == ["Add"]
@@ -205,3 +211,19 @@ private let inputBarTestKeyRowLines = [
         ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
     )
 }
+
+/// キーボードが出ていない画面で、入力欄の案内の文字 (「Message #design-team」) のすぐ上 (行の高さの半分の間) に最後の発言がある時は、その発言を残すこと
+/// (案内の文字は書きかけの文ではないが、入力欄の段の行として、上へたどる元になる)
+@Test func extractMessagesKeepsLastMessageJustAboveInputPlaceholder() {
+    #expect(
+        extractMessages(
+            lines: [
+                inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.82, width: 0.45),
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.845, width: 0.6),
+                inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.87, width: 0.6),
+                inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
+            ]
+        ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link.\nSure, after lunch works."]
+    )
+}
+
