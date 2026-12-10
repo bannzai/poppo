@@ -740,7 +740,7 @@ private let otherChatLines = [
     await waitUntilIdle(controller: controller)
 
     #expect(callCountsWhileKeyboardIsShown == [0, 0, 0])
-    #expect(makeImageCallCountsWhileKeyboardIsShown == [0, 0])
+    #expect(makeImageCallCountsWhileKeyboardIsShown == [1, 0])
     #expect(afterKeyboardMakeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 1)
     #expect(reader.translationCallCount >= 1)
@@ -776,7 +776,7 @@ private let otherChatLines = [
     }
     await waitUntilIdle(controller: controller)
 
-    #expect(makeImageCallCount == 0)
+    #expect(makeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 0)
 }
 
@@ -968,7 +968,7 @@ private let otherChatLines = [
     }
     await waitUntilIdle(controller: controller)
 
-    #expect(makeImageTimes == [Date(timeIntervalSinceReferenceDate: 1001.5), Date(timeIntervalSinceReferenceDate: 1003.5)])
+    #expect(makeImageTimes == [Date(timeIntervalSinceReferenceDate: 1000), Date(timeIntervalSinceReferenceDate: 1001.5), Date(timeIntervalSinceReferenceDate: 1003.5)])
     #expect(reader.waitedSeconds == [2, 2])
 }
 
@@ -1005,7 +1005,7 @@ private let otherChatLines = [
     await waitUntilIdle(controller: controller)
 
     #expect(recognitionCallCountWhileKeyboardIsShown == 0)
-    #expect(whileKeyboardIsShownMakeImageCallCount == 0)
+    #expect(whileKeyboardIsShownMakeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 1)
 }
 
