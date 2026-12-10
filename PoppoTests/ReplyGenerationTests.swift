@@ -105,9 +105,18 @@ import Testing
     #expect(replyLanguageInstruction(messages: []) == nil)
 }
 
-/// 相手の発言があっても、言語を判定できない時 (絵文字と数字だけの発言) は、返信の言語を名指ししないこと
+/// 相手の発言があっても、言語を確かに判定できない時 (絵文字と数字だけの発言・短い語だけの発言) は、返信の言語を名指ししないこと。
+/// 短い語は、別の言語と判定されることがある (「ok」はポーランド語、「Hi」はカタルーニャ語と判定された) ため、確からしさが足りない時は名指ししない
 @Test func replyLanguageInstructionIsNilWhenLanguageIsUndetermined() {
     #expect(replyLanguageInstruction(messages: [ExtractedMessage(text: "👍👍 123", isFromUser: false)]) == nil)
+    for shortText in ["ok", "Hi", "lol", "Hello", "no"] {
+        #expect(replyLanguageInstruction(messages: [ExtractedMessage(text: shortText, isFromUser: false)]) == nil, "\(shortText)")
+    }
+    // 短い語でも、いくつか重なって確かに判定できる時は名指しする
+    #expect(
+        replyLanguageInstruction(messages: ["Hi", "ok", "Thanks, see you tomorrow then!"].map { ExtractedMessage(text: $0, isFromUser: false) })
+            == "Write every reply in English, the language of the \"Them:\" lines."
+    )
 }
 
 /// 相手との関係が未選択の時は、モデルへの指示の文が、関係を選べるようにする前と同じ文 (replyInstructions) のままであること

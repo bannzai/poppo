@@ -262,3 +262,19 @@ private let inputBarTestKeyRowLines = [
         ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
     )
 }
+
+/// キーの段の 1 段ぶん上に、1 文字の漢字やかなが 2 つ以上並ぶ段 (日本語の変換の候補の列) があっても、キーの段として数えず、最後の発言を残すこと
+@Test func extractMessagesDoesNotCountSingleKanjiCandidatesAsKeyRow() {
+    #expect(
+        extractMessages(
+            lines: [
+                inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.49, width: 0.45),
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.515, width: 0.6),
+                inputBarTestLine(text: "き", minX: 0.16, minY: 0.63, width: 0.03),
+                inputBarTestLine(text: "木", minX: 0.3, minY: 0.63, width: 0.03),
+                inputBarTestLine(text: "q w e r t y u i o p", minX: 0.02, minY: 0.6925, width: 0.96),
+                inputBarTestLine(text: "a s d f g h j k l", minX: 0.05, minY: 0.755, width: 0.9),
+            ]
+        ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
+    )
+}

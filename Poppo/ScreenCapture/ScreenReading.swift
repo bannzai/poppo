@@ -123,8 +123,8 @@ nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboard
 
 /// 画像をモデルに直接渡す読み取りで、Poppo のキーボードが映った画面から切り出す範囲の下の端 (画像の高さを 1 とした位置) を返す。
 /// lines は画面から読んだ行、keyboardTopEdge はキーボードの板の上の端の位置。
-/// キーボードとそのすぐ上の入力欄 (打った文が上に伸びたぶんを含む) を除くため、文字で読む時に残す行 (linesAboveKeyboardTopEdge) の一番下の端と、
-/// 入力欄が 1 行の時の上の端のうち、上にある方を返す。残す行が無い時は、入力欄が 1 行の時の上の端
+/// キーボードとそのすぐ上の入力欄 (打った文が上に伸びたぶんを含む) を除くため、文字で読む時に除く行 (linesAboveKeyboardTopEdge が残さない行) のうち
+/// 一番上の行の上の端と、入力欄が 1 行の時の上の端のうち、上にある方を返す
 nonisolated func imageBottomEdgeAboveKeyboard(lines: [RecognizedTextLine], keyboardTopEdge: CGFloat) -> CGFloat {
     let keptLines = linesAboveKeyboardTopEdge(lines: lines, keyboardTopEdge: keyboardTopEdge)
     return min(
@@ -149,12 +149,13 @@ nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomE
 /// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す。
 /// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため
 nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-    lines.filter { line in !inputBarLines.contains { continuesDraft(line: line, draftTopLine: $0, lines: lines) } }
+    lines.filter { line in !inputBarLines.contains { continuesDraft(line: line, inputBarLine: $0, lines: lines) } }
 }
 
-/// line が、入力欄の一番上の行 (draftTopLine) から上へ、行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
-private nonisolated func continuesDraft(line: RecognizedTextLine, draftTopLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    var topLine = draftTopLine
+/// line が、入力欄の高さの中にある 1 つの行 (inputBarLine。打った文の行とは限らず、送るボタンの名前のこともある) から上へ、
+/// 行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
+private nonisolated func continuesDraft(line: RecognizedTextLine, inputBarLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    var topLine = inputBarLine
     // 行の高さの半分までの重なり: Vision が返す行の枠は、文字の上下の余白ぶん、上下の行の枠と少し重なることがある。
     // 半分より深く重なる行は、上の行ではなく、同じ高さに並んだ別の文字として扱う
     for candidate in lines.sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) where candidate.boundingBox.maxY <= topLine.boundingBox.minY + topLine.boundingBox.height / 2 {

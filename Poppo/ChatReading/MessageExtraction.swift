@@ -641,12 +641,12 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
 /// その段はキーの段とみなされない (通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の typeWithSystemQwerty) の実測では、
 /// 1 段目で読めたのは「t」「e」の 2 文字だけで、2 段目が一番上のキーの段になり、入力欄の文が発言として残った)。
 /// 暗い外観では「q」を「9」と読み、1 段目が「t」「9」になった。
-/// そのため、読めた一番上の段のちょうど 1 段ぶん上に、1 文字の語 (文字か数字) が 2 つ以上あり、それだけでできた段がある間は、その段もキーの段として上へたどる
+/// そのため、読めた一番上の段のちょうど 1 段ぶん上に、1 文字の語 (英字か数字。1 文字の漢字やかなが並ぶ変換の候補の列を数えないため) が 2 つ以上あり、それだけでできた段がある間は、その段もキーの段として上へたどる
 private nonisolated func topKeyRowTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat, lines: [RecognizedTextLine]) -> CGFloat {
     let singleLetterRowTopEdges = rows(lines: lines)
         .map { row in (topEdge: row[0].boundingBox.minY, words: row.flatMap { $0.text.split(separator: " ") }) }
         // 2 つ以上: 1 文字の語が 1 つだけの段 (予測の候補の列の「I」) を、キーの段と数えないため
-        .filter { row in row.words.count >= 2 && row.words.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isLetter || $0.isNumber } } }
+        .filter { row in row.words.count >= 2 && row.words.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } } }
         .map(\.topEdge)
     // 2 段まで: 文字のキーは 3 段 (日本語のかな入力は 4 段) で、キーの段として 2 段以上読めた後に、読めていない段は多くて 2 段
     return (0..<2).reduce(keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)) { topEdge, _ in

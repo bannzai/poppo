@@ -272,7 +272,7 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
         RecognizedTextLine(text: "Sounds good, thanks!", boundingBox: CGRect(x: 0.08, y: 0.7, width: 0.5, height: 0.02)),
     ]
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    var translatedAt: [Date] = []
+    var imageMadeAt: [Date] = []
     let controller = makeKeyboardMarkerScreenReadingController(
         source: source,
         recorder: recorder,
@@ -295,14 +295,14 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     let markerImage = try keyboardMarkerScreenImage(gray: 0.7, topEdge: 0.6)
     clock.now = Date(timeIntervalSinceReferenceDate: 1001.5)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001.5)) {
-        translatedAt.append(clock.now)
+        imageMadeAt.append(clock.now)
         return markerImage
     }
     await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
 
     #expect(recorder.translatedTextBatches == [["Are you free today?"]])
     // 画像にした時刻は、合図の時間切れ (1000 + 6 秒) より前
-    #expect(try #require(translatedAt.last) < Date(timeIntervalSinceReferenceDate: 1006))
+    #expect(try #require(imageMadeAt.last) < Date(timeIntervalSinceReferenceDate: 1006))
 }
 
 /// 画像をモデルに渡す時に切り出す範囲の下の端は、入力欄が 1 行の時は、印から入力欄の 1 行ぶん上。

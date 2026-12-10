@@ -26,14 +26,20 @@ nonisolated func replyPrompt(messages: [ExtractedMessage]) -> String {
         .joined(separator: "\n\n")
 }
 
-/// 返信の文を書く言語を、相手の発言 (「Them:」の発言) の言語の名前で名指しする文を返す。相手の発言が無い・言語を判定できない時は nil。
+/// 返信の文を書く言語を、相手の発言 (「Them:」の発言) の言語の名前で名指しする文を返す。相手の発言が無い・言語を確かに判定できない時は nil。
 /// 指示の文 (replyInstructions) の「Write every reply in the same language as the "Them:" lines.」だけでは、端末内のモデルは
 /// 利用者自身の発言 (「Me:」) が別の言語の時にその言語で返信を書いた (英語の相手の発言 4 つと日本語の自分の発言 1 つの会話で、
 /// 返信の文 9 つのうち 9 つが日本語。PoppoTests/ReplyLanguageOnDeviceModelTests.swift の 2026-12-10 の実測) ため、言語を名前で渡す
 nonisolated func replyLanguageInstruction(messages: [ExtractedMessage]) -> String? {
-    NLLanguageRecognizer.dominantLanguage(for: messages.filter { !$0.isFromUser }.map(\.text).joined(separator: "\n"))
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(messages.filter { !$0.isFromUser }.map(\.text).joined(separator: "\n"))
+    return recognizer.languageHypotheses(withMaximum: 1)
+        // 確からしさが 0.9 以上の時だけ名指しする: 短い発言だけの会話では判定が外れる (2026-12-10 の simulator の実測で、「ok」はポーランド語 0.29、
+        // 「Hi」はカタルーニャ語 0.80、「Hello」は英語 0.13。「yes」は英語 0.90、「Gracias」はスペイン語 0.98、英語の 1 文は 1.00)。
+        // 外れた言語を名指しするより、名指ししない (指示の文の「相手の発言と同じ言語で」に任せる) 方がよい
+        .first { $0.value >= 0.9 }
         // 言語の名前は英語で書く: 指示の文 (replyInstructions) が英語のため
-        .flatMap { Locale(identifier: "en").localizedString(forIdentifier: $0.rawValue) }
+        .flatMap { Locale(identifier: "en").localizedString(forIdentifier: $0.key.rawValue) }
         .map { "Write every reply in \($0), the language of the \"Them:\" lines." }
 }
 

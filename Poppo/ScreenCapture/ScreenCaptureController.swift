@@ -379,6 +379,7 @@ final class ScreenCaptureController {
     /// 取り込みが始まった時・対象を選び直した時・終わった時に呼び、前の取り込みで読んだ内容を残さない
     private func forgetReadScreens() {
         lastImageMadeAt = nil
+        lastKeyboardMarkerCheckedAt = nil
         forgetReadScreenContents()
         rememberedTranslations = nil
         skippedFrame = nil
