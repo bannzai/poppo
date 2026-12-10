@@ -27,11 +27,13 @@ nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible 
     let kind: ClosedLoopSessionKind
     /// 画面の形
     let layout: ClosedLoopChatLayout
+    /// 端末が暗い外観か
+    let isDarkMode: Bool
     /// 合図の届き方
     let signalMode: ClosedLoopSignalMode
 
     var testDescription: String {
-        "\(kind.rawValue)-\(layout)-\(signalMode)"
+        "\(kind.rawValue)-\(layout)-\(isDarkMode ? "dark" : "light")-\(signalMode)"
     }
 }
 
@@ -100,66 +102,82 @@ private func closedLoopSteps(fromSeconds: Double, untilSeconds: Double, screen: 
 /// 最初のチャットの画面を返す
 private func closedLoopDesignTeamScreen(
     layout: ClosedLoopChatLayout,
+    isDarkMode: Bool,
     messages: [ClosedLoopChatMessage],
     draftText: String,
     isKeyboardShown: Bool
 ) -> ClosedLoopScreen {
-    ClosedLoopScreen(chatTitle: "#design-team", layout: layout, messages: messages, draftText: draftText, isKeyboardShown: isKeyboardShown)
+    ClosedLoopScreen(
+        chatTitle: "#design-team",
+        layout: layout,
+        messages: messages,
+        draftText: draftText,
+        isKeyboardShown: isKeyboardShown,
+        isDarkMode: isDarkMode
+    )
 }
 
 /// 場面 (kind) の段を、画面の形 (layout) で作って返す。どの場面も、始めの 3 枚 (0〜4 秒) はキーボード無しで読ませてから、6 秒でキーボードを出す
-private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChatLayout) -> [ClosedLoopStep] {
+private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChatLayout, isDarkMode: Bool) -> [ClosedLoopStep] {
     let messages = closedLoopDesignTeamMessages
-    let start = closedLoopSteps(fromSeconds: 0, untilSeconds: 4, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: false))
+    let start = closedLoopSteps(fromSeconds: 0, untilSeconds: 4, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false))
     switch kind {
     case .idleKeyboard:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
     case .replyFlow:
         let sentMessage = ClosedLoopChatMessage(speakerName: closedLoopUserName, timeText: "11:06 AM", text: closedLoopReplies[0].text, isFromUser: true)
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(
                 fromSeconds: 12,
                 untilSeconds: 14,
-                screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: closedLoopReplies[0].text, isKeyboardShown: true)
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: closedLoopReplies[0].text, isKeyboardShown: true)
             )
             + closedLoopSteps(
                 fromSeconds: 16,
                 untilSeconds: 20,
-                screen: closedLoopDesignTeamScreen(layout: layout, messages: messages + [sentMessage], draftText: "", isKeyboardShown: true)
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage], draftText: "", isKeyboardShown: true)
             )
             + closedLoopSteps(
                 fromSeconds: 22,
                 untilSeconds: 40,
-                screen: closedLoopDesignTeamScreen(layout: layout, messages: messages + [sentMessage, closedLoopLaterMessage], draftText: "", isKeyboardShown: true)
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage, closedLoopLaterMessage], draftText: "", isKeyboardShown: true)
             )
     case .retranslate:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
-            + closedLoopSteps(fromSeconds: 14, untilSeconds: 18, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: false))
-            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 14, untilSeconds: 18, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false))
+            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
     case .scrollWithKeyboard:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(
                 fromSeconds: 12,
                 untilSeconds: 18,
                 screen: closedLoopDesignTeamScreen(
                     layout: layout,
+                    isDarkMode: isDarkMode,
                     messages: closedLoopEarlierMessages + Array(messages.prefix(2)),
                     draftText: "",
                     isKeyboardShown: true
                 )
             )
-            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
     case .switchChat:
         return start
-            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
             + closedLoopSteps(
                 fromSeconds: 14,
                 untilSeconds: 30,
-                screen: ClosedLoopScreen(chatTitle: "#random", layout: layout, messages: closedLoopRandomMessages, draftText: "", isKeyboardShown: true)
+                screen: ClosedLoopScreen(
+                    chatTitle: "#random",
+                    layout: layout,
+                    messages: closedLoopRandomMessages,
+                    draftText: "",
+                    isKeyboardShown: true,
+                    isDarkMode: isDarkMode
+                )
             )
     }
 }
@@ -244,7 +262,7 @@ private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [Close
 /// 通しの再現を流して結果を返す。環境変数 POPPO_CLOSED_LOOP_FRAMES_DIR がある時は、その下の場面ごとのフォルダに各段の画面の画像を書き出す
 /// (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_FRAMES_DIR で渡す)
 private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async throws -> (steps: [ClosedLoopStep], result: ClosedLoopSessionResult) {
-    let steps = closedLoopSteps(kind: sessionCase.kind, layout: sessionCase.layout)
+    let steps = closedLoopSteps(kind: sessionCase.kind, layout: sessionCase.layout, isDarkMode: sessionCase.isDarkMode)
     return (
         steps,
         try await runClosedLoopSession(
@@ -260,19 +278,24 @@ private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async t
     )
 }
 
-/// 場面・画面の形・合図の届き方のすべての組
-private nonisolated let closedLoopSessionCases = ClosedLoopSessionKind.allCases.flatMap { kind in
-    [ClosedLoopChatLayout.thread, .bubble].flatMap { layout in
-        // 届かない / 0.3 秒遅れ (キーボードが出る動きが終わってから届く) / 3 秒遅れ (キーボードが映った映像を 1 枚読んだ後に届く)
-        [ClosedLoopSignalMode.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)].map { signalMode in
-            ClosedLoopSessionCase(kind: kind, layout: layout, signalMode: signalMode)
+/// 画面の形と外観の組。全員の発言が左に並ぶ形は明るい外観と暗い外観、吹き出しの形は暗い外観 (owner の端末の外観) で流す
+private nonisolated let closedLoopAppearances: [(layout: ClosedLoopChatLayout, isDarkMode: Bool)] = [(.thread, false), (.thread, true), (.bubble, true)]
+
+/// 合図の届き方: 届かない / 0.3 秒遅れ (キーボードが出る動きが終わってから届く) / 3 秒遅れ (キーボードが映った映像を 1 枚読んだ後に届く)
+private nonisolated let closedLoopSignalModes: [ClosedLoopSignalMode] = [.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)]
+
+/// kinds の場面と、画面の形・外観・合図の届き方のすべての組を返す
+private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) -> [ClosedLoopSessionCase] {
+    kinds.flatMap { kind in
+        closedLoopAppearances.flatMap { appearance in
+            closedLoopSignalModes.map { ClosedLoopSessionCase(kind: kind, layout: appearance.layout, isDarkMode: appearance.isDarkMode, signalMode: $0) }
         }
     }
 }
 
 /// どの場面・画面の形・合図の届き方でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと。
 /// 10 分で打ち切る: 1 つの場面は 30 枚前後の画面を描いて文字を読む (1 枚あたり数秒まで) ため
-@Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases)
+@Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: ClosedLoopSessionKind.allCases))
 func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: ClosedLoopSessionCase) async throws {
     let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
     let violations = closedLoopViolations(result: result, steps: steps)
@@ -290,14 +313,7 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
 }
 
 /// チャットが変わらないままキーボードを出している間は、翻訳をやり直さず、読み取り結果が変わらないこと (読み直しの繰り返しが無い)
-@Test(
-    .timeLimit(.minutes(10)),
-    arguments: [ClosedLoopChatLayout.thread, .bubble].flatMap { layout in
-        [ClosedLoopSignalMode.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)].map {
-            ClosedLoopSessionCase(kind: .idleKeyboard, layout: layout, signalMode: $0)
-        }
-    }
-)
+@Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: [.idleKeyboard]))
 func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
     let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
     // キーボードを出す前 (4 秒) の読み取り結果

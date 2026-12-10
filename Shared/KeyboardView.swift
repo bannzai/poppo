@@ -86,6 +86,8 @@ struct KeyboardContentView: View {
     let onInsertText: (String) -> Void
     /// 「再翻訳」のボタンを押した時に呼ぶ処理
     let onRetranslate: () -> Void
+    /// 「何分前の内容か」の文を作る言語と地域
+    @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(spacing: 8) {
@@ -119,7 +121,7 @@ struct KeyboardContentView: View {
                 if let latestReading {
                     // 古い読み取り結果は、今の画面と違う内容かもしれないと分かるように色と印を変える
                     Label {
-                        Text(capturedAtNotAfterNow(capturedAt: latestReading.capturedAt, now: now), format: .relative(presentation: .named))
+                        Text(verbatim: keyboardReadingAgeText(capturedAt: latestReading.capturedAt, now: now, locale: locale))
                     } icon: {
                         if isStale(capturedAt: latestReading.capturedAt, now: now) {
                             Image(systemName: "exclamationmark.triangle")

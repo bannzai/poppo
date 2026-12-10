@@ -41,6 +41,8 @@ nonisolated struct ClosedLoopScreen: Equatable, Sendable {
     let draftText: String
     /// Poppo のキーボードが出ているか
     let isKeyboardShown: Bool
+    /// 端末が暗い外観 (ダークモード) か
+    let isDarkMode: Bool
 }
 
 /// 再現する端末の画面の大きさ (point)。iPhone 17 の画面
@@ -98,11 +100,11 @@ struct ClosedLoopDeviceScreenView: View {
                 Image(systemName: "plus.circle").font(.system(size: 22))
                 Text(verbatim: screen.draftText.isEmpty ? "Message \(screen.chatTitle)" : screen.draftText)
                     .font(.system(size: 16))
-                    .foregroundStyle(screen.draftText.isEmpty ? Color.gray : Color.black)
+                    .foregroundStyle(screen.draftText.isEmpty ? Color.gray : (screen.isDarkMode ? Color.white : Color.black))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Color(white: 0.95), in: .rect(cornerRadius: 18))
+                    .background(Color(white: screen.isDarkMode ? 0.2 : 0.95), in: .rect(cornerRadius: 18))
                 Image(systemName: "paperplane.fill").font(.system(size: 20)).foregroundStyle(.blue)
             }
             .padding(.horizontal, 12)
@@ -124,21 +126,23 @@ struct ClosedLoopDeviceScreenView: View {
                         Image(systemName: "mic")
                     }
                     .font(.system(size: 24))
-                    .foregroundStyle(Color(white: 0.3))
+                    .foregroundStyle(Color(white: screen.isDarkMode ? 0.8 : 0.3))
                     .padding(.horizontal, 36)
                     .frame(height: closedLoopKeyboardDockHeight)
                 }
                 // システムのキーボードの地に近い灰色
-                .background(Color(red: 0.82, green: 0.83, blue: 0.86))
+                .background(screen.isDarkMode ? Color(white: 0.17) : Color(red: 0.82, green: 0.83, blue: 0.86))
             } else {
                 // ホームへ戻る印の帯
                 Color.clear.frame(height: 34)
             }
         }
-        .foregroundStyle(.black)
-        .background(.white)
+        .foregroundStyle(screen.isDarkMode ? Color.white : Color.black)
+        .background(screen.isDarkMode ? Color(red: 0.1, green: 0.11, blue: 0.13) : Color.white)
         .frame(width: closedLoopScreenSize.width, height: closedLoopScreenSize.height)
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, screen.isDarkMode ? .dark : .light)
+        // 端末の言葉は日本語 (キーボードの「何分前」の文が日本語で出る)
+        .environment(\.locale, Locale(identifier: "ja_JP"))
     }
 }
 
@@ -176,6 +180,7 @@ private struct ClosedLoopBubbleMessageView: View {
                     .font(.system(size: 15))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+                    .foregroundStyle(.black)
                     .background(Color(red: 0.55, green: 0.9, blue: 0.5), in: .rect(cornerRadius: 16))
             }
         } else {
@@ -188,6 +193,7 @@ private struct ClosedLoopBubbleMessageView: View {
                             .font(.system(size: 15))
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
+                            .foregroundStyle(.black)
                             .background(Color(white: 0.93), in: .rect(cornerRadius: 16))
                         Text(verbatim: message.timeText).font(.system(size: 11)).foregroundStyle(.gray)
                     }
@@ -227,6 +233,8 @@ final class ClosedLoopFrameRenderer {
     /// screen と keyboardReading の画面を描いて、画像にして返す。描けなかった時は nil を返す
     func renderFrame(screen: ClosedLoopScreen, keyboardReading: LatestReading?, now: Date) async -> CGImage? {
         hostingController.rootView = ClosedLoopDeviceScreenView(screen: screen, keyboardReading: keyboardReading, now: now)
+        // キーボードの色 (端末の外観で変わる色) を、画面の状態の外観で描かせる
+        hostingController.overrideUserInterfaceStyle = screen.isDarkMode ? .dark : .light
         hostingController.view.frame = CGRect(origin: .zero, size: closedLoopScreenSize)
         hostingController.view.setNeedsLayout()
         hostingController.view.layoutIfNeeded()
