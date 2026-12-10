@@ -24,7 +24,7 @@ private let keyboardMarkerTestMessages = [
 private let keyboardMarkerTestReading = LatestReading(
     capturedAt: Date(timeIntervalSinceReferenceDate: 1000),
     messages: [
-        TranslatedMessage(originalText: "Can you review the new onboarding flow today?", translatedText: "今日、新しいオンボーディングの流れを見てもらえますか？", isFromUser: false)
+        TranslatedMessage(originalText: "Can you review the new onboarding flow today?", translatedText: "今日、新しいオンボーディングの流れを見てもらえますか？")
     ],
     replySuggestions: [ReplySuggestion(text: "Sounds good, thanks!", meaning: "いいですね、ありがとう！")]
 )
@@ -89,7 +89,7 @@ private func redrawnImage(image: CGImage, width: Int, colorSpace: CGColorSpace) 
 /// image を粗い JPEG にしてから読み直した画像を返す
 private func jpegImage(image: CGImage) throws -> CGImage {
     // 0.3: 文字の縁のにじみとブロックの乱れが目で見て分かる粗さ。取り込みの動画 (H.264) の圧縮より粗い側に倒す
-    try #require(UIImage(data: try #require(UIImage(cgImage: image).jpegData(compressionQuality: 0.3)))?.cgImage)
+    try #require(UIImage(cgImage: image).jpegData(compressionQuality: 0.3).flatMap { UIImage(data: $0) }?.cgImage)
 }
 
 /// image を degradation の崩れ方で崩した画像を返す
@@ -179,15 +179,9 @@ func poppoKeyboardTopEdgeFindsNoMarkerWithoutPoppoKeyboard(degradation: Keyboard
     /// 白い画面に draw で描いた画像を返す
     func image(draw: (CGContext) -> Void) throws -> CGImage {
         let context = try #require(
-            CGContext(
-                data: nil,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: width * 4,
-                space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            )
+            CGColorSpace(name: CGColorSpace.sRGB).flatMap {
+                CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: $0, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            }
         )
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
