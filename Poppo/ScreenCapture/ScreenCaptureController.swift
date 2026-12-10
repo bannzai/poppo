@@ -148,6 +148,8 @@ final class ScreenCaptureController {
     /// Poppo のキーボードが出た・出ている合図を最後に受け取った時刻。引っ込んだ合図を受け取った後と、一度も受け取っていない時は nil。
     /// この時刻から keyboardShownSignalTimeout 秒経つまでは、取り込んだ画面を読まない。取り込みの回をまたいで持つ (キーボードの出入りは取り込みと関係なく起きるため)
     private var lastKeyboardShownSignalAt: Date?
+    /// キーボードが出ている合図で読み取りを止めている間に、映像にキーボードの印が映っているかを最後に確かめた時刻 (showsKeyboardMarker)。まだ確かめていない時は nil
+    @ObservationIgnored private var lastKeyboardMarkerCheckedAt: Date?
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所
@@ -348,6 +350,23 @@ final class ScreenCaptureController {
         }
     }
 
+    /// キーボードが出ている合図で読み取りを止めている間に届いた映像に、Poppo のキーボードの印が映っているかを返す。
+    /// 印が映っている映像は、キーボードとそのすぐ上の入力欄を除いて読める (readScreen) ため、止めずに読む
+    /// (止めたままだと、キーボードを出している間に届いた発言と、移った先のチャットが、キーボードを引っ込めるまで出ない)。
+    /// 印の無い映像 (キーボードが出きる前や、合図だけが届いている時) は、今までどおり止める。
+    /// checkedAt は確かめる時刻、makeImage はその映像を画像にする処理。映像は 1 秒に何十枚も届くため、
+    /// 前に確かめてから screenReadingInterval 秒経つまでは画像にせず、映っていないものとして返す
+    private func showsKeyboardMarker(receivedAt checkedAt: Date, makeImage: () throws -> CGImage) -> Bool {
+        // 前に確かめた時刻より前の時刻 (時計が戻った時) は、確かめ直す
+        if let lastKeyboardMarkerCheckedAt, checkedAt >= lastKeyboardMarkerCheckedAt,
+            checkedAt.timeIntervalSince(lastKeyboardMarkerCheckedAt) < screenReadingInterval
+        {
+            return false
+        }
+        lastKeyboardMarkerCheckedAt = checkedAt
+        return (try? makeImage()).flatMap { poppoKeyboardTopEdge(image: $0) } != nil
+    }
+
     /// キーボードが出ているとみなして、取り込んだ画面を読まずにいる残りの秒数を返す。読んでよい時は 0 以下。
     /// 録画を取り込みの代わりに流す処理が、録画の終わりでキーボードが出ているかを同じ判定で知るために、このファイルの外からも呼べる
     func secondsUntilKeyboardPauseEnds() -> TimeInterval {
@@ -389,7 +408,9 @@ final class ScreenCaptureController {
             return
         }
         let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(screenReadingInterval).timeIntervalSince(receivedAt) } ?? 0
-        guard readingTask == nil, secondsUntilNextImage <= 0, secondsUntilKeyboardPauseEnds() <= 0 else {
+        guard readingTask == nil, secondsUntilNextImage <= 0,
+            secondsUntilKeyboardPauseEnds() <= 0 || showsKeyboardMarker(receivedAt: receivedAt, makeImage: makeImage)
+        else {
             skippedFrame = (receivedAt, makeImage)
             if skippedFrameTask == nil {
                 skippedFrameTask = Task {
@@ -416,7 +437,10 @@ final class ScreenCaptureController {
         // 本番の wait (Task.sleep) と時刻 (Date()) では、待つ間に端末の時計が戻った時だけ通る
         var isClockStalled = secondsUntilNextImage > 0 ? !(await waitAndCheckClockAdvanced(seconds: secondsUntilNextImage)) : false
         while status == .capturing {
-            if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0 {
+            if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0,
+                // false: 見送った映像が無い時は、印を確かめる映像が無いため、印が映っていないものとして止めたままにする
+                !(skippedFrame.map { showsKeyboardMarker(receivedAt: max(now(), $0.receivedAt), makeImage: $0.makeImage) } ?? false)
+            {
                 isClockStalled = !(await waitAndCheckClockAdvanced(seconds: min(keyboardPauseSeconds, keyboardShownSignalInterval)))
             } else if let readingTask {
                 await readingTask.value
