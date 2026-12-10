@@ -29,6 +29,16 @@ nonisolated enum ClosedLoopChatLayout: Equatable, Sendable {
     case bubble
 }
 
+/// 再現する画面に出すキーボードの種類
+nonisolated enum ClosedLoopKeyboardKind: Equatable, Sendable {
+    /// Poppo のキーボード
+    case poppo
+    /// システムの日本語のかな入力のキーボード (12 個のキーと、上に変換の候補の列)。Poppo へ切り替える前に出る
+    case systemKana
+    /// システムの英語のキーボード (アルファベットのキーと、上に予測の候補の列)。利用者が自分で返信を打つ時に出る
+    case systemQwerty
+}
+
 /// 再現する端末の画面の 1 つの状態 (チャットアプリが前面にある)
 nonisolated struct ClosedLoopScreen: Equatable, Sendable {
     /// 画面の上部に出すチャットの名前
@@ -39,8 +49,8 @@ nonisolated struct ClosedLoopScreen: Equatable, Sendable {
     let messages: [ClosedLoopChatMessage]
     /// 入力欄に入っている書きかけの文。空の時は入力欄の案内の文を出す
     let draftText: String
-    /// Poppo のキーボードが出ているか
-    let isKeyboardShown: Bool
+    /// 出ているキーボード。出ていない時は nil
+    let keyboard: ClosedLoopKeyboardKind?
     /// 端末が暗い外観 (ダークモード) か
     let isDarkMode: Bool
     /// キーボードのうち、画面に出ている割合 (0〜1)。1 より小さい時は、出てくる動きの途中で、下の端からその割合だけ見えている
@@ -104,6 +114,7 @@ struct ClosedLoopDeviceScreenView: View {
                 Text(verbatim: screen.draftText.isEmpty ? "Message \(screen.chatTitle)" : screen.draftText)
                     .font(.system(size: 16))
                     .foregroundStyle(screen.draftText.isEmpty ? Color.gray : (screen.isDarkMode ? Color.white : Color.black))
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -112,8 +123,8 @@ struct ClosedLoopDeviceScreenView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            if screen.isKeyboardShown, screen.keyboardVisibleFraction >= 1 {
-                ClosedLoopKeyboardAreaView(isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
+            if let keyboard = screen.keyboard, screen.keyboardVisibleFraction >= 1 {
+                ClosedLoopKeyboardAreaView(keyboard: keyboard, isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
             } else {
                 // ホームへ戻る印の帯
                 Color.clear.frame(height: 34)
@@ -121,8 +132,9 @@ struct ClosedLoopDeviceScreenView: View {
         }
         // 出てくる途中のキーボードは、チャットの画面を動かさずに、下の端から上へ重ねて描く (キーボードが出る動きの途中の映像)
         .overlay(alignment: .bottom) {
-            if screen.isKeyboardShown, screen.keyboardVisibleFraction < 1 {
-                ClosedLoopKeyboardAreaView(isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
+            if let keyboard = screen.keyboard, screen.keyboardVisibleFraction < 1 {
+                ClosedLoopKeyboardAreaView(keyboard: keyboard, isDarkMode: screen.isDarkMode, keyboardReading: keyboardReading, now: now)
+                    // 433: 出きったキーボードが覆う高さ (closedLoopKeyboardTopInset + keyboardPanelHeight + closedLoopKeyboardDockHeight)。システムのキーボードはこれより低いが、動きの途中の見え方を確かめるのは Poppo のキーボードだけ
                     .offset(y: (1 - screen.keyboardVisibleFraction) * (closedLoopKeyboardTopInset + keyboardPanelHeight + closedLoopKeyboardDockHeight))
             }
         }
@@ -136,8 +148,11 @@ struct ClosedLoopDeviceScreenView: View {
     }
 }
 
-/// キーボードが画面を覆う範囲。システムが置く上の余白・Poppo のキーボードの板・システムが置く下の帯
+/// キーボードが画面を覆う範囲。Poppo のキーボードの時は、システムが置く上の余白・Poppo のキーボードの板・システムが置く下の帯。
+/// システムのキーボードの時は、候補の列・キーの段・システムが置く下の帯
 private struct ClosedLoopKeyboardAreaView: View {
+    /// 出すキーボードの種類
+    let keyboard: ClosedLoopKeyboardKind
     /// 端末が暗い外観か
     let isDarkMode: Bool
     /// キーボードに出す読み取り結果。保存されていない時は nil
@@ -147,15 +162,33 @@ private struct ClosedLoopKeyboardAreaView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: closedLoopKeyboardTopInset)
-            KeyboardPanelView(
-                latestReading: keyboardReading,
-                now: now,
-                needsInputModeSwitchKey: false,
-                onSwitchKeyboard: {},
-                onInsertText: { _ in },
-                onRetranslate: {}
-            )
+            switch keyboard {
+            case .poppo:
+                Color.clear.frame(height: closedLoopKeyboardTopInset)
+                KeyboardPanelView(
+                    latestReading: keyboardReading,
+                    now: now,
+                    needsInputModeSwitchKey: false,
+                    onSwitchKeyboard: {},
+                    onInsertText: { _ in },
+                    onRetranslate: {}
+                )
+            case .systemKana:
+                ClosedLoopSystemKeyboardView(
+                    candidates: ["ありがとう", "了解です", "お疲れ様です", "よろしく"],
+                    keyRows: [["→", "あ", "か", "さ", "⌫"], ["↺", "た", "な", "は", "空白"], ["ABC", "ま", "や", "ら", "改行"], ["☺", "^^", "わ", "、。?!", ""]],
+                    isDarkMode: isDarkMode
+                )
+            case .systemQwerty:
+                ClosedLoopSystemKeyboardView(
+                    candidates: ["I", "Thanks", "The"],
+                    keyRows: [
+                        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"], ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+                        ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"], ["123", "space", "return"],
+                    ],
+                    isDarkMode: isDarkMode
+                )
+            }
             HStack {
                 Image(systemName: "globe")
                 Spacer()
@@ -169,6 +202,44 @@ private struct ClosedLoopKeyboardAreaView: View {
         .frame(maxWidth: .infinity)
         // システムのキーボードの地に近い灰色
         .background(isDarkMode ? Color(white: 0.17) : Color(red: 0.82, green: 0.83, blue: 0.86))
+    }
+}
+
+/// システムのキーボードに似せた板。上に候補の列、その下にキーの段を並べる
+private struct ClosedLoopSystemKeyboardView: View {
+    /// 候補の列に出す語。左から
+    let candidates: [String]
+    /// キーの段ごとの、キーに出す文字。上の段から、左のキーから。空の文字のキーは何も描かない
+    let keyRows: [[String]]
+    /// 端末が暗い外観か
+    let isDarkMode: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                ForEach(candidates, id: \.self) { candidate in
+                    Text(verbatim: candidate).font(.system(size: 17)).frame(maxWidth: .infinity)
+                }
+            }
+            // 45 と 54: iPhone のシステムのキーボードの、候補の列の高さとキーの段の高さ (point) に近い値。4 段で 216 point
+            .frame(height: 45)
+            ForEach(keyRows.indices, id: \.self) { rowIndex in
+                HStack(spacing: 6) {
+                    ForEach(keyRows[rowIndex].indices, id: \.self) { keyIndex in
+                        Text(verbatim: keyRows[rowIndex][keyIndex])
+                            .font(.system(size: 20))
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(
+                                keyRows[rowIndex][keyIndex].isEmpty ? Color.clear : (isDarkMode ? Color(white: 0.42) : Color.white),
+                                in: .rect(cornerRadius: 6)
+                            )
+                    }
+                }
+                .padding(.horizontal, 4)
+                .padding(.vertical, 5)
+                .frame(height: 54)
+            }
+        }
     }
 }
 
@@ -347,7 +418,7 @@ final class ManualScreenCaptureSource: ScreenCaptureSource {
 /// 文字の読み取りは本物の Vision を使う。翻訳と返信案は languageServices の決まった答えを返す。
 /// 正解に無い原文の翻訳は、日本語の文字を含む原文 (キーボードの訳文を読み直したもの) はそのまま、それ以外は「（訳）」を前に付けて返す
 /// (本物の翻訳も、読み直した文に何かの訳文を返すため。読み直しが起きた時に、次の画面のキーボードへその文が出るようにする)。
-/// キーボードの出入りの合図は、段の間でキーボードが出た・引っ込んだ時刻から signalMode のとおりに作って渡す (出ている間は keyboardShownSignalInterval 秒ごと)。
+/// キーボードの出入りの合図は、段の間で Poppo のキーボードが出た・引っ込んだ時刻から signalMode のとおりに作って渡す (出ている間は keyboardShownSignalInterval 秒ごと)。
 /// frameDirectoryURL を渡すと、各段の画面の画像を PNG でそこへ書き出す (目で確かめるため)。
 /// startedAt は最初の段の 0 秒に当たる時刻
 func runClosedLoopSession(
@@ -485,7 +556,7 @@ nonisolated func containsJapaneseCharacter(text: String) -> Bool {
     }
 }
 
-/// steps の段の間でキーボードが出た・引っ込んだ時刻から、signalMode のとおりに届く合図を、届く時刻の順に並べて返す。
+/// steps の段の間で Poppo のキーボードが出た・引っ込んだ時刻 (システムのキーボードは合図を送らない) から、signalMode のとおりに届く合図を、届く時刻の順に並べて返す。
 /// 届かない時は空。届く時は、出た段の時刻の delaySeconds 秒後に appeared、その後は引っ込む段まで keyboardShownSignalInterval 秒ごとに shown、
 /// 引っ込んだ段の時刻の delaySeconds 秒後に disappeared。最後の段でも出ている時は、最後の段の時刻まで shown を並べる
 func closedLoopKeyboardVisibilityEvents(
@@ -498,10 +569,10 @@ func closedLoopKeyboardVisibilityEvents(
     var events: [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)] = []
     var shownSinceSeconds: Double?
     for step in steps {
-        if step.screen.isKeyboardShown, shownSinceSeconds == nil {
+        if step.screen.keyboard == .poppo, shownSinceSeconds == nil {
             shownSinceSeconds = step.seconds
             events.append((seconds: step.seconds + delaySeconds, keyboardVisibilityEvent: .appeared))
-        } else if !step.screen.isKeyboardShown, let shownSince = shownSinceSeconds {
+        } else if step.screen.keyboard != .poppo, let shownSince = shownSinceSeconds {
             events.append(contentsOf: closedLoopShownEvents(fromSeconds: shownSince + delaySeconds, untilSeconds: step.seconds + delaySeconds))
             events.append((seconds: step.seconds + delaySeconds, keyboardVisibilityEvent: .disappeared))
             shownSinceSeconds = nil

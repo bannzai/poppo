@@ -19,6 +19,12 @@ nonisolated enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
     case scrollWithKeyboard
     /// キーボードを出したまま、別のチャットへ移る
     case switchChat
+    /// 入力欄を押してシステムの日本語のキーボードが出て、そこから Poppo のキーボードへ切り替える (Poppo を使う時のいつもの順)
+    case systemKanaThenPoppo
+    /// システムの英語のキーボードで、利用者が自分で返信を打って送る (Poppo のキーボードは出さない)
+    case typeWithSystemQwerty
+    /// Poppo のキーボードで長い返信案を入力欄に入れ (入力欄が 3 行に伸びる)、しばらく置いてから送る
+    case longDraftWithPoppo
 }
 
 /// 再現する場面と、画面の形・合図の届き方の組。テストの 1 つの場合
@@ -75,6 +81,13 @@ private let closedLoopReplies = [
     (text: "Can we talk about it tomorrow?", meaning: "明日その話をしてもいいですか？"),
 ]
 
+/// 利用者がシステムのキーボードで自分で打つ返信の文
+private let closedLoopTypedReplyText = "Sounds good to me, let us do that."
+
+/// 入力欄が 3 行に伸びる長さの返信の文 (長い返信案を入れた時)
+private let closedLoopLongReplyText =
+    "That sounds like a good plan to me. I can review the onboarding flow this afternoon and send you my notes before the end of the day."
+
 /// 偽物の翻訳と返信案の答え
 private let closedLoopLanguageServices = ClosedLoopFakeLanguageServices(
     translations: [
@@ -105,14 +118,14 @@ private func closedLoopDesignTeamScreen(
     isDarkMode: Bool,
     messages: [ClosedLoopChatMessage],
     draftText: String,
-    isKeyboardShown: Bool
+    keyboard: ClosedLoopKeyboardKind?
 ) -> ClosedLoopScreen {
     ClosedLoopScreen(
         chatTitle: "#design-team",
         layout: layout,
         messages: messages,
         draftText: draftText,
-        isKeyboardShown: isKeyboardShown,
+        keyboard: keyboard,
         isDarkMode: isDarkMode
     )
 }
@@ -122,45 +135,45 @@ private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChat
     let messages = closedLoopDesignTeamMessages
     // 始めの 3 枚 (0〜4 秒) はキーボード無し。6 秒の 1 枚は、キーボードが出てくる動きの途中 (下の端から 4 割だけ見えている) の映像。
     // 取り込みは 2 秒に 1 枚の映像を読むため、キーボードを出すたびに、動きの途中の映像に当たることがある
-    var slidingKeyboardScreen = closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true)
+    var slidingKeyboardScreen = closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo)
     slidingKeyboardScreen.keyboardVisibleFraction = 0.4
     let start =
         closedLoopSteps(
             fromSeconds: 0,
             untilSeconds: 4,
-            screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false)
+            screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: nil)
         ) + [ClosedLoopStep(seconds: 6, screen: slidingKeyboardScreen)]
     switch kind {
     case .idleKeyboard:
         return start
-            + closedLoopSteps(fromSeconds: 8, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
     case .replyFlow:
         let sentMessage = ClosedLoopChatMessage(speakerName: closedLoopUserName, timeText: "11:06 AM", text: closedLoopReplies[0].text, isFromUser: true)
         return start
-            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
             + closedLoopSteps(
                 fromSeconds: 12,
                 untilSeconds: 14,
-                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: closedLoopReplies[0].text, isKeyboardShown: true)
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: closedLoopReplies[0].text, keyboard: .poppo)
             )
             + closedLoopSteps(
                 fromSeconds: 16,
                 untilSeconds: 20,
-                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage], draftText: "", isKeyboardShown: true)
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage], draftText: "", keyboard: .poppo)
             )
             + closedLoopSteps(
                 fromSeconds: 22,
                 untilSeconds: 40,
-                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage, closedLoopLaterMessage], draftText: "", isKeyboardShown: true)
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage, closedLoopLaterMessage], draftText: "", keyboard: .poppo)
             )
     case .retranslate:
         return start
-            + closedLoopSteps(fromSeconds: 8, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
-            + closedLoopSteps(fromSeconds: 14, untilSeconds: 18, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: false))
-            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
+            + closedLoopSteps(fromSeconds: 14, untilSeconds: 18, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: nil))
+            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
     case .scrollWithKeyboard:
         return start
-            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
             + closedLoopSteps(
                 fromSeconds: 12,
                 untilSeconds: 18,
@@ -169,13 +182,65 @@ private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChat
                     isDarkMode: isDarkMode,
                     messages: closedLoopEarlierMessages + Array(messages.prefix(2)),
                     draftText: "",
-                    isKeyboardShown: true
+                    keyboard: .poppo
                 )
             )
-            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
+    case .systemKanaThenPoppo:
+        return closedLoopSteps(fromSeconds: 0, untilSeconds: 4, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: nil))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .systemKana))
+            + closedLoopSteps(fromSeconds: 14, untilSeconds: 24, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
+            + closedLoopSteps(
+                fromSeconds: 26,
+                untilSeconds: 36,
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [closedLoopLaterMessage], draftText: "", keyboard: .poppo)
+            )
+    case .typeWithSystemQwerty:
+        let sentMessage = ClosedLoopChatMessage(speakerName: closedLoopUserName, timeText: "11:06 AM", text: closedLoopTypedReplyText, isFromUser: true)
+        return closedLoopSteps(fromSeconds: 0, untilSeconds: 4, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: nil))
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 8, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .systemQwerty))
+            + closedLoopSteps(
+                fromSeconds: 10,
+                untilSeconds: 12,
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: String(closedLoopTypedReplyText.prefix(14)), keyboard: .systemQwerty)
+            )
+            + closedLoopSteps(
+                fromSeconds: 14,
+                untilSeconds: 18,
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: closedLoopTypedReplyText, keyboard: .systemQwerty)
+            )
+            + closedLoopSteps(
+                fromSeconds: 20,
+                untilSeconds: 24,
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage], draftText: "", keyboard: .systemQwerty)
+            )
+            + closedLoopSteps(
+                fromSeconds: 26,
+                untilSeconds: 32,
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages + [sentMessage, closedLoopLaterMessage], draftText: "", keyboard: nil)
+            )
+    case .longDraftWithPoppo:
+        return start
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
+            + closedLoopSteps(
+                fromSeconds: 12,
+                untilSeconds: 20,
+                screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: closedLoopLongReplyText, keyboard: .poppo)
+            )
+            + closedLoopSteps(
+                fromSeconds: 22,
+                untilSeconds: 30,
+                screen: closedLoopDesignTeamScreen(
+                    layout: layout,
+                    isDarkMode: isDarkMode,
+                    messages: messages + [ClosedLoopChatMessage(speakerName: closedLoopUserName, timeText: "11:06 AM", text: closedLoopLongReplyText, isFromUser: true)],
+                    draftText: "",
+                    keyboard: .poppo
+                )
+            )
     case .switchChat:
         return start
-            + closedLoopSteps(fromSeconds: 8, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 8, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo))
             + closedLoopSteps(
                 fromSeconds: 14,
                 untilSeconds: 30,
@@ -184,7 +249,7 @@ private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChat
                     layout: layout,
                     messages: closedLoopRandomMessages,
                     draftText: "",
-                    isKeyboardShown: true,
+                    keyboard: .poppo,
                     isDarkMode: isDarkMode
                 )
             )
@@ -230,12 +295,17 @@ private func isContained(line: String, corpus: [String]) -> Bool {
 /// チャットの発言・名前・時刻のどれにも無い (返信案の文・入力欄の文・キーボードの見出しなどを読んだもの)。
 /// 保存された読み取り結果の中で、同じチャットの発言が 2 回出ている時 (キーボードに出た原文を、発言としてもう一度読んだもの) も返す
 private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [ClosedLoopStep]) -> [String] {
-    let screens = steps.map(\.screen)
-    let chatCorpus = (screens.flatMap(\.messages).flatMap { [$0.speakerName, $0.timeText, $0.text, "\($0.speakerName)\($0.timeText)"] } + screens.map(\.chatTitle))
-        .map { normalizedForComparison(text: $0) }
-    /// originalText の行のうち、あってはならない行を文にして返す
-    func lineViolations(originalText: String, place: String) -> [String] {
-        originalText.split(separator: "\n").map(String.init).compactMap { line in
+    /// seconds の時刻までに画面に出たチャットの発言・名前・時刻・チャットの名前を、比べる形にそろえて返す
+    /// (まだ送っていない入力欄の文を、後で送られて発言になるからといって、発言として数えないため)
+    func chatCorpus(untilSeconds seconds: Double) -> [String] {
+        let screens = steps.filter { $0.seconds <= seconds }.map(\.screen)
+        return (screens.flatMap(\.messages).flatMap { [$0.speakerName, $0.timeText, $0.text, "\($0.speakerName)\($0.timeText)"] } + screens.map(\.chatTitle))
+            .map { normalizedForComparison(text: $0) }
+    }
+    /// seconds の時刻に読まれた originalText の行のうち、あってはならない行を文にして返す
+    func lineViolations(originalText: String, seconds: Double, place: String) -> [String] {
+        let chatCorpus = chatCorpus(untilSeconds: seconds)
+        return originalText.split(separator: "\n").map(String.init).compactMap { line in
             let normalizedLine = normalizedForComparison(text: line)
             // 4 文字: 短い行 (記号や 1〜2 語) は、たまたまの一致と読み違いを区別できないため見ない
             guard normalizedLine.count >= 4 else {
@@ -248,10 +318,10 @@ private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [Close
         }
     }
     return result.translatedMessageTexts.flatMap { batch in
-        batch.texts.flatMap { lineViolations(originalText: $0, place: "\(batch.seconds) 秒の翻訳") }
+        batch.texts.flatMap { lineViolations(originalText: $0, seconds: batch.seconds, place: "\(batch.seconds) 秒の翻訳") }
     }
         + result.replyInputMessages.flatMap { input in
-            input.messages.flatMap { lineViolations(originalText: $0.text, place: "\(input.seconds) 秒の返信案の入力") }
+            input.messages.flatMap { lineViolations(originalText: $0.text, seconds: input.seconds, place: "\(input.seconds) 秒の返信案の入力") }
         }
         + zip(steps, result.latestReadings).flatMap { step, latestReading -> [String] in
             guard let latestReading else {
@@ -259,7 +329,7 @@ private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [Close
             }
             let originalTexts = latestReading.messages.map { normalizedForComparison(text: $0.originalText) }
             // 同じ文の発言が画面に 2 つある場面は作っていないため、どの発言も読み取り結果に 1 回までしか出ない
-            return latestReading.messages.flatMap { lineViolations(originalText: $0.originalText, place: "\(step.seconds) 秒の読み取り結果") }
+            return latestReading.messages.flatMap { lineViolations(originalText: $0.originalText, seconds: step.seconds, place: "\(step.seconds) 秒の読み取り結果") }
                 + Set(step.screen.messages.map(\.text)).filter { messageText in
                     originalTexts.filter {
                         minimumEditDistanceToSubstring(pattern: normalizedForComparison(text: messageText), text: $0) <= max(1, messageText.count / 10)
