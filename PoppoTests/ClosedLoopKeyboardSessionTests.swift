@@ -8,7 +8,7 @@ import Testing
 // 画面のキーボードは、その時点の読み取り結果から描くため、1 度読み違えた結果が次の画面に出て、読み違いが続く・広がる場面も再現する
 
 /// 再現する場面の種類
-enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
+nonisolated enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
     /// チャットが変わらないまま、キーボードを 60 秒出したままにする
     case idleKeyboard
     /// キーボードを出し、返信案を入力欄に入れて送り、相手の返事が届く
@@ -22,7 +22,7 @@ enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
 }
 
 /// 再現する場面と、画面の形・合図の届き方の組。テストの 1 つの場合
-struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible {
+nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible {
     /// 場面の種類
     let kind: ClosedLoopSessionKind
     /// 画面の形
@@ -261,7 +261,7 @@ private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async t
 }
 
 /// 場面・画面の形・合図の届き方のすべての組
-private let closedLoopSessionCases = ClosedLoopSessionKind.allCases.flatMap { kind in
+private nonisolated let closedLoopSessionCases = ClosedLoopSessionKind.allCases.flatMap { kind in
     [ClosedLoopChatLayout.thread, .bubble].flatMap { layout in
         // 届かない / 0.3 秒遅れ (キーボードが出る動きが終わってから届く) / 3 秒遅れ (キーボードが映った映像を 1 枚読んだ後に届く)
         [ClosedLoopSignalMode.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)].map { signalMode in
