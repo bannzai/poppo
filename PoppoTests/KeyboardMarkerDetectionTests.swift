@@ -195,27 +195,53 @@ func poppoKeyboardTopEdgeFindsNoMarkerWithoutPoppoKeyboard(degradation: Keyboard
             context.fill(CGRect(x: 0, y: 1000, width: width, height: 200))
         }
     }
-    let invertedMarker = try image { context in
-        for (index, isOn) in keyboardMarkerBits.enumerated() {
-            context.setFillColor(isOn ? offColor : onColor)
-            context.fill(
-                CGRect(
-                    x: CGFloat(width) * (0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * CGFloat(index) / CGFloat(keyboardMarkerBits.count)),
-                    y: 1000,
-                    width: CGFloat(width) * keyboardMarkerWidthRatio / CGFloat(keyboardMarkerBits.count),
-                    height: 12
+    /// 印と同じ位置・同じ大きさに、12 個の色 (colors。左から) を並べた画像を返す
+    func markerShapedImage(colors: [CGColor]) throws -> CGImage {
+        try image { context in
+            for (index, color) in colors.enumerated() {
+                context.setFillColor(color)
+                context.fill(
+                    CGRect(
+                        x: CGFloat(width) * (0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * CGFloat(index) / CGFloat(colors.count)),
+                        y: 1000,
+                        width: CGFloat(width) * keyboardMarkerWidthRatio / CGFloat(colors.count),
+                        height: 12
+                    )
                 )
-            )
-        }
-    }
-    let bubbles = try image { context in
-        for row in 0..<8 {
-            context.setFillColor(row.isMultiple(of: 2) ? onColor : offColor)
-            context.fill(CGRect(x: row.isMultiple(of: 2) ? 400 : 60, y: 300 + row * 260, width: 740, height: 180))
+            }
         }
     }
     #expect(poppoKeyboardTopEdge(image: try bandImage(color: onColor)) == nil)
     #expect(poppoKeyboardTopEdge(image: try bandImage(color: offColor)) == nil)
-    #expect(poppoKeyboardTopEdge(image: invertedMarker) == nil)
-    #expect(poppoKeyboardTopEdge(image: bubbles) == nil)
+    // 印の並びそのものは見つかる (下の「見つからない」が、図形の位置や大きさのせいでないことを確かめる)
+    #expect(poppoKeyboardTopEdge(image: try markerShapedImage(colors: keyboardMarkerBits.map { $0 ? onColor : offColor })) != nil)
+    // 明暗が逆の並び
+    #expect(poppoKeyboardTopEdge(image: try markerShapedImage(colors: keyboardMarkerBits.map { $0 ? offColor : onColor })) == nil)
+    // 印と同じ明暗の並びで、青が足りない色 (緑。緑と赤の差だけが印の色と同じ)
+    #expect(
+        poppoKeyboardTopEdge(
+            image: try markerShapedImage(
+                colors: keyboardMarkerBits.map { $0 ? CGColor(srgbRed: 43 / 255, green: 181 / 255, blue: 50 / 255, alpha: 1) : CGColor(srgbRed: 10 / 255, green: 75 / 255, blue: 15 / 255, alpha: 1) }
+            )
+        ) == nil
+    )
+    // 印と同じ明暗の並びで、緑と赤の差が足りない色 (紫がかった青。青と赤の差だけが印の色と同じ)
+    #expect(
+        poppoKeyboardTopEdge(
+            image: try markerShapedImage(
+                colors: keyboardMarkerBits.map { $0 ? CGColor(srgbRed: 170 / 255, green: 181 / 255, blue: 230 / 255, alpha: 1) : CGColor(srgbRed: 65 / 255, green: 75 / 255, blue: 120 / 255, alpha: 1) }
+            )
+        ) == nil
+    )
+    // 印の色の吹き出しが並ぶ画面
+    #expect(
+        poppoKeyboardTopEdge(
+            image: try image { context in
+                for row in 0..<8 {
+                    context.setFillColor(row.isMultiple(of: 2) ? onColor : offColor)
+                    context.fill(CGRect(x: row.isMultiple(of: 2) ? 400 : 60, y: 300 + row * 260, width: 740, height: 180))
+                }
+            }
+        ) == nil
+    )
 }

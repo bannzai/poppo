@@ -78,6 +78,8 @@ struct ClosedLoopDeviceScreenView: View {
     /// キーボードが「何分前の内容か」を出すのに使う今の時刻
     let now: Date
 
+    // この型と、発言・キーボードの view の寸法 (状態の帯 54・題名の帯 44・入力欄の下の余白 34・アイコン 34〜36・吹き出しの横の余白 60〜80 point) は、
+    // iPhone のチャットアプリの画面の並びに近い値を置いたもので、特定のアプリを測った値ではない。値を変えると、発言の位置と Vision の読み方が変わる
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -336,6 +338,7 @@ final class ClosedLoopFrameRenderer {
         hostingController.view.setNeedsLayout()
         hostingController.view.layoutIfNeeded()
         // SwiftUI が差し替えた中身を並べ終えるのを待つ (差し替えた直後は、前の中身のまま描かれることがある)
+        // 50 ミリ秒: 画面の更新の 1 回ぶん (60 分の 1 秒 = 約 17 ミリ秒) の 3 回ぶん。これより短い値で足りるかは測っていない
         try? await Task.sleep(for: .milliseconds(50))
         hostingController.view.layoutIfNeeded()
         let format = UIGraphicsImageRendererFormat()
@@ -464,16 +467,6 @@ func runClosedLoopSession(
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         wait: { await clock.wait(seconds: $0) }
     )
-    /// 時計を進めたことか合図を渡したことで動き出した読み取りを、終わるまで進める (DebugCaptureVideoReplay.swift の同じ名前の処理と同じ待ち方)
-    func finishReadingResumedByClock() async {
-        await Task.yield()
-        repeat {
-            while clock.resumingCount > 0 {
-                await Task.yield()
-            }
-            await controller.readingTask?.value
-        } while clock.resumingCount > 0
-    }
     let keyboardVisibilityEvents = closedLoopKeyboardVisibilityEvents(steps: steps, signalMode: signalMode)
     var deliveredKeyboardVisibilityEventCount = 0
     /// まだ渡していない合図のうち、seconds 以前のものを、時計をその合図の時刻まで進めてから controller に渡す
@@ -484,9 +477,9 @@ func runClosedLoopSession(
             let keyboardVisibilityEvent = keyboardVisibilityEvents[deliveredKeyboardVisibilityEventCount]
             deliveredKeyboardVisibilityEventCount += 1
             clock.advance(date: startedAt.addingTimeInterval(keyboardVisibilityEvent.seconds))
-            await finishReadingResumedByClock()
+            await finishReadingResumedByClock(clock: clock, controller: controller)
             controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent.keyboardVisibilityEvent)
-            await finishReadingResumedByClock()
+            await finishReadingResumedByClock(clock: clock, controller: controller)
         }
     }
     guard let firstStep = steps.first else {
@@ -502,7 +495,7 @@ func runClosedLoopSession(
         await deliverKeyboardVisibilityEvents(seconds: step.seconds)
         let frameDate = startedAt.addingTimeInterval(step.seconds)
         clock.advance(date: frameDate)
-        await finishReadingResumedByClock()
+        await finishReadingResumedByClock(clock: clock, controller: controller)
         guard
             let image = await renderer.renderFrame(
                 screen: step.screen,
@@ -517,7 +510,7 @@ func runClosedLoopSession(
             try UIImage(cgImage: image).pngData()?.write(to: frameDirectoryURL.appending(path: String(format: "frame-%03d.png", index)))
         }
         source.emit(image: image, receivedAt: frameDate)
-        await finishReadingResumedByClock()
+        await finishReadingResumedByClock(clock: clock, controller: controller)
         latestReadings.append(loadLatestReading(fileURL: latestReadingFileURL))
     }
     let result = ClosedLoopSessionResult(

@@ -146,7 +146,7 @@ final class ScreenCaptureController {
     /// 見送った映像 (skippedFrame) を、読める時まで待ってから読む処理。待っていない間は nil。テストは、この値を待って見送った映像の扱いが終わったことを知る
     @ObservationIgnored private(set) var skippedFrameTask: Task<Void, Never>?
     /// Poppo のキーボードが出た・出ている合図を最後に受け取った時刻。引っ込んだ合図を受け取った後と、一度も受け取っていない時は nil。
-    /// この時刻から keyboardShownSignalTimeout 秒経つまでは、取り込んだ画面を読まない。取り込みの回をまたいで持つ (キーボードの出入りは取り込みと関係なく起きるため)
+    /// この時刻から keyboardShownSignalTimeout 秒経つまでは、キーボードの印が映っていない画面を読まない (showsKeyboardMarker)。取り込みの回をまたいで持つ (キーボードの出入りは取り込みと関係なく起きるため)
     private var lastKeyboardShownSignalAt: Date?
     /// キーボードが出ている合図で読み取りを止めている間に、映像にキーボードの印が映っているかを最後に確かめた時刻 (showsKeyboardMarker)。まだ確かめていない時は nil
     @ObservationIgnored private var lastKeyboardMarkerCheckedAt: Date?
@@ -334,7 +334,8 @@ final class ScreenCaptureController {
 
     /// Poppo のキーボードの出入りの合図 (keyboardVisibilityEvent) を受け取った時に呼ぶ。
     /// 出た・出ている合図を受け取ってから、引っ込んだ合図を受け取るか、最後に出た・出ている合図を受け取ってから keyboardShownSignalTimeout 秒経つまでは、
-    /// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。止めている間に届いた映像は、最後の 1 枚だけを持つ。
+    /// キーボードの印が映っていない画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため。印が映っている画面は、
+    /// キーボードを除いて読めるため、止めずに読む: showsKeyboardMarker)。止めている間に届いた映像は、最後の 1 枚だけを持つ。
     /// 引っ込んだ合図を受け取った時は、見送っている映像を捨て (止めている間に届いた映像にはキーボードが映っている見込みがあるため。
     /// キーボードが出る前に画面を読む間隔のために見送った映像も、引っ込んだ合図の後に届いた映像だけを読む決定に合わせて捨てる)、前に読んだ画面と発言の記憶も捨てる
     /// (キーボードを引っ込めたら、同じ画面でも訳し直すため)。その後に届いた映像から読む。
@@ -356,7 +357,7 @@ final class ScreenCaptureController {
     /// 印の無い映像 (キーボードが出きる前や、合図だけが届いている時) は、今までどおり止める。
     /// checkedAt は確かめる時刻、makeImage はその映像を画像にする処理。映像は 1 秒に何十枚も届くため、
     /// 前に確かめてから screenReadingInterval 秒経つまでは画像にせず、映っていないものとして返す
-    private func showsKeyboardMarker(receivedAt checkedAt: Date, makeImage: () throws -> CGImage) -> Bool {
+    private func showsKeyboardMarker(checkedAt: Date, makeImage: () throws -> CGImage) -> Bool {
         // 前に確かめた時刻より前の時刻 (時計が戻った時) は、確かめ直す
         if let lastKeyboardMarkerCheckedAt, checkedAt >= lastKeyboardMarkerCheckedAt,
             checkedAt.timeIntervalSince(lastKeyboardMarkerCheckedAt) < screenReadingInterval
@@ -400,7 +401,8 @@ final class ScreenCaptureController {
     /// 取り込み中に、画面の絵が入った映像を 1 枚受け取るたびに呼ぶ。その映像の画面を今読むか、見送るかを決める。
     /// receivedAt は映像を受け取った時刻、makeImage はその映像を画像にする処理 (ScreenCaptureSource.onFrameImage と同じ)。
     /// 電池と発熱を抑えるため、前の読み取りが途中の間と、前に画像にしてから 2 秒経つまでは、画像にせず見送る。
-    /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) も、画像にせず見送る (引っ込んだ合図を受け取ると、出ている間に見送った映像は捨てる)。
+    /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) は、キーボードの印が映っているかを見るために screenReadingInterval 秒に 1 回だけ画像にし、
+    /// 印が映っていれば読み、映っていなければ見送る (引っ込んだ合図を受け取ると、出ている間に見送った映像は捨てる)。
     /// 見送った映像は最後の 1 枚だけを持ち、読める時になってから読む (見送った後に画面が変わらなくなっても、最後の画面を読むため)。
     /// 取り込み中でない時は何もしない
     private func readScreenIfNeeded(receivedAt: Date, makeImage: @escaping () throws -> CGImage) {
@@ -409,7 +411,7 @@ final class ScreenCaptureController {
         }
         let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(screenReadingInterval).timeIntervalSince(receivedAt) } ?? 0
         guard readingTask == nil, secondsUntilNextImage <= 0,
-            secondsUntilKeyboardPauseEnds() <= 0 || showsKeyboardMarker(receivedAt: receivedAt, makeImage: makeImage)
+            secondsUntilKeyboardPauseEnds() <= 0 || showsKeyboardMarker(checkedAt: receivedAt, makeImage: makeImage)
         else {
             skippedFrame = (receivedAt, makeImage)
             if skippedFrameTask == nil {
@@ -424,7 +426,7 @@ final class ScreenCaptureController {
     }
 
     /// 見送った映像 (skippedFrame) を、読める時まで待ってから読む。secondsUntilNextImage は、次に映像を画像にしてよい時までの秒数 (0 以下なら待たない)。
-    /// 待った後、Poppo のキーボードが出ている間と途中の読み取りがある間と、前に画像にしてから 2 秒経つまでは、どれも無くなるまで待つ。
+    /// 待った後、Poppo のキーボードが出ていて見送った映像にキーボードの印が映っていない間と、途中の読み取りがある間と、前に画像にしてから 2 秒経つまでは、どれも無くなるまで待つ。
     /// 待っている間に取り込みが終わった時と、見送った映像より新しい映像を先に読んだ時と、引っ込んだ合図で見送った映像を捨てた時は、何も読まない
     private func readSkippedFrame(secondsUntilNextImage: TimeInterval) async {
         // 途中の読み取りを待つ間にキーボードの合図が届くことがあり、キーボードを待つ間に引っ込んだ後の映像で読み取りが始まることがあるため、
@@ -439,7 +441,7 @@ final class ScreenCaptureController {
         while status == .capturing {
             if !isClockStalled, case let keyboardPauseSeconds = secondsUntilKeyboardPauseEnds(), keyboardPauseSeconds > 0,
                 // false: 見送った映像が無い時は、印を確かめる映像が無いため、印が映っていないものとして止めたままにする
-                !(skippedFrame.map { showsKeyboardMarker(receivedAt: max(now(), $0.receivedAt), makeImage: $0.makeImage) } ?? false)
+                !(skippedFrame.map { showsKeyboardMarker(checkedAt: max(now(), $0.receivedAt), makeImage: $0.makeImage) } ?? false)
             {
                 isClockStalled = !(await waitAndCheckClockAdvanced(seconds: min(keyboardPauseSeconds, keyboardShownSignalInterval)))
             } else if let readingTask {
@@ -538,7 +540,9 @@ final class ScreenCaptureController {
     /// readingSelection は読み取りを始めた時に選ばれていた、翻訳を作る方法と返信案を作るモデル、
     /// chatReadingMethod は読み取りを始めた時に選ばれていた読み取りの方法。
     /// 各段 (文字の読み取り・翻訳・返信案の生成・保存) の成功と失敗を診断の記録に残す。
-    /// 次の時は翻訳へ進まず、保存してある読み取り結果をそのまま残す: 画面に Poppo のキーボードが出している読み取り結果が映っている、
+    /// 画像に Poppo のキーボードの印が映っている時 (poppoKeyboardTopEdge(image:)) は、キーボードとそのすぐ上の入力欄の行を除いて読み、
+    /// 方法が imageInput の時は、キーボードより上だけを切り出した画像をモデルに渡す。
+    /// 次の時は翻訳へ進まず、保存してある読み取り結果をそのまま残す: 印が映っていない画面に Poppo のキーボードが出している読み取り結果が映っている、
     /// 発言が 1 つも無い、発言・返信案を作るモデル・翻訳を作る方法・読み取りの方法・訳す先の言語・相手との関係のすべてが前に翻訳を試した時と同じ。
     /// 画像をモデルに直接渡す方法でも、この判定は Vision で読んだ文字で行う (キーボードを映した画面と、発言の変わらない画面を、
     /// 映像のたびにモデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。

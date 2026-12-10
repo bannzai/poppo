@@ -123,13 +123,20 @@ nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboard
 /// inputBarBottomEdge は入力欄の下の端 (キーボードの上の端)、inputBarTopEdge は入力欄が 1 行の時の上の端の位置 (画面の高さを 1 とした値)。
 /// 入力欄は、打った文が 2 行以上になると上へ伸びる。伸びたぶんは、入力欄の行のすぐ上に、行の間を詰めて続く行 (同じ段落の行) をたどって除く
 nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomEdge: CGFloat, inputBarTopEdge: CGFloat) -> [RecognizedTextLine] {
-    let keptLines = lines.filter { $0.boundingBox.maxY <= inputBarTopEdge }
-    // 入力欄の行: 1 行の時の入力欄の高さの中にある行。ここから上へ、同じ段落の行をたどる
-    let draftTopLine = lines.filter { $0.boundingBox.maxY > inputBarTopEdge && $0.boundingBox.maxY <= inputBarBottomEdge }.min { $0.boundingBox.minY < $1.boundingBox.minY }
-    guard let draftTopLine else {
-        return keptLines
+    linesNotContinuingDraft(
+        lines: lines.filter { $0.boundingBox.maxY <= inputBarTopEdge },
+        // 入力欄の行: 1 行の時の入力欄の高さの中にある行
+        inputBarLines: lines.filter { $0.boundingBox.maxY > inputBarTopEdge && $0.boundingBox.maxY <= inputBarBottomEdge }
+    )
+}
+
+/// lines のうち、入力欄の行 (inputBarLines。入力欄が 1 行の時の高さの中にある行) の一番上の行から上へ、行の間を詰めて続く行
+/// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す
+nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    guard let draftTopLine = inputBarLines.min(by: { $0.boundingBox.minY < $1.boundingBox.minY }) else {
+        return lines
     }
-    return keptLines.filter { line in !continuesDraft(line: line, draftTopLine: draftTopLine, lines: keptLines) }
+    return lines.filter { line in !continuesDraft(line: line, draftTopLine: draftTopLine, lines: lines) }
 }
 
 /// line が、入力欄の一番上の行 (draftTopLine) から上へ、行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行

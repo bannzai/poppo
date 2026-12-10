@@ -105,6 +105,11 @@ import Testing
     #expect(replyLanguageInstruction(messages: []) == nil)
 }
 
+/// 相手の発言があっても、言語を判定できない時 (絵文字と数字だけの発言) は、返信の言語を名指ししないこと
+@Test func replyLanguageInstructionIsNilWhenLanguageIsUndetermined() {
+    #expect(replyLanguageInstruction(messages: [ExtractedMessage(text: "👍👍 123", isFromUser: false)]) == nil)
+}
+
 /// 相手との関係が未選択の時は、モデルへの指示の文が、関係を選べるようにする前と同じ文 (replyInstructions) のままであること
 @Test func replyInstructionsWithoutRelationshipAreUnchanged() {
     #expect(

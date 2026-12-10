@@ -280,19 +280,6 @@ func replayCaptureVideo(
             latestReading: loadLatestReading(fileURL: latestReadingFileURL)
         )
     }
-    /// 時計を進めたことか合図を渡したことで待ち終えた、見送った映像の読み取りを、終わるまで進める。
-    /// 待ち終えた処理は、ほかの処理に譲るまで動かないため、次の合図と映像を渡す前に呼ぶ。
-    /// 時計が再開した処理が wait から戻る (読み取りを始めるか、次の待ちに入る) まで譲ってから、読み取りを待つ。
-    /// 譲る回数を 1 回に決めないのは、譲った後にどの処理が先に動くかを Swift が決めていないため
-    func finishReadingResumedByClock() async {
-        await Task.yield()
-        repeat {
-            while clock.resumingCount > 0 {
-                await Task.yield()
-            }
-            await controller.readingTask?.value
-        } while clock.resumingCount > 0
-    }
     let sortedKeyboardVisibilityEvents = keyboardVisibilityEvents.sorted { $0.seconds < $1.seconds }
     /// まだ渡していない合図のうち、録画の中の時刻が date 以前のもの (date が nil の時は残りすべて) を、時計をその合図の時刻まで進めてから controller に渡す。
     /// 合図の時刻より前に待ち終える読み取り (見送った映像を、画像にする間隔が空いた時に読む) は、合図を渡す前に済ませる
@@ -304,13 +291,13 @@ func replayCaptureVideo(
         {
             recorder.deliveredKeyboardVisibilityEventCount += 1
             clock.advance(date: startedAt.addingTimeInterval(seconds))
-            await finishReadingResumedByClock()
+            await finishReadingResumedByClock(clock: clock, controller: controller)
             controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent)
-            await finishReadingResumedByClock()
+            await finishReadingResumedByClock(clock: clock, controller: controller)
         }
     }
     source.beforeFrame = { await deliverKeyboardVisibilityEvents(date: $0) }
-    source.afterFrame = { await finishReadingResumedByClock() }
+    source.afterFrame = { await finishReadingResumedByClock(clock: clock, controller: controller) }
     source.afterLastFrame = {
         await deliverKeyboardVisibilityEvents(date: nil)
         guard controller.secondsUntilKeyboardPauseEnds() > 0 else {
@@ -550,5 +537,19 @@ struct DebugCaptureVideoReplayView: View {
             replayError = error.localizedDescription
         }
     }
+}
+
+/// 時計 (clock) を進めたことか合図を渡したことで待ち終えた、controller の見送った映像の読み取りを、終わるまで進める。
+/// 待ち終えた処理は、ほかの処理に譲るまで動かないため、次の合図と映像を渡す前に呼ぶ。
+/// 時計が再開した処理が wait から戻る (読み取りを始めるか、次の待ちに入る) まで譲ってから、読み取りを待つ。
+/// 譲る回数を 1 回に決めないのは、譲った後にどの処理が先に動くかを Swift が決めていないため
+func finishReadingResumedByClock(clock: CaptureVideoReplayClock, controller: ScreenCaptureController) async {
+    await Task.yield()
+    repeat {
+        while clock.resumingCount > 0 {
+            await Task.yield()
+        }
+        await controller.readingTask?.value
+    } while clock.resumingCount > 0
 }
 #endif

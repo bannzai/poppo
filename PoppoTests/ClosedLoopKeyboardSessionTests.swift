@@ -398,6 +398,21 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
     // 始めの 3 枚 (キーボード無し) で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
     #expect((result.latestReadings.dropFirst(2).first??.messages.count ?? 0) > 0)
+    // 最後の画面の最後の発言が、最後の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
+    // キーボードを引っ込めなくても読めている (合図で止めている間も、印が映った画面は読む)。
+    // 始めの 12 文字で比べる: 吹き出しの画面は、長い発言を途中で切って出すため
+    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps.last?.screen.messages.last?.text)).prefix(12))
+    let lastReadingOriginalTexts = normalizedForComparison(text: (result.latestReadings.last??.messages.map(\.originalText) ?? []).joined(separator: "\n"))
+    #expect(
+        minimumEditDistanceToSubstring(pattern: lastMessageTextHead, text: lastReadingOriginalTexts) <= 1,
+        "最後の発言「\(lastMessageTextHead)」が最後の読み取り結果に無い: \(lastReadingOriginalTexts.suffix(200))"
+    )
+    // Poppo のキーボードが出きった画面がある場面では、印が見つかってキーボードを除いて読んだ回数が、診断の記録に数えられていること
+    if steps.contains(where: { $0.screen.keyboard == .poppo && $0.screen.keyboardVisibleFraction >= 1 }) {
+        #expect((result.diagnostics?.reading.keyboardAreaExcludedCount ?? 0) > 0)
+    } else {
+        #expect(result.diagnostics?.reading.keyboardAreaExcludedCount == 0)
+    }
 }
 
 /// チャットが変わらないままキーボードを出している間は、翻訳をやり直さず、読み取り結果が変わらないこと (読み直しの繰り返しが無い)。
