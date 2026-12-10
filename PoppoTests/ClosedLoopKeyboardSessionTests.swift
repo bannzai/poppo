@@ -363,12 +363,21 @@ private nonisolated let closedLoopAppearances: [(layout: ClosedLoopChatLayout, i
 /// 合図の届き方: 届かない / 0.3 秒遅れ (キーボードが出る動きが終わってから届く) / 3 秒遅れ (キーボードが映った映像を 1 枚読んだ後に届く)
 private nonisolated let closedLoopSignalModes: [ClosedLoopSignalMode] = [.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)]
 
-/// kinds の場面と、画面の形・外観・合図の届き方のすべての組を返す
+/// kinds の場面ごとの、確かめる画面の形・外観・合図の届き方の組を返す。
+/// 環境変数 POPPO_CLOSED_LOOP_ALL_CASES がある時 (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_ALL_CASES=1 で渡す) は、すべての組 (場面ごとに 9 つ) を返す。
+/// 無い時は、場面ごとに 2 つの組 (全員の発言が左に並ぶ明るい画面で合図が届かない・吹き出しの暗い画面で合図が 3 秒遅れて届く) だけを返す:
+/// 1 つの組に 17 秒前後かかり (手元の Mac の simulator で 81 の組に 1550 秒)、マージの前に毎回流す `make test` を、すべての組のぶん (20 分以上) 延ばさないため。
+/// 読み取り・キーボードの表示・合図の扱いを変えた時は、すべての組を流す
 private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) -> [ClosedLoopSessionCase] {
     kinds.flatMap { kind in
-        closedLoopAppearances.flatMap { appearance in
-            closedLoopSignalModes.map { ClosedLoopSessionCase(kind: kind, layout: appearance.layout, isDarkMode: appearance.isDarkMode, signalMode: $0) }
-        }
+        ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_ALL_CASES"] != nil
+            ? closedLoopAppearances.flatMap { appearance in
+                closedLoopSignalModes.map { ClosedLoopSessionCase(kind: kind, layout: appearance.layout, isDarkMode: appearance.isDarkMode, signalMode: $0) }
+            }
+            : [
+                ClosedLoopSessionCase(kind: kind, layout: .thread, isDarkMode: false, signalMode: .notDelivered),
+                ClosedLoopSessionCase(kind: kind, layout: .bubble, isDarkMode: true, signalMode: .delivered(delaySeconds: 3)),
+            ]
     }
 }
 
