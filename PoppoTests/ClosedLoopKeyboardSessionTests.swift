@@ -348,14 +348,14 @@ private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async t
     return (
         steps,
         try await runClosedLoopSession(
-        steps: steps,
-        signalMode: sessionCase.signalMode,
-        languageServices: closedLoopLanguageServices,
-        latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "closed-loop-\(UUID().uuidString).json"),
-        startedAt: Date(),
-        frameDirectoryURL: ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_FRAMES_DIR"].map {
-            URL(filePath: $0).appending(path: sessionCase.testDescription)
-        }
+            steps: steps,
+            signalMode: sessionCase.signalMode,
+            languageServices: closedLoopLanguageServices,
+            latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "closed-loop-\(UUID().uuidString).json"),
+            startedAt: Date(),
+            frameDirectoryURL: ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_FRAMES_DIR"].map {
+                URL(filePath: $0).appending(path: sessionCase.testDescription)
+            }
         )
     )
 }

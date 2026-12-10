@@ -670,9 +670,16 @@ final class ScreenCaptureController {
         case .imageInput:
             guard
                 let imageInputReading = await readScreenByImageInput(
-                    // キーボードが映っている時は、キーボードより上だけを切り出してモデルに渡す (切り出せなかった時は元の画像を渡す)
+                    // キーボードが映っている時は、キーボードとそのすぐ上の入力欄より上だけを切り出してモデルに渡す (切り出せなかった時は元の画像を渡す)
                     image: keyboardTopEdge.flatMap {
-                        image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: Int($0 * CGFloat(image.height))))
+                        image.cropping(
+                            to: CGRect(
+                                x: 0,
+                                y: 0,
+                                width: image.width,
+                                height: Int(imageBottomEdgeAboveKeyboard(lines: recognizedLines, keyboardTopEdge: $0) * CGFloat(image.height))
+                            )
+                        )
                     } ?? image,
                     captureCount: captureCount,
                     replyModel: replyModel,

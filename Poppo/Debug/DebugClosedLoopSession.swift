@@ -488,6 +488,9 @@ func runClosedLoopSession(
     let renderer = ClosedLoopFrameRenderer(screen: firstStep.screen, keyboardReading: nil, now: startedAt)
     defer {
         renderer.invalidate()
+        // 途中でエラーを投げて抜ける時も、待っている処理を残さない (2 度呼んでも、止まった後は何もしない)
+        clock.finish()
+        controller.stop()
     }
     controller.start()
     var latestReadings: [LatestReading?] = []

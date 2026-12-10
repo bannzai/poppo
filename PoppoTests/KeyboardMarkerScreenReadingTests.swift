@@ -136,7 +136,7 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     #expect(controller.diagnostics?.reading.keyboardAreaExcludedCount == 1)
 }
 
-/// 画像をモデルに直接渡す読み取りでは、印が映った画面は、印より上だけを切り出した画像を渡すこと (キーボードの訳文と返信案をモデルに送らない)。
+/// 画像をモデルに直接渡す読み取りでは、印が映った画面は、印とそのすぐ上の入力欄より上だけを切り出した画像を渡すこと (キーボードの訳文と返信案と、打っている文をモデルに送らない)。
 /// 印が映っていない画面は、画像をそのまま渡すこと
 @Test func screenReadingPassesImageCroppedAboveKeyboardMarkerToImageInput() async throws {
     let source = FakeScreenCaptureSource()
@@ -165,8 +165,8 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
 
     #expect(recorder.imageInputHeights.count == 2, "\(recorder.imageInputHeights)")
-    // 高さ 800 の画像の 0.6 の位置は 480 画素。印の高さ (8 画素) ぶんの幅を見る
-    #expect((472...480).contains(try #require(recorder.imageInputHeights.first)))
+    // 高さ 800 の画像の、印 (0.6) から入力欄の 1 行ぶん (0.08) 上の位置は 416 画素。印の高さ (8 画素) ぶんの幅を見る
+    #expect((408...416).contains(try #require(recorder.imageInputHeights.first)))
     #expect(recorder.imageInputHeights.last == 800)
 }
 
@@ -305,3 +305,22 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     #expect(try #require(translatedAt.last) < Date(timeIntervalSinceReferenceDate: 1006))
 }
 
+/// 画像をモデルに渡す時に切り出す範囲の下の端は、入力欄が 1 行の時は、印から入力欄の 1 行ぶん上。
+/// 打った文が上に伸びている時は、伸びたぶんの一番上の行の上の端まで上がること。入力欄の上の発言は範囲に残ること
+@Test func imageBottomEdgeAboveKeyboardExcludesGrownDraft() {
+    let messageLine = RecognizedTextLine(text: "Are you free today?", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.5, height: 0.02))
+    #expect(abs(imageBottomEdgeAboveKeyboard(lines: [messageLine], keyboardTopEdge: 0.6) - 0.52) < 0.0001)
+    #expect(
+        abs(
+            imageBottomEdgeAboveKeyboard(
+                lines: [
+                    messageLine,
+                    RecognizedTextLine(text: "That sounds like a good plan to me. I", boundingBox: CGRect(x: 0.15, y: 0.49, width: 0.6, height: 0.02)),
+                    RecognizedTextLine(text: "can review the onboarding flow this", boundingBox: CGRect(x: 0.15, y: 0.515, width: 0.6, height: 0.02)),
+                    RecognizedTextLine(text: "afternoon and send you my notes.", boundingBox: CGRect(x: 0.15, y: 0.54, width: 0.6, height: 0.02)),
+                ],
+                keyboardTopEdge: 0.6
+            ) - 0.49
+        ) < 0.0001
+    )
+}

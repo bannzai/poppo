@@ -227,3 +227,38 @@ private let inputBarTestKeyRowLines = [
     )
 }
 
+/// 入力欄の高さの中に、打った文のほかに送るボタンの名前 (文より少し上に読まれた行) がある時も、打った文の行から上へたどって、伸びたぶんの行を除くこと。
+/// 伸びたぶんの行の間に、横に重ならない別の文字があっても、その上の続きの行を除くこと
+@Test func linesAboveInputBarFollowsDraftPastControlLabels() {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLastMessageLine,
+                inputBarTestDraftLines[0],
+                // 伸びたぶんの 2 つの行の間の高さにある、入力欄の文の左の外の文字
+                inputBarTestLine(text: "Aa", minX: 0.02, minY: 0.42, width: 0.05),
+                inputBarTestDraftLines[1],
+                inputBarTestDraftLines[2],
+                inputBarTestLine(text: "Send", minX: 0.8, minY: 0.457, width: 0.15),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == [inputBarTestLastMessageLine.text, "Aa"]
+    )
+}
+
+/// キーの段の 1 段ぶん上に、1 文字の語が 1 つだけの段 (予測の候補の列で「I」だけが読めた時) があっても、キーの段として数えないこと:
+/// 数えると、除く範囲が 1 段ぶん上に広がり、入力欄の上の最後の発言を除く
+@Test func extractMessagesDoesNotCountLoneSingleLetterAsKeyRow() {
+    #expect(
+        extractMessages(
+            lines: [
+                inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.49, width: 0.45),
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.515, width: 0.6),
+                inputBarTestLine(text: "I", minX: 0.16, minY: 0.63, width: 0.01),
+                inputBarTestLine(text: "q w e r t y u i o p", minX: 0.02, minY: 0.6925, width: 0.96),
+                inputBarTestLine(text: "a s d f g h j k l", minX: 0.05, minY: 0.755, width: 0.9),
+            ]
+        ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
+    )
+}

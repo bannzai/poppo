@@ -121,6 +121,19 @@ nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboard
     linesAboveInputBar(lines: lines, inputBarBottomEdge: keyboardTopEdge, inputBarTopEdge: keyboardTopEdge - inputBarHeightAboveKeyboard)
 }
 
+/// 画像をモデルに直接渡す読み取りで、Poppo のキーボードが映った画面から切り出す範囲の下の端 (画像の高さを 1 とした位置) を返す。
+/// lines は画面から読んだ行、keyboardTopEdge はキーボードの板の上の端の位置。
+/// キーボードとそのすぐ上の入力欄 (打った文が上に伸びたぶんを含む) を除くため、文字で読む時に残す行 (linesAboveKeyboardTopEdge) の一番下の端と、
+/// 入力欄が 1 行の時の上の端のうち、上にある方を返す。残す行が無い時は、入力欄が 1 行の時の上の端
+nonisolated func imageBottomEdgeAboveKeyboard(lines: [RecognizedTextLine], keyboardTopEdge: CGFloat) -> CGFloat {
+    let keptLines = linesAboveKeyboardTopEdge(lines: lines, keyboardTopEdge: keyboardTopEdge)
+    return min(
+        // 除いた行のうち一番上の行の上の端より下は、入力欄の文とキーボード。除いた行が無い時は、キーボードの上の端
+        lines.filter { line in !keptLines.contains { $0.boundingBox == line.boundingBox && $0.text == line.text } }.map(\.boundingBox.minY).min() ?? keyboardTopEdge,
+        keyboardTopEdge - inputBarHeightAboveKeyboard
+    )
+}
+
 /// 画面から読んだ行 (lines) のうち、入力欄とそれより下の行を除いて返す。
 /// inputBarBottomEdge は入力欄の下の端 (キーボードの上の端)、inputBarTopEdge は入力欄が 1 行の時の上の端の位置 (画面の高さを 1 とした値)。
 /// 入力欄は、打った文が 2 行以上になると上へ伸びる。伸びたぶんは、入力欄の行のすぐ上に、行の間を詰めて続く行 (同じ段落の行) をたどって除く
@@ -132,13 +145,11 @@ nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomE
     )
 }
 
-/// lines のうち、入力欄の行 (inputBarLines。入力欄が 1 行の時の高さの中にある行) の一番上の行から上へ、行の間を詰めて続く行
-/// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す
+/// lines のうち、入力欄の行 (inputBarLines。入力欄が 1 行の時の高さの中にある行) のどれかから上へ、行の間を詰めて続く行
+/// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す。
+/// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため
 nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-    guard let draftTopLine = inputBarLines.min(by: { $0.boundingBox.minY < $1.boundingBox.minY }) else {
-        return lines
-    }
-    return lines.filter { line in !continuesDraft(line: line, draftTopLine: draftTopLine, lines: lines) }
+    lines.filter { line in !inputBarLines.contains { continuesDraft(line: line, draftTopLine: $0, lines: lines) } }
 }
 
 /// line が、入力欄の一番上の行 (draftTopLine) から上へ、行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
@@ -153,12 +164,12 @@ private nonisolated func continuesDraft(line: RecognizedTextLine, draftTopLine: 
         // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、
         // 行の高さは 1.7%、最後の発言との間は 2.4% だった。
         // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
-        guard
-            topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.45,
-            candidate.boundingBox.minX < topLine.boundingBox.maxX,
-            candidate.boundingBox.maxX > topLine.boundingBox.minX
-        else {
+        guard topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.45 else {
             return false
+        }
+        // 横に重ならない行 (入力欄の文の外にある別の文字) は、続きの行ではないが、たどるのは止めない (その上に、続きの行があることがある)
+        guard candidate.boundingBox.minX < topLine.boundingBox.maxX, candidate.boundingBox.maxX > topLine.boundingBox.minX else {
+            continue
         }
         if candidate.boundingBox == line.boundingBox, candidate.text == line.text {
             return true
