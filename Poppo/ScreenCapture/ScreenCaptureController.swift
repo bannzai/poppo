@@ -528,9 +528,9 @@ final class ScreenCaptureController {
         chatReadingMethod: ChatReadingMethod
     ) async {
         let replyModel = readingSelection.replyModel
-        let lines: [RecognizedTextLine]
+        let recognizedLines: [RecognizedTextLine]
         do {
-            lines = try await recognizeTextLines(image)
+            recognizedLines = try await recognizeTextLines(image)
         } catch {
             if isCapturing(captureCount: captureCount) {
                 // 文字を読めなかった画面は「読んだ画面」として覚えない。同じ画面の映像が次に届いた時に読み直せるようにする
@@ -548,7 +548,17 @@ final class ScreenCaptureController {
         guard isCapturing(captureCount: captureCount) else {
             return
         }
-        if let savedLatestReading = latestReadingFileURL.flatMap({ loadLatestReading(fileURL: $0) }),
+        // 画面に Poppo のキーボードが映っている時は、キーボードとそのすぐ上の入力欄を除いた行だけを読む
+        // (キーボードに出した訳文と返信案を、発言として読み直さないため。キーボードの出入りの合図が届かない時も、映像だけで除く)
+        let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
+        let lines = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
+        if keyboardTopEdge != nil {
+            recordReading(captureCount: captureCount) {
+                $0.keyboardAreaExcludedCount += 1
+            }
+        }
+        // 印の無いキーボード (印を足す前の版のキーボード拡張) が映っている時のために、文字の一致での見送りも残す
+        if keyboardTopEdge == nil, let savedLatestReading = latestReadingFileURL.flatMap({ loadLatestReading(fileURL: $0) }),
             showsLatestReading(lines: lines, latestReading: savedLatestReading)
         {
             recordReading(captureCount: captureCount) {
@@ -631,7 +641,10 @@ final class ScreenCaptureController {
         case .imageInput:
             guard
                 let imageInputReading = await readScreenByImageInput(
-                    image: image,
+                    // キーボードが映っている時は、キーボードより上だけを切り出してモデルに渡す (切り出せなかった時は元の画像を渡す)
+                    image: keyboardTopEdge.flatMap {
+                        image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: Int($0 * CGFloat(image.height))))
+                    } ?? image,
                     captureCount: captureCount,
                     replyModel: replyModel,
                     targetLanguage: targetLanguage,

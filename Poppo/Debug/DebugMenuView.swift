@@ -1077,6 +1077,12 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             Text(verbatim: "キーボードの表示が映っていて読み直さなかった回数")
         }
         .accessibilityIdentifier("debug_reading_shown_latest_reading_count")
+        LabeledContent {
+            Text(verbatim: String(diagnostics.reading.keyboardAreaExcludedCount))
+        } label: {
+            Text(verbatim: "キーボードの印が映っていて、キーボードを除いて読んだ回数")
+        }
+        .accessibilityIdentifier("debug_reading_keyboard_area_excluded_count")
     }
 }
 

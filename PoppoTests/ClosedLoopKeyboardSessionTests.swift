@@ -321,19 +321,21 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     #expect((result.latestReadings.dropFirst(2).first??.messages.count ?? 0) > 0)
 }
 
-/// チャットが変わらないままキーボードを出している間は、翻訳をやり直さず、読み取り結果が変わらないこと (読み直しの繰り返しが無い)
+/// チャットが変わらないままキーボードを出している間は、翻訳をやり直さず、読み取り結果が変わらないこと (読み直しの繰り返しが無い)。
+/// キーボードが出きった後 (8 秒) の読み取りは、キーボードに隠れていない発言だけになるため、出す前と同じとは限らない。
+/// その次の映像 (10 秒) からは、翻訳に何も渡らず、読み取り結果が 10 秒の時のまま変わらないことを確かめる
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: [.idleKeyboard]))
 func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
     let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
-    // キーボードを出す前 (4 秒) の読み取り結果
-    let readingBeforeKeyboard = try #require(result.latestReadings.dropFirst(2).first ?? nil)
-    let batchesAfterKeyboard = result.translatedMessageTexts.filter { $0.seconds >= 6 }
+    let settledReading = try #require(result.latestReadings[try #require(steps.firstIndex { $0.seconds >= 10 })])
+    let batchesAfterSettled = result.translatedMessageTexts.filter { $0.seconds > 10 }
     print(
-        "CLOSED_LOOP_IDLE case=\(sessionCase.testDescription) batchesAfterKeyboard=\(batchesAfterKeyboard.count)"
-            + " messagesBefore=\(readingBeforeKeyboard.messages.count) messagesAfter=\(result.latestReadings.last??.messages.count ?? -1)"
+        "CLOSED_LOOP_IDLE case=\(sessionCase.testDescription) batchesAfterSettled=\(batchesAfterSettled.count)"
+            + " messagesSettled=\(settledReading.messages.count) messagesLast=\(result.latestReadings.last??.messages.count ?? -1)"
     )
-    #expect(batchesAfterKeyboard.isEmpty, "キーボードを出した後に \(batchesAfterKeyboard.count) 回翻訳した: \(batchesAfterKeyboard.prefix(3).map(\.texts))")
-    for (step, latestReading) in zip(steps, result.latestReadings) where step.seconds >= 6 {
-        #expect(latestReading?.messages == readingBeforeKeyboard.messages, "\(step.seconds) 秒の読み取り結果がキーボードを出す前と違う")
+    #expect(batchesAfterSettled.isEmpty, "キーボードが出きった後に \(batchesAfterSettled.count) 回翻訳した: \(batchesAfterSettled.prefix(3).map(\.texts))")
+    #expect(!settledReading.messages.isEmpty)
+    for (step, latestReading) in zip(steps, result.latestReadings) where step.seconds > 10 {
+        #expect(latestReading?.messages == settledReading.messages, "\(step.seconds) 秒の読み取り結果が、キーボードが出きった後の読み取り結果と違う")
     }
 }

@@ -61,7 +61,55 @@ struct KeyboardPanelView: View {
         // 四角い地を端まで敷くと角からはみ出して帯に見えた (simulator の画面で確かめた)。
         // 中のカードの角に、カードまでの余白のぶんを足して、内と外の丸みをそろえる
         .background(.poppoBackground, in: .rect(cornerRadius: poppoCardCornerRadius + keyboardContentVerticalPadding))
+        // 板の上の端に、本体アプリが取り込んだ画面の中からこのキーボードを見つけるための印を描く
+        .overlay(alignment: .top) {
+            GeometryReader { proxy in
+                KeyboardMarkerView()
+                    .frame(width: proxy.size.width * keyboardMarkerWidthRatio, height: keyboardMarkerHeight)
+                    .position(x: proxy.size.width / 2, y: keyboardMarkerTopPadding + keyboardMarkerHeight / 2)
+            }
+        }
         .padding(.horizontal, 4)
+    }
+}
+
+/// キーボードの板の上の端に描く印の、明るい色と暗い色の並び (左から)。true が明るい色。
+/// 本体アプリは、取り込んだ画面の画像の中からこの並びの行を探して、Poppo のキーボードが画面のどこから下を覆っているかを知り、
+/// そこから下 (キーボードに出した訳文と返信案) を読まない (Poppo/ScreenCapture/ScreenReading.swift の poppoKeyboardTopEdge(image:))。
+/// キーボードの出入りの合図 (Darwin notification) が本体アプリに届かない時も、映像だけでキーボードを見分けるための印。
+/// 並びは、ほかのアプリの模様とたまたま一致しにくいよう、同じ色が続く長さをそろえずに決めた 12 個
+nonisolated let keyboardMarkerBits = [true, true, false, true, false, false, true, true, true, false, true, false]
+/// 印の幅の、キーボードの板の幅に対する割合。板の中央に置く。
+/// 0.8: 板の角の丸み (左右の端の 1 割弱) にかからず、1 つの色の幅 (板の幅の 6.7%) が、画像を縮めて探す時にも数画素ぶん残る幅
+nonisolated let keyboardMarkerWidthRatio: CGFloat = 0.8
+/// 印の高さ (point)。
+/// 4: 板の上の余白 (keyboardContentVerticalPadding) の中に収まり、画像を縮めて探す時 (1 point がおよそ 1 画素) にも 2 行以上残る高さ
+nonisolated let keyboardMarkerHeight: CGFloat = 4
+/// 板の上の端から印までの余白 (point)。
+/// 2: 印の高さと合わせて、板の上の余白 (8) の中に収めるため
+nonisolated let keyboardMarkerTopPadding: CGFloat = 2
+/// 印の明るい色 (sRGB の赤・緑・青。0〜255)。アプリの色合い (緑がかった青) に合わせた色で、明るい外観と暗い外観のどちらの板の地とも見分けられる
+nonisolated let keyboardMarkerOnColor = (red: 43.0, green: 181.0, blue: 160.0)
+/// 印の暗い色 (sRGB の赤・緑・青。0〜255)。明るい色と同じ色合いで、明るさ (緑の値) が半分より下の色
+nonisolated let keyboardMarkerOffColor = (red: 10.0, green: 75.0, blue: 66.0)
+
+/// キーボードの板の上の端に描く印。keyboardMarkerBits の並びで、明るい色と暗い色を同じ幅で横に並べる
+struct KeyboardMarkerView: View {
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(keyboardMarkerBits.indices, id: \.self) { index in
+                Rectangle().fill(
+                    Color(
+                        .sRGB,
+                        red: (keyboardMarkerBits[index] ? keyboardMarkerOnColor.red : keyboardMarkerOffColor.red) / 255,
+                        green: (keyboardMarkerBits[index] ? keyboardMarkerOnColor.green : keyboardMarkerOffColor.green) / 255,
+                        blue: (keyboardMarkerBits[index] ? keyboardMarkerOnColor.blue : keyboardMarkerOffColor.blue) / 255
+                    )
+                )
+            }
+        }
+        // 読み上げの対象にしない (見分けるための模様で、利用者に伝える中身が無い)
+        .accessibilityHidden(true)
     }
 }
 

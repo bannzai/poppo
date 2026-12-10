@@ -56,6 +56,74 @@ nonisolated func screenFingerprint(image: CGImage) -> [UInt8]? {
     return pixels
 }
 
+/// 画面の画像 (image) の中から、Poppo のキーボードの板の上の端の印 (Shared/KeyboardView.swift の KeyboardMarkerView) を探し、
+/// 見つけた時は、印の上の端の位置を、画像の高さを 1 とした上からの距離で返す。見つからない時 (キーボードが映っていない) は nil を返す。
+/// キーボードが出てくる動きの途中の映像でも、印が画面に入っていれば見つかる。
+/// 画像を幅 400 画素に縮め、上から 1 行ずつ、印の色の並び (keyboardMarkerBits) が印の位置にあるかを見る
+nonisolated func poppoKeyboardTopEdge(image: CGImage) -> CGFloat? {
+    guard image.width > 0, image.height > 0 else {
+        return nil
+    }
+    // 400: iPhone の画面の幅 (point) とほぼ同じで、印の 1 つの色の幅が 26 画素、印の高さが 4 画素ほど残る。全部の画素を見るより軽い
+    let width = 400
+    let height = max(1, image.height * width / image.width)
+    var pixels = [UInt8](repeating: 0, count: width * height * 4)
+    guard
+        pixels.withUnsafeMutableBytes({ buffer -> Bool in
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress,
+                    width: width,
+                    height: height,
+                    bitsPerComponent: 8,
+                    bytesPerRow: width * 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+                )
+            else {
+                return false
+            }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        })
+    else {
+        return nil
+    }
+    // 印の色ごとの、見る画素の横の位置 (印は板の中央に、板の幅の keyboardMarkerWidthRatio の幅で描かれ、板は画面の幅いっぱいにある)
+    let sampleColumns = keyboardMarkerBits.indices.map { index in
+        Int((0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * (CGFloat(index) + 0.5) / CGFloat(keyboardMarkerBits.count)) * CGFloat(width))
+    }
+    return (0..<height).first { row in
+        zip(keyboardMarkerBits, sampleColumns).allSatisfy { isOn, column in
+            let offset = (row * width + column) * 4
+            return isKeyboardMarkerColor(red: Int(pixels[offset]), green: Int(pixels[offset + 1]), blue: Int(pixels[offset + 2]), isOn: isOn)
+        }
+    }.map { CGFloat($0) / CGFloat(height) }
+}
+
+/// 画素の色 (赤・緑・青。0〜255) が、キーボードの印の色 (isOn が true なら明るい色、false なら暗い色) とみなせるかを返す。
+/// 印の 2 色はどちらも緑がかった青 (緑と青が赤より大きい) で、明るさ (緑の値) で見分ける。
+/// 色を広めにとるのは、取り込みの映像と画面の色の表し方の違い (広い色域の画面) や、動画にした時の色のずれで、値が描いた色から動くため
+private nonisolated func isKeyboardMarkerColor(red: Int, green: Int, blue: Int, isOn: Bool) -> Bool {
+    // 20 と 12: 印の 2 色の、緑と赤の差 (138・65) と青と赤の差 (117・56) より十分小さく、灰色や白・黒 (差がほぼ 0) を印とみなさない幅
+    guard green - red >= 20, blue - red >= 12 else {
+        return false
+    }
+    // 128: 印の明るい色の緑 (181) と暗い色の緑 (75) の中間
+    return isOn ? green >= 128 : green < 128
+}
+
+/// 画面から読んだ行 (lines) のうち、Poppo のキーボードとそのすぐ上の入力欄の行を除いて返す。
+/// keyboardTopEdge は、キーボードの板の上の端の位置 (poppoKeyboardTopEdge(image:) が返した値)
+nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboardTopEdge: CGFloat) -> [RecognizedTextLine] {
+    lines.filter { $0.boundingBox.maxY <= keyboardTopEdge - inputBarHeightAboveKeyboard }
+}
+
+/// キーボードの板の上の端から、チャットアプリの入力欄の上の端までの高さ (画面の高さを 1 とした値)。
+/// 0.08: キーボードの板の上にシステムが置く余白 (18 point) と、入力欄 (1 行の時に 50 point 前後) を合わせた高さ (iPhone 17 の画面の高さ 874 point の約 8%)。
+/// キーボードが出ていない時に入力欄の段として除く高さ (chatAreaBottomEdge より下の 10%) のうち、ホームへ戻る印の帯のぶんを除いた値にあたる
+nonisolated let inputBarHeightAboveKeyboard: CGFloat = 0.08
+
 /// 画面から読んだ行に、Poppo のキーボードが出している読み取り結果 (latestReading) の文が映っているか。
 /// 映っている画面を読み直すと、キーボードに出ている訳文と返信案を発言として読み、読み取り結果を上書きしてしまうため、
 /// 読み直さない判断に使う。画面全体の取り込みにキーボードが映ることは実機で確かめていない仮説

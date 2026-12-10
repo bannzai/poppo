@@ -70,6 +70,8 @@ struct ScreenReadingDiagnostics: Codable, Equatable {
     var untranslatableCount = 0
     /// 画面に Poppo のキーボードが出している読み取り結果が映っていたため、読み直さなかった回数。失敗には数えない
     var shownLatestReadingCount = 0
+    /// 画面に Poppo のキーボードの印が映っていたため、キーボードとそのすぐ上の入力欄を除いて読んだ回数。失敗には数えない
+    var keyboardAreaExcludedCount = 0
 }
 
 /// 取り込みの診断の記録。直近の 1 回の取り込みについて、いつ始まり、いつ・なぜ止まり、映像をいくつ受け取り、
