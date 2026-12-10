@@ -127,7 +127,10 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1004)) { plainImage }
     await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
 
-    #expect(recorder.translatedTextBatches.last == ["Are you free today?", "Typing a reply now", "Sounds good, thanks!"])
+    // 印が無い画面では、入力欄の行とキーボードの中の行も翻訳に渡る (前に訳した発言は渡し直さないため、渡った原文をすべてつないで見る)
+    #expect(recorder.translatedTextBatches.count == 2)
+    #expect(recorder.translatedTextBatches.joined().joined(separator: "\n").contains("Typing a reply now"))
+    #expect(recorder.translatedTextBatches.joined().joined(separator: "\n").contains("Sounds good, thanks!"))
     #expect(controller.diagnostics?.reading.keyboardAreaExcludedCount == 1)
 }
 
@@ -137,6 +140,7 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     let source = FakeScreenCaptureSource()
     let recorder = KeyboardMarkerScreenReadingRecorder()
     recorder.chatReadingMethod = .imageInput
+    recorder.lines = [RecognizedTextLine(text: "Are you free today?", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.5, height: 0.02))]
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let controller = makeKeyboardMarkerScreenReadingController(
         source: source,
@@ -151,12 +155,14 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     let markerImage = try keyboardMarkerScreenImage(gray: 0.3, topEdge: 0.6)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { markerImage }
     await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    // 読んだ行が前と同じ画面は読み直さないため、別の発言の画面にする
+    recorder.lines = [RecognizedTextLine(text: "See you tomorrow", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.5, height: 0.02))]
     clock.now = Date(timeIntervalSinceReferenceDate: 1004)
     let plainImage = try keyboardMarkerScreenImage(gray: 0.7, topEdge: nil)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1004)) { plainImage }
     await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
 
-    #expect(recorder.imageInputHeights.count == 2)
+    #expect(recorder.imageInputHeights.count == 2, "\(recorder.imageInputHeights)")
     // 高さ 800 の画像の 0.6 の位置は 480 画素。印の高さ (8 画素) ぶんの幅を見る
     #expect((472...480).contains(try #require(recorder.imageInputHeights.first)))
     #expect(recorder.imageInputHeights.last == 800)
