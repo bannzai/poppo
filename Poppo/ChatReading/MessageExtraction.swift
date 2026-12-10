@@ -643,10 +643,11 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
 /// キーの段として読めた一番上の段が 1 段目とは限らない: Vision はキーの文字を一部しか読まないことがあり、1 段目で読めた文字が 2 つ以下だと、
 /// その段はキーの段とみなされない (通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の typeWithSystemQwerty) の実測では、
 /// 1 段目で読めたのは「t」「e」の 2 文字だけで、2 段目が一番上のキーの段になり、入力欄の文が発言として残った)。
-/// そのため、読めた一番上の段のちょうど 1 段ぶん上に、1 文字の語だけでできた段がある間は、その段もキーの段として上へたどる
+/// 暗い外観では「q」を「9」と読み、1 段目が「t」「9」になった。
+/// そのため、読めた一番上の段のちょうど 1 段ぶん上に、1 文字の語 (文字か数字) だけでできた段がある間は、その段もキーの段として上へたどる
 private nonisolated func topKeyRowTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch: CGFloat, lines: [RecognizedTextLine]) -> CGFloat {
     let singleLetterRowTopEdges = rows(lines: lines)
-        .filter { row in row.flatMap { $0.text.split(separator: " ") }.allSatisfy { $0.count == 1 && $0.allSatisfy(\.isLetter) } }
+        .filter { row in row.flatMap { $0.text.split(separator: " ") }.allSatisfy { $0.count == 1 && $0.allSatisfy { $0.isLetter || $0.isNumber } } }
         .map { $0[0].boundingBox.minY }
     // 2 段まで: 文字のキーは 3 段 (日本語のかな入力は 4 段) で、キーの段として 2 段以上読めた後に、読めていない段は多くて 2 段
     return (0..<2).reduce(keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)) { topEdge, _ in

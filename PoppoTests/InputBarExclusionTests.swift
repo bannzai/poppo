@@ -49,7 +49,8 @@ private let inputBarTestDraftLines = [
     #expect(
         linesAboveInputBar(
             lines: [
-                inputBarTestLine(text: "11:02", minX: 0.8, minY: 0.425, width: 0.1),
+                // 下の端は 0.439 で、入力欄の高さ (0.44 から) の外。入力欄の行 (0.45 から) との間は 0.011 で、横に重なっていれば除かれる近さ
+                inputBarTestLine(text: "11:02", minX: 0.8, minY: 0.419, width: 0.1),
                 inputBarTestLine(text: "Sounds good to me.", minX: 0.15, minY: 0.45, width: 0.4),
             ],
             inputBarBottomEdge: 0.5,
@@ -85,7 +86,8 @@ private let inputBarTestKeyRowLines = [
                 + [
                     inputBarTestLine(text: "Sounds good to me, let us do that.", minX: 0.15, minY: 0.58, width: 0.62),
                     inputBarTestLine(text: "t", minX: 0.44, minY: 0.69, width: 0.02),
-                    inputBarTestLine(text: "e", minX: 0.24, minY: 0.69, width: 0.02),
+                    // 暗い外観では「q」を「9」と読んだ
+                    inputBarTestLine(text: "9", minX: 0.04, minY: 0.69, width: 0.02),
                 ] + inputBarTestKeyRowLines
         ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link."]
     )
