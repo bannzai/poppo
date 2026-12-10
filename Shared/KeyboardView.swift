@@ -17,7 +17,7 @@ struct KeyboardView: View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果を上書き・削除した時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            KeyboardContentView(
+            KeyboardPanelView(
                 latestReading: latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) },
                 now: timeline.date,
                 needsInputModeSwitchKey: needsInputModeSwitchKey,
@@ -26,6 +26,35 @@ struct KeyboardView: View {
                 onRetranslate: onRetranslate
             )
         }
+    }
+}
+
+/// キーボードの板。中身 (KeyboardContentView) を、キーボードの高さと地の形にして出す。
+/// キーボード拡張 (KeyboardView) と、本体アプリの開発用の通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift。キーボードが映った画面を作る) が同じ見た目を使うため、
+/// 読み取り結果と今の時刻を外から渡す形で分けてある
+struct KeyboardPanelView: View {
+    /// 表示する読み取り結果。保存されていない時は nil
+    let latestReading: LatestReading?
+    /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
+    let now: Date
+    /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
+    let needsInputModeSwitchKey: Bool
+    /// 切り替えるキーを押した時に呼ぶ処理
+    let onSwitchKeyboard: () -> Void
+    /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
+    let onInsertText: (String) -> Void
+    /// 「再翻訳」のボタンを押した時に呼ぶ処理
+    let onRetranslate: () -> Void
+
+    var body: some View {
+        KeyboardContentView(
+            latestReading: latestReading,
+            now: now,
+            needsInputModeSwitchKey: needsInputModeSwitchKey,
+            onSwitchKeyboard: onSwitchKeyboard,
+            onInsertText: onInsertText,
+            onRetranslate: onRetranslate
+        )
         // 340: 開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さとして置いた値。
         // simulator (iPhone 17) で見本の読み取り結果を出して測った: 返信案 3 つ (うち 1 つは 2 行) が約 200pt を使い、
         // 280 では直前の発言が 30pt ほどしか見えなかった。実機での見え方を確かめて決め直す (documents/DIRECTION.md「決めたこと」)

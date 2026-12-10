@@ -77,7 +77,7 @@ func showsLatestReading(lines: [RecognizedTextLine], latestReading: LatestReadin
         // たまたま文の一部に一致して読み直しを止めないよう、4 文字以上の行だけを見る。見積もりで、実機では測っていない
         lineText.count >= 4 && !chatTexts.contains { $0.contains(lineText) }
     }
-    // 2 つ: キーボードは開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さにしてある (PoppoKeyboard/KeyboardView.swift) ため、
+    // 2 つ: キーボードは開いた時に、返信案 3 つと直前の発言の翻訳が同時に見える高さにしてある (Shared/KeyboardView.swift) ため、
     // キーボードが映っていれば 2 つ以上の文が映る。1 つだけの一致は、チャットの発言との偶然の一致として扱う
     return !shownTexts.isEmpty
         && shownTexts.filter { shownText in lineTexts.contains { shownText.contains($0) } }.count >= min(2, shownTexts.count)

@@ -1,0 +1,314 @@
+import Foundation
+import Testing
+
+@testable import Poppo
+
+// キーボードを出したままチャットを使う場面の、取り込みの通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift) を流し、
+// キーボードに出した文・入力欄の文が翻訳に回らないことと、同じ発言が二重に読まれないことを確かめる。
+// 画面のキーボードは、その時点の読み取り結果から描くため、1 度読み違えた結果が次の画面に出て、読み違いが続く・広がる場面も再現する
+
+/// 再現する場面の種類
+enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
+    /// チャットが変わらないまま、キーボードを 60 秒出したままにする
+    case idleKeyboard
+    /// キーボードを出し、返信案を入力欄に入れて送り、相手の返事が届く
+    case replyFlow
+    /// キーボードを出し、引っ込め、もう一度出す (「再翻訳」の使い方)
+    case retranslate
+    /// キーボードを出したまま、チャットを上へ動かして戻す
+    case scrollWithKeyboard
+    /// キーボードを出したまま、別のチャットへ移る
+    case switchChat
+}
+
+/// 再現する場面と、画面の形・合図の届き方の組。テストの 1 つの場合
+struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible {
+    /// 場面の種類
+    let kind: ClosedLoopSessionKind
+    /// 画面の形
+    let layout: ClosedLoopChatLayout
+    /// 合図の届き方
+    let signalMode: ClosedLoopSignalMode
+
+    var testDescription: String {
+        "\(kind.rawValue)-\(layout)-\(signalMode)"
+    }
+}
+
+/// 利用者の名前 (全員の発言が左に並ぶ形で、利用者自身の発言の見出しに出る)
+private let closedLoopUserName = "Kenji Arai"
+
+/// 最初のチャット (#design-team) の発言。古い順
+private let closedLoopDesignTeamMessages = [
+    ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:42 AM", text: "Can you review the new onboarding flow today?", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Tobias Lindqvist", timeText: "10:45 AM", text: "Sure, I will take a look after lunch.", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:47 AM", text: "Thanks. The second screen feels crowded to me.", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Priya Nakamoto", timeText: "11:02 AM", text: "We could move the settings link to the last step.", isFromUser: false),
+]
+
+/// 最初のチャットに後から届く相手の発言
+private let closedLoopLaterMessage = ClosedLoopChatMessage(
+    speakerName: "Tobias Lindqvist",
+    timeText: "11:09 AM",
+    text: "Good idea. I will update the draft tonight.",
+    isFromUser: false
+)
+
+/// 最初のチャットの、より前の発言 (上へ動かした時に見える)
+private let closedLoopEarlierMessages = [
+    ClosedLoopChatMessage(speakerName: "Priya Nakamoto", timeText: "9:15 AM", text: "Good morning everyone. The build is ready.", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Tobias Lindqvist", timeText: "9:20 AM", text: "Great, I will install it on my phone.", isFromUser: false),
+]
+
+/// 別のチャット (#random) の発言
+private let closedLoopRandomMessages = [
+    ClosedLoopChatMessage(speakerName: "Hugo Brandt", timeText: "8:30 AM", text: "Does anyone want to get coffee this afternoon?", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Priya Nakamoto", timeText: "8:41 AM", text: "Yes please. Three o'clock works for me.", isFromUser: false),
+]
+
+/// 返信案として返す文と、その意味。発言の訳文と合わせて、偽物の翻訳の正解にする
+private let closedLoopReplies = [
+    (text: "Sounds good, thanks!", meaning: "いいですね、ありがとう！"),
+    (text: "I will check it this afternoon.", meaning: "今日の午後に確認します。"),
+    (text: "Can we talk about it tomorrow?", meaning: "明日その話をしてもいいですか？"),
+]
+
+/// 偽物の翻訳と返信案の答え
+private let closedLoopLanguageServices = ClosedLoopFakeLanguageServices(
+    translations: [
+        "Can you review the new onboarding flow today?": "今日、新しいオンボーディングの流れを見てもらえますか？",
+        "Sure, I will take a look after lunch.": "もちろん、昼食の後に見てみます。",
+        "Thanks. The second screen feels crowded to me.": "ありがとう。2 番目の画面は私には窮屈に感じます。",
+        "We could move the settings link to the last step.": "設定のリンクを最後の手順に移せるかもしれません。",
+        "Good idea. I will update the draft tonight.": "いい考えですね。今夜、下書きを更新します。",
+        "Good morning everyone. The build is ready.": "みなさん、おはようございます。ビルドの準備ができました。",
+        "Great, I will install it on my phone.": "よかった、自分の電話に入れてみます。",
+        "Does anyone want to get coffee this afternoon?": "今日の午後、誰かコーヒーを飲みに行きませんか？",
+        "Yes please. Three o'clock works for me.": "ぜひ。3 時なら都合がいいです。",
+    ].merging(Dictionary(uniqueKeysWithValues: closedLoopReplies.map { ($0.text, $0.meaning) })) { first, _ in first },
+    replyTexts: closedLoopReplies.map(\.text)
+)
+
+/// 映像を渡す間隔 (秒)。取り込みが画面を読む間隔 (2 秒に 1 枚) と同じにする
+private let closedLoopFrameInterval = 2.0
+
+/// fromSeconds から untilSeconds まで (untilSeconds を含む)、closedLoopFrameInterval 秒ごとに screen の画面の段を並べて返す
+private func closedLoopSteps(fromSeconds: Double, untilSeconds: Double, screen: ClosedLoopScreen) -> [ClosedLoopStep] {
+    stride(from: fromSeconds, through: untilSeconds, by: closedLoopFrameInterval).map { ClosedLoopStep(seconds: $0, screen: screen) }
+}
+
+/// 最初のチャットの画面を返す
+private func closedLoopDesignTeamScreen(
+    layout: ClosedLoopChatLayout,
+    messages: [ClosedLoopChatMessage],
+    draftText: String,
+    isKeyboardShown: Bool
+) -> ClosedLoopScreen {
+    ClosedLoopScreen(chatTitle: "#design-team", layout: layout, messages: messages, draftText: draftText, isKeyboardShown: isKeyboardShown)
+}
+
+/// 場面 (kind) の段を、画面の形 (layout) で作って返す。どの場面も、始めの 3 枚 (0〜4 秒) はキーボード無しで読ませてから、6 秒でキーボードを出す
+private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChatLayout) -> [ClosedLoopStep] {
+    let messages = closedLoopDesignTeamMessages
+    let start = closedLoopSteps(fromSeconds: 0, untilSeconds: 4, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: false))
+    switch kind {
+    case .idleKeyboard:
+        return start
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 66, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+    case .replyFlow:
+        let sentMessage = ClosedLoopChatMessage(speakerName: closedLoopUserName, timeText: "11:06 AM", text: closedLoopReplies[0].text, isFromUser: true)
+        return start
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(
+                fromSeconds: 12,
+                untilSeconds: 14,
+                screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: closedLoopReplies[0].text, isKeyboardShown: true)
+            )
+            + closedLoopSteps(
+                fromSeconds: 16,
+                untilSeconds: 20,
+                screen: closedLoopDesignTeamScreen(layout: layout, messages: messages + [sentMessage], draftText: "", isKeyboardShown: true)
+            )
+            + closedLoopSteps(
+                fromSeconds: 22,
+                untilSeconds: 40,
+                screen: closedLoopDesignTeamScreen(layout: layout, messages: messages + [sentMessage, closedLoopLaterMessage], draftText: "", isKeyboardShown: true)
+            )
+    case .retranslate:
+        return start
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(fromSeconds: 14, untilSeconds: 18, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: false))
+            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+    case .scrollWithKeyboard:
+        return start
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 10, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(
+                fromSeconds: 12,
+                untilSeconds: 18,
+                screen: closedLoopDesignTeamScreen(
+                    layout: layout,
+                    messages: closedLoopEarlierMessages + Array(messages.prefix(2)),
+                    draftText: "",
+                    isKeyboardShown: true
+                )
+            )
+            + closedLoopSteps(fromSeconds: 20, untilSeconds: 30, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+    case .switchChat:
+        return start
+            + closedLoopSteps(fromSeconds: 6, untilSeconds: 12, screen: closedLoopDesignTeamScreen(layout: layout, messages: messages, draftText: "", isKeyboardShown: true))
+            + closedLoopSteps(
+                fromSeconds: 14,
+                untilSeconds: 30,
+                screen: ClosedLoopScreen(chatTitle: "#random", layout: layout, messages: closedLoopRandomMessages, draftText: "", isKeyboardShown: true)
+            )
+    }
+}
+
+/// text から空白と改行を除き、小文字にして返す。文字の読み取りの折り返しと空白・大文字小文字の揺れをそろえて比べるために使う
+private func normalizedForComparison(text: String) -> String {
+    text.filter { !$0.isWhitespace }.lowercased()
+}
+
+/// pattern が、text のどこかの部分と、いくつの文字の違い (足す・消す・入れ替える) で一致するかの最小の数を返す。
+/// 文字の読み取りの読み違い (1〜2 文字の違い) があっても、同じ文として扱うために使う
+private func minimumEditDistanceToSubstring(pattern: String, text: String) -> Int {
+    let patternCharacters = Array(pattern)
+    let textCharacters = Array(text)
+    guard !patternCharacters.isEmpty else {
+        return 0
+    }
+    // row[j]: pattern の先頭 i 文字が、text の j 文字目で終わるどこかの部分と一致するための最小の違いの数。text のどこから始めてもよいため、i = 0 の行は 0
+    var row = [Int](repeating: 0, count: textCharacters.count + 1)
+    for patternIndex in 1...patternCharacters.count {
+        var previousDiagonal = row[0]
+        row[0] = patternIndex
+        for textIndex in stride(from: 1, through: textCharacters.count, by: 1) {
+            let substitution = previousDiagonal + (patternCharacters[patternIndex - 1] == textCharacters[textIndex - 1] ? 0 : 1)
+            previousDiagonal = row[textIndex]
+            row[textIndex] = min(substitution, row[textIndex] + 1, row[textIndex - 1] + 1)
+        }
+    }
+    return row.min() ?? patternCharacters.count
+}
+
+/// line (比べる形にそろえた行) が、corpus (比べる形にそろえた文) のどれかに、文字の読み違いを許して入っているかを返す
+private func isContained(line: String, corpus: [String]) -> Bool {
+    // 5 文字に 1 文字 (最低 1 文字) までの違いを、読み違いとして許す。見本の画像の読み取りで、1 行に 1〜2 文字の読み違いが出るための幅
+    corpus.contains { minimumEditDistanceToSubstring(pattern: line, text: $0) <= max(1, line.count / 5) }
+}
+
+/// 通しの再現の結果のうち、あってはならないものを、文にして返す。空なら問題なし。
+/// 見るのは、翻訳に渡された原文・返信案を作る役に渡された発言・保存された読み取り結果の原文で、次のどれかに当たる行:
+/// 日本語の文字が入っている (チャットは英語なので、キーボードの訳文を読み直したもの)、
+/// チャットの発言・名前・時刻のどれにも無い (返信案の文・入力欄の文・キーボードの見出しなどを読んだもの)。
+/// 保存された読み取り結果の中で、同じチャットの発言が 2 回出ている時 (キーボードに出た原文を、発言としてもう一度読んだもの) も返す
+private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [ClosedLoopStep]) -> [String] {
+    let screens = steps.map(\.screen)
+    let chatCorpus = (screens.flatMap(\.messages).flatMap { [$0.speakerName, $0.timeText, $0.text, "\($0.speakerName)\($0.timeText)"] } + screens.map(\.chatTitle))
+        .map { normalizedForComparison(text: $0) }
+    /// originalText の行のうち、あってはならない行を文にして返す
+    func lineViolations(originalText: String, place: String) -> [String] {
+        originalText.split(separator: "\n").map(String.init).compactMap { line in
+            let normalizedLine = normalizedForComparison(text: line)
+            // 4 文字: 短い行 (記号や 1〜2 語) は、たまたまの一致と読み違いを区別できないため見ない
+            guard normalizedLine.count >= 4 else {
+                return nil
+            }
+            if containsJapaneseCharacter(text: line) {
+                return "\(place): 日本語の文字が入った行「\(line)」"
+            }
+            return isContained(line: normalizedLine, corpus: chatCorpus) ? nil : "\(place): チャットの発言に無い行「\(line)」"
+        }
+    }
+    return result.translatedMessageTexts.flatMap { batch in
+        batch.texts.flatMap { lineViolations(originalText: $0, place: "\(batch.seconds) 秒の翻訳") }
+    }
+        + result.replyInputMessages.flatMap { input in
+            input.messages.flatMap { lineViolations(originalText: $0.text, place: "\(input.seconds) 秒の返信案の入力") }
+        }
+        + zip(steps, result.latestReadings).flatMap { step, latestReading -> [String] in
+            guard let latestReading else {
+                return []
+            }
+            let originalTexts = latestReading.messages.map { normalizedForComparison(text: $0.originalText) }
+            // 同じ文の発言が画面に 2 つある場面は作っていないため、どの発言も読み取り結果に 1 回までしか出ない
+            return latestReading.messages.flatMap { lineViolations(originalText: $0.originalText, place: "\(step.seconds) 秒の読み取り結果") }
+                + Set(step.screen.messages.map(\.text)).filter { messageText in
+                    originalTexts.filter {
+                        minimumEditDistanceToSubstring(pattern: normalizedForComparison(text: messageText), text: $0) <= max(1, messageText.count / 10)
+                    }.count > 1
+                }.sorted().map { "\(step.seconds) 秒の読み取り結果: 同じ発言が 2 回出ている「\($0)」" }
+        }
+}
+
+/// 通しの再現を流して結果を返す。環境変数 POPPO_CLOSED_LOOP_FRAMES_DIR がある時は、その下の場面ごとのフォルダに各段の画面の画像を書き出す
+/// (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_FRAMES_DIR で渡す)
+private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async throws -> (steps: [ClosedLoopStep], result: ClosedLoopSessionResult) {
+    let steps = closedLoopSteps(kind: sessionCase.kind, layout: sessionCase.layout)
+    return (
+        steps,
+        try await runClosedLoopSession(
+        steps: steps,
+        signalMode: sessionCase.signalMode,
+        languageServices: closedLoopLanguageServices,
+        latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "closed-loop-\(UUID().uuidString).json"),
+        startedAt: Date(),
+        frameDirectoryURL: ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_FRAMES_DIR"].map {
+            URL(filePath: $0).appending(path: sessionCase.testDescription)
+        }
+        )
+    )
+}
+
+/// 場面・画面の形・合図の届き方のすべての組
+private let closedLoopSessionCases = ClosedLoopSessionKind.allCases.flatMap { kind in
+    [ClosedLoopChatLayout.thread, .bubble].flatMap { layout in
+        // 届かない / 0.3 秒遅れ (キーボードが出る動きが終わってから届く) / 3 秒遅れ (キーボードが映った映像を 1 枚読んだ後に届く)
+        [ClosedLoopSignalMode.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)].map { signalMode in
+            ClosedLoopSessionCase(kind: kind, layout: layout, signalMode: signalMode)
+        }
+    }
+}
+
+/// どの場面・画面の形・合図の届き方でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと。
+/// 10 分で打ち切る: 1 つの場面は 30 枚前後の画面を描いて文字を読む (1 枚あたり数秒まで) ため
+@Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases)
+func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: ClosedLoopSessionCase) async throws {
+    let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
+    let violations = closedLoopViolations(result: result, steps: steps)
+    // 場面ごとの結果を、テストの出力から読めるようにする (どの場面で何が起きたかを、失敗の一覧と別に見るため)
+    print(
+        "CLOSED_LOOP_RESULT case=\(sessionCase.testDescription) violations=\(violations.count) translationBatches=\(result.translatedMessageTexts.count)"
+            + " lastReadingMessages=\(result.latestReadings.last??.messages.count ?? -1)"
+    )
+    for violation in violations.prefix(12) {
+        print("CLOSED_LOOP_VIOLATION case=\(sessionCase.testDescription) \(violation)")
+    }
+    #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
+    // 始めの 3 枚 (キーボード無し) で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
+    #expect((result.latestReadings.dropFirst(2).first??.messages.count ?? 0) > 0)
+}
+
+/// チャットが変わらないままキーボードを出している間は、翻訳をやり直さず、読み取り結果が変わらないこと (読み直しの繰り返しが無い)
+@Test(
+    .timeLimit(.minutes(10)),
+    arguments: [ClosedLoopChatLayout.thread, .bubble].flatMap { layout in
+        [ClosedLoopSignalMode.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)].map {
+            ClosedLoopSessionCase(kind: .idleKeyboard, layout: layout, signalMode: $0)
+        }
+    }
+)
+func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
+    let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
+    // キーボードを出す前 (4 秒) の読み取り結果
+    let readingBeforeKeyboard = try #require(result.latestReadings.dropFirst(2).first ?? nil)
+    let batchesAfterKeyboard = result.translatedMessageTexts.filter { $0.seconds >= 6 }
+    print(
+        "CLOSED_LOOP_IDLE case=\(sessionCase.testDescription) batchesAfterKeyboard=\(batchesAfterKeyboard.count)"
+            + " messagesBefore=\(readingBeforeKeyboard.messages.count) messagesAfter=\(result.latestReadings.last??.messages.count ?? -1)"
+    )
+    #expect(batchesAfterKeyboard.isEmpty, "キーボードを出した後に \(batchesAfterKeyboard.count) 回翻訳した: \(batchesAfterKeyboard.prefix(3).map(\.texts))")
+    for (step, latestReading) in zip(steps, result.latestReadings) where step.seconds >= 6 {
+        #expect(latestReading?.messages == readingBeforeKeyboard.messages, "\(step.seconds) 秒の読み取り結果がキーボードを出す前と違う")
+    }
+}
