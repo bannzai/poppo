@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 /// 取り込みが止まった理由
 enum ScreenCaptureStopReason: Codable, Equatable {
@@ -114,10 +115,39 @@ struct ScreenCaptureDiagnostics: Codable, Equatable {
     var receivedFrameCount: Int
     /// 取り込んだ画面の読み取りの記録
     var reading = ScreenReadingDiagnostics()
+    /// 取り込み中に、本体アプリの画面の状態 (ScreenCaptureController.handle(scenePhase:)) が変わった記録。変わった順。
+    /// 最初の要素は、取り込みを始めた時の状態。実機で、取り込み中に本体アプリが背面へ移った時に .background (読む) になるかを確かめるために使う
+    var scenePhaseChanges: [ScenePhaseChange] = []
+    /// 本体アプリの画面が見えている間に届いたため、読まず動画にも書かなかった映像の数
+    var appVisibleSkippedFrameCount = 0
+}
+
+/// 本体アプリの画面の状態 (scenePhase) が変わった 1 回の記録
+struct ScenePhaseChange: Codable, Equatable {
+    /// 変わった時刻
+    let changedAt: Date
+    /// 変わった後の状態の名前 (scenePhaseName(scenePhase:))
+    let scenePhase: String
+}
+
+/// 本体アプリの画面の状態 (scenePhase) を、診断の記録に残す名前にして返す。SwiftUI の ScenePhase は Codable でないため名前で残す
+func scenePhaseName(scenePhase: ScenePhase) -> String {
+    switch scenePhase {
+    case .active:
+        "active"
+    case .inactive:
+        "inactive"
+    case .background:
+        "background"
+    @unknown default:
+        // iOS 27 の SDK の ScenePhase は上の 3 つ。後の OS で足された状態を、記録から消さずに見分けるため
+        "unknown"
+    }
 }
 
 extension ScreenCaptureDiagnostics {
-    /// 保存してある記録 (decoder) から作る。読み取りの記録 (reading) が無い記録は、読み取りの記録を空として読む。
+    /// 保存してある記録 (decoder) から作る。読み取りの記録 (reading) が無い記録は、読み取りの記録を空として読み、
+    /// 本体アプリの画面の状態の記録 (scenePhaseChanges・appVisibleSkippedFrameCount) が無い記録は、空と 0 として読む。
     /// 自動で作られる読み出しは初期値のある項目もキーを必須にし、読み取りの記録を足す前の版が保存した記録を読めなくなるため、手で書いている
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -128,7 +158,10 @@ extension ScreenCaptureDiagnostics {
             lastFrameReceivedAt: try container.decodeIfPresent(Date.self, forKey: .lastFrameReceivedAt),
             receivedFrameCount: try container.decode(Int.self, forKey: .receivedFrameCount),
             // 読み取りの記録を足す前の版の記録は、読み取りを 1 回もしていない取り込みの記録のため、空 (すべて 0 回) として読む
-            reading: try container.decodeIfPresent(ScreenReadingDiagnostics.self, forKey: .reading) ?? ScreenReadingDiagnostics()
+            reading: try container.decodeIfPresent(ScreenReadingDiagnostics.self, forKey: .reading) ?? ScreenReadingDiagnostics(),
+            // 空と 0: 見えているかの記録を足す前の版の記録は、見えている間も映像を読んでいた版の記録で、見送った映像は無い
+            scenePhaseChanges: try container.decodeIfPresent([ScenePhaseChange].self, forKey: .scenePhaseChanges) ?? [],
+            appVisibleSkippedFrameCount: try container.decodeIfPresent(Int.self, forKey: .appVisibleSkippedFrameCount) ?? 0
         )
     }
 }

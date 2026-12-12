@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreVideo
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import Poppo
@@ -3341,7 +3342,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
     #expect(reader.recognitionCallCount == 1)
 
-    controller.handle(appIsVisible: true)
+    controller.handle(scenePhase: .active)
     reader.lines = otherChatLines
     var madeImageCount = 0
     let appImage = try makeScreenImage(gray: 0.5)
@@ -3357,7 +3358,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     #expect(reader.recognitionCallCount == 1)
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 
-    controller.handle(appIsVisible: false)
+    controller.handle(scenePhase: .background)
     clock.now = Date(timeIntervalSinceReferenceDate: 1010)
     await receiveFrame(source: source, controller: controller, receivedAt: 1010, image: try makeScreenImage(gray: 0.8))
     #expect(reader.recognitionCallCount == 2)
@@ -3381,8 +3382,8 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
     // 見送った映像を読む前の待ちの間に、本体アプリの画面が見えるようになり、すぐ背面へ移る
     reader.onWait = {
-        controller.handle(appIsVisible: true)
-        controller.handle(appIsVisible: false)
+        controller.handle(scenePhase: .active)
+        controller.handle(scenePhase: .background)
     }
     reader.lines = otherChatLines
 
@@ -3391,4 +3392,70 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
 
     #expect(reader.waitedSeconds.count == 1)
     #expect(reader.recognitionCallCount == 1)
+}
+
+/// 取り込み中に本体アプリの画面の状態が変わるたびに、変わった時刻と状態を診断の記録に残して保存し、
+/// 見えている間 (.active・.inactive) に届いた映像の数を数えること。取り込みを始めた時の状態を最初に残し、
+/// 同じ状態がもう一度知らされた時と、取り込みを始める前に変わった時は残さないこと
+@Test func screenCaptureDiagnosticsRecordsScenePhaseChangesAndSkippedFrames() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let diagnosticsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: diagnosticsFileURL
+    )
+    // 取り込みを始める前の変化は残さない (取り込む対象を選ぶシステムの画面が出ている間に .inactive になる)
+    controller.handle(scenePhase: .active)
+    controller.handle(scenePhase: .inactive)
+    controller.start()
+    source.onEvent?(.started)
+
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    controller.handle(scenePhase: .active)
+    controller.handle(scenePhase: .active)
+    for receivedAt in [1002.0, 1003.0, 1004.0] {
+        await receiveFrame(source: source, controller: controller, receivedAt: receivedAt, image: try makeScreenImage(gray: 0.5))
+    }
+    clock.now = Date(timeIntervalSinceReferenceDate: 1005)
+    controller.handle(scenePhase: .background)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1006, image: try makeScreenImage(gray: 0.2))
+
+    let expectedScenePhaseChanges = [
+        ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "inactive"),
+        ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1001), scenePhase: "active"),
+        ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1005), scenePhase: "background"),
+    ]
+    #expect(controller.diagnostics?.scenePhaseChanges == expectedScenePhaseChanges)
+    #expect(controller.diagnostics?.appVisibleSkippedFrameCount == 3)
+    #expect(reader.recognitionCallCount == 1)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.scenePhaseChanges == expectedScenePhaseChanges)
+}
+
+/// 本体アプリの画面の状態の記録 (scenePhaseChanges・appVisibleSkippedFrameCount) を足す前に保存した診断の記録を、空と 0 として読めること。
+/// 足した後の記録は、保存した値のまま読めること
+@Test func screenCaptureDiagnosticsDecodesRecordsWithoutScenePhaseChanges() throws {
+    let decoded = try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: Data(#"{"receivedFrameCount": 4, "startedAt": 1000}"#.utf8))
+    #expect(decoded.scenePhaseChanges == [])
+    #expect(decoded.appVisibleSkippedFrameCount == 0)
+    #expect(decoded.receivedFrameCount == 4)
+
+    let diagnostics = ScreenCaptureDiagnostics(
+        startedAt: Date(timeIntervalSinceReferenceDate: 1000),
+        stoppedAt: nil,
+        stopReason: nil,
+        lastFrameReceivedAt: nil,
+        receivedFrameCount: 4,
+        scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")],
+        appVisibleSkippedFrameCount: 2
+    )
+    #expect(try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: try JSONEncoder().encode(diagnostics)) == diagnostics)
+}
+
+/// 本体アプリの画面の状態を、診断の記録に残す名前にすること
+@Test func scenePhaseNameNamesEachScenePhase() {
+    #expect(scenePhaseName(scenePhase: .active) == "active")
+    #expect(scenePhaseName(scenePhase: .inactive) == "inactive")
+    #expect(scenePhaseName(scenePhase: .background) == "background")
 }

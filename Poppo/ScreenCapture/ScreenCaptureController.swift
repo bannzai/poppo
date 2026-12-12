@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Observation
+import SwiftUI
 
 /// 取り込みの状態
 enum ScreenCaptureStatus: Equatable {
@@ -150,9 +151,9 @@ final class ScreenCaptureController {
     private var lastKeyboardShownSignalAt: Date?
     /// キーボードが出ている合図で読み取りを止めている間に、映像にキーボードの印が映っているかを最後に確かめた時刻 (showsKeyboardMarker)。まだ確かめていない時は nil
     @ObservationIgnored private var lastKeyboardMarkerCheckedAt: Date?
-    /// 本体アプリの画面が利用者に見えている間か (handle(appIsVisible:))。見えている間に届いた映像は読まず、動画にも書かない。
-    /// 始めは false: 見えているかを知らせない使い方 (開発者メニューで動画や描いた画面を流す時とテスト) では、届いた映像をすべて扱う
-    @ObservationIgnored private var isAppVisible = false
+    /// 本体アプリの画面の状態 (handle(scenePhase:))。.background 以外の間は本体アプリの画面が利用者に見えていて、届いた映像は読まず、動画にも書かない。
+    /// 始めは .background: 画面の状態を知らせない使い方 (開発者メニューで動画や描いた画面を流す時とテスト) では、届いた映像をすべて扱う
+    @ObservationIgnored private var scenePhase = ScenePhase.background
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所
@@ -287,7 +288,8 @@ final class ScreenCaptureController {
                 stoppedAt: nil,
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
-                receivedFrameCount: 0
+                receivedFrameCount: 0,
+                scenePhaseChanges: [ScenePhaseChange(changedAt: now(), scenePhase: scenePhaseName(scenePhase: scenePhase))]
             )
             saveDiagnostics()
         case .frameReceived(let receivedAt):
@@ -354,16 +356,28 @@ final class ScreenCaptureController {
         }
     }
 
-    /// 本体アプリの画面が利用者に見えているか (isVisible) が変わった時に呼ぶ。
+    /// 本体アプリの画面の状態 (scenePhase) が変わった時に呼ぶ。背面 (.background) の時だけ読み、ほかの状態は本体アプリの画面が見えている間とする。
+    /// 前面だが操作できない状態 (.inactive) も見えている側に入れる: 本体アプリから離れる途中と戻る途中、取り込む対象を選ぶシステムの画面が出ている間で、
+    /// どれも本体アプリの画面が映るため。
     /// 見えている間に届いた映像は、読まず、動画にも書かない (画面全体の取り込みには本体アプリの画面も映る。本体アプリの一覧や設定の文字を
     /// チャットの発言として読んで時点を残さないため、owner が 2026-12-13 に決めた。documents/DIRECTION.md「決めたこと」)。
     /// 見えるようになった時は、読まずに見送っている映像を捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
-    /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、見えているかは覚える
-    func handle(appIsVisible isVisible: Bool) {
-        isAppVisible = isVisible
-        if isVisible {
+    /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、画面の状態は覚える。
+    /// 取り込み中に画面の状態が変わった時は、診断の記録 (scenePhaseChanges) に足して保存する
+    func handle(scenePhase newScenePhase: ScenePhase) {
+        if status == .capturing, newScenePhase != scenePhase {
+            diagnostics?.scenePhaseChanges.append(ScenePhaseChange(changedAt: now(), scenePhase: scenePhaseName(scenePhase: newScenePhase)))
+            saveDiagnostics()
+        }
+        scenePhase = newScenePhase
+        if isAppVisible {
             skippedFrame = nil
         }
+    }
+
+    /// 本体アプリの画面が利用者に見えている間か。背面 (.background) の時だけ false
+    private var isAppVisible: Bool {
+        scenePhase != .background
     }
 
     /// キーボードが出ている合図で読み取りを止めている間に届いた映像に、Poppo のキーボードの印が映っているかを返す。
@@ -421,9 +435,13 @@ final class ScreenCaptureController {
     /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) は、キーボードの印が映っているかを見るために screenReadingInterval 秒に 1 回だけ画像にし、
     /// 印が映っていれば読み、映っていなければ見送る (引っ込んだ合図を受け取ると、出ている間に見送った映像は捨てる)。
     /// 見送った映像は最後の 1 枚だけを持ち、読める時になってから読む (見送った後に画面が変わらなくなっても、最後の画面を読むため)。
-    /// 取り込み中でない時と、本体アプリの画面が見えている間 (handle(appIsVisible:)) は何もしない
+    /// 取り込み中でない時は何もしない。本体アプリの画面が見えている間 (handle(scenePhase:)) は、診断の記録の数 (appVisibleSkippedFrameCount) だけを増やす
     private func readScreenIfNeeded(receivedAt: Date, makeImage: @escaping () throws -> CGImage) {
-        guard status == .capturing, !isAppVisible else {
+        guard status == .capturing else {
+            return
+        }
+        guard !isAppVisible else {
+            diagnostics?.appVisibleSkippedFrameCount += 1
             return
         }
         let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(screenReadingInterval).timeIntervalSince(receivedAt) } ?? 0
