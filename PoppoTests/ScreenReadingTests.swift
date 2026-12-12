@@ -3324,3 +3324,71 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
             ]
     )
 }
+
+/// 本体アプリの画面が見えている間に届いた映像は、画像にせず、読まず、動画にも書かないこと。背面へ移った後に届いた映像は読むこと。
+/// 見えている間も、キーボードに渡した読み取り結果は消さないこと
+@Test func screenReadingSkipsFramesWhileAppIsVisible() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: latestReadingFileURL, diagnosticsFileURL: temporaryFileURL()
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.recognitionCallCount == 1)
+
+    controller.handle(appIsVisible: true)
+    reader.lines = otherChatLines
+    var madeImageCount = 0
+    let appImage = try makeScreenImage(gray: 0.5)
+    for receivedAt in [1004.0, 1007.0] {
+        clock.now = Date(timeIntervalSinceReferenceDate: receivedAt)
+        source.onFrameImage?(Date(timeIntervalSinceReferenceDate: receivedAt)) {
+            madeImageCount += 1
+            return appImage
+        }
+        await waitUntilIdle(controller: controller)
+    }
+    #expect(madeImageCount == 0)
+    #expect(reader.recognitionCallCount == 1)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
+
+    controller.handle(appIsVisible: false)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1010)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1010, image: try makeScreenImage(gray: 0.8))
+    #expect(reader.recognitionCallCount == 2)
+}
+
+/// 画面を読む間隔のために見送っていた映像は、本体アプリの画面が見えるようになった時に捨て、背面へ移った後も読まないこと
+/// (本体アプリへ移る途中の画面が映っている見込みがあるため)
+@Test func screenReadingDropsSkippedFrameWhenAppBecomesVisible() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: temporaryFileURL()
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 見送った映像を読む前の待ちの間に、本体アプリの画面が見えるようになり、すぐ背面へ移る
+    reader.onWait = {
+        controller.handle(appIsVisible: true)
+        controller.handle(appIsVisible: false)
+    }
+    reader.lines = otherChatLines
+
+    // 前に画像にしてから 0.5 秒後 (画面を読む間隔の中) の映像は見送られる
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001.5, image: try makeScreenImage(gray: 0.6))
+
+    #expect(reader.waitedSeconds.count == 1)
+    #expect(reader.recognitionCallCount == 1)
+}
