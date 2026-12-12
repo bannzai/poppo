@@ -44,6 +44,13 @@ simtunnel と webtunnel は、リポジトリの Secrets の `TS_OIDC_CLIENT_ID`
 
 文字の読み取り (Vision) は simulator で動く。`ci.yml` の `build-and-test` の `make test` で、`PoppoTests/ChatScreenSamples/` のチャットの画面の画像の見本を `recognizeTextLines(image:)` と `extractMessages(lines:)` に通している (CI の実測: https://github.com/bannzai/poppo/actions/runs/45577168564 )。実機の Vision と読み取りの結果が同じかは未確認。
 
+### 実機の取り込みの記録を受け取る
+
+開発者メニューのあるビルドでは、開発者メニューの「取り込みの記録を書き出す」で、1 回の取り込みの記録を 1 つの zip (`poppo-capture-<始めた時刻>.zip`) にして AirDrop などで Mac へ渡せる (`Poppo/Debug/DebugCaptureRecordingExport.swift`)。zip には相手の名前と発言・画面の画像・動画が入る。このリポジトリは public のため、zip と中のファイルはリポジトリ (テストの見本を含む)・issue・PR・コメントに入れない。置き場所はリポジトリの外か `./tmp` の下 (`~/.gitignore` で無視される) にする。
+
+- 展開: `unzip <zip> -d ./tmp/device-captures/`。中身は `manifest.json` (ビルド・端末・OS・書いた一言)、`capture.mov` (取り込みの動画)、`reading-moments.json` (その取り込みの読み取った時点。読んだ時刻の古い順)、`screen-images/` (時点の画面の画像。ファイル名は時点の id)、`chats.json`、`screen-capture-diagnostics.json` (取り込みの診断の記録。直近の 1 回の取り込みの分だけ)、`keyboard-visibility-diagnostics.json`、`latest-reading.json` (取り込みを止めた後は無い)。JSON は本体アプリが保存する形のままで、時刻は 2001-01-01 からの秒
+- 動画を読み取りに流す: 仮想マシンでない Mac の simulator で、`TEST_RUNNER_POPPO_CAPTURE_EXPORT_VIDEO_FILE=<展開した capture.mov の絶対パス>` を付けて `-only-testing:PoppoTests/capturedExportVideoReplaysDevChatMessages` の `xcodebuild test` を流すと、動画を取り込みの代わりに controller へ流す (`replayCaptureVideo`)。このテストは開発用のチャットの画面の発言と比べるため、実機の動画では比べる部分が落ちる (流せたこと自体と、テストの出力の `CAPTURE_EXPORT_REPLAY` の行の読んだ回数は確かめられる)。実機の動画で読み取りを見る時は、`xcrun simctl addmedia <UDID> <capture.mov>` で simulator の写真に入れ、開発者メニューの「録画を取り込みの代わりに流す」で流す
+
 ### 開発マシンで実行する時 (最後の手段)
 
 - `make` (既定 target の `ios`): simulator 向けにビルドし、sim-boot で起動したプロジェクト固有の simulator に入れて起動する
