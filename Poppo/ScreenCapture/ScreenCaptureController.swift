@@ -150,6 +150,9 @@ final class ScreenCaptureController {
     private var lastKeyboardShownSignalAt: Date?
     /// キーボードが出ている合図で読み取りを止めている間に、映像にキーボードの印が映っているかを最後に確かめた時刻 (showsKeyboardMarker)。まだ確かめていない時は nil
     @ObservationIgnored private var lastKeyboardMarkerCheckedAt: Date?
+    /// 本体アプリの画面が利用者に見えている間か (handle(appIsVisible:))。見えている間に届いた映像は読まず、動画にも書かない。
+    /// 始めは false: 見えているかを知らせない使い方 (開発者メニューで動画や描いた画面を流す時とテスト) では、届いた映像をすべて扱う
+    @ObservationIgnored private var isAppVisible = false
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
     /// diagnosticsFileURL は診断の記録を置く場所 (nil なら保存しない)、readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所
@@ -351,6 +354,18 @@ final class ScreenCaptureController {
         }
     }
 
+    /// 本体アプリの画面が利用者に見えているか (isVisible) が変わった時に呼ぶ。
+    /// 見えている間に届いた映像は、読まず、動画にも書かない (画面全体の取り込みには本体アプリの画面も映る。本体アプリの一覧や設定の文字を
+    /// チャットの発言として読んで時点を残さないため、owner が 2026-12-13 に決めた。documents/DIRECTION.md「決めたこと」)。
+    /// 見えるようになった時は、読まずに見送っている映像を捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
+    /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、見えているかは覚える
+    func handle(appIsVisible isVisible: Bool) {
+        isAppVisible = isVisible
+        if isVisible {
+            skippedFrame = nil
+        }
+    }
+
     /// キーボードが出ている合図で読み取りを止めている間に届いた映像に、Poppo のキーボードの印が映っているかを返す。
     /// 印が映っている映像は、キーボードとそのすぐ上の入力欄を除いて読める (readScreen) ため、止めずに読む
     /// (止めたままだと、キーボードを出している間に届いた発言と、移った先のチャットが、キーボードを引っ込めるまで出ない)。
@@ -406,9 +421,9 @@ final class ScreenCaptureController {
     /// Poppo のキーボードが出ている間 (handle(keyboardVisibilityEvent:)) は、キーボードの印が映っているかを見るために screenReadingInterval 秒に 1 回だけ画像にし、
     /// 印が映っていれば読み、映っていなければ見送る (引っ込んだ合図を受け取ると、出ている間に見送った映像は捨てる)。
     /// 見送った映像は最後の 1 枚だけを持ち、読める時になってから読む (見送った後に画面が変わらなくなっても、最後の画面を読むため)。
-    /// 取り込み中でない時は何もしない
+    /// 取り込み中でない時と、本体アプリの画面が見えている間 (handle(appIsVisible:)) は何もしない
     private func readScreenIfNeeded(receivedAt: Date, makeImage: @escaping () throws -> CGImage) {
-        guard status == .capturing else {
+        guard status == .capturing, !isAppVisible else {
             return
         }
         let secondsUntilNextImage = lastImageMadeAt.map { $0.addingTimeInterval(screenReadingInterval).timeIntervalSince(receivedAt) } ?? 0
