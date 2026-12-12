@@ -1,0 +1,298 @@
+#if DEBUG
+import SwiftUI
+import UIKit
+
+/// 1 回の取り込みの記録の書き出しに入れる、書き出した時の情報 (書き出しの manifest.json)。
+/// 書き出しを Mac で受け取った人が、どのビルドのどの端末の、いつの取り込みかと、owner が書いた一言を知るために使う
+nonisolated struct CaptureRecordingExportManifest: Codable, Equatable {
+    /// 書き出した取り込み
+    let captureRecording: CaptureRecording
+    /// 書き出した時刻
+    let exportedAt: Date
+    /// アプリのバージョン (CFBundleShortVersionString)。Info.plist に無い時は nil
+    let appVersion: String?
+    /// アプリのビルド番号 (CFBundleVersion)。Info.plist に無い時は nil
+    let appBuild: String?
+    /// 端末の機種の識別子 (uname の machine。「iPhone18,1」など。simulator では Mac の CPU の種類になる)
+    let deviceModel: String
+    /// OS のバージョン (ProcessInfo の operatingSystemVersionString。「Version 27.0 (Build 24A5279h)」など)
+    let systemVersion: String
+    /// owner が書いた、何が起きたかの一言。書かなかった時は空
+    let note: String
+}
+
+/// 書き出しのディレクトリの中の、取り込みの動画のファイルの名前
+nonisolated let captureRecordingExportVideoFileName = "capture.mov"
+
+/// readingHistoryDirectoryURL の履歴にある取り込み (manifest.captureRecording) の記録を、exportDirectoryURL のディレクトリに書き出す
+/// (ディレクトリが既にあれば消してから作る)。入れるものは次のとおりで、置き場所が無いものと、ファイルが無いものは入れない:
+/// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (動画の中の位置がその取り込みを指す読み取った時点。読んだ時刻の古い順)、
+/// screen-images/ (その時点の画面の画像)、chats.json (チャットの記録の全体)、screen-capture-diagnostics.json (取り込みの診断の記録。直近の 1 回の取り込みの分だけを持つ)、
+/// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録)、latest-reading.json (キーボードに渡した読み取り結果。取り込みを止めると消える)。
+/// スクリーンショットから読んだ時点は入れない (owner が渡したいのは取り込みの記録のため)。
+/// JSON は本体アプリが保存する形のまま (時刻は 2001-01-01 からの秒)。書けない時はエラーを投げる
+nonisolated func writeCaptureRecordingExport(
+    manifest: CaptureRecordingExportManifest,
+    readingHistoryDirectoryURL: URL,
+    screenCaptureDiagnosticsFileURL: URL?,
+    keyboardVisibilityDiagnosticsFileURL: URL?,
+    latestReadingFileURL: URL?,
+    exportDirectoryURL: URL
+) throws {
+    if FileManager.default.fileExists(atPath: exportDirectoryURL.path) {
+        try FileManager.default.removeItem(at: exportDirectoryURL)
+    }
+    try FileManager.default.createDirectory(
+        at: exportDirectoryURL.appending(path: "screen-images", directoryHint: .isDirectory),
+        withIntermediateDirectories: true
+    )
+    let encoder = JSONEncoder()
+    // 整形する: Mac で受け取った人と agent が、そのまま読んで比べられるようにするため
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    try encoder.encode(manifest).write(to: exportDirectoryURL.appending(path: "manifest.json"))
+    let readingMoments = loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: manifest.exportedAt)
+        .filter { $0.recordingPosition?.captureRecordingID == manifest.captureRecording.id }
+        .sorted { $0.readAt < $1.readAt }
+    try encoder.encode(readingMoments).write(to: exportDirectoryURL.appending(path: "reading-moments.json"))
+    try encoder.encode(loadChats(directoryURL: readingHistoryDirectoryURL)).write(to: exportDirectoryURL.appending(path: "chats.json"))
+    // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の名前の組。
+    // 中の名前は元の場所によらず決める: 受け取った人が、どの書き出しでも同じ名前で読めるようにするため
+    for case let (fileURL?, exportFileName) in [
+        (
+            captureRecordingFileURL(captureRecordingID: manifest.captureRecording.id, directoryURL: readingHistoryDirectoryURL),
+            captureRecordingExportVideoFileName
+        ),
+        (screenCaptureDiagnosticsFileURL, "screen-capture-diagnostics.json"),
+        (keyboardVisibilityDiagnosticsFileURL, "keyboard-visibility-diagnostics.json"),
+        (latestReadingFileURL, "latest-reading.json"),
+    ]
+        + readingMoments.filter({ $0.screenImage == .appContainerFile }).map({
+            (
+                Optional(screenImageFileURL(readingMomentID: $0.id, directoryURL: readingHistoryDirectoryURL)),
+                "screen-images/\(screenImageFileURL(readingMomentID: $0.id, directoryURL: readingHistoryDirectoryURL).lastPathComponent)"
+            )
+        })
+    where FileManager.default.fileExists(atPath: fileURL.path) {
+        try FileManager.default.copyItem(at: fileURL, to: exportDirectoryURL.appending(path: exportFileName))
+    }
+}
+
+/// directoryURL のディレクトリを 1 つの zip にして zipFileURL に置く (前のファイルがあれば置き換える)。zip の中の最上位はディレクトリの名前のフォルダになる。
+/// 外部のライブラリを足さずに作るため、NSFileCoordinator の forUploading を使う
+/// (「If the item being read is a directory, the file coordinator creates a zip archive of that directory」
+/// https://developer.apple.com/documentation/foundation/nsfilecoordinator/readingoptions/forUploading )。作れない時はエラーを投げる
+nonisolated func zipDirectory(directoryURL: URL, zipFileURL: URL) throws {
+    var coordinationError: NSError?
+    var copyError: (any Error)?
+    NSFileCoordinator().coordinate(readingItemAt: directoryURL, options: .forUploading, error: &coordinationError) { archiveURL in
+        // 写す: forUploading が作る zip は、この処理の間だけ置かれる一時的なファイルのため
+        do {
+            if FileManager.default.fileExists(atPath: zipFileURL.path) {
+                try FileManager.default.removeItem(at: zipFileURL)
+            }
+            try FileManager.default.copyItem(at: archiveURL, to: zipFileURL)
+        } catch {
+            copyError = error
+        }
+    }
+    if let coordinationError {
+        throw coordinationError
+    }
+    if let copyError {
+        throw copyError
+    }
+}
+
+/// この端末の機種の識別子 (uname の machine) を返す
+nonisolated func deviceModelIdentifier() -> String {
+    var systemInfo = utsname()
+    uname(&systemInfo)
+    return withUnsafeBytes(of: systemInfo.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+}
+
+/// 取り込み (captureRecording) の記録を、一時フォルダの capture-exports の下に 1 つの zip として書き出し、その場所を返す。
+/// 書き出す前に capture-exports の中を消す (前に書き出したファイルを、共有の画面を閉じた後に残さないため)。
+/// 書いている途中の動画は閉じ終えるまで待つ (screenCaptureController.captureVideoFinishTask)。書けない時はエラーを投げる
+@MainActor
+func exportCaptureRecording(
+    captureRecording: CaptureRecording,
+    note: String,
+    screenCaptureController: ScreenCaptureController,
+    readingHistoryDirectoryURL: URL
+) async throws -> URL {
+    await screenCaptureController.captureVideoFinishTask?.value
+    let exportsDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory)
+    if FileManager.default.fileExists(atPath: exportsDirectoryURL.path) {
+        try FileManager.default.removeItem(at: exportsDirectoryURL)
+    }
+    let exportName = "poppo-capture-\(captureRecording.startedAt.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted).dateTimeSeparator(.standard)))"
+    let exportDirectoryURL = exportsDirectoryURL.appending(path: exportName, directoryHint: .isDirectory)
+    try writeCaptureRecordingExport(
+        manifest: CaptureRecordingExportManifest(
+            captureRecording: captureRecording,
+            exportedAt: Date(),
+            appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+            deviceModel: deviceModelIdentifier(),
+            systemVersion: ProcessInfo.processInfo.operatingSystemVersionString,
+            note: note.trimmingCharacters(in: .whitespacesAndNewlines)
+        ),
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
+        keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL(),
+        latestReadingFileURL: latestReadingFileURL(),
+        exportDirectoryURL: exportDirectoryURL
+    )
+    let zipFileURL = exportsDirectoryURL.appending(path: "\(exportName).zip")
+    try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: zipFileURL)
+    return zipFileURL
+}
+
+/// 開発者メニューの、1 回の取り込みの記録を zip に書き出して共有の画面を出す画面
+struct DebugCaptureRecordingExportView: View {
+    /// 取り込みの状態。取り込み中は書き出させないことと、書いている途中の動画を待つことに使う
+    @Environment(ScreenCaptureController.self) private var screenCaptureController
+    /// 残っている取り込み。新しい順。画面を開いた時に読む
+    @State private var captureRecordings: [CaptureRecording] = []
+    /// 取り込みごとの、読み取った時点の数 (CaptureRecording の id ごと)。captureRecordings と同じ時に読む
+    @State private var readingMomentCounts: [UUID: Int] = [:]
+    /// 書き出す取り込みの id。画面を開いた時は最も新しい取り込み
+    @State private var selectedCaptureRecordingID: UUID?
+    /// owner が書く、何が起きたかの一言。書き出しの manifest.json に入れる。どこにも保存しない
+    @State private var note = ""
+    /// 書き出している間は true
+    @State private var isExporting = false
+    /// 書き出した zip。共有の画面を出している間は nil でない
+    @State private var exportedZipFile: ExportedZipFile?
+    /// 直前の書き出しが失敗した時のエラーの説明。成功した時と、まだ書き出していない時は nil
+    @State private var exportError: String?
+
+    var body: some View {
+        List {
+            Section {
+                if captureRecordings.isEmpty {
+                    Text(verbatim: "残っている取り込みなし")
+                        .accessibilityIdentifier("debug_capture_export_no_recordings")
+                }
+                Picker(selection: $selectedCaptureRecordingID) {
+                    ForEach(captureRecordings) { captureRecording in
+                        Text(verbatim: "\(captureRecording.startedAt.formatted(date: .numeric, time: .standard)) から (読み取った時点 \(readingMomentCounts[captureRecording.id] ?? 0))")
+                            .tag(Optional(captureRecording.id))
+                    }
+                } label: {
+                    Text(verbatim: "書き出す取り込み")
+                }
+                .pickerStyle(.inline)
+                .accessibilityIdentifier("debug_capture_export_recording_picker")
+            } footer: {
+                Text(verbatim: "取り込みを始めてから止めるまでが 1 つ。始めてから 14 日を過ぎた取り込みは残っていない")
+            }
+            Section {
+                TextField(text: $note, axis: .vertical) {
+                    Text(verbatim: "何が起きたか (書き出しに入る)")
+                }
+                .lineLimit(3...8)
+                .accessibilityIdentifier("debug_capture_export_note")
+                Button {
+                    Task {
+                        await export()
+                    }
+                } label: {
+                    Text(verbatim: "書き出して共有")
+                }
+                .disabled(selectedCaptureRecordingID == nil || isExporting || screenCaptureController.status == .capturing)
+                .accessibilityIdentifier("debug_capture_export_share")
+                if isExporting {
+                    ProgressView()
+                        .accessibilityIdentifier("debug_capture_export_exporting")
+                }
+                if screenCaptureController.status == .capturing {
+                    Text(verbatim: "取り込み中は書き出せない (動画を書き終えていないため)。止めてから書き出す")
+                        .accessibilityIdentifier("debug_capture_export_capturing")
+                }
+                if let exportError {
+                    Text(verbatim: exportError)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("debug_capture_export_error")
+                }
+            } footer: {
+                Text(verbatim: "動画・読み取った時点と画面の画像・チャットの記録・診断の記録・キーボードに渡した読み取り結果・ビルドと端末の情報を 1 つの zip にする。相手の名前と発言・画面が入るため、リポジトリと issue・PR には入れない")
+            }
+        }
+        .navigationTitle(Text(verbatim: "取り込みの記録の書き出し"))
+        .onAppear {
+            reloadCaptureRecordings()
+        }
+        .sheet(item: $exportedZipFile) { exportedZipFile in
+            DebugActivityView(activityItems: [exportedZipFile.fileURL])
+        }
+    }
+
+    /// 残っている取り込みと、取り込みごとの読み取った時点の数を読み直す。選んでいた取り込みが無くなった時は、最も新しい取り込みを選ぶ
+    private func reloadCaptureRecordings() {
+        guard let directoryURL = readingHistoryDirectoryURL() else {
+            captureRecordings = []
+            readingMomentCounts = [:]
+            selectedCaptureRecordingID = nil
+            return
+        }
+        captureRecordings = loadCaptureRecordings(directoryURL: directoryURL, now: Date())
+        readingMomentCounts = Dictionary(
+            grouping: loadReadingMoments(directoryURL: directoryURL, now: Date()).compactMap(\.recordingPosition?.captureRecordingID),
+            by: { $0 }
+        ).mapValues(\.count)
+        if !captureRecordings.contains(where: { $0.id == selectedCaptureRecordingID }) {
+            selectedCaptureRecordingID = captureRecordings.first?.id
+        }
+    }
+
+    /// 選んでいる取り込みを書き出し、共有の画面を出す。書き出せなかった時はエラーの説明を exportError に入れる。書き出している途中に呼ばれた時は何もしない
+    private func export() async {
+        guard !isExporting, let captureRecording = captureRecordings.first(where: { $0.id == selectedCaptureRecordingID }) else {
+            return
+        }
+        isExporting = true
+        defer {
+            isExporting = false
+        }
+        do {
+            guard let directoryURL = readingHistoryDirectoryURL() else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            exportedZipFile = ExportedZipFile(
+                fileURL: try await exportCaptureRecording(
+                    captureRecording: captureRecording,
+                    note: note,
+                    screenCaptureController: screenCaptureController,
+                    readingHistoryDirectoryURL: directoryURL
+                )
+            )
+            exportError = nil
+        } catch {
+            exportError = error.localizedDescription
+        }
+    }
+}
+
+/// 書き出した zip。共有の画面を sheet(item:) で出すために Identifiable にしている
+private struct ExportedZipFile: Identifiable {
+    /// zip の場所
+    let fileURL: URL
+    /// 書き出すたびに別のものとして共有の画面を出し直すための識別子
+    let id = UUID()
+}
+
+/// システムの共有の画面 (UIActivityViewController)。AirDrop などで activityItems を渡す
+struct DebugActivityView: UIViewControllerRepresentable {
+    /// 渡すもの (ファイルの場所など)
+    let activityItems: [Any]
+
+    /// activityItems を渡す共有の画面を作る
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+
+    /// 共有の画面は作った後に変えない
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+#endif
