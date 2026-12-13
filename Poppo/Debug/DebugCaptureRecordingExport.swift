@@ -28,7 +28,8 @@ nonisolated let captureRecordingExportVideoFileName = "capture.mov"
 /// (ディレクトリが既にあれば消してから作る)。入れるものは次のとおりで、置き場所が無いものと、ファイルが無いものは入れない:
 /// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (動画の中の位置がその取り込みを指す読み取った時点。読んだ時刻の古い順)、
 /// screen-images/ (その時点の画面の画像)、chats.json (チャットの記録の全体)、screen-capture-diagnostics.json (取り込みの診断の記録。呼ぶ側が、その取り込みの記録の時だけ渡す)、
-/// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録)、latest-reading.json (キーボードに渡した読み取り結果。取り込みを止めると消える)。
+/// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録。取り込みごとに分けず、端末で数え続けた合計)、
+/// latest-reading.json (キーボードに渡した読み取り結果。読んだ時刻がその取り込みの読み取った時点のどれかと同じ時だけ入れる。取り込みを止めると消える)。
 /// スクリーンショットから読んだ時点は入れない (owner が渡したいのは取り込みの記録のため)。
 /// JSON は本体アプリが保存する形のまま (時刻は 2001-01-01 からの秒)。書けない時はエラーを投げる
 nonisolated func writeCaptureRecordingExport(
@@ -64,7 +65,14 @@ nonisolated func writeCaptureRecordingExport(
         ),
         (screenCaptureDiagnosticsFileURL, "screen-capture-diagnostics.json"),
         (keyboardVisibilityDiagnosticsFileURL, "keyboard-visibility-diagnostics.json"),
-        (latestReadingFileURL, "latest-reading.json"),
+        (
+            latestReadingFileURL.flatMap { latestReadingFileURL in
+                loadLatestReading(fileURL: latestReadingFileURL).flatMap { latestReading in
+                    readingMoments.contains { $0.readAt == latestReading.capturedAt } ? latestReadingFileURL : nil
+                }
+            },
+            "latest-reading.json"
+        ),
     ]
         + readingMoments.filter({ $0.screenImage == .appContainerFile }).map({
             (
@@ -210,6 +218,7 @@ struct DebugCaptureRecordingExportView: View {
                 } else {
                     Picker(selection: $selectedCaptureRecordingID) {
                         ForEach(captureRecordings) { captureRecording in
+                            // 0: 読み取った時点が 1 つも無い取り込みは readingMomentCounts に入らないため
                             Text(verbatim: "\(captureRecording.startedAt.formatted(date: .numeric, time: .standard)) から (読み取った時点 \(readingMomentCounts[captureRecording.id] ?? 0))")
                                 .tag(Optional(captureRecording.id))
                         }
@@ -226,6 +235,7 @@ struct DebugCaptureRecordingExportView: View {
                 TextField(text: $note, axis: .vertical) {
                     Text(verbatim: "何が起きたか (書き出しに入る)")
                 }
+                // 3...8: 空でも 3 行の高さで出して、何行か書けることが分かるようにし、長く書いた時は 8 行で止めて書き出すボタンを画面に残すため
                 .lineLimit(3...8)
                 .accessibilityIdentifier("debug_capture_export_note")
                 Button {

@@ -92,7 +92,8 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     let keyboardVisibilityDiagnosticsFileURL = temporaryFileURL()
     try Data(#"{"keyboard": true}"#.utf8).write(to: keyboardVisibilityDiagnosticsFileURL)
     let latestReadingFileURL = temporaryFileURL()
-    try save(latestReading: sampleLatestReading(capturedAt: testReadAt, label: "latest"), fileURL: latestReadingFileURL)
+    // 読んだ時刻を選んだ取り込みの時点 (laterMoment) と同じにする: その取り込みでキーボードに渡した読み取り結果だけを書き出しに入れるため
+    try save(latestReading: sampleLatestReading(capturedAt: laterMoment.readAt, label: "latest"), fileURL: latestReadingFileURL)
     let exportDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "CaptureExportTests-\(UUID().uuidString)", directoryHint: .isDirectory)
     // 前に書き出したファイル (消されること)
     try FileManager.default.createDirectory(at: exportDirectoryURL, withIntermediateDirectories: true)
@@ -127,6 +128,58 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
         try FileManager.default.contentsOfDirectory(atPath: exportDirectoryURL.appending(path: "screen-images").path)
             == [screenImageFileURL(readingMomentID: laterMoment.id, directoryURL: directoryURL).lastPathComponent]
     )
+}
+
+/// キーボードに渡した読み取り結果は、読んだ時刻が選んだ取り込みの読み取った時点のどれとも同じでない時 (別の取り込みの時点の読み取り結果・
+/// 開発者メニューで保存した見本) と、読めない時は書き出しに入れないこと
+@Test(arguments: [
+    (latestReadingCapturedAtOffset: TimeInterval(-590), isReadable: true),
+    (latestReadingCapturedAtOffset: TimeInterval(100), isReadable: true),
+    (latestReadingCapturedAtOffset: TimeInterval(20), isReadable: false),
+])
+func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapturedAtOffset: TimeInterval, isReadable: Bool) throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let selectedRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    try saveReadingHistoryFile(
+        value: [
+            exportedReadingMoment(
+                text: "Are you free on Friday?",
+                readAt: testReadAt.addingTimeInterval(20),
+                screenImage: nil,
+                recordingPosition: RecordingPosition(captureRecordingID: selectedRecording.id, secondsFromStart: 20),
+                chatID: UUID()
+            ),
+            exportedReadingMoment(
+                text: "Other capture",
+                readAt: testReadAt.addingTimeInterval(-590),
+                screenImage: nil,
+                recordingPosition: RecordingPosition(captureRecordingID: UUID(), secondsFromStart: 10),
+                chatID: UUID()
+            ),
+        ],
+        fileURL: readingMomentsFileURL(directoryURL: directoryURL)
+    )
+    let latestReadingFileURL = temporaryFileURL()
+    if isReadable {
+        try save(
+            latestReading: sampleLatestReading(capturedAt: testReadAt.addingTimeInterval(latestReadingCapturedAtOffset), label: "latest"),
+            fileURL: latestReadingFileURL
+        )
+    } else {
+        try Data("not latest reading".utf8).write(to: latestReadingFileURL)
+    }
+    let exportDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "CaptureExportTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+
+    try writeCaptureRecordingExport(
+        manifest: sampleExportManifest(captureRecording: selectedRecording, exportedAt: testReadAt.addingTimeInterval(60)),
+        readingHistoryDirectoryURL: directoryURL,
+        screenCaptureDiagnosticsFileURL: nil,
+        keyboardVisibilityDiagnosticsFileURL: nil,
+        latestReadingFileURL: latestReadingFileURL,
+        exportDirectoryURL: exportDirectoryURL
+    )
+
+    #expect(!FileManager.default.fileExists(atPath: exportDirectoryURL.appending(path: "latest-reading.json").path))
 }
 
 /// 置き場所が無いもの (nil) と、ファイルが無いもの (取り込みを止めて消えたキーボードに渡した読み取り結果・消えた動画) は入れずに書き出せること
