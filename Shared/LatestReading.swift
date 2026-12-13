@@ -2,7 +2,7 @@ import Foundation
 
 /// 読み取り結果。本体アプリが直前に画面から読んだ発言と、その翻訳と、返信案の組。
 /// 本体アプリが画面を読むたびに上書きし、キーボードはこれを読んで表示する。
-struct LatestReading: Codable {
+nonisolated struct LatestReading: Codable {
     /// 画面を読んだ時刻。キーボードが「何分前の内容か」を出すのに使う
     let capturedAt: Date
     /// 画面に見えていた発言。画面の上から下の順
@@ -30,7 +30,7 @@ func save(latestReading: LatestReading, fileURL: URL) throws {
 }
 
 /// fileURL に保存してある読み取り結果を返す。保存していない時と、読み取り結果として読めない中身の時は nil を返す
-func loadLatestReading(fileURL: URL) -> LatestReading? {
+nonisolated func loadLatestReading(fileURL: URL) -> LatestReading? {
     (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(LatestReading.self, from: $0) }
 }
 
