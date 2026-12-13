@@ -48,7 +48,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         // .common: 既定のモードだけに置くと、キーボードの中の一覧を指で動かしている間 (run loop が tracking のモード) は呼ばれず、
-        // 出ている合図が途絶えて本体アプリが間隔の 3 倍で読み取りを再開するため
+        // 出ている合図が途絶えて、本体アプリの診断の記録にキーボードが引っ込んだように残るため
         RunLoop.main.add(keyboardShownSignalTimer, forMode: .common)
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
@@ -103,7 +103,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// view の出入りの時点 (moment) で、キーボードが出た・出ている・引っ込んだことを、本体アプリへの合図として送る。
     /// 画面に出ていない間は appeared・shown を送らない (KeyboardVisibilitySignalGate)。
-    /// 本体アプリはこの合図で、取り込んだ画面の読み取りを止める・再開するため、利用者に配るビルドでも送る
+    /// 本体アプリはこの合図を診断の記録に残し、実機でキーボードの出入りを確かめるのに使うため、利用者に配るビルドでも送る
     private func postKeyboardVisibilitySignalIfNeeded(moment: KeyboardViewLifecycleMoment) {
         guard
             let keyboardVisibilityEvent = keyboardVisibilitySignalGate.signal(

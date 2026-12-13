@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import notify
 
 @testable import Poppo
 
@@ -104,4 +105,26 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
 
     try Data("not a status".utf8).write(to: fileURL)
     #expect(loadKeyboardCaptureStatus(fileURL: fileURL) == nil)
+}
+
+/// 受け取りを 2 回始めても、1 回の頼みで onRequest が 1 回だけ呼ばれること。
+/// アプリの .task が走り直した時に二重に登録すると、1 回押しただけで画面を 2 回読み、2 回目が押した後の画面で読み取り結果を入れ替えるため
+@MainActor @Test func translationRequestReceiverHandlesOneRequestOnceAfterStartingTwice() async throws {
+    let receiver = TranslationRequestReceiver()
+    var receivedRequestNumbers: [UInt64] = []
+    receiver.start { receivedRequestNumbers.append($0) }
+    receiver.start { receivedRequestNumbers.append($0) }
+    var postingNotifyToken: Int32 = 0
+    // UInt32(...): notify_register_check は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+    try #require(notify_register_check(translationRequestDarwinNotificationName, &postingNotifyToken) == UInt32(NOTIFY_STATUS_OK))
+    defer { notify_cancel(postingNotifyToken) }
+    // 1234: 頼みの番号として 0 (載せる前の値) でない値なら何でもよい
+    notify_set_state(postingNotifyToken, 1234)
+    notify_post(translationRequestDarwinNotificationName)
+    // 2 秒: main queue に届く通知を待つ上限。届いた後も 0.5 秒待ち、2 回目が届かないことを確かめる
+    for _ in 0..<20 where receivedRequestNumbers.isEmpty {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(receivedRequestNumbers == [1234])
 }

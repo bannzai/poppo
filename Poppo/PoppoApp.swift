@@ -19,6 +19,9 @@ struct PoppoApp: App {
         now: { Date() }
     )
 
+    /// キーボードの「翻訳」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
+    @State private var translationRequestReceiver = TranslationRequestReceiver()
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -28,7 +31,7 @@ struct PoppoApp: App {
                 .task {
                     // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
-                    startReceivingTranslationRequests { [screenCaptureController] in
+                    translationRequestReceiver.start { [screenCaptureController] in
                         screenCaptureController.handleTranslationRequest(requestNumber: $0)
                     }
                 }
