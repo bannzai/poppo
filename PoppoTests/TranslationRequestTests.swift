@@ -57,6 +57,34 @@ private let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
     #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: 6, saved: false), pendingRequest: pendingRequest, now: now) == .ready)
 }
 
+/// 取り込み中でない状態になった時だけ、キーボードが覚えている頼みを忘れ、ほかの状態では覚えたままにすること
+@Test func keptTranslationRequestForgetsRequestOnlyWhenNotCapturing() {
+    let pendingRequest = (number: UInt64(5), requestedAt: requestedAt)
+    #expect(keptTranslationRequest(pendingRequest: pendingRequest, translationState: .notCapturing) == nil)
+    for translationState in [KeyboardTranslationState.ready, .translating, .noReadingSaved, .noResponse] {
+        #expect(keptTranslationRequest(pendingRequest: pendingRequest, translationState: translationState)?.number == 5)
+    }
+}
+
+/// 頼んだ後に取り込みが止まり (本体アプリはその頼みを扱わない)、次に取り込みを始めた時に、
+/// 前の頼みを待ち続けて「翻訳中」にならず「翻訳」を押せる状態になること
+@Test func keyboardTranslationStateIsReadyAfterCaptureRestartsFollowingPendingRequest() {
+    #expect(
+        keyboardTranslationState(
+            captureStatus: capturingStatus(handled: nil, saved: false),
+            pendingRequest: keptTranslationRequest(
+                pendingRequest: (number: UInt64(5), requestedAt: requestedAt),
+                translationState: keyboardTranslationState(
+                    captureStatus: KeyboardCaptureStatus(isCapturing: false, handledTranslationRequestNumber: 5, savedLatestReadingForHandledRequest: false),
+                    pendingRequest: (number: UInt64(5), requestedAt: requestedAt),
+                    now: requestedAt
+                )
+            ),
+            now: requestedAt.addingTimeInterval(1)
+        ) == .ready
+    )
+}
+
 /// 頼みの番号は、頼んだ時刻の 1970 年からのミリ秒 (四捨五入) で、後に頼んだものほど大きいこと。1970 年より前の時刻は 0 にすること
 @Test func translationRequestNumberIsMillisecondsSince1970() {
     #expect(translationRequestNumber(date: Date(timeIntervalSince1970: 1.2345)) == 1235)

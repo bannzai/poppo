@@ -22,13 +22,14 @@ struct KeyboardView: View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            let translationState = keyboardTranslationState(
+                captureStatus: keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) },
+                pendingRequest: pendingTranslationRequest,
+                now: timeline.date
+            )
             KeyboardPanelView(
                 latestReading: latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) },
-                translationState: keyboardTranslationState(
-                    captureStatus: keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) },
-                    pendingRequest: pendingTranslationRequest,
-                    now: timeline.date
-                ),
+                translationState: translationState,
                 now: timeline.date,
                 needsInputModeSwitchKey: needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
@@ -38,6 +39,9 @@ struct KeyboardView: View {
                     pendingTranslationRequest = onRequestTranslation(requestedAt) ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
                 }
             )
+            .onChange(of: translationState) { _, newTranslationState in
+                pendingTranslationRequest = keptTranslationRequest(pendingRequest: pendingTranslationRequest, translationState: newTranslationState)
+            }
         }
     }
 }

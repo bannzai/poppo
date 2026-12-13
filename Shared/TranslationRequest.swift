@@ -82,3 +82,13 @@ func keyboardTranslationState(
     return captureStatus.handledTranslationRequestNumber == pendingRequest.number && !captureStatus.savedLatestReadingForHandledRequest
         ? .noReadingSaved : .ready
 }
+
+/// キーボードが覚えておく翻訳の頼みを、今の頼みの状態 (translationState) に合わせて返す。pendingRequest はキーボードが覚えている頼み。
+/// 取り込み中でない時は nil を返し、それ以外は pendingRequest をそのまま返す。
+/// 取り込みが止まると本体アプリはその頼みをもう扱わないため、覚えたままだと、次に始めた取り込みの間に応えの無い頼みを待ち続ける
+func keptTranslationRequest(
+    pendingRequest: (number: UInt64, requestedAt: Date)?,
+    translationState: KeyboardTranslationState
+) -> (number: UInt64, requestedAt: Date)? {
+    translationState == .notCapturing ? nil : pendingRequest
+}
