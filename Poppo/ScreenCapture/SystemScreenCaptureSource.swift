@@ -195,7 +195,7 @@ extension SystemScreenCaptureSource: SCStreamOutput {
     /// stream が映像を 1 枚出すたびに、システムが呼ぶ。受け取った時刻を onEvent に知らせ、
     /// 映像に画面の絵が入っている時は、その絵を画像にする処理を onFrameImage に知らせる。
     /// 映像のうち、この呼び出しの外へ持ち出すのは画面の絵 (pixelBuffer) だけで、onFrameImage の受け手が持つ間だけ手放されない
-    /// (受け手の ScreenCaptureController は、見送った映像の最後の 1 枚だけを持つ)
+    /// (受け手の ScreenCaptureController は、最後に受け取った映像の 1 枚だけを持つ)
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen else {
             return

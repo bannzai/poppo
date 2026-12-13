@@ -119,7 +119,7 @@ private func signals(moments: [(KeyboardViewLifecycleMoment, Bool)]) -> [Keyboar
 
 @Test func 出た合図を送った表示がviewDidDisappear無しで終わった後の次の表示が出なかった時は前の表示を閉じたまま何も送らない() {
     // simulator では起きていない並び (PR #121 のレビューの指摘): 次の表示の viewDidAppear で出ていないと分かった時点で引っ込んだ合図を送る。
-    // 送らないと、本体アプリは出ていないキーボードのために読み取りを止めたままになる
+    // 送らないと、診断の記録では、出ていないキーボードが出たままになる
     #expect(
         signals(moments: [
             (.willAppear, true), (.didAppear, true), (.tick, true),
