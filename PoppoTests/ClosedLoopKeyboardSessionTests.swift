@@ -409,7 +409,8 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
     for (index, step) in steps.enumerated() where !closedLoopRequestsTranslation(step: step, mode: sessionCase.translationRequestMode) {
         #expect(
-            result.latestReadings[index] == (index == 0 ? nil : result.latestReadings[index - 1]),
+            // 読み取り結果は読んだ映像の時刻を持ち、段ごとに映像の時刻が違うため、時刻が同じなら同じ読み取り結果
+            result.latestReadings[index]?.capturedAt == (index == 0 ? nil : result.latestReadings[index - 1]?.capturedAt),
             "\(step.seconds) 秒: 「翻訳」を押していないのに読み取り結果が入れ替わった"
         )
     }

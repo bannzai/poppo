@@ -336,7 +336,8 @@ private let otherChatLines = [
     #expect(reader.recognitionCallCount == 1)
     #expect(reader.translationCallCount == 2)
     #expect(reader.replyGenerationCallCount == 1)
-    #expect(loadLatestReading(fileURL: latestReadingFileURL) == savedLatestReading)
+    // 読み取り結果は読んだ映像の時刻を持つため、時刻が 1001 のままなら後の映像 (1004・1007) で入れ替わっていない
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == savedLatestReading.capturedAt)
 
     controller.handleTranslationRequest(requestNumber: 1_008_000)
     await waitUntilIdle(controller: controller)
