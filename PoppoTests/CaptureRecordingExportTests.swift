@@ -307,7 +307,7 @@ func captureRecordingExportNameUsesTimeZone(timeZone: TimeZone, expectedExportNa
 }
 
 /// Mac で受け取った書き出しを確かめるために、開発用のチャットの画面の録画を、履歴を残す場所を渡して取り込みの controller に流し、
-/// 残った取り込みを書き出して zip にし、POPPO_CAPTURE_EXPORT_OUTPUT_DIR のディレクトリに置く (前にあったファイルは消す)。
+/// 残った取り込みを書き出して zip にし、POPPO_CAPTURE_EXPORT_OUTPUT_DIR の下の poppo-capture-export に置く (poppo-capture-export に前にあったファイルは消す)。
 /// 環境変数 POPPO_CAPTURE_EXPORT_OUTPUT_DIR がある時だけ流す (simulator のテストから Mac のディレクトリへ書くため。xcodebuild には TEST_RUNNER_ を付けて渡す)。
 /// 展開した動画を読み取りに流すのは capturedExportVideoReplaysDevChatMessages
 @Test(
@@ -315,7 +315,9 @@ func captureRecordingExportNameUsesTimeZone(timeZone: TimeZone, expectedExportNa
     .timeLimit(.minutes(5))
 )
 func writeCaptureRecordingExportForMacRoundTrip() async throws {
-    let outputDirectoryURL = URL(filePath: try #require(ProcessInfo.processInfo.environment["POPPO_CAPTURE_EXPORT_OUTPUT_DIR"]), directoryHint: .isDirectory)
+    // 渡されたディレクトリの下に分ける: 書き出しは置き場のディレクトリを丸ごと消して作り直すため、渡されたディレクトリのほかのファイルを消さない
+    let exportsDirectoryURL = URL(filePath: try #require(ProcessInfo.processInfo.environment["POPPO_CAPTURE_EXPORT_OUTPUT_DIR"]), directoryHint: .isDirectory)
+        .appending(path: "poppo-capture-export", directoryHint: .isDirectory)
     let directoryURL = try makeReadingHistoryDirectoryURL()
     // 今の時刻: 読み取った時点の時刻は流し始めた時刻からの時刻になり、14 日より前の時点は書き出しに入らないため
     let startedAt = Date()
@@ -336,10 +338,10 @@ func writeCaptureRecordingExportForMacRoundTrip() async throws {
         screenCaptureDiagnosticsData: nil,
         keyboardVisibilityDiagnosticsFileURL: nil,
         latestReadingFileURL: nil,
-        exportsDirectoryURL: outputDirectoryURL,
+        exportsDirectoryURL: exportsDirectoryURL,
         exportName: "poppo-capture-round-trip"
     )
-    #expect(zipFileURL == outputDirectoryURL.appending(path: "poppo-capture-round-trip.zip"))
+    #expect(zipFileURL == exportsDirectoryURL.appending(path: "poppo-capture-round-trip.zip"))
     print("CAPTURE_EXPORT_ROUND_TRIP: \(try Data(contentsOf: zipFileURL).count) bytes written to \(zipFileURL.path)")
 }
 

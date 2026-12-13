@@ -291,6 +291,8 @@ struct DebugCaptureRecordingExportView: View {
         .navigationTitle(Text(verbatim: "取り込みの記録の書き出し"))
         // inline: 大きな題名では「取り込みの記録の書き出し」が iPhone の幅で切れるため (Devin の iPhone 18 Pro の simulator で実測)
         .navigationBarTitleDisplayMode(.inline)
+        // 書き出しの間は戻れなくする: 戻ると共有の画面が出ず、閉じた時に消す処理も動かないため、zip が一時フォルダに残る
+        .navigationBarBackButtonHidden(isExporting)
         .onAppear {
             reloadCaptureRecordings()
         }
