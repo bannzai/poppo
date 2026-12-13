@@ -109,11 +109,11 @@ final class ScreenCaptureController {
     /// 画面が変わらない間は次の映像が届かない (SDK の SCStream.h: 「SCFrameStatusIdle new frame was not generated
     /// because the display did not change.」) ため、キーボードで翻訳を頼まれた時は、この映像が今の画面
     private var latestFrame: (receivedAt: Date, makeImage: () throws -> CGImage)?
-    /// latestFrame を動画に書いたか。書いていない映像は、次に動画に書く時か、翻訳を頼まれて読む時か、取り込みが終わる時・対象を選び直す時に書く
+    /// latestFrame を動画に書き直さなくてよいか (appendToCaptureVideo(image:receivedAt:) が true を返したか)。
+    /// false の映像は、次に動画に書く時か、翻訳を頼まれた時か、取り込みが終わる時・対象を選び直す時に書く
     private var latestFrameAppendedToCaptureVideo = false
-    /// 読み取りが途中の間に届いた、キーボードの「翻訳」の頼みのうち最後のもの (頼みの番号と、届いた時の取り込みの回)。途中の読み取りが終わった後に読む。
-    /// 届いた後に取り込みが止まったか対象が選び直された時は、読まずに扱い終える。待っている頼みが無い時は nil
-    private var translationRequestWaitingForReading: (number: UInt64, captureCount: Int)?
+    /// 読み取りが途中の間に届いた、キーボードの「翻訳」の頼みのうち最後のもの。途中の読み取りが終わった後に、頼まれた時の画面を読む。待っている頼みが無い時は nil
+    private var translationRequestWaitingForReading: TranslationRequestScreen?
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
     private var rememberedTranslations: RememberedTranslations?
@@ -312,35 +312,55 @@ final class ScreenCaptureController {
         }
     }
 
-    /// キーボードの「翻訳」の頼み (番号 requestNumber) を受け取った時に呼ぶ。今の取り込みで最後に受け取った映像 (今の画面) を読んで、
+    /// キーボードの「翻訳」の頼み (番号 requestNumber) を受け取った時に呼ぶ。頼まれた時に最後に受け取っていた映像 (今の画面) を読んで、
     /// 翻訳と返信案を作り、読み取り結果として保存する。同じ画面・同じ発言でも、頼まれるたびに画面を読み直し、返信案を作り直す (前に訳した発言の訳文は使い回す)。
     /// 扱い終えたら (読み取り結果を作れなかった時を含む)、キーボードと共有する状態のファイルに requestNumber と、保存したかを書く。
     /// 取り込み中でない時と、読める映像が無い時 (まだ 1 枚も受け取っていない・本体アプリの画面が見えた時に捨てた) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
-    /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、その時の最後の映像を読む (途中の読み取りは頼まれる前の画面を読んでいるため)。
-    /// 読み取りの途中で対象を選び直した時と、止めてから取り込みを始め直した時は、前の対象の画面について届いた頼み (途中の読み取りと、待っている頼み) を、
-    /// 新しい画面を読まずに、読み取り結果を作れなかったものとして扱い終える (頼まれていない画面を読んで、キーボードの中身を入れ替えないため)
+    /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「翻訳」を押した時の画面を訳すため)。
+    /// 待っている間に次の頼みが届いた時は、最後の頼みだけを扱う。
+    /// 読み取りの途中か待っている間に、取り込みが止まった・始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
+    /// 読み取り結果を作れなかったものとして扱い終える (頼まれていない画面の取り込みに、前の画面の読み取り結果を残さないため)
     func handleTranslationRequest(requestNumber: UInt64) {
+        let translationRequestScreen = TranslationRequestScreen(
+            requestNumber: requestNumber,
+            requestedAt: now(),
+            image: makeLatestFrameImageForTranslationRequest(),
+            captureCount: captureCount,
+            readingHistoryDeletionCount: readingHistoryDeletionCount
+        )
         guard readingTask == nil else {
-            translationRequestWaitingForReading = (requestNumber, captureCount)
+            translationRequestWaitingForReading = translationRequestScreen
             return
         }
+        startReading(translationRequestScreen: translationRequestScreen)
+    }
+
+    /// 翻訳を頼まれた時に読む画面として、最後に受け取った映像 (latestFrame) を画像にして返す。動画に書いていなければ書く。
+    /// 取り込み中でない時と、映像が無い時は nil を返す。画像にできなかった時は、文字の読み取りの失敗として診断の記録に残して nil を返す
+    private func makeLatestFrameImageForTranslationRequest() -> CGImage? {
         guard status == .capturing, let latestFrame else {
-            saveKeyboardCaptureStatus(handledTranslationRequestNumber: requestNumber, savedLatestReadingForHandledRequest: false)
-            return
+            return nil
         }
-        let image: CGImage
         do {
-            image = try latestFrame.makeImage()
+            let image = try latestFrame.makeImage()
+            if !latestFrameAppendedToCaptureVideo {
+                lastImageMadeAt = latestFrame.receivedAt
+                latestFrameAppendedToCaptureVideo = appendToCaptureVideo(image: image, receivedAt: latestFrame.receivedAt)
+            }
+            return image
         } catch {
             diagnostics?.reading.recognition.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
             saveDiagnostics()
-            saveKeyboardCaptureStatus(handledTranslationRequestNumber: requestNumber, savedLatestReadingForHandledRequest: false)
-            return
+            return nil
         }
-        if !latestFrameAppendedToCaptureVideo {
-            appendToCaptureVideo(image: image, receivedAt: latestFrame.receivedAt)
-            lastImageMadeAt = latestFrame.receivedAt
-            latestFrameAppendedToCaptureVideo = true
+    }
+
+    /// 翻訳を頼まれた画面 (translationRequestScreen) の読み取りを始める。途中の読み取りが無い時にだけ呼ぶ。
+    /// 読む画像が無い時と、頼まれた後に取り込みの回が変わった時は、読まずに、読み取り結果を作れなかったものとして扱い終える
+    private func startReading(translationRequestScreen: TranslationRequestScreen) {
+        guard let image = translationRequestScreen.image, isCapturing(captureCount: translationRequestScreen.captureCount) else {
+            saveKeyboardCaptureStatus(handledTranslationRequestNumber: translationRequestScreen.requestNumber, savedLatestReadingForHandledRequest: false)
+            return
         }
         // 使えるかの判定・生成・診断の記録が同じモデルと方法を指すよう、この読み取りで使うモデルと翻訳を作る方法をここで 1 回だけ決める
         // (読み取りの途中で開発者メニューから選び直されても、この読み取りには効かせない)
@@ -351,12 +371,12 @@ final class ScreenCaptureController {
         if chatReadingMethod != .textRecognition || readingSelection.translationMethod != .translationFramework {
             rememberedTranslations = nil
         }
-        readingTask = Task { [captureCount, readingHistoryDeletionCount] in
+        readingTask = Task {
             let savedLatestReading = await self.readScreen(
                 image: image,
-                capturedAt: latestFrame.receivedAt,
-                captureCount: captureCount,
-                readingHistoryDeletionCount: readingHistoryDeletionCount,
+                readAt: translationRequestScreen.requestedAt,
+                captureCount: translationRequestScreen.captureCount,
+                readingHistoryDeletionCount: translationRequestScreen.readingHistoryDeletionCount,
                 readingSelection: readingSelection,
                 chatReadingMethod: chatReadingMethod
             )
@@ -364,15 +384,14 @@ final class ScreenCaptureController {
             // 読み取りの途中で取り込みが終わった時は、終わった時に書いた「取り込み中でない」を上書きしない。
             // 取り込みの回が変わった時の readScreen は保存せずに false を返すため、作れなかったものとして扱い終える
             if self.status == .capturing {
-                self.saveKeyboardCaptureStatus(handledTranslationRequestNumber: requestNumber, savedLatestReadingForHandledRequest: savedLatestReading)
+                self.saveKeyboardCaptureStatus(
+                    handledTranslationRequestNumber: translationRequestScreen.requestNumber,
+                    savedLatestReadingForHandledRequest: savedLatestReading
+                )
             }
-            if let waitingRequest = self.translationRequestWaitingForReading {
+            if let waitingRequestScreen = self.translationRequestWaitingForReading {
                 self.translationRequestWaitingForReading = nil
-                if waitingRequest.captureCount == self.captureCount {
-                    self.handleTranslationRequest(requestNumber: waitingRequest.number)
-                } else if self.status == .capturing {
-                    self.saveKeyboardCaptureStatus(handledTranslationRequestNumber: waitingRequest.number, savedLatestReadingForHandledRequest: false)
-                }
+                self.startReading(translationRequestScreen: waitingRequestScreen)
             }
         }
     }
@@ -394,8 +413,7 @@ final class ScreenCaptureController {
     /// 見えるようになった時は、最後に受け取った映像 (latestFrame) を捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
     /// 動画に書いていない映像のうち、受け取ってから captureVideoFrameInterval 秒以上経ったものは、移る前に見ていた画面として、動画に書いてから捨てる
     /// (画面が変わらない間は次の映像が届かず、何分前の画面でも書かれないまま残っているため)。
-    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、読む映像が無いため、読み取り結果を作れなかったものとして扱い終える
-    /// (前の頼みの読み取りが途中の時は、その読み取りが終わった時の最後の映像で決まる。終わる前に背面へ戻って映像が届いていれば、その映像を読む)。
+    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、読む映像が無いため、読み取り結果を作れなかったものとして扱い終える。
     /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、画面の状態は覚える。
     /// 取り込み中に画面の状態が変わった時は、診断の記録 (scenePhaseChanges) に足して保存する
     func handle(scenePhase newScenePhase: ScenePhase) {
@@ -440,37 +458,39 @@ final class ScreenCaptureController {
             return
         }
         if let previousFrame, receivedAt.timeIntervalSince(previousFrame.receivedAt) >= captureVideoFrameInterval {
-            appendFrameToCaptureVideo(receivedAt: previousFrame.receivedAt, makeImage: previousFrame.makeImage)
+            // 書けたかは見ない: この映像の後にすぐ次の映像を書くため、書けなかった時に書き直す機会が無い
+            _ = appendFrameToCaptureVideo(receivedAt: previousFrame.receivedAt, makeImage: previousFrame.makeImage)
         }
-        appendFrameToCaptureVideo(receivedAt: receivedAt, makeImage: makeImage)
-        latestFrameAppendedToCaptureVideo = true
+        latestFrameAppendedToCaptureVideo = appendFrameToCaptureVideo(receivedAt: receivedAt, makeImage: makeImage)
     }
 
     /// 最後に受け取った映像 (latestFrame) を動画に書いていなければ、画像にして今の取り込みの動画に書く。
-    /// 取り込みが終わる時・対象を選び直す時・本体アプリの画面が見えるようになった時に呼ぶ。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
+    /// 対象を選び直す時・本体アプリの画面が見えるようになった時に呼ぶ (取り込みが終わる時は finishCaptureRecording() が書く)。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
     /// 次の映像が届くまで画面が変わらないと書かれないため、最後の画面を動画に残す
     private func appendLatestFrameToCaptureVideoIfNotAppended() {
         guard let latestFrame, !latestFrameAppendedToCaptureVideo else {
             return
         }
-        appendFrameToCaptureVideo(receivedAt: latestFrame.receivedAt, makeImage: latestFrame.makeImage)
-        latestFrameAppendedToCaptureVideo = true
+        latestFrameAppendedToCaptureVideo = appendFrameToCaptureVideo(receivedAt: latestFrame.receivedAt, makeImage: latestFrame.makeImage)
     }
 
     /// 映像 (receivedAt に受け取り、makeImage で画像にする) を画像にして、今の取り込みの動画に書き、書いた時刻として覚える。
-    /// 映像を画像にできなかった時は、文字の読み取りの失敗として診断の記録に残す (動画にも読み取りにも使えない映像のため)
-    private func appendFrameToCaptureVideo(receivedAt: Date, makeImage: () throws -> CGImage) {
+    /// 映像を画像にできなかった時は、文字の読み取りの失敗として診断の記録に残す (動画にも読み取りにも使えない映像のため)。
+    /// 返す値は appendToCaptureVideo(image:receivedAt:) と同じで、画像にできなかった時は true (画像にし直しても書けないため)
+    private func appendFrameToCaptureVideo(receivedAt: Date, makeImage: () throws -> CGImage) -> Bool {
         lastImageMadeAt = receivedAt
         do {
-            appendToCaptureVideo(image: try makeImage(), receivedAt: receivedAt)
+            return appendToCaptureVideo(image: try makeImage(), receivedAt: receivedAt)
         } catch {
             diagnostics?.reading.recognition.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
             saveDiagnostics()
+            return true
         }
     }
 
     /// 取り込んだ画面の画像 (image) から読み取り結果を作り、latestReadingFileURL に保存する。前の読み取り結果は上書きされる。
-    /// capturedAt は画面を受け取った時刻、captureCount は読み取りを始めた時の取り込みの回、
+    /// readAt は画面を読んだ時刻 (翻訳を頼まれた時刻。画面が変わらない間は次の映像が届かず、映像を受け取った時刻だと、今の画面を読んだのに古い内容として
+    /// キーボードに出るため)、captureCount は読み取りを始めた時の取り込みの回、
     /// readingHistoryDeletionCount は読み取りを始めた時に利用者が履歴を全部消していた回数 (読み取りの途中で消された時は、時点を残さない)、
     /// readingSelection は読み取りを始めた時に選ばれていた、翻訳を作る方法と返信案を作るモデル、
     /// chatReadingMethod は読み取りを始めた時に選ばれていた読み取りの方法。
@@ -484,7 +504,7 @@ final class ScreenCaptureController {
     /// 読み取り結果を保存した時に true を返す
     private func readScreen(
         image: CGImage,
-        capturedAt: Date,
+        readAt: Date,
         captureCount: Int,
         readingHistoryDeletionCount: Int,
         readingSelection: ChatReadingSelection,
@@ -599,7 +619,7 @@ final class ScreenCaptureController {
                 captureReading: CaptureReading(
                     readingMoment: ReadingMoment(
                         id: UUID(),
-                        readAt: capturedAt,
+                        readAt: readAt,
                         chatTitleReadFromScreen: chatTitle,
                         speakerNames: speakerNames(lines: lines),
                         targetLanguageIdentifier: targetLanguage.maximalIdentifier,
@@ -622,7 +642,7 @@ final class ScreenCaptureController {
         }
         do {
             try save(
-                latestReading: LatestReading(capturedAt: capturedAt, messages: reading.messages, replySuggestions: reading.replySuggestions),
+                latestReading: LatestReading(capturedAt: readAt, messages: reading.messages, replySuggestions: reading.replySuggestions),
                 fileURL: latestReadingFileURL
             )
             recordReading(captureCount: captureCount) { $0.saving.recordSuccess(date: now()) }
@@ -837,9 +857,8 @@ final class ScreenCaptureController {
         saveDiagnostics()
         deleteLatestReadingWhileNotCapturing()
         saveKeyboardCaptureStatus(handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
-        appendLatestFrameToCaptureVideoIfNotAppended()
-        forgetReadScreens()
         finishCaptureRecording()
+        forgetReadScreens()
     }
 
     /// 取り込みを始めた時に、この取り込みの動画の記録を残し、動画を書き始める準備をする。残す期間を過ぎた記録とファイルも消す。
@@ -863,12 +882,14 @@ final class ScreenCaptureController {
         )
     }
 
-    /// 取り込み中に画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に書く。動画を残さない時は何もしない
-    private func appendToCaptureVideo(image: CGImage, receivedAt: Date) {
+    /// 取り込み中に画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に書く。
+    /// 書き直さなくてよい時 (書けた・動画を残さない・動画を書けなくなった) は true、後で書き直せば書ける時 (前の画面を符号化している途中) は false を返す
+    private func appendToCaptureVideo(image: CGImage, receivedAt: Date) -> Bool {
         guard let captureRecording, let captureVideoRecorder else {
-            return
+            return true
         }
-        captureVideoRecorder.append(image: image, secondsFromStart: receivedAt.timeIntervalSince(captureRecording.startedAt))
+        return captureVideoRecorder.append(image: image, secondsFromStart: receivedAt.timeIntervalSince(captureRecording.startedAt))
+            || captureVideoRecorder.stopReason != nil
     }
 
     /// 取り込み中に読んだ画面 (captureReading) を、今の取り込みで前に残した時点と比べ (captureReadingMomentAction)、
@@ -948,6 +969,8 @@ final class ScreenCaptureController {
     }
 
     /// 取り込みが終わった時に、持っておいた画面 (heldCaptureReading) を新しい時点として残し、動画を閉じる (captureVideoFinishTask)。
+    /// 最後に受け取った映像 (latestFrame) を動画に書いていなければ、閉じる前に書く (前に書いてから captureVideoFrameInterval 秒経たずに届いた映像と、
+    /// 前の画面を符号化している途中で書けなかった映像。どちらも次の映像が届かないと書かれず、最後の画面が動画に残らないため)。
     /// 終わった取り込みについて覚えていることを捨てる
     private func finishCaptureRecording() {
         if let heldCaptureReading {
@@ -958,8 +981,24 @@ final class ScreenCaptureController {
         if let captureRecording, let captureVideoRecorder {
             let secondsFromStart = now().timeIntervalSince(captureRecording.startedAt)
             let previousFinishTask = captureVideoFinishTask
+            let lastFrame =
+                latestFrameAppendedToCaptureVideo
+                ? nil
+                : latestFrame.flatMap { frame in
+                    // 画像にできない映像は、動画に書けないため無いものとして閉じる
+                    (try? frame.makeImage()).map { (image: $0, secondsFromStart: frame.receivedAt.timeIntervalSince(captureRecording.startedAt)) }
+                }
             captureVideoFinishTask = Task {
                 await previousFinishTask?.value
+                if let lastFrame {
+                    _ = await captureVideoRecorder.appendWaitingForWriter(
+                        image: lastFrame.image,
+                        secondsFromStart: lastFrame.secondsFromStart,
+                        // 1 秒: 前の画面 1 枚の符号化が終わるのを待つ時間として置いた見積もり (実機では測っていない)。
+                        // 取り込みを止めた後の本体アプリは背面にいることがあり、長く待つと動画を閉じる前に止められるため、長くしない
+                        timeout: .seconds(1)
+                    )
+                }
                 await captureVideoRecorder.finish(secondsFromStart: secondsFromStart)
             }
         }
@@ -1007,6 +1046,20 @@ final class ScreenCaptureController {
         try? save(screenCaptureDiagnostics: diagnostics, fileURL: diagnosticsFileURL)
         savedLastFrameReceivedAt = diagnostics.lastFrameReceivedAt
     }
+}
+
+/// キーボードの「翻訳」の頼み 1 つと、頼まれた時の画面
+private struct TranslationRequestScreen {
+    /// 頼みの番号
+    let requestNumber: UInt64
+    /// 頼まれた時刻。読み取り結果と読み取った時点の、画面を読んだ時刻にする
+    let requestedAt: Date
+    /// 頼まれた時に最後に受け取っていた映像の画像。取り込み中でない時・映像が無い時・画像にできなかった時は nil
+    let image: CGImage?
+    /// 頼まれた時の取り込みの回 (ScreenCaptureController.captureCount)
+    let captureCount: Int
+    /// 頼まれた時に利用者が履歴を全部消していた回数 (ScreenCaptureController.readingHistoryDeletionCount)
+    let readingHistoryDeletionCount: Int
 }
 
 /// 取り込み中に読んだ画面 1 枚と、それを読み取った時点。時点を足すか、前の時点を置き換えるか、持っておくかは保存する時に決める

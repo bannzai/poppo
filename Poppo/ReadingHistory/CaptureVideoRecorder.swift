@@ -2,8 +2,9 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 
-/// 取り込み (captureRecording) で readAt に受け取った画面の、recorder が書いている動画の中の位置を返す。
-/// その画面が動画に無い時 (recorder が無い・大きさの上限に達した・書けなくなった・やめた後に受け取った画面) は、秒数 (secondsFromStart) を nil にする
+/// 取り込み (captureRecording) で readAt に読んだ画面の、recorder が書いている動画の中の位置を返す
+/// (画面を受け取った時刻より後に読んだ時も、次の画面を書くまで動画にはその画面が映るため、読んだ時刻の位置を返す)。
+/// その画面が動画に無い見込みの時 (recorder が無い・大きさの上限に達した・書けなくなった・やめた後に読んだ画面) は、秒数 (secondsFromStart) を nil にする
 /// (秒数を持たせると、動画を開いた時に、その時点の画面ではなく最後に書いた画面が出るため。取り込みの id は残し、どの取り込みで読んだ時点かは分かるようにする)
 func captureVideoRecordingPosition(captureRecording: CaptureRecording, recorder: CaptureVideoRecorder?, readAt: Date) -> RecordingPosition {
     let secondsFromStart = readAt.timeIntervalSince(captureRecording.startedAt)
@@ -89,7 +90,8 @@ final class CaptureVideoRecorder {
     }
 
     /// image を、動画の先頭から secondsFromStart 秒の画面として、受け取られるまで (前の画面の符号化が終わるまで) 書き直し、書けたかを返す。
-    /// 見本の動画とテストで、決めた秒数の画面を確実に書くために使う (取り込みでは待たずに append で書き、受け取られない画面は捨てる)。
+    /// 見本の動画とテストで決めた秒数の画面を確実に書くためと、取り込みが終わる時に最後の画面を書くために使う
+    /// (取り込みの途中では待たずに append で書く)。
     /// 書けなくなった時と、timeout だけ待っても受け取られない時は false を返す
     func appendWaitingForWriter(image: CGImage, secondsFromStart: Double, timeout: Duration) async -> Bool {
         let deadline = ContinuousClock.now + timeout

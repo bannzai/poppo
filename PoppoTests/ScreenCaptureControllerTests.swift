@@ -18,6 +18,8 @@ final class FakeScreenCaptureSource: ScreenCaptureSource {
     /// stop が呼ばれた時に知らせる出来事。nil の時は何も知らせない (止める操作の結果がまだ届いていない間を表す)。
     /// 既定は、本物の実体が止められた時と同じ stoppedByApp
     var eventOnStop: ScreenCaptureEvent? = .stoppedByApp
+    /// この実体をつないだ controller の時計。翻訳を頼むテストが、頼む時刻まで進めるのに使う。nil の時は進めない
+    var clock: TestClock?
 
     /// 呼ばれた回数を数えるだけで、出来事は知らせない
     func start() {

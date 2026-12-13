@@ -659,6 +659,8 @@ struct DebugMenuView: View {
                     Text(verbatim: "読み取り結果を削除")
                 }
                 .accessibilityIdentifier("debug_delete_reading")
+                // 実機では、実際の取り込みの状態 (扱い終えた翻訳の頼みの番号を含む) を書き換えてしまうため出さない
+                #if targetEnvironment(simulator)
                 Button {
                     saveDebugKeyboardCaptureStatus(isCapturing: true)
                 } label: {
@@ -671,6 +673,7 @@ struct DebugMenuView: View {
                     Text(verbatim: "キーボードに取り込み中でないと知らせる")
                 }
                 .accessibilityIdentifier("debug_save_keyboard_not_capturing_status")
+                #endif
                 LabeledContent {
                     Text(verbatim: savedLatestReading.map { "あり (\($0.capturedAt.formatted(date: .omitted, time: .standard)) に読んだ)" } ?? "なし")
                 } label: {

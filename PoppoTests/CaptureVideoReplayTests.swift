@@ -184,6 +184,7 @@ func captureVideoReplayReadsNothingWithoutTranslationRequest() async throws {
     let result = try await replayedDevChatVideo(translationRequestSeconds: [])
 
     #expect(result.diagnostics?.stopReason == nil)
+    #expect((result.diagnostics?.receivedFrameCount ?? 0) > 0)
     #expect(result.readingFrameSeconds.isEmpty, "\(result.readingFrameSeconds)")
     #expect(result.translatedMessageTexts.isEmpty)
 }
@@ -199,7 +200,7 @@ func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
         outputSettings: nil
     )
     reader.add(output)
-    reader.startReading()
+    try #require(reader.startReading(), "読み始められない: \(String(describing: reader.error))")
     var frameSeconds: [Double] = []
     while let sampleBuffer = output.copyNextSampleBuffer() {
         if CMSampleBufferGetNumSamples(sampleBuffer) > 0 {
@@ -208,6 +209,8 @@ func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
             frameSeconds.append(CMSampleBufferGetOutputPresentationTimeStamp(sampleBuffer).seconds)
         }
     }
+    // 途中で読めなくなった時も copyNextSampleBuffer は nil を返すため、最後まで読めたかを確かめる
+    try #require(reader.status == .completed, "最後まで読めない: \(String(describing: reader.error))")
     return frameSeconds.sorted()
 }
 

@@ -409,10 +409,15 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
     for (index, step) in steps.enumerated() where !closedLoopRequestsTranslation(step: step, mode: sessionCase.translationRequestMode) {
         #expect(
-            // 読み取り結果は読んだ映像の時刻を持ち、段ごとに映像の時刻が違うため、時刻が同じなら同じ読み取り結果
+            // 読み取り結果は読んだ時刻を持ち、段ごとに時刻が違うため、時刻が同じなら同じ読み取り結果
             result.latestReadings[index]?.capturedAt == (index == 0 ? nil : result.latestReadings[index - 1]?.capturedAt),
             "\(step.seconds) 秒: 「翻訳」を押していないのに読み取り結果が入れ替わった"
         )
+    }
+    // 押す段を決める関数 (closedLoopRequestsTranslation) を使わずに、押した時にだけ読むことを確かめる: 返信する場面は 8 秒でキーボードが出きるため、
+    // 出きった段でだけ押す時は、6 秒 (キーボードが出てくる途中) までは読み取り結果が無く、8 秒で初めてできる
+    if sessionCase.kind == .replyFlow, sessionCase.translationRequestMode == .whilePoppoKeyboardShown {
+        #expect(zip(steps, result.latestReadings).first { $0.1 != nil }?.0.seconds == 8)
     }
     guard let lastRequestedIndex = steps.lastIndex(where: { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) }) else {
         return
