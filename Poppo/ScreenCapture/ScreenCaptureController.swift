@@ -102,6 +102,8 @@ final class ScreenCaptureController {
     private var captureCount = 0
     /// 今の取り込みで、最後に映像を画像にして動画に書いた時の、その映像を受け取った時刻。まだ書いていない時は nil
     private var lastImageMadeAt: Date?
+    /// 今の取り込みを始めた時刻 (取り込む対象を選び直した時は変えない)。キーボードと共有する状態に書く。まだ 1 度も始めていない時は nil
+    private var captureStartedAt: Date?
     /// 今の取り込みで最後に受け取った映像 (受け取った時刻と、その映像を画像にする処理)。まだ受け取っていない時は nil。
     /// 画面が変わらない間は次の映像が届かない (SDK の SCStream.h: 「SCFrameStatusIdle new frame was not generated
     /// because the display did not change.」) ため、キーボードで翻訳を頼まれた時は、この映像が今の画面
@@ -125,7 +127,6 @@ final class ScreenCaptureController {
     /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
     /// 訳す先の言語と相手との関係は、画面から読んだチャットの名前に当たる、readingHistoryDirectoryURL のチャット (Chat) で選んであるものを使う
     /// (チャットで言語を選んでいない時は selectedTargetLanguage が返した言語、名前を読めなかった時は selectedChatPartnerRelationship が返した関係)。
-    /// wait は指定した秒数だけ待つ処理 (テストで待たずに済ませるため)。
     /// diagnosticsFileURL に前回の記録があれば、それを diagnostics として読み込む (アプリが終了した後でも前回の記録を見られるようにするため)。
     /// latestReadingFileURL に読み取り結果が残っていれば削除する。作った時点では取り込んでいないため、残っているのは
     /// 取り込み中にアプリが終了した時に消せなかったもので、画面を読んでいない間はキーボードに出し続けない
@@ -215,6 +216,8 @@ final class ScreenCaptureController {
         captureVideoRecorder?.cancel()
         captureRecording = nil
         captureVideoRecorder = nil
+        // 消した動画に書いた映像を、作り直す動画に書いたものとして扱わない。前の動画の位置を持つ時点を残さないよう、受け取った映像ごと忘れる
+        forgetReadScreens()
         defer {
             if status == .capturing {
                 startCaptureRecording()
@@ -243,6 +246,7 @@ final class ScreenCaptureController {
                 return
             }
             status = .capturing
+            captureStartedAt = now()
             failedToDeleteLatestReading = false
             saveKeyboardCaptureStatus(handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
             startCaptureRecording()
@@ -491,8 +495,6 @@ final class ScreenCaptureController {
             chats: chats,
             appChatPartnerRelationship: selectedChatPartnerRelationship()
         )
-        // 発言が同じでも、返信案を作るモデル・翻訳を作る方法・読み取りの方法・訳す先の言語・相手との関係のどれかを選び直した後は読み直す
-        // (選び直したもので読み直すため)。チャットの名前が変わった時も読み直す (同じ発言が映った別のチャットの時点を残すため)
         recordReading(captureCount: captureCount) {
             $0.recognition.recordSuccess(date: now())
             $0.chatReadingMethod = chatReadingMethod
@@ -587,6 +589,10 @@ final class ScreenCaptureController {
         return false
     }
 
+    /// 画面から読んだ行 (lines) から、translationMethod の方法 (Translation か、返信案を作るモデルで 1 回) と
+    /// 返信案を作るモデル (replyModel) で、発言ごとの targetLanguage への翻訳と、chatPartnerRelationship (nil は未選択) に合う口調の返信案を
+    /// 作って返す (読み取りの方法が textRecognition の時)。captureCount は読み取りを始めた時の取り込みの回。
+    /// 翻訳と返信案の生成の段の成功と失敗と、翻訳を試した方法を診断の記録に残す。翻訳できなかった時は nil を返す
     private func readScreenByTextRecognition(
         lines: [RecognizedTextLine],
         captureCount: Int,
@@ -941,7 +947,7 @@ final class ScreenCaptureController {
         // 置けない時も取り込みは続ける。キーボードは本体アプリが応えないことを出す (keyboardTranslationRequestTimeout)
         try? save(
             keyboardCaptureStatus: KeyboardCaptureStatus(
-                isCapturing: status == .capturing,
+                captureStartedAt: status == .capturing ? captureStartedAt : nil,
                 handledTranslationRequestNumber: handledTranslationRequestNumber,
                 savedLatestReadingForHandledRequest: savedLatestReadingForHandledRequest
             ),

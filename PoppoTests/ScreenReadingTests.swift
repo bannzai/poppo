@@ -363,19 +363,22 @@ private let otherChatLines = [
         diagnosticsFileURL: nil,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
     )
-    #expect(loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)?.isCapturing == false)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+    )
     controller.start()
     source.onEvent?(.started)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
     )
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 1_001_000, savedLatestReadingForHandledRequest: true)
+            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_001_000, savedLatestReadingForHandledRequest: true)
     )
 
     reader.lines = []
@@ -383,12 +386,15 @@ private let otherChatLines = [
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 1_004_000, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_004_000, savedLatestReadingForHandledRequest: false)
     )
 
     controller.stop()
 
-    #expect(loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)?.isCapturing == false)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+    )
 }
 
 /// 取り込み中でない時と、取り込み中でも映像をまだ 1 枚も受け取っていない時に翻訳を頼まれたら、何も読まずに、
@@ -411,7 +417,7 @@ private let otherChatLines = [
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: false, handledTranslationRequestNumber: 1, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: 1, savedLatestReadingForHandledRequest: false)
     )
 
     controller.start()
@@ -422,7 +428,7 @@ private let otherChatLines = [
     #expect(reader.recognitionCallCount == 0)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 2, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 2, savedLatestReadingForHandledRequest: false)
     )
 }
 
@@ -464,7 +470,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
     #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 1_002_000, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_002_000, savedLatestReadingForHandledRequest: false)
     )
 }
 
@@ -501,7 +507,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1010))
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 1_010_000, savedLatestReadingForHandledRequest: true)
+            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_010_000, savedLatestReadingForHandledRequest: true)
     )
 }
 
@@ -2088,6 +2094,85 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(readingMoments.first?.recordingPosition?.captureRecordingID == captureRecordings.first?.id)
     #expect(!FileManager.default.fileExists(atPath: captureRecordingFileURL(captureRecordingID: deletedCaptureRecording.id, directoryURL: directoryURL).path))
     #expect(FileManager.default.fileExists(atPath: captureRecordingFileURL(captureRecordingID: try #require(captureRecordings.first).id, directoryURL: directoryURL).path))
+}
+
+/// 取り込み中に利用者が履歴を全部消した後、次の映像が届く前に翻訳を頼まれた時は、消す前に受け取った画面を読まず、作り直した動画にも書かないこと。
+/// 消した後に届いた映像は、作り直した動画の 1 枚目として書き、頼まれた時に読むこと
+@Test(.timeLimit(.minutes(1))) func deletingAllReadingHistoryWhileCapturingForgetsFrameReceivedBeforeDeletion() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: clock,
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    clock.now = Date(timeIntervalSinceReferenceDate: 1005)
+    try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+
+    controller.handleTranslationRequest(requestNumber: 1_005_000)
+    await waitUntilIdle(controller: controller)
+    #expect(reader.recognitionCallCount == 1)
+
+    clock.now = Date(timeIntervalSinceReferenceDate: 1007)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6))
+    #expect(reader.recognitionCallCount == 2)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1010)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    #expect(
+        try await captureVideoFrameSeconds(
+            videoFileURL: captureRecordingFileURL(
+                captureRecordingID: try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first).id,
+                directoryURL: directoryURL
+            )
+        ) == [2]
+    )
+}
+
+/// 前に動画に書いてから captureVideoFrameInterval 秒経たずに届いて書かずに持っておいた映像は、次の映像が届いた時に、
+/// その映像から captureVideoFrameInterval 秒以上経っていれば (nextFrameReceivedAt が 1004)、次の映像より先に動画に書くこと。
+/// 経っていなければ (1003.5) 書かないこと (変わる前の最後の画面を動画に残しつつ、間隔より細かく書かないため)
+@Test(.timeLimit(.minutes(1)), arguments: [(TimeInterval(1004), [TimeInterval(1), 2, 4]), (1003.5, [1, 3.5])])
+func captureVideoAppendsHeldFrameWhenNextFrameArrivesAfterInterval(nextFrameReceivedAt: TimeInterval, expectedFrameSeconds: [TimeInterval]) async throws {
+    let source = FakeScreenCaptureSource()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: FakeScreenReader(),
+        clock: clock,
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    deliverFrame(source: source, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.4))
+    deliverFrame(source: source, receivedAt: nextFrameReceivedAt, image: try makeScreenImage(gray: 0.6))
+    clock.now = Date(timeIntervalSinceReferenceDate: 1030)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    #expect(
+        try await captureVideoFrameSeconds(
+            videoFileURL: captureRecordingFileURL(
+                captureRecordingID: try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first).id,
+                directoryURL: directoryURL
+            )
+        ) == expectedFrameSeconds
+    )
 }
 
 /// 画面の読み取りの途中で利用者が履歴を全部消した時は、その画面 (消す前に受け取った画面) を時点として残さないこと

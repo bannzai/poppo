@@ -16,8 +16,9 @@ func translationRequestNumber(date: Date) -> UInt64 {
 /// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。
 /// キーボードは共有の場所に書けない (フルアクセスを求めない) ため、本体アプリだけが書く
 struct KeyboardCaptureStatus: Codable, Equatable {
-    /// 本体アプリが取り込み中か。取り込み中でない時、キーボードは翻訳を頼めず、取り込みを始める案内を出す
-    let isCapturing: Bool
+    /// 本体アプリが今の取り込みを始めた時刻。取り込み中でない時は nil で、キーボードは翻訳を頼めず、取り込みを始める案内を出す。
+    /// キーボードは、この時刻より前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) を待たない
+    let captureStartedAt: Date?
     /// 本体アプリが最後に扱い終えた頼みの番号 (translationRequestNumber(date:))。まだ扱っていない時は nil
     let handledTranslationRequestNumber: UInt64?
     /// 最後に扱い終えた頼みで、読み取り結果 (LatestReading) を保存したか。
@@ -63,16 +64,18 @@ let keyboardTranslationRequestTimeout: TimeInterval = 60
 
 /// キーボードに出す翻訳の頼みの状態を返す。captureStatus は本体アプリが置いた状態 (無い時は nil)、
 /// pendingRequest はキーボードが最後に頼んだ頼みの番号と頼んだ時刻 (頼んでいない時は nil)、now は今の時刻。
-/// 頼みを本体アプリが扱い終えた後も、次に頼むまでは、扱い終えた結果 (作れたか) を出す
+/// 頼みを本体アプリが扱い終えた後も、次に頼むまでは、扱い終えた結果 (作れたか) を出す。
+/// 今の取り込みを始める前に頼んだ頼みは、頼んでいないものとして扱う (取り込みが止まると本体アプリはその頼みをもう扱わないため、
+/// キーボードが止まったことを見ないまま次の取り込みが始まっても、応えの無い頼みを待ち続けない)
 func keyboardTranslationState(
     captureStatus: KeyboardCaptureStatus?,
     pendingRequest: (number: UInt64, requestedAt: Date)?,
     now: Date
 ) -> KeyboardTranslationState {
-    guard let captureStatus, captureStatus.isCapturing else {
+    guard let captureStartedAt = captureStatus?.captureStartedAt, let captureStatus else {
         return .notCapturing
     }
-    guard let pendingRequest else {
+    guard let pendingRequest, pendingRequest.requestedAt >= captureStartedAt else {
         return .ready
     }
     // ?? false: 本体アプリがこの取り込みでまだ 1 つも頼みを扱っていない時は、今の頼みも扱い終えていないため
@@ -81,14 +84,4 @@ func keyboardTranslationState(
     }
     return captureStatus.handledTranslationRequestNumber == pendingRequest.number && !captureStatus.savedLatestReadingForHandledRequest
         ? .noReadingSaved : .ready
-}
-
-/// キーボードが覚えておく翻訳の頼みを、今の頼みの状態 (translationState) に合わせて返す。pendingRequest はキーボードが覚えている頼み。
-/// 取り込み中でない時は nil を返し、それ以外は pendingRequest をそのまま返す。
-/// 取り込みが止まると本体アプリはその頼みをもう扱わないため、覚えたままだと、次に始めた取り込みの間に応えの無い頼みを待ち続ける
-func keptTranslationRequest(
-    pendingRequest: (number: UInt64, requestedAt: Date)?,
-    translationState: KeyboardTranslationState
-) -> (number: UInt64, requestedAt: Date)? {
-    translationState == .notCapturing ? nil : pendingRequest
 }

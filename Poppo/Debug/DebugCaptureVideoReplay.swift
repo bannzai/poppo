@@ -25,7 +25,7 @@ final class CaptureVideoReplayClock {
 }
 
 /// 録画した動画のファイルを、画面の取り込みの代わりに、映像として 1 枚ずつ渡す取り込みの実体。
-/// simulator では画面の取り込み (ScreenCaptureKit) が始まらないため、取り込みの後段 (間引き・画素の比較・キーボードの判定・発言の抜き出し・翻訳) を、
+/// simulator では画面の取り込み (ScreenCaptureKit) が始まらないため、取り込みの後段 (動画への書き込み・キーボードの判定・発言の抜き出し・翻訳) を、
 /// 録画で通して確かめるために使う。映像の時刻は、録画の始まりからの時刻を clock の時刻に足したものにする
 final class VideoFileScreenCaptureSource: ScreenCaptureSource {
     /// 出来事を渡して呼ぶ処理

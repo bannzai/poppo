@@ -322,7 +322,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "読み取りの方法")
             } footer: {
-                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) を、選んだ方法で読む。「画像をモデルに渡す」は、画面の画像を上で選んだモデルに渡し、発言と訳文と返信案をまとめて作らせる。選んだモデルが画像を受け付けない時と使えない時は、文字の読み取りに切り替えず、読み取りの失敗にする。取り込みの間も、キーボードが映った画面と発言の変わらない画面は、文字の読み取りで見分けてモデルに渡さない。アプリを起動し直しても選んだままになる。端末の外へ送るモデルを選んでいる時に「画像をモデルに渡す」を選ぶと確認が出る")
+                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) を、選んだ方法で読む。「画像をモデルに渡す」は、画面の画像を上で選んだモデルに渡し、発言と訳文と返信案をまとめて作らせる。選んだモデルが画像を受け付けない時と使えない時は、文字の読み取りに切り替えず、読み取りの失敗にする。取り込みの間も、キーボードが映った画面は、文字の読み取りで見分けてモデルに渡さない。アプリを起動し直しても選んだままになる。端末の外へ送るモデルを選んでいる時に「画像をモデルに渡す」を選ぶと確認が出る")
             }
             .alert(
                 Text(verbatim: "画面の画像を端末の外へ送る"),
@@ -749,7 +749,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "画面の取り込みの診断の記録")
             } footer: {
-                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、取り込み中に画面が変わるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
+                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、キーボードで「翻訳」を頼まれるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
             }
             Section {
                 DebugKeyboardVisibilityEventRow(
@@ -884,7 +884,7 @@ struct DebugMenuView: View {
         }
         do {
             try save(
-                keyboardCaptureStatus: KeyboardCaptureStatus(isCapturing: isCapturing, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+                keyboardCaptureStatus: KeyboardCaptureStatus(captureStartedAt: isCapturing ? Date() : nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
                 fileURL: fileURL
             )
             latestReadingOperationError = nil

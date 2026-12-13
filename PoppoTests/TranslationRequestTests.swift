@@ -5,17 +5,17 @@ import Testing
 
 // キーボードの「翻訳」の頼みと、本体アプリが置く取り込みの状態の扱い (Shared/TranslationRequest.swift) を確かめる
 
-/// 取り込み中で、番号 handled の頼みを扱い終えた状態 (saved は読み取り結果を保存したか)
-private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureStatus {
-    KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: handled, savedLatestReadingForHandledRequest: saved)
-}
-
 /// 頼んだ時刻として使う時刻
 private let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
 
+/// 頼んだ時刻 (requestedAt) より前に始めた取り込みの最中で、番号 handled の頼みを扱い終えた状態 (saved は読み取り結果を保存したか)
+private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureStatus {
+    KeyboardCaptureStatus(captureStartedAt: requestedAt.addingTimeInterval(-10), handledTranslationRequestNumber: handled, savedLatestReadingForHandledRequest: saved)
+}
+
 /// 状態のファイルが無い時と、本体アプリが取り込み中でない時は、頼んでいても頼んでいなくても「取り込み中でない」になること
 @Test func keyboardTranslationStateIsNotCapturingWithoutCapture() {
-    for captureStatus in [nil, KeyboardCaptureStatus(isCapturing: false, handledTranslationRequestNumber: 5, savedLatestReadingForHandledRequest: true)] {
+    for captureStatus in [nil, KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: 5, savedLatestReadingForHandledRequest: true)] {
         #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: nil, now: requestedAt) == .notCapturing)
         #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: (number: 5, requestedAt: requestedAt), now: requestedAt) == .notCapturing)
     }
@@ -57,30 +57,30 @@ private let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
     #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: 6, saved: false), pendingRequest: pendingRequest, now: now) == .ready)
 }
 
-/// 取り込み中でない状態になった時だけ、キーボードが覚えている頼みを忘れ、ほかの状態では覚えたままにすること
-@Test func keptTranslationRequestForgetsRequestOnlyWhenNotCapturing() {
+/// 今の取り込みを始める前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) は、頼んでいないものとして「翻訳」を押せる状態にし、
+/// 始めた時刻ちょうどか後に頼んだ頼みは、扱い終えるまで「翻訳中」にすること。
+/// キーボードが取り込みの止まったことを見ないまま次の取り込みが始まっても、前の頼みを待ち続けないため
+@Test func keyboardTranslationStateIgnoresRequestFromBeforeCaptureStarted() {
     let pendingRequest = (number: UInt64(5), requestedAt: requestedAt)
-    #expect(keptTranslationRequest(pendingRequest: pendingRequest, translationState: .notCapturing) == nil)
-    for translationState in [KeyboardTranslationState.ready, .translating, .noReadingSaved, .noResponse] {
-        #expect(keptTranslationRequest(pendingRequest: pendingRequest, translationState: translationState)?.number == 5)
+    for (captureStartedAt, expectedState) in [
+        (requestedAt.addingTimeInterval(0.001), KeyboardTranslationState.ready),
+        (requestedAt, .translating),
+        (requestedAt.addingTimeInterval(-0.001), .translating),
+    ] {
+        #expect(
+            keyboardTranslationState(
+                captureStatus: KeyboardCaptureStatus(captureStartedAt: captureStartedAt, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+                pendingRequest: pendingRequest,
+                now: requestedAt.addingTimeInterval(1)
+            ) == expectedState
+        )
     }
-}
-
-/// 頼んだ後に取り込みが止まり (本体アプリはその頼みを扱わない)、次に取り込みを始めた時に、
-/// 前の頼みを待ち続けて「翻訳中」にならず「翻訳」を押せる状態になること
-@Test func keyboardTranslationStateIsReadyAfterCaptureRestartsFollowingPendingRequest() {
+    // 時間切れの後も、前の取り込みの頼みについて「応えない」を出さない
     #expect(
         keyboardTranslationState(
-            captureStatus: capturingStatus(handled: nil, saved: false),
-            pendingRequest: keptTranslationRequest(
-                pendingRequest: (number: UInt64(5), requestedAt: requestedAt),
-                translationState: keyboardTranslationState(
-                    captureStatus: KeyboardCaptureStatus(isCapturing: false, handledTranslationRequestNumber: 5, savedLatestReadingForHandledRequest: false),
-                    pendingRequest: (number: UInt64(5), requestedAt: requestedAt),
-                    now: requestedAt
-                )
-            ),
-            now: requestedAt.addingTimeInterval(1)
+            captureStatus: KeyboardCaptureStatus(captureStartedAt: requestedAt.addingTimeInterval(1), handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+            pendingRequest: pendingRequest,
+            now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout + 1)
         ) == .ready
     )
 }
