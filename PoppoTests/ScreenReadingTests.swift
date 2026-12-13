@@ -426,6 +426,121 @@ private let otherChatLines = [
     )
 }
 
+/// 読み取りの途中に届いて待っていた頼みは、読み取りが終わる前に取り込む対象が選び直された時 (restartsCapture が false) と、
+/// 取り込みを止めて始め直した時 (restartsCapture が true) に、新しい画面を読まずに、読み取り結果を保存せずに扱い終えたと書くこと
+/// (前の画面について頼まれた翻訳で、頼まれていない新しい画面を読んでキーボードの中身を入れ替えないため)
+@Test(arguments: [false, true])
+func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(restartsCapture: Bool) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let latestReadingFileURL = temporaryFileURL()
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    let newCaptureImage = try makeScreenImage(gray: 0.6)
+    reader.onRecognize = {
+        reader.onRecognize = nil
+        controller.handleTranslationRequest(requestNumber: 1_002_000)
+        if restartsCapture {
+            controller.stop()
+            controller.start()
+        }
+        source.onEvent?(.started)
+        deliverFrame(source: source, receivedAt: 1010, image: newCaptureImage)
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.recognitionCallCount == 1)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 1_002_000, savedLatestReadingForHandledRequest: false)
+    )
+}
+
+/// 前の取り込みの読み取りが途中の間に、取り込みを始め直してから届いた頼みは、前の読み取りが終わった後に、新しい取り込みの最後の映像を読むこと
+@Test func screenReadingReadsRequestFromNewCaptureAfterPreviousReadingEnds() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let latestReadingFileURL = temporaryFileURL()
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: latestReadingFileURL,
+        diagnosticsFileURL: nil,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    let newCaptureImage = try makeScreenImage(gray: 0.6)
+    reader.onRecognize = {
+        reader.onRecognize = nil
+        controller.stop()
+        controller.start()
+        source.onEvent?(.started)
+        deliverFrame(source: source, receivedAt: 1010, image: newCaptureImage)
+        controller.handleTranslationRequest(requestNumber: 1_010_000)
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.recognitionCallCount == 2)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1010))
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(isCapturing: true, handledTranslationRequestNumber: 1_010_000, savedLatestReadingForHandledRequest: true)
+    )
+}
+
+/// 前に動画に書いてから captureVideoFrameInterval 秒経たずに届き、書かずに持っておいた最後の映像は、次の映像が届かないまま
+/// 取り込みが終わった時 (reselectsCapture が false) にも、取り込む対象を選び直した時 (reselectsCapture が true) にも、動画に書くこと
+/// (変わった後に動かなかった最後の画面を、動画から欠かさないため)
+@Test(.timeLimit(.minutes(1)), arguments: [false, true])
+func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool) async throws {
+    let source = FakeScreenCaptureSource()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: FakeScreenReader(),
+        clock: clock,
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    deliverFrame(source: source, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.4))
+    if reselectsCapture {
+        source.onEvent?(.started)
+        deliverFrame(source: source, receivedAt: 1003, image: try makeScreenImage(gray: 0.6))
+    }
+    clock.now = Date(timeIntervalSinceReferenceDate: 1030)
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+
+    let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
+    #expect(
+        try await captureVideoFrameSeconds(
+            videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL)
+        ) == (reselectsCapture ? [1, 2, 3] : [1, 2])
+    )
+}
+
 /// 写っている発言が前に翻訳を試した時と同じでも、返信案を作るモデルを選び直した後に届いた画面は読み直し、
 /// 選び直したモデルで返信案を作って、保存してある読み取り結果を書き換えること。
 /// 前のモデルが使えず翻訳だけを保存していた時に、使えるモデルへ選び直すと返信案が付くことで確かめる

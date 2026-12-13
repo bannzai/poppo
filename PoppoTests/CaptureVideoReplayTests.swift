@@ -189,7 +189,7 @@ func captureVideoReplayReadsNothingWithoutTranslationRequest() async throws {
 }
 
 /// 録画 (videoFileURL) のすべての映像の時刻 (録画の先頭からの秒)。映す順
-private func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
+func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
     let asset = AVURLAsset(url: videoFileURL)
     let reader = try AVAssetReader(asset: asset)
     // outputSettings: nil: 映像を画像にせず、時刻だけを読むため。画像にしない時は並べ直しの前の順で届くため、時刻で並べる
