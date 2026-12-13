@@ -192,8 +192,13 @@ func captureVideoReplayReadsNothingWithoutTranslationRequest() async throws {
 func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
     let asset = AVURLAsset(url: videoFileURL)
     let reader = try AVAssetReader(asset: asset)
-    // outputSettings: nil: 映像を画像にせず、時刻だけを読むため。画像にしない時は並べ直しの前の順で届くため、時刻で並べる
-    let output = AVAssetReaderTrackOutput(track: try #require(try await asset.loadTracks(withMediaType: .video).first), outputSettings: nil)
+    let output = AVAssetReaderTrackOutput(
+        track: try #require(try await asset.loadTracks(withMediaType: .video).first),
+        // BGRA: 録画を流す処理 (VideoFileScreenCaptureSource) と同じく画像にして読み、同じ時刻 (録画の先頭からの秒) を得るため。
+        // outputSettings を nil にして画像にせずに読むと、時刻が録画の edit list を当てる前の値になった
+        // (CI の実測: 1・2 秒に書いた映像が 0・1 秒、先頭から 0.39 秒ずれた見本の最後の映像が 11.80 秒でなく 12.20 秒。 https://github.com/bannzai/poppo/actions/runs/49076499982 )
+        outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    )
     reader.add(output)
     reader.startReading()
     var frameSeconds: [Double] = []
