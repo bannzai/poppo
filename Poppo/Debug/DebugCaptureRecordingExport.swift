@@ -27,7 +27,7 @@ nonisolated let captureRecordingExportVideoFileName = "capture.mov"
 /// readingHistoryDirectoryURL の履歴にある取り込み (manifest.captureRecording) の記録を、exportDirectoryURL のディレクトリに書き出す
 /// (ディレクトリが既にあれば消してから作る)。入れるものは次のとおりで、置き場所が無いものと、ファイルが無いものは入れない:
 /// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (動画の中の位置がその取り込みを指す読み取った時点。読んだ時刻の古い順)、
-/// screen-images/ (その時点の画面の画像)、chats.json (reading-moments.json の時点のチャットの記録)、screen-capture-diagnostics.json (取り込みの診断の記録。呼ぶ側が、その取り込みの記録の時だけ渡す)、
+/// screen-images/ (その時点の画面の画像)、chats.json (reading-moments.json の時点のチャットの記録)、screen-capture-diagnostics.json (取り込みの診断の記録の中身。呼ぶ側が、その取り込みの記録の時だけ渡す)、
 /// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録。取り込みごとに分けず、端末で数え続けた合計)、
 /// latest-reading.json (キーボードに渡した読み取り結果。読んだ時刻がその取り込みの読み取った時点のどれかと同じ時だけ入れる。取り込みを止めると消える)。
 /// スクリーンショットから読んだ時点は入れない (owner が渡したいのは取り込みの記録のため)。
@@ -35,7 +35,7 @@ nonisolated let captureRecordingExportVideoFileName = "capture.mov"
 nonisolated func writeCaptureRecordingExport(
     manifest: CaptureRecordingExportManifest,
     readingHistoryDirectoryURL: URL,
-    screenCaptureDiagnosticsFileURL: URL?,
+    screenCaptureDiagnosticsData: Data?,
     keyboardVisibilityDiagnosticsFileURL: URL?,
     latestReadingFileURL: URL?,
     exportDirectoryURL: URL
@@ -58,6 +58,7 @@ nonisolated func writeCaptureRecordingExport(
     try encoder.encode(
         loadChats(directoryURL: readingHistoryDirectoryURL).filter { chat in readingMoments.contains { $0.chatID == chat.id } }
     ).write(to: exportDirectoryURL.appending(path: "chats.json"))
+    try screenCaptureDiagnosticsData?.write(to: exportDirectoryURL.appending(path: "screen-capture-diagnostics.json"))
     // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の名前の組。
     // 中の名前は元の場所によらず決める: 受け取った人が、どの書き出しでも同じ名前で読めるようにするため
     for case let (fileURL?, exportFileName) in [
@@ -65,7 +66,6 @@ nonisolated func writeCaptureRecordingExport(
             captureRecordingFileURL(captureRecordingID: manifest.captureRecording.id, directoryURL: readingHistoryDirectoryURL),
             captureRecordingExportVideoFileName
         ),
-        (screenCaptureDiagnosticsFileURL, "screen-capture-diagnostics.json"),
         (keyboardVisibilityDiagnosticsFileURL, "keyboard-visibility-diagnostics.json"),
         (
             latestReadingFileURL.flatMap { latestReadingFileURL in
@@ -120,23 +120,27 @@ nonisolated func deviceModelIdentifier() -> String {
     return withUnsafeBytes(of: systemInfo.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
 }
 
-/// diagnosticsFileURL に保存してある取り込みの診断の記録が、captureRecordingID の取り込みの記録なら diagnosticsFileURL を返し、
+/// diagnosticsFileURL に保存してある取り込みの診断の記録が、captureRecordingID の取り込みの記録ならその中身を返し、
 /// 別の取り込みの記録・どの取り込みの記録か分からない記録 (captureRecordingID が nil)・読めない時・diagnosticsFileURL が nil の時は nil を返す。
-/// 診断の記録は直近の 1 回の取り込みの分だけを保存するため、前の取り込みを書き出す時に別の回の記録を入れないために使う
-func screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: UUID, diagnosticsFileURL: URL?) -> URL? {
-    guard let diagnosticsFileURL, loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.captureRecordingID == captureRecordingID else {
+/// 診断の記録は直近の 1 回の取り込みの分だけを保存するため、前の取り込みを書き出す時に別の回の記録を入れないために使う。
+/// 照合した中身そのものを返す: 書き出しの途中で次の取り込みが診断の記録を書き換えても、照合した後の中身を入れないため
+func screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: UUID, diagnosticsFileURL: URL?) -> Data? {
+    guard let diagnosticsData = diagnosticsFileURL.flatMap({ try? Data(contentsOf: $0) }),
+        (try? JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: diagnosticsData))?.captureRecordingID == captureRecordingID
+    else {
         return nil
     }
-    return diagnosticsFileURL
+    return diagnosticsData
 }
 
 /// exportsDirectoryURL の中を消してから、その下の exportName のフォルダに書き出しの中身を作り (writeCaptureRecordingExport)、
-/// exportName.zip にして、zip の場所を返す。書けない時はエラーを投げる。
+/// exportName.zip にして、zip の場所を返す。zip にした後のフォルダは消す。書けない時は exportsDirectoryURL を消してエラーを投げる
+/// (途中まで書いた相手の発言・画面を、次に書き出すまで残さないため)。
 /// 動画 (長い取り込みで約 200 MiB) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
 @concurrent nonisolated func writeCaptureRecordingExportZip(
     manifest: CaptureRecordingExportManifest,
     readingHistoryDirectoryURL: URL,
-    screenCaptureDiagnosticsFileURL: URL?,
+    screenCaptureDiagnosticsData: Data?,
     keyboardVisibilityDiagnosticsFileURL: URL?,
     latestReadingFileURL: URL?,
     exportsDirectoryURL: URL,
@@ -146,21 +150,27 @@ func screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: UUID,
         try FileManager.default.removeItem(at: exportsDirectoryURL)
     }
     let exportDirectoryURL = exportsDirectoryURL.appending(path: exportName, directoryHint: .isDirectory)
-    try writeCaptureRecordingExport(
-        manifest: manifest,
-        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
-        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURL,
-        keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL,
-        latestReadingFileURL: latestReadingFileURL,
-        exportDirectoryURL: exportDirectoryURL
-    )
     let zipFileURL = exportsDirectoryURL.appending(path: "\(exportName).zip")
-    try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: zipFileURL)
-    try FileManager.default.removeItem(at: exportDirectoryURL)
+    do {
+        try writeCaptureRecordingExport(
+            manifest: manifest,
+            readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+            screenCaptureDiagnosticsData: screenCaptureDiagnosticsData,
+            keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL,
+            latestReadingFileURL: latestReadingFileURL,
+            exportDirectoryURL: exportDirectoryURL
+        )
+        try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: zipFileURL)
+        try FileManager.default.removeItem(at: exportDirectoryURL)
+    } catch {
+        // 消せなかった時は残す: 次に書き出す時に消すため。投げるのは書き出しの失敗のほう
+        try? FileManager.default.removeItem(at: exportsDirectoryURL)
+        throw error
+    }
     return zipFileURL
 }
 
-/// 書き出した zip を置く一時フォルダ (capture-exports)。書き出すたびと、共有の画面を閉じた時に中を消す
+/// 書き出した zip を置く一時フォルダ (capture-exports)。書き出すたびと、書き出しに失敗した時と、共有の画面を閉じた時に中を消す
 nonisolated func captureRecordingExportsDirectoryURL() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory)
 }
@@ -172,7 +182,7 @@ nonisolated func captureRecordingExportName(startedAt: Date, timeZone: TimeZone)
 
 /// 取り込み (captureRecording) の記録を、一時フォルダの capture-exports の下に 1 つの zip として書き出し、その場所を返す。
 /// 書き出す前に capture-exports の中を消す (前に書き出したファイルを残さないため)。
-/// 取り込みの診断の記録は、その取り込みの記録の時だけ入れる (screenCaptureDiagnosticsFileURLOfCaptureRecording)。
+/// 取り込みの診断の記録は、その取り込みの記録の時だけ入れる (screenCaptureDiagnosticsDataOfCaptureRecording)。
 /// 書いている途中の動画は閉じ終えるまで待つ (screenCaptureController.captureVideoFinishTask)。書けない時はエラーを投げる
 @MainActor
 func exportCaptureRecording(
@@ -193,7 +203,7 @@ func exportCaptureRecording(
             note: note.trimmingCharacters(in: .whitespacesAndNewlines)
         ),
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
-        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURLOfCaptureRecording(
+        screenCaptureDiagnosticsData: screenCaptureDiagnosticsDataOfCaptureRecording(
             captureRecordingID: captureRecording.id, diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
         ),
         keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL(),
@@ -275,7 +285,7 @@ struct DebugCaptureRecordingExportView: View {
                         .accessibilityIdentifier("debug_capture_export_error")
                 }
             } footer: {
-                Text(verbatim: "動画・読み取った時点と画面の画像・チャットの記録・診断の記録・キーボードに渡した読み取り結果・ビルドと端末の情報を 1 つの zip にする。相手の名前と発言・画面が入るため、リポジトリと issue・PR には入れない")
+                Text(verbatim: "動画・読み取った時点と画面の画像・チャットの記録・診断の記録・ビルドと端末の情報を 1 つの zip にする (キーボードに渡した読み取り結果は、取り込みを止めると消えるため、ふつうは入らない)。相手の名前と発言・画面が入るため、リポジトリと issue・PR には入れない")
             }
         }
         .navigationTitle(Text(verbatim: "取り込みの記録の書き出し"))
@@ -284,11 +294,15 @@ struct DebugCaptureRecordingExportView: View {
         .onAppear {
             reloadCaptureRecordings()
         }
-        .sheet(item: $exportedZipFile) { exportedZipFile in
-            DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
-                self.exportedZipFile = nil
+        .sheet(
+            item: $exportedZipFile,
+            onDismiss: {
                 // 消せなかった時は残す: 次に書き出す時に消すため
                 try? FileManager.default.removeItem(at: captureRecordingExportsDirectoryURL())
+            }
+        ) { exportedZipFile in
+            DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
+                self.exportedZipFile = nil
             }
         }
     }

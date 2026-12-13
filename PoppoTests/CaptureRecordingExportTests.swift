@@ -88,8 +88,7 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
             fileURL: screenImageFileURL(readingMomentID: readingMoment.id, directoryURL: directoryURL)
         )
     }
-    let screenCaptureDiagnosticsFileURL = temporaryFileURL()
-    try Data(#"{"receivedFrameCount": 3}"#.utf8).write(to: screenCaptureDiagnosticsFileURL)
+    let screenCaptureDiagnosticsData = Data(#"{"receivedFrameCount": 3}"#.utf8)
     let keyboardVisibilityDiagnosticsFileURL = temporaryFileURL()
     try Data(#"{"keyboard": true}"#.utf8).write(to: keyboardVisibilityDiagnosticsFileURL)
     let latestReadingFileURL = temporaryFileURL()
@@ -104,7 +103,7 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     try writeCaptureRecordingExport(
         manifest: manifest,
         readingHistoryDirectoryURL: directoryURL,
-        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURL,
+        screenCaptureDiagnosticsData: screenCaptureDiagnosticsData,
         keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL,
         latestReadingFileURL: latestReadingFileURL,
         exportDirectoryURL: exportDirectoryURL
@@ -122,7 +121,7 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     #expect(try exportedFileData("capture.mov") == Data("selected video".utf8))
     #expect(try JSONDecoder().decode([ReadingMoment].self, from: exportedFileData("reading-moments.json")) == [earlierMoment, laterMoment])
     #expect(try JSONDecoder().decode([Chat].self, from: exportedFileData("chats.json")) == [chat])
-    #expect(try exportedFileData("screen-capture-diagnostics.json") == Data(contentsOf: screenCaptureDiagnosticsFileURL))
+    #expect(try exportedFileData("screen-capture-diagnostics.json") == screenCaptureDiagnosticsData)
     #expect(try exportedFileData("keyboard-visibility-diagnostics.json") == Data(contentsOf: keyboardVisibilityDiagnosticsFileURL))
     #expect(try exportedFileData("latest-reading.json") == Data(contentsOf: latestReadingFileURL))
     #expect(
@@ -174,7 +173,7 @@ func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapture
     try writeCaptureRecordingExport(
         manifest: sampleExportManifest(captureRecording: selectedRecording, exportedAt: testReadAt.addingTimeInterval(60)),
         readingHistoryDirectoryURL: directoryURL,
-        screenCaptureDiagnosticsFileURL: nil,
+        screenCaptureDiagnosticsData: nil,
         keyboardVisibilityDiagnosticsFileURL: nil,
         latestReadingFileURL: latestReadingFileURL,
         exportDirectoryURL: exportDirectoryURL
@@ -190,7 +189,7 @@ func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapture
     try writeCaptureRecordingExport(
         manifest: sampleExportManifest(captureRecording: CaptureRecording(id: UUID(), startedAt: testReadAt), exportedAt: testReadAt),
         readingHistoryDirectoryURL: try makeReadingHistoryDirectoryURL(),
-        screenCaptureDiagnosticsFileURL: nil,
+        screenCaptureDiagnosticsData: nil,
         keyboardVisibilityDiagnosticsFileURL: nil,
         latestReadingFileURL: temporaryFileURL(),
         exportDirectoryURL: exportDirectoryURL
@@ -222,9 +221,9 @@ func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapture
     #expect(zipData.range(of: Data("export/screen-images/a.jpg".utf8)) != nil)
 }
 
-/// 取り込みの診断の記録の場所は、その記録が選んだ取り込みの記録の時だけ返し、別の取り込みの記録・どの取り込みか分からない記録
+/// 取り込みの診断の記録の中身は、その記録が選んだ取り込みの記録の時だけ返し、別の取り込みの記録・どの取り込みか分からない記録
 /// (この項目を足す前の版の記録)・読めない記録・場所が無い時は nil を返すこと
-@Test func screenCaptureDiagnosticsFileURLOfCaptureRecordingMatchesCaptureRecordingID() throws {
+@Test func screenCaptureDiagnosticsDataOfCaptureRecordingMatchesCaptureRecordingID() throws {
     let captureRecordingID = UUID()
     let diagnosticsFileURL = { (captureRecordingID: UUID?) in
         let fileURL = temporaryFileURL()
@@ -238,15 +237,15 @@ func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapture
     }
     let selectedDiagnosticsFileURL = try diagnosticsFileURL(captureRecordingID)
     #expect(
-        screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: selectedDiagnosticsFileURL)
-            == selectedDiagnosticsFileURL
+        screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: selectedDiagnosticsFileURL)
+            == (try Data(contentsOf: selectedDiagnosticsFileURL))
     )
-    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: try diagnosticsFileURL(UUID())) == nil)
-    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: try diagnosticsFileURL(nil)) == nil)
+    #expect(screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: try diagnosticsFileURL(UUID())) == nil)
+    #expect(screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: try diagnosticsFileURL(nil)) == nil)
     let unreadableFileURL = temporaryFileURL()
     try Data("not diagnostics".utf8).write(to: unreadableFileURL)
-    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: unreadableFileURL) == nil)
-    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: nil) == nil)
+    #expect(screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: unreadableFileURL) == nil)
+    #expect(screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: nil) == nil)
 }
 
 /// 書き出しの名前の時刻は、渡した時間帯の時刻と UTC との差で書くこと (端末の時刻で出す一覧と同じ時刻で見分けるため)
@@ -268,7 +267,7 @@ func captureRecordingExportNameUsesTimeZone(timeZone: TimeZone, expectedExportNa
     let zipFileURL = try await writeCaptureRecordingExportZip(
         manifest: sampleExportManifest(captureRecording: CaptureRecording(id: UUID(), startedAt: testReadAt), exportedAt: testReadAt),
         readingHistoryDirectoryURL: try makeReadingHistoryDirectoryURL(),
-        screenCaptureDiagnosticsFileURL: nil,
+        screenCaptureDiagnosticsData: nil,
         keyboardVisibilityDiagnosticsFileURL: nil,
         latestReadingFileURL: nil,
         exportsDirectoryURL: exportsDirectoryURL,
@@ -282,8 +281,33 @@ func captureRecordingExportNameUsesTimeZone(timeZone: TimeZone, expectedExportNa
     #expect(zipData.range(of: Data("poppo-capture-current/manifest.json".utf8)) != nil)
 }
 
+/// 書き出しの途中で失敗すると、書き出しの場所 (exportsDirectoryURL) ごと消してエラーを投げること
+/// (途中まで書いた相手の発言・画面を残さないため)。取り込みの動画を読めないファイルにして、写すところで失敗させる
+@Test func writeCaptureRecordingExportZipRemovesExportsWhenWritingFails() async throws {
+    let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
+    let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    let videoFileURL = captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: readingHistoryDirectoryURL)
+    try FileManager.default.createDirectory(at: videoFileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("unreadable video".utf8).write(to: videoFileURL)
+    try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: videoFileURL.path)
+    let exportsDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "CaptureExportsTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+
+    await #expect(throws: (any Error).self) {
+        try await writeCaptureRecordingExportZip(
+            manifest: sampleExportManifest(captureRecording: captureRecording, exportedAt: testReadAt),
+            readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+            screenCaptureDiagnosticsData: nil,
+            keyboardVisibilityDiagnosticsFileURL: nil,
+            latestReadingFileURL: nil,
+            exportsDirectoryURL: exportsDirectoryURL,
+            exportName: "poppo-capture-current"
+        )
+    }
+    #expect(!FileManager.default.fileExists(atPath: exportsDirectoryURL.path))
+}
+
 /// Mac で受け取った書き出しを確かめるために、開発用のチャットの画面の録画を、履歴を残す場所を渡して取り込みの controller に流し、
-/// 残った取り込みを書き出して zip にし、POPPO_CAPTURE_EXPORT_OUTPUT_DIR のディレクトリに置く。
+/// 残った取り込みを書き出して zip にし、POPPO_CAPTURE_EXPORT_OUTPUT_DIR のディレクトリに置く (前にあったファイルは消す)。
 /// 環境変数 POPPO_CAPTURE_EXPORT_OUTPUT_DIR がある時だけ流す (simulator のテストから Mac のディレクトリへ書くため。xcodebuild には TEST_RUNNER_ を付けて渡す)。
 /// 展開した動画を読み取りに流すのは capturedExportVideoReplaysDevChatMessages
 @Test(
@@ -302,23 +326,21 @@ func writeCaptureRecordingExportForMacRoundTrip() async throws {
         startedAt: startedAt,
         readingHistoryDirectoryURL: directoryURL
     )
-    let exportDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "poppo-capture-round-trip", directoryHint: .isDirectory)
-    try writeCaptureRecordingExport(
+    // 本体アプリの書き出しと同じ関数で書く: アプリが作る zip をそのまま Mac で展開して確かめるため
+    let zipFileURL = try await writeCaptureRecordingExportZip(
         manifest: sampleExportManifest(
             captureRecording: try #require(loadCaptureRecordings(directoryURL: directoryURL, now: startedAt.addingTimeInterval(60 * 60)).first),
             exportedAt: startedAt.addingTimeInterval(60)
         ),
         readingHistoryDirectoryURL: directoryURL,
-        screenCaptureDiagnosticsFileURL: nil,
+        screenCaptureDiagnosticsData: nil,
         keyboardVisibilityDiagnosticsFileURL: nil,
         latestReadingFileURL: nil,
-        exportDirectoryURL: exportDirectoryURL
+        exportsDirectoryURL: outputDirectoryURL,
+        exportName: "poppo-capture-round-trip"
     )
-    try FileManager.default.createDirectory(at: outputDirectoryURL, withIntermediateDirectories: true)
-    try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: outputDirectoryURL.appending(path: "poppo-capture-round-trip.zip"))
-    let readingMoments = try JSONDecoder().decode([ReadingMoment].self, from: Data(contentsOf: exportDirectoryURL.appending(path: "reading-moments.json")))
-    #expect(!readingMoments.isEmpty)
-    print("CAPTURE_EXPORT_ROUND_TRIP: \(readingMoments.count) moments written to \(outputDirectoryURL.path)")
+    #expect(zipFileURL == outputDirectoryURL.appending(path: "poppo-capture-round-trip.zip"))
+    print("CAPTURE_EXPORT_ROUND_TRIP: \(try Data(contentsOf: zipFileURL).count) bytes written to \(zipFileURL.path)")
 }
 
 /// Mac で展開した書き出しの動画 (POPPO_CAPTURE_EXPORT_VIDEO_FILE。writeCaptureRecordingExportForMacRoundTrip が書いたもの) を、
