@@ -2343,6 +2343,44 @@ func captureVideoAppendsHeldFrameWhenNextFrameArrivesAfterInterval(nextFrameRece
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).isEmpty)
 }
 
+/// 読み取りの途中に届いて待っている「翻訳」の頼みの後に、利用者が履歴を全部消した時は、待っていた画面 (消す前に受け取った画面) を読まず、
+/// 読み取り結果を保存せずに扱い終えたと書くこと (消す前の画面の内容を、消した後にキーボードへ出さないため)
+@Test func deletingAllReadingHistoryWhileRequestIsWaitingDoesNotReadThatScreen() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.onRecognize = {
+        reader.onRecognize = nil
+        controller.handleTranslationRequest(requestNumber: 1_002_000)
+        try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.recognitionCallCount == 1)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                handledTranslationRequestNumber: 1_002_000,
+                savedLatestReadingForHandledRequest: false
+            )
+    )
+}
+
 /// 相手の発言 (texts) を、上から順に左寄せで離して並べた画面の行。発言ごとに 1 行で、1 つずつ別の発言として抜き出される
 private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     texts.enumerated().map { index, text in

@@ -210,7 +210,7 @@ final class ScreenCaptureController {
     /// 利用者の「全部消す」。directoryURL の記録とファイルをすべて消し (全体の関数の deleteAllReadingHistory(directoryURL:))、
     /// 今の取り込みで覚えている時点と持っておいた画面を捨て、書いている動画をやめてファイルを消す
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
-    /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
+    /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さず、読み取りを待っている頼みは読まずに扱い終える。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
     /// 診断の記録の取り込みの動画の記録の id をその動画のものにする。
     /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
@@ -356,9 +356,13 @@ final class ScreenCaptureController {
     }
 
     /// 翻訳を頼まれた画面 (translationRequestScreen) の読み取りを始める。途中の読み取りが無い時にだけ呼ぶ。
-    /// 読む画像が無い時と、頼まれた後に取り込みの回が変わった時は、読まずに、読み取り結果を作れなかったものとして扱い終える
+    /// 読む画像が無い時と、頼まれた後に取り込みの回が変わった時・利用者が履歴を全部消した時 (消す前の画面の内容を、消した後にキーボードへ出さないため) は、
+    /// 読まずに、読み取り結果を作れなかったものとして扱い終える
     private func startReading(translationRequestScreen: TranslationRequestScreen) {
-        guard let image = translationRequestScreen.image, isCapturing(captureCount: translationRequestScreen.captureCount) else {
+        guard let image = translationRequestScreen.image,
+            isCapturing(captureCount: translationRequestScreen.captureCount),
+            translationRequestScreen.readingHistoryDeletionCount == readingHistoryDeletionCount
+        else {
             saveKeyboardCaptureStatus(handledTranslationRequestNumber: translationRequestScreen.requestNumber, savedLatestReadingForHandledRequest: false)
             return
         }
