@@ -61,7 +61,7 @@ nonisolated func writeCaptureRecordingExport(
     try screenCaptureDiagnosticsData?.write(to: exportDirectoryURL.appending(path: "screen-capture-diagnostics.json"))
     // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の名前の組。
     // 中の名前は元の場所によらず決める: 受け取った人が、どの書き出しでも同じ名前で読めるようにするため
-    for case let (fileURL?, exportFileName) in [
+    for case (let fileURL?, let exportFileName) in [
         (
             captureRecordingFileURL(captureRecordingID: manifest.captureRecording.id, directoryURL: readingHistoryDirectoryURL),
             captureRecordingExportVideoFileName
@@ -299,14 +299,20 @@ struct DebugCaptureRecordingExportView: View {
         .sheet(
             item: $exportedZipFile,
             onDismiss: {
+                // 次の書き出しが始まっていたら消さない: 閉じる途中に押された書き出しの途中のファイルを消さないため。
+                // 前の zip は次の書き出しが最初に消す
+                guard !isExporting else {
+                    return
+                }
                 // 消せなかった時は残す: 次に書き出す時に消すため
                 try? FileManager.default.removeItem(at: captureRecordingExportsDirectoryURL())
+            },
+            content: { exportedZipFile in
+                DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
+                    self.exportedZipFile = nil
+                }
             }
-        ) { exportedZipFile in
-            DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
-                self.exportedZipFile = nil
-            }
-        }
+        )
     }
 
     /// 残っている取り込みと、取り込みごとの読み取った時点の数を読み直す。選んでいた取り込みが無くなった時は、最も新しい取り込みを選ぶ
