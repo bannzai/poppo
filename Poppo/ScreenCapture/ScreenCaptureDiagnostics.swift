@@ -113,9 +113,9 @@ struct ScreenCaptureDiagnostics: Codable, Equatable {
     /// 取り込んだ画面の読み取りの記録
     var reading = ScreenReadingDiagnostics()
     /// 取り込み中に、本体アプリの画面の状態 (ScreenCaptureController.handle(scenePhase:)) が変わった記録。変わった順。
-    /// 最初の要素は、取り込みを始めた時の状態。実機で、取り込み中に本体アプリが背面へ移った時に .background (読む) になるかを確かめるために使う
+    /// 最初の要素は、取り込みを始めた時の状態。実機で、取り込み中に本体アプリが背面へ移った時に .background (届いた映像を持ち、動画に書く) になるかを確かめるために使う
     var scenePhaseChanges: [ScenePhaseChange] = []
-    /// 本体アプリの画面が見えている間に届いたため、読まず動画にも書かなかった映像の数
+    /// 本体アプリの画面が見えている間に届いたため、最後の映像として持たず動画にも書かなかった映像の数
     var appVisibleSkippedFrameCount = 0
     /// この記録の取り込みの動画の記録 (CaptureRecording) の id。動画の記録を残せなかった取り込み・始まる前にエラーになった記録・
     /// この項目を足す前の版の記録は nil。取り込みの記録の書き出しで、選んだ取り込みの診断の記録かを見分けるために使う
@@ -160,7 +160,7 @@ extension ScreenCaptureDiagnostics {
             receivedFrameCount: try container.decode(Int.self, forKey: .receivedFrameCount),
             // 読み取りの記録を足す前の版の記録は、読み取りを 1 回もしていない取り込みの記録のため、空 (すべて 0 回) として読む
             reading: try container.decodeIfPresent(ScreenReadingDiagnostics.self, forKey: .reading) ?? ScreenReadingDiagnostics(),
-            // 空と 0: 見えているかの記録を足す前の版の記録は、見えている間も映像を読んでいた版の記録で、見送った映像は無い
+            // 空と 0: 見えているかの記録を足す前の版の記録は、見えている間も映像を扱っていた版の記録で、捨てた映像は無い
             scenePhaseChanges: try container.decodeIfPresent([ScenePhaseChange].self, forKey: .scenePhaseChanges) ?? [],
             appVisibleSkippedFrameCount: try container.decodeIfPresent(Int.self, forKey: .appVisibleSkippedFrameCount) ?? 0,
             captureRecordingID: try container.decodeIfPresent(UUID.self, forKey: .captureRecordingID)

@@ -1123,11 +1123,11 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         LabeledContent {
             Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
         } label: {
-            Text(verbatim: "本体アプリの画面が見えていて読まなかった映像の数")
+            Text(verbatim: "本体アプリの画面が見えていて捨てた映像の数")
         }
         .accessibilityIdentifier("debug_capture_app_visible_skipped_frame_count")
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間だけ読む")
+            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間に届いた映像だけを持ち、動画に書く")
             if diagnostics.scenePhaseChanges.isEmpty {
                 // 「なし」: 画面の状態の記録を足す前の版の記録と、取り込みを始める前にエラーになった記録
                 Text(verbatim: "なし")

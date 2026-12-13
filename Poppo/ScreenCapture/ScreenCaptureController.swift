@@ -391,8 +391,11 @@ final class ScreenCaptureController {
     /// どれも本体アプリの画面が映るため。
     /// 見えている間に届いた映像は、最後の映像として持たず、動画にも書かない (画面全体の取り込みには本体アプリの画面も映る。本体アプリの一覧や設定の文字を
     /// チャットの発言として読んで時点を残さないため、owner が 2026-12-13 に決めた。documents/DIRECTION.md「決めたこと」)。
-    /// 見えるようになった時は、最後に受け取った映像 (latestFrame) を、動画に書いていなくても捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
-    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、読む映像が無いため、読み取り結果を作れなかったものとして扱い終える。
+    /// 見えるようになった時は、最後に受け取った映像 (latestFrame) を捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
+    /// 動画に書いていない映像のうち、受け取ってから captureVideoFrameInterval 秒以上経ったものは、移る前に見ていた画面として、動画に書いてから捨てる
+    /// (画面が変わらない間は次の映像が届かず、何分前の画面でも書かれないまま残っているため)。
+    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、読む映像が無いため、読み取り結果を作れなかったものとして扱い終える
+    /// (前の頼みの読み取りが途中の時は、その読み取りが終わった時の最後の映像で決まる。終わる前に背面へ戻って映像が届いていれば、その映像を読む)。
     /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、画面の状態は覚える。
     /// 取り込み中に画面の状態が変わった時は、診断の記録 (scenePhaseChanges) に足して保存する
     func handle(scenePhase newScenePhase: ScenePhase) {
@@ -402,6 +405,9 @@ final class ScreenCaptureController {
         }
         scenePhase = newScenePhase
         if isAppVisible {
+            if let latestFrame, now().timeIntervalSince(latestFrame.receivedAt) >= captureVideoFrameInterval {
+                appendLatestFrameToCaptureVideoIfNotAppended()
+            }
             latestFrame = nil
             latestFrameAppendedToCaptureVideo = false
         }
@@ -441,7 +447,7 @@ final class ScreenCaptureController {
     }
 
     /// 最後に受け取った映像 (latestFrame) を動画に書いていなければ、画像にして今の取り込みの動画に書く。
-    /// 取り込みが終わる時と対象を選び直す時に呼ぶ。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
+    /// 取り込みが終わる時・対象を選び直す時・本体アプリの画面が見えるようになった時に呼ぶ。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
     /// 次の映像が届くまで画面が変わらないと書かれないため、最後の画面を動画に残す
     private func appendLatestFrameToCaptureVideoIfNotAppended() {
         guard let latestFrame, !latestFrameAppendedToCaptureVideo else {

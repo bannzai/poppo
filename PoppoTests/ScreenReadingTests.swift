@@ -514,9 +514,10 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
 
 /// 前に動画に書いてから captureVideoFrameInterval 秒経たずに届き、書かずに持っておいた最後の映像は、次の映像が届かないまま
 /// 取り込みが終わった時 (reselectsCapture が false) にも、取り込む対象を選び直した時 (reselectsCapture が true) にも、動画に書くこと
-/// (変わった後に動かなかった最後の画面を、動画から欠かさないため)
-@Test(.timeLimit(.minutes(1)), arguments: [false, true])
-func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool) async throws {
+/// (変わった後に動かなかった最後の画面を、動画から欠かさないため)。時間が経ってから本体アプリを開いて止めた時 (stopsInApp が true) も、
+/// 見えるようになった時に 1 回だけ書くこと
+@Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
+func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp: Bool) async throws {
     let source = FakeScreenCaptureSource()
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let directoryURL = try makeReadingHistoryDirectoryURL()
@@ -537,6 +538,10 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool) async thro
         deliverFrame(source: source, receivedAt: 1003, image: try makeScreenImage(gray: 0.6))
     }
     clock.now = Date(timeIntervalSinceReferenceDate: 1030)
+    if stopsInApp {
+        controller.handle(scenePhase: .inactive)
+        controller.handle(scenePhase: .active)
+    }
     controller.stop()
     await controller.captureVideoFinishTask?.value
 
@@ -2952,9 +2957,18 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
 }
 
 /// 本体アプリの画面が見えるようになる前に最後に受け取った映像は、見えるようになった時に捨て、背面へ移った後に「翻訳」を頼まれても読まず、
-/// 動画にも書かないこと (本体アプリへ移る途中の画面が映っている見込みがあるため)。頼みは、読み取り結果を作れなかったものとして扱い終えること。
-/// 見えている間に届いた映像も動画に書かず、背面へ移った後に届いた映像は書くこと
-@Test(.timeLimit(.minutes(1))) func screenReadingDropsLatestFrameWhenAppBecomesVisible() async throws {
+/// 頼みは、読み取り結果を作れなかったものとして扱い終えること。捨てる映像は、受け取ってから動画に書く間隔 (2 秒) が経っていない時は動画に書かず
+/// (本体アプリへ移る途中の画面が映っている見込みがあるため)、経っている時は移る前に見ていた画面として動画に書くこと。
+/// 見えている間に届いた映像は動画に書かず、背面へ移った後に届いた映像は書くこと。
+/// appBecomesVisibleAt は見えるようになった時刻、expectedFrameSeconds は動画に入る映像の、取り込みを始めてからの秒
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        (appBecomesVisibleAt: TimeInterval(1003), expectedFrameSeconds: [TimeInterval(1), 7]),
+        (appBecomesVisibleAt: TimeInterval(1004), expectedFrameSeconds: [TimeInterval(1), 2, 7]),
+    ]
+)
+func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: TimeInterval, expectedFrameSeconds: [TimeInterval]) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
@@ -2976,8 +2990,9 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     // 前に動画に書いてから 1 秒後 (動画に書く間隔の中) の映像は、書かずに持っておかれる
     deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.6))
 
+    clock.now = Date(timeIntervalSinceReferenceDate: appBecomesVisibleAt)
     controller.handle(scenePhase: .active)
-    deliverFrame(source: source, receivedAt: 1004, image: try makeScreenImage(gray: 0.5))
+    deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
     controller.handle(scenePhase: .background)
     controller.handleTranslationRequest(requestNumber: 1_005_000)
     await waitUntilIdle(controller: controller)
@@ -2994,7 +3009,8 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     await controller.captureVideoFinishTask?.value
     let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(
-        try await captureVideoFrameSeconds(videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL)) == [1, 7]
+        try await captureVideoFrameSeconds(videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL))
+            == expectedFrameSeconds
     )
 }
 
