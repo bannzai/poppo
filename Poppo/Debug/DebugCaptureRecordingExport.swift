@@ -26,7 +26,7 @@ nonisolated let captureRecordingExportVideoFileName = "capture.mov"
 
 /// readingHistoryDirectoryURL の履歴にある取り込み (manifest.captureRecording) の記録を、exportDirectoryURL のディレクトリに書き出す
 /// (ディレクトリが既にあれば消してから作る)。入れるものは次のとおりで、置き場所が無いものと、ファイルが無いものは入れない:
-/// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (動画の中の位置がその取り込みを指す読み取った時点。読んだ時刻の古い順)、
+/// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (その取り込みで読んだ時点。動画に画面が入っていない時点も入れる。読んだ時刻の古い順)、
 /// screen-images/ (その時点の画面の画像)、chats.json (reading-moments.json の時点のチャットの記録)、screen-capture-diagnostics.json (取り込みの診断の記録の中身。呼ぶ側が、その取り込みの記録の時だけ渡す)、
 /// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録。取り込みごとに分けず、端末で数え続けた合計)、
 /// latest-reading.json (キーボードに渡した読み取り結果。読んだ時刻がその取り込みの読み取った時点のどれかと同じ時だけ入れる。取り込みを止めると消える)。
@@ -250,6 +250,8 @@ struct DebugCaptureRecordingExportView: View {
                         Text(verbatim: "書き出す取り込み")
                     }
                     .pickerStyle(.inline)
+                    // 書き出しの間は選び直せなくする: 書き出しは始めた時に選んでいた取り込みを書くため、選び直すと画面と書き出す取り込みが食い違う
+                    .disabled(isExporting)
                     .accessibilityIdentifier("debug_capture_export_recording_picker")
                 }
             } footer: {

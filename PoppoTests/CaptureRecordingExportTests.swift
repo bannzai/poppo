@@ -42,7 +42,7 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     )
 }
 
-/// 取り込みを 1 つ選んで書き出すと、その取り込みの動画・読み取った時点 (読んだ時刻の古い順) とその画面の画像・チャットの記録・
+/// 取り込みを 1 つ選んで書き出すと、その取り込みの動画・読み取った時点 (動画に画面が入っていない時点を含め、読んだ時刻の古い順) とその画面の画像・チャットの記録・
 /// 診断の記録・キーボードに渡した読み取り結果・書き出した時の情報が入ること。
 /// 別の取り込みの時点と動画と画像とチャット、スクリーンショットから読んだ時点、前に書き出したファイルは入らないこと
 @Test func captureRecordingExportContainsOnlySelectedRecording() throws {
@@ -65,6 +65,14 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
         recordingPosition: RecordingPosition(captureRecordingID: selectedRecording.id, secondsFromStart: 5),
         chatID: chat.id
     )
+    // 動画が大きさの上限に達した後に読んだ時点 (動画の中の秒数が無い)
+    let momentOutsideVideo = exportedReadingMoment(
+        text: "See you then",
+        readAt: testReadAt.addingTimeInterval(40),
+        screenImage: .appContainerFile,
+        recordingPosition: RecordingPosition(captureRecordingID: selectedRecording.id, secondsFromStart: nil),
+        chatID: chat.id
+    )
     let otherRecordingMoment = exportedReadingMoment(
         text: "Other capture",
         readAt: testReadAt.addingTimeInterval(-590),
@@ -76,13 +84,14 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
         text: "From screenshot", readAt: testReadAt.addingTimeInterval(30), screenImage: .appContainerFile, recordingPosition: nil, chatID: chat.id
     )
     try saveReadingHistoryFile(
-        value: [laterMoment, otherRecordingMoment, earlierMoment, screenshotMoment], fileURL: readingMomentsFileURL(directoryURL: directoryURL)
+        value: [momentOutsideVideo, laterMoment, otherRecordingMoment, earlierMoment, screenshotMoment],
+        fileURL: readingMomentsFileURL(directoryURL: directoryURL)
     )
     try saveReadingHistoryFile(value: [chat, otherRecordingChat], fileURL: chatsFileURL(directoryURL: directoryURL))
     try saveReadingHistoryFile(value: [selectedRecording, otherRecording], fileURL: captureRecordingsFileURL(directoryURL: directoryURL))
     try Data("selected video".utf8).write(to: captureRecordingFileURL(captureRecordingID: selectedRecording.id, directoryURL: directoryURL))
     try Data("other video".utf8).write(to: captureRecordingFileURL(captureRecordingID: otherRecording.id, directoryURL: directoryURL))
-    for readingMoment in [laterMoment, otherRecordingMoment, screenshotMoment] {
+    for readingMoment in [laterMoment, momentOutsideVideo, otherRecordingMoment, screenshotMoment] {
         try writeScreenImageFile(
             image: try makeSolidImage(width: 4, height: 4, gray: 0.5),
             fileURL: screenImageFileURL(readingMomentID: readingMoment.id, directoryURL: directoryURL)
@@ -119,14 +128,14 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     )
     #expect(try JSONDecoder().decode(CaptureRecordingExportManifest.self, from: exportedFileData("manifest.json")) == manifest)
     #expect(try exportedFileData("capture.mov") == Data("selected video".utf8))
-    #expect(try JSONDecoder().decode([ReadingMoment].self, from: exportedFileData("reading-moments.json")) == [earlierMoment, laterMoment])
+    #expect(try JSONDecoder().decode([ReadingMoment].self, from: exportedFileData("reading-moments.json")) == [earlierMoment, laterMoment, momentOutsideVideo])
     #expect(try JSONDecoder().decode([Chat].self, from: exportedFileData("chats.json")) == [chat])
     #expect(try exportedFileData("screen-capture-diagnostics.json") == screenCaptureDiagnosticsData)
     #expect(try exportedFileData("keyboard-visibility-diagnostics.json") == Data(contentsOf: keyboardVisibilityDiagnosticsFileURL))
     #expect(try exportedFileData("latest-reading.json") == Data(contentsOf: latestReadingFileURL))
     #expect(
-        try FileManager.default.contentsOfDirectory(atPath: exportDirectoryURL.appending(path: "screen-images").path)
-            == [screenImageFileURL(readingMomentID: laterMoment.id, directoryURL: directoryURL).lastPathComponent]
+        try FileManager.default.contentsOfDirectory(atPath: exportDirectoryURL.appending(path: "screen-images").path).sorted()
+            == [laterMoment, momentOutsideVideo].map { screenImageFileURL(readingMomentID: $0.id, directoryURL: directoryURL).lastPathComponent }.sorted()
     )
 }
 

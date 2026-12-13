@@ -64,12 +64,12 @@ nonisolated enum ScreenImage: Codable, Equatable, Sendable {
     case photoLibraryAsset(localIdentifier: String)
 }
 
-/// 読み取った時点が、取り込みの動画のどこに当たるか
+/// 読み取った時点が、どの取り込みで読まれ、その取り込みの動画のどこに当たるか
 nonisolated struct RecordingPosition: Codable, Equatable, Sendable {
-    /// どの取り込みの動画か (CaptureRecording の id)
+    /// どの取り込みで読んだか (CaptureRecording の id。動画のファイル名にも使う)
     let captureRecordingID: UUID
-    /// 動画の先頭から何秒の所か
-    let secondsFromStart: Double
+    /// 動画の先頭から何秒の所か。その画面が動画に無い時 (動画が大きさの上限に達した・書けなくなった後や、動画を書く用意ができなかった時に読んだ時点) は nil
+    let secondsFromStart: Double?
 }
 
 /// チャット。一覧の 1 行で、会話の画面 1 つに当たる

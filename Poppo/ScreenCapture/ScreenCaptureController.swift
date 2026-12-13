@@ -1065,7 +1065,7 @@ final class ScreenCaptureController {
 
     /// captureReading を読み取った時点として保存し、lastCaptureReadingMoment にする。replacing があればその時点を同じ id のまま置き換え
     /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す。新しい画面でチャットの名前を読めなかった時は、置き換える時点の名前を残す)、
-    /// nil なら新しい時点を足す。画面の画像は本体アプリの中のファイルに置き、今の取り込みの動画にその画面がある時は、その中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:readAt:))。
+    /// nil なら新しい時点を足す。画面の画像は本体アプリの中のファイルに置き、今の取り込みの id と、動画にその画面がある時はその中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:readAt:))。
     /// 保存できた時は readingHistoryRevision を 1 増やす。保存できない時は、時点を残さず、lastCaptureReadingMoment も変えずに取り込みを続ける
     /// (キーボードへの受け渡しには関わらないため。次の画面は、保存してある前の時点と比べる)
     private func saveCaptureReadingMoment(captureReading: CaptureReading, replacing replacedReadingMoment: ReadingMoment?) {
@@ -1087,10 +1087,8 @@ final class ScreenCaptureController {
                     messages: captureReading.readingMoment.messages,
                     replySuggestions: captureReading.readingMoment.replySuggestions,
                     screenImage: captureReading.readingMoment.screenImage,
-                    recordingPosition: captureRecording.flatMap { captureRecording in
-                        captureVideoRecorder.flatMap {
-                            captureVideoRecordingPosition(captureRecording: captureRecording, recorder: $0, readAt: captureReading.readingMoment.readAt)
-                        }
+                    recordingPosition: captureRecording.map {
+                        captureVideoRecordingPosition(captureRecording: $0, recorder: captureVideoRecorder, readAt: captureReading.readingMoment.readAt)
                     }
                 ),
                 screenImageFileImage: captureReading.image,

@@ -50,14 +50,15 @@ struct ReadingMomentPagesView: View {
                     ReadingMomentPage(
                         readingMoment: readingMoment,
                         hasCaptureRecording: readingMoment.recordingPosition.map { recordingPosition in
-                            captureRecordings.contains { $0.id == recordingPosition.captureRecordingID }
+                            recordingPosition.secondsFromStart != nil
+                                && captureRecordings.contains { $0.id == recordingPosition.captureRecordingID }
                                 && directoryURL.map {
                                     FileManager.default.fileExists(
                                         atPath: captureRecordingFileURL(captureRecordingID: recordingPosition.captureRecordingID, directoryURL: $0).path
                                     )
                                 } == true
                         }
-                            // 動画の位置が無い時点 (スクリーンショットから読んだ時点) には、動画を見る操作を出さないため
+                            // 動画の位置が無い時点 (スクリーンショットから読んだ時点と、動画に画面が入っていない時点) には、動画を見る操作を出さないため
                             ?? false,
                         directoryURL: directoryURL,
                         showCaptureRecording: { presentedRecordingPosition = readingMoment.recordingPosition },
@@ -87,10 +88,10 @@ struct ReadingMomentPagesView: View {
             renameChatAlertActions
         }
         .sheet(item: $presentedRecordingPosition) { recordingPosition in
-            if let directoryURL {
+            if let directoryURL, let secondsFromStart = recordingPosition.secondsFromStart {
                 CaptureRecordingPlayerView(
                     fileURL: captureRecordingFileURL(captureRecordingID: recordingPosition.captureRecordingID, directoryURL: directoryURL),
-                    secondsFromStart: recordingPosition.secondsFromStart
+                    secondsFromStart: secondsFromStart
                 )
             }
         }
@@ -467,7 +468,7 @@ private func loadReadingMomentScreenImage(screenImage: ScreenImage?, readingMome
 nonisolated extension RecordingPosition: Identifiable {
     /// 動画の再生の表示 (sheet) を出し分けるための識別子。動画と位置の組で決まる
     var id: String {
-        "\(captureRecordingID.uuidString)-\(secondsFromStart)"
+        "\(captureRecordingID.uuidString)-\(String(describing: secondsFromStart))"
     }
 }
 
