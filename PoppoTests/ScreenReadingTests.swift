@@ -2516,6 +2516,37 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     }
 }
 
+/// 履歴を残す場所がある取り込みの診断の記録は、その取り込みの動画の記録 (CaptureRecording) の id を持つこと。
+/// 止めて次の取り込みを始めると次の取り込みの id に、取り込み中に履歴を全部消すと書き直し始めた動画の id に変わること
+/// (書き出しで、選んだ取り込みの記録かを見分けるため)
+@Test(.timeLimit(.minutes(1))) func screenCaptureDiagnosticsRecordsCaptureRecordingID() async throws {
+    let source = FakeScreenCaptureSource()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let diagnosticsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source, reader: FakeScreenReader(), clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: diagnosticsFileURL,
+        readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    let firstCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.captureRecordingID == firstCaptureRecording.id)
+
+    controller.stop()
+    await controller.captureVideoFinishTask?.value
+    clock.now = Date(timeIntervalSinceReferenceDate: 1100)
+    controller.start()
+    source.onEvent?(.started)
+    let secondCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first { $0.id != firstCaptureRecording.id })
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.captureRecordingID == secondCaptureRecording.id)
+
+    try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+    let restartedCaptureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
+    #expect(restartedCaptureRecording.id != secondCaptureRecording.id)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.captureRecordingID == restartedCaptureRecording.id)
+}
+
 /// 取り込み中に利用者が履歴を全部消すと、消す前に読んで持っておいた画面 (前の時点の発言が少しだけ消えた画面) も、
 /// 書いていた動画も、取り込みを止めた時に残し直さないこと。消した後に読んだ画面は、消した後に書き始めた動画の位置を持つ時点として残ること
 @Test(.timeLimit(.minutes(1))) func deletingAllReadingHistoryWhileCapturingDropsHeldReadingAndVideo() async throws {
@@ -3326,9 +3357,9 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     )
 }
 
-/// 本体アプリの画面が見えている間に届いた映像は、画像にせず、読まず、動画にも書かないこと。背面へ移った後に届いた映像は読むこと。
-/// 見えている間も、キーボードに渡した読み取り結果は消さないこと
-@Test func screenReadingSkipsFramesWhileAppIsVisible() async throws {
+/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像は、画像にせず、読まず、動画にも書かないこと。
+/// 背面へ移った後に届いた映像は読むこと。見えている間も、キーボードに渡した読み取り結果は消さないこと
+@Test(arguments: [ScenePhase.active, .inactive]) func screenReadingSkipsFramesWhileAppIsVisible(visibleScenePhase: ScenePhase) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
@@ -3342,7 +3373,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
     #expect(reader.recognitionCallCount == 1)
 
-    controller.handle(scenePhase: .active)
+    controller.handle(scenePhase: visibleScenePhase)
     reader.lines = otherChatLines
     var madeImageCount = 0
     let appImage = try makeScreenImage(gray: 0.5)

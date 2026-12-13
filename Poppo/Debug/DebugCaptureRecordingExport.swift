@@ -27,7 +27,7 @@ nonisolated let captureRecordingExportVideoFileName = "capture.mov"
 /// readingHistoryDirectoryURL の履歴にある取り込み (manifest.captureRecording) の記録を、exportDirectoryURL のディレクトリに書き出す
 /// (ディレクトリが既にあれば消してから作る)。入れるものは次のとおりで、置き場所が無いものと、ファイルが無いものは入れない:
 /// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (動画の中の位置がその取り込みを指す読み取った時点。読んだ時刻の古い順)、
-/// screen-images/ (その時点の画面の画像)、chats.json (チャットの記録の全体)、screen-capture-diagnostics.json (取り込みの診断の記録。直近の 1 回の取り込みの分だけを持つ)、
+/// screen-images/ (その時点の画面の画像)、chats.json (チャットの記録の全体)、screen-capture-diagnostics.json (取り込みの診断の記録。呼ぶ側が、その取り込みの記録の時だけ渡す)、
 /// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録)、latest-reading.json (キーボードに渡した読み取り結果。取り込みを止めると消える)。
 /// スクリーンショットから読んだ時点は入れない (owner が渡したいのは取り込みの記録のため)。
 /// JSON は本体アプリが保存する形のまま (時刻は 2001-01-01 からの秒)。書けない時はエラーを投げる
@@ -110,6 +110,16 @@ nonisolated func deviceModelIdentifier() -> String {
     return withUnsafeBytes(of: systemInfo.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
 }
 
+/// diagnosticsFileURL に保存してある取り込みの診断の記録が、captureRecordingID の取り込みの記録なら diagnosticsFileURL を返し、
+/// 別の取り込みの記録・どの取り込みの記録か分からない記録 (captureRecordingID が nil)・読めない時・diagnosticsFileURL が nil の時は nil を返す。
+/// 診断の記録は直近の 1 回の取り込みの分だけを保存するため、前の取り込みを書き出す時に別の回の記録を入れないために使う
+func screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: UUID, diagnosticsFileURL: URL?) -> URL? {
+    guard let diagnosticsFileURL, loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.captureRecordingID == captureRecordingID else {
+        return nil
+    }
+    return diagnosticsFileURL
+}
+
 /// exportsDirectoryURL の中を消してから、その下の exportName のフォルダに書き出しの中身を作り (writeCaptureRecordingExport)、
 /// exportName.zip にして、zip の場所を返す。書けない時はエラーを投げる。
 /// 動画 (長い取り込みで約 200 MiB) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
@@ -141,6 +151,7 @@ nonisolated func deviceModelIdentifier() -> String {
 
 /// 取り込み (captureRecording) の記録を、一時フォルダの capture-exports の下に 1 つの zip として書き出し、その場所を返す。
 /// 書き出す前に capture-exports の中を消す (前に書き出したファイルを、共有の画面を閉じた後に残さないため)。
+/// 取り込みの診断の記録は、その取り込みの記録の時だけ入れる (screenCaptureDiagnosticsFileURLOfCaptureRecording)。
 /// 書いている途中の動画は閉じ終えるまで待つ (screenCaptureController.captureVideoFinishTask)。書けない時はエラーを投げる
 @MainActor
 func exportCaptureRecording(
@@ -161,7 +172,9 @@ func exportCaptureRecording(
             note: note.trimmingCharacters(in: .whitespacesAndNewlines)
         ),
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
-        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
+        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURLOfCaptureRecording(
+            captureRecordingID: captureRecording.id, diagnosticsFileURL: screenCaptureDiagnosticsFileURL()
+        ),
         keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL(),
         latestReadingFileURL: latestReadingFileURL(),
         exportsDirectoryURL: FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory),

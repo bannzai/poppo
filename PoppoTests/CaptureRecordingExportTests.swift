@@ -168,6 +168,57 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     #expect(zipData.range(of: Data("export/screen-images/a.jpg".utf8)) != nil)
 }
 
+/// 取り込みの診断の記録の場所は、その記録が選んだ取り込みの記録の時だけ返し、別の取り込みの記録・どの取り込みか分からない記録
+/// (この項目を足す前の版の記録)・読めない記録・場所が無い時は nil を返すこと
+@Test func screenCaptureDiagnosticsFileURLOfCaptureRecordingMatchesCaptureRecordingID() throws {
+    let captureRecordingID = UUID()
+    let diagnosticsFileURL = { (captureRecordingID: UUID?) in
+        let fileURL = temporaryFileURL()
+        try save(
+            screenCaptureDiagnostics: ScreenCaptureDiagnostics(
+                startedAt: testReadAt, stoppedAt: nil, stopReason: nil, lastFrameReceivedAt: nil, receivedFrameCount: 3, captureRecordingID: captureRecordingID
+            ),
+            fileURL: fileURL
+        )
+        return fileURL
+    }
+    let selectedDiagnosticsFileURL = try diagnosticsFileURL(captureRecordingID)
+    #expect(
+        screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: selectedDiagnosticsFileURL)
+            == selectedDiagnosticsFileURL
+    )
+    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: try diagnosticsFileURL(UUID())) == nil)
+    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: try diagnosticsFileURL(nil)) == nil)
+    let unreadableFileURL = temporaryFileURL()
+    try Data("not diagnostics".utf8).write(to: unreadableFileURL)
+    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: unreadableFileURL) == nil)
+    #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: nil) == nil)
+}
+
+/// 書き出しを zip にすると、書き出しの場所 (exportsDirectoryURL) の下に exportName.zip ができ、その場所を返すこと。
+/// 前に書き出したもの (同じ場所の別の名前の zip) は消えること
+@Test func writeCaptureRecordingExportZipReplacesPreviousExports() async throws {
+    let exportsDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "CaptureExportsTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: exportsDirectoryURL, withIntermediateDirectories: true)
+    try Data("stale".utf8).write(to: exportsDirectoryURL.appending(path: "poppo-capture-previous.zip"))
+
+    let zipFileURL = try await writeCaptureRecordingExportZip(
+        manifest: sampleExportManifest(captureRecording: CaptureRecording(id: UUID(), startedAt: testReadAt), exportedAt: testReadAt),
+        readingHistoryDirectoryURL: try makeReadingHistoryDirectoryURL(),
+        screenCaptureDiagnosticsFileURL: nil,
+        keyboardVisibilityDiagnosticsFileURL: nil,
+        latestReadingFileURL: nil,
+        exportsDirectoryURL: exportsDirectoryURL,
+        exportName: "poppo-capture-current"
+    )
+
+    #expect(zipFileURL == exportsDirectoryURL.appending(path: "poppo-capture-current.zip"))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: exportsDirectoryURL.path).sorted() == ["poppo-capture-current", "poppo-capture-current.zip"])
+    let zipData = try Data(contentsOf: zipFileURL)
+    #expect(zipData.prefix(4) == Data([0x50, 0x4B, 0x03, 0x04]))
+    #expect(zipData.range(of: Data("poppo-capture-current/manifest.json".utf8)) != nil)
+}
+
 /// Mac で受け取った書き出しを確かめるために、開発用のチャットの画面の録画を、履歴を残す場所を渡して取り込みの controller に流し、
 /// 残った取り込みを書き出して zip にし、POPPO_CAPTURE_EXPORT_OUTPUT_DIR のディレクトリに置く。
 /// 環境変数 POPPO_CAPTURE_EXPORT_OUTPUT_DIR がある時だけ流す (simulator のテストから Mac のディレクトリへ書くため。xcodebuild には TEST_RUNNER_ を付けて渡す)。

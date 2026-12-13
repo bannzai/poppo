@@ -243,7 +243,8 @@ final class ScreenCaptureController {
     /// 利用者の「全部消す」。directoryURL の記録とファイルをすべて消し (全体の関数の deleteAllReadingHistory(directoryURL:))、
     /// 今の取り込みで覚えている時点と持っておいた画面と、読まずに見送っている映像を捨て、書いている動画をやめてファイルを消す
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
-    /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始める。
+    /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さない。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
+    /// 診断の記録の取り込みの動画の記録の id をその動画のものにする。
     /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
     func discardCaptureStateAndDeleteAllReadingHistory(directoryURL: URL) throws {
@@ -257,6 +258,8 @@ final class ScreenCaptureController {
         defer {
             if status == .capturing {
                 startCaptureRecording()
+                diagnostics?.captureRecordingID = captureRecording?.id
+                saveDiagnostics()
             }
             if let previousFinishTask = captureVideoFinishTask {
                 captureVideoFinishTask = Task {
@@ -289,7 +292,8 @@ final class ScreenCaptureController {
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
                 receivedFrameCount: 0,
-                scenePhaseChanges: [ScenePhaseChange(changedAt: now(), scenePhase: scenePhaseName(scenePhase: scenePhase))]
+                scenePhaseChanges: [ScenePhaseChange(changedAt: now(), scenePhase: scenePhaseName(scenePhase: scenePhase))],
+                captureRecordingID: captureRecording?.id
             )
             saveDiagnostics()
         case .frameReceived(let receivedAt):

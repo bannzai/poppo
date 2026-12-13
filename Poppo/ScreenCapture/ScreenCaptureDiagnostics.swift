@@ -120,6 +120,9 @@ struct ScreenCaptureDiagnostics: Codable, Equatable {
     var scenePhaseChanges: [ScenePhaseChange] = []
     /// 本体アプリの画面が見えている間に届いたため、読まず動画にも書かなかった映像の数
     var appVisibleSkippedFrameCount = 0
+    /// この記録の取り込みの動画の記録 (CaptureRecording) の id。動画の記録を残せなかった取り込み・始まる前にエラーになった記録・
+    /// この項目を足す前の版の記録は nil。取り込みの記録の書き出しで、選んだ取り込みの診断の記録かを見分けるために使う
+    var captureRecordingID: UUID?
 }
 
 /// 本体アプリの画面の状態 (scenePhase) が変わった 1 回の記録
@@ -147,7 +150,8 @@ func scenePhaseName(scenePhase: ScenePhase) -> String {
 
 extension ScreenCaptureDiagnostics {
     /// 保存してある記録 (decoder) から作る。読み取りの記録 (reading) が無い記録は、読み取りの記録を空として読み、
-    /// 本体アプリの画面の状態の記録 (scenePhaseChanges・appVisibleSkippedFrameCount) が無い記録は、空と 0 として読む。
+    /// 本体アプリの画面の状態の記録 (scenePhaseChanges・appVisibleSkippedFrameCount) が無い記録は、空と 0 として読み、
+    /// 取り込みの動画の記録の id (captureRecordingID) が無い記録は nil として読む。
     /// 自動で作られる読み出しは初期値のある項目もキーを必須にし、読み取りの記録を足す前の版が保存した記録を読めなくなるため、手で書いている
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -161,7 +165,8 @@ extension ScreenCaptureDiagnostics {
             reading: try container.decodeIfPresent(ScreenReadingDiagnostics.self, forKey: .reading) ?? ScreenReadingDiagnostics(),
             // 空と 0: 見えているかの記録を足す前の版の記録は、見えている間も映像を読んでいた版の記録で、見送った映像は無い
             scenePhaseChanges: try container.decodeIfPresent([ScenePhaseChange].self, forKey: .scenePhaseChanges) ?? [],
-            appVisibleSkippedFrameCount: try container.decodeIfPresent(Int.self, forKey: .appVisibleSkippedFrameCount) ?? 0
+            appVisibleSkippedFrameCount: try container.decodeIfPresent(Int.self, forKey: .appVisibleSkippedFrameCount) ?? 0,
+            captureRecordingID: try container.decodeIfPresent(UUID.self, forKey: .captureRecordingID)
         )
     }
 }
