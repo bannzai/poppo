@@ -55,13 +55,12 @@ private func makeKeyboardMarkerScreenReadingController(
     recorder: KeyboardMarkerScreenReadingRecorder,
     clock: TestClock,
     latestReadingFileURL: URL,
-    diagnosticsFileURL: URL,
-    // 何もしない: ほとんどのテストは、待ちに入る前に終わるか、待ちを時刻と関係なく終わらせる
-    wait: @escaping @MainActor @Sendable (TimeInterval) async -> Void = { _ in }
+    diagnosticsFileURL: URL
 ) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -81,16 +80,16 @@ private func makeKeyboardMarkerScreenReadingController(
         readChatFromImage: { image, _, _, _ in
             recorder.imageInputHeights.append(image.height)
             return ([TranslatedMessage(originalText: "Are you free today?", translatedText: "今日空いてる？")], [], nil)
-        },
-        wait: wait
+        }
     )
 }
 
-/// 始まった読み取りと、見送った映像の扱いが、どちらも終わるまで待つ
-private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureController) async {
-    while controller.readingTask != nil || controller.skippedFrameTask != nil {
-        await controller.readingTask?.value
-        await controller.skippedFrameTask?.value
+/// キーボードの「翻訳」を頼んだことにして (頼みの番号は clock の時刻のミリ秒)、始まった読み取りが終わるまで待つ。
+/// 取り込みは頼まれた時にだけ、最後に届いた映像を読むため、映像を渡した後に呼ぶ
+private func requestTranslationAndWaitUntilRead(controller: ScreenCaptureController, clock: TestClock) async {
+    controller.handleTranslationRequest(requestNumber: UInt64(clock.now.timeIntervalSinceReferenceDate * 1000))
+    while let readingTask = controller.readingTask {
+        await readingTask.value
     }
 }
 
@@ -119,7 +118,7 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
 
     let markerImage = try keyboardMarkerScreenImage(gray: 0.3, topEdge: 0.6)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { markerImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
 
     #expect(recorder.translatedTextBatches == [["Are you free today?"]])
     #expect(controller.diagnostics?.reading.keyboardAreaExcludedCount == 1)
@@ -127,7 +126,7 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     clock.now = Date(timeIntervalSinceReferenceDate: 1004)
     let plainImage = try keyboardMarkerScreenImage(gray: 0.7, topEdge: nil)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1004)) { plainImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
 
     // 印が無い画面では、入力欄の行とキーボードの中の行も翻訳に渡る (前に訳した発言は渡し直さないため、渡った原文をすべてつないで見る)
     #expect(recorder.translatedTextBatches.count == 2)
@@ -156,13 +155,11 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
 
     let markerImage = try keyboardMarkerScreenImage(gray: 0.3, topEdge: 0.6)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { markerImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
-    // 読んだ行が前と同じ画面は読み直さないため、別の発言の画面にする
-    recorder.lines = [RecognizedTextLine(text: "See you tomorrow", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.5, height: 0.02))]
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
     clock.now = Date(timeIntervalSinceReferenceDate: 1004)
     let plainImage = try keyboardMarkerScreenImage(gray: 0.7, topEdge: nil)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1004)) { plainImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
 
     #expect(recorder.imageInputHeights.count == 2, "\(recorder.imageInputHeights)")
     // 高さ 800 の画像の、印 (0.6) から入力欄の 1 行ぶん (0.08) 上の位置は 416 画素。印の高さ (8 画素) ぶんの幅を見る
@@ -191,7 +188,7 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     source.onEvent?(.started)
     let firstImage = try keyboardMarkerScreenImage(gray: 0.3, topEdge: nil)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { firstImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
     #expect(recorder.translatedTextBatches.count == 1)
 
     // 保存してある訳文 2 つと、新しい発言 1 つが、キーボードより上に映った画面
@@ -203,47 +200,14 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     clock.now = Date(timeIntervalSinceReferenceDate: 1004)
     let plainImage = try keyboardMarkerScreenImage(gray: 0.5, topEdge: nil)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1004)) { plainImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
     #expect(recorder.translatedTextBatches.count == 1)
 
     clock.now = Date(timeIntervalSinceReferenceDate: 1007)
     let markerImage = try keyboardMarkerScreenImage(gray: 0.7, topEdge: 0.6)
     source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1007)) { markerImage }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
+    await requestTranslationAndWaitUntilRead(controller: controller, clock: clock)
     #expect(recorder.translatedTextBatches.count == 2)
-}
-
-/// キーボードが出ている合図で止めている間、印が映っているかを見るために画像にするのは 2 秒に 1 回だけで、
-/// 時計が戻った時 (前に見た時刻より前の映像が届いた時) は、待たずに見直すこと
-@Test func screenReadingChecksKeyboardMarkerOncePerIntervalAndAgainWhenClockGoesBack() async throws {
-    let source = FakeScreenCaptureSource()
-    let recorder = KeyboardMarkerScreenReadingRecorder()
-    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    let controller = makeKeyboardMarkerScreenReadingController(
-        source: source,
-        recorder: recorder,
-        clock: clock,
-        latestReadingFileURL: temporaryFileURL(),
-        diagnosticsFileURL: temporaryFileURL()
-    )
-    controller.start()
-    source.onEvent?(.started)
-    controller.handle(keyboardVisibilityEvent: .shown)
-    var makeImageTimes: [TimeInterval] = []
-    let plainImage = try keyboardMarkerScreenImage(gray: 0.3, topEdge: nil)
-    for receivedAt in [1001, 1002, 1003.5, 995] {
-        clock.now = Date(timeIntervalSinceReferenceDate: receivedAt)
-        controller.handle(keyboardVisibilityEvent: .shown)
-        source.onFrameImage?(Date(timeIntervalSinceReferenceDate: receivedAt)) {
-            makeImageTimes.append(receivedAt)
-            return plainImage
-        }
-    }
-    controller.stop()
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
-
-    #expect(makeImageTimes == [1001, 1003.5, 995])
-    #expect(recorder.translatedTextBatches.isEmpty)
 }
 
 /// 「キーボードを除いて読んだ回数」の項目が無い診断の記録 (この項目を足す前のビルドが保存した記録) も読めて、回数は 0 になること。
@@ -260,49 +224,6 @@ private func waitUntilKeyboardMarkerReadingIsIdle(controller: ScreenCaptureContr
     let decoded = try JSONDecoder().decode(ScreenReadingDiagnostics.self, from: try JSONSerialization.data(withJSONObject: savedObject))
     #expect(decoded.keyboardAreaExcludedCount == 0)
     #expect(decoded.noMessagesCount == 3)
-}
-
-/// キーボードが出ている合図で止めている間に、印が映った映像が、画像にする間隔の中に届いて見送られた時は、
-/// 合図の時間切れ (最後の合図から 6 秒) を待たずに、画像にする間隔 (2 秒) の後に、キーボードを除いて読むこと
-@Test func screenReadingReadsSkippedMarkerFrameWithoutWaitingForKeyboardPauseToEnd() async throws {
-    let source = FakeScreenCaptureSource()
-    let recorder = KeyboardMarkerScreenReadingRecorder()
-    recorder.lines = [
-        RecognizedTextLine(text: "Are you free today?", boundingBox: CGRect(x: 0.08, y: 0.3, width: 0.5, height: 0.02)),
-        RecognizedTextLine(text: "Sounds good, thanks!", boundingBox: CGRect(x: 0.08, y: 0.7, width: 0.5, height: 0.02)),
-    ]
-    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    var imageMadeAt: [Date] = []
-    let controller = makeKeyboardMarkerScreenReadingController(
-        source: source,
-        recorder: recorder,
-        clock: clock,
-        latestReadingFileURL: temporaryFileURL(),
-        diagnosticsFileURL: temporaryFileURL(),
-        // 待った秒数だけ時計を進める
-        wait: { seconds in
-            clock.now = clock.now.addingTimeInterval(seconds)
-        }
-    )
-    controller.start()
-    source.onEvent?(.started)
-    controller.handle(keyboardVisibilityEvent: .shown)
-
-    // 1 枚目 (印なし) で印を確かめさせ、その 0.5 秒後 (確かめる間隔の中) に印のある映像を届ける
-    let plainImage = try keyboardMarkerScreenImage(gray: 0.3, topEdge: nil)
-    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
-    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { plainImage }
-    let markerImage = try keyboardMarkerScreenImage(gray: 0.7, topEdge: 0.6)
-    clock.now = Date(timeIntervalSinceReferenceDate: 1001.5)
-    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001.5)) {
-        imageMadeAt.append(clock.now)
-        return markerImage
-    }
-    await waitUntilKeyboardMarkerReadingIsIdle(controller: controller)
-
-    #expect(recorder.translatedTextBatches == [["Are you free today?"]])
-    // 画像にした時刻は、合図の時間切れ (1000 + 6 秒) より前
-    #expect(try #require(imageMadeAt.last) < Date(timeIntervalSinceReferenceDate: 1006))
 }
 
 /// 画像をモデルに渡す時に切り出す範囲の下の端は、入力欄が 1 行の時は、印から入力欄の 1 行ぶん上。

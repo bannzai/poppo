@@ -64,8 +64,6 @@ struct ScreenReadingDiagnostics: Codable, Equatable {
     var saving = ScreenReadingStageDiagnostics()
     /// 画面の文字は読めたが、発言が 1 つも無かった回数 (ホーム画面など)。失敗には数えない
     var noMessagesCount = 0
-    /// 発言が前に読んだ時と同じだったため、翻訳と返信案の生成をしなかった回数。失敗には数えない
-    var unchangedMessagesCount = 0
     /// 発言が利用者の言語で書かれている等で、訳す必要が無いか訳せなかった回数。失敗には数えない
     var untranslatableCount = 0
     /// 画面に Poppo のキーボードが出している読み取り結果が映っていたため、読み直さなかった回数。失敗には数えない
@@ -88,7 +86,6 @@ extension ScreenReadingDiagnostics {
             chatReadingMethod: try container.decodeIfPresent(ChatReadingMethod.self, forKey: .chatReadingMethod),
             saving: try container.decode(ScreenReadingStageDiagnostics.self, forKey: .saving),
             noMessagesCount: try container.decode(Int.self, forKey: .noMessagesCount),
-            unchangedMessagesCount: try container.decode(Int.self, forKey: .unchangedMessagesCount),
             untranslatableCount: try container.decode(Int.self, forKey: .untranslatableCount),
             shownLatestReadingCount: try container.decode(Int.self, forKey: .shownLatestReadingCount),
             // 0: この項目が無い記録は、印を探さないビルドの記録で、キーボードを除いて読んだ回は無い

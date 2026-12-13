@@ -4,7 +4,8 @@ import Testing
 @testable import Poppo
 
 // キーボードを出したままチャットを使う場面の、取り込みの通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift) を流し、
-// キーボードに出した文・入力欄の文が翻訳に回らないことと、同じ発言が二重に読まれないことを確かめる。
+// キーボードに出した文・入力欄の文が翻訳に回らないことと、同じ発言が二重に読まれないことと、
+// キーボードの「翻訳」を押していない段では読み取り結果が入れ替わらないことを確かめる。
 // 画面のキーボードは、その時点の読み取り結果から描くため、1 度読み違えた結果が次の画面に出て、読み違いが続く・広がる場面も再現する
 
 /// 再現する場面の種類
@@ -13,7 +14,7 @@ nonisolated enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
     case idleKeyboard
     /// キーボードを出し、返信案を入力欄に入れて送り、相手の返事が届く
     case replyFlow
-    /// キーボードを出し、引っ込め、もう一度出す (「再翻訳」の使い方)
+    /// キーボードを出し、引っ込め、もう一度出す
     case retranslate
     /// キーボードを出したまま、チャットを上へ動かして戻す
     case scrollWithKeyboard
@@ -27,7 +28,7 @@ nonisolated enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
     case longDraftWithPoppo
 }
 
-/// 再現する場面と、画面の形・合図の届き方の組。テストの 1 つの場合
+/// 再現する場面と、画面の形・「翻訳」を押す段の組。テストの 1 つの場合
 nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible {
     /// 場面の種類
     let kind: ClosedLoopSessionKind
@@ -35,12 +36,12 @@ nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible 
     let layout: ClosedLoopChatLayout
     /// 端末が暗い外観か
     let isDarkMode: Bool
-    /// 合図の届き方
-    let signalMode: ClosedLoopSignalMode
+    /// キーボードの「翻訳」を押す段
+    let translationRequestMode: ClosedLoopTranslationRequestMode
 
-    /// テストの結果に出す、この組の名前 (場面・画面の形・外観・合図の届き方)
+    /// テストの結果に出す、この組の名前 (場面・画面の形・外観・「翻訳」を押す段)
     var testDescription: String {
-        "\(kind.rawValue)-\(layout)-\(isDarkMode ? "dark" : "light")-\(signalMode)"
+        "\(kind.rawValue)-\(layout)-\(isDarkMode ? "dark" : "light")-\(translationRequestMode)"
     }
 }
 
@@ -105,7 +106,7 @@ private let closedLoopLanguageServices = ClosedLoopFakeLanguageServices(
     replyTexts: closedLoopReplies.map(\.text)
 )
 
-/// 映像を渡す間隔 (秒)。取り込みが画面を読む間隔 (2 秒に 1 枚) と同じにする
+/// 映像を渡す間隔 (秒)。取り込みが動画に書く間隔 (2 秒に 1 枚。自動で読んでいた時の読む間隔) と同じにする
 private let closedLoopFrameInterval = 2.0
 
 /// fromSeconds から untilSeconds まで (untilSeconds を含む)、closedLoopFrameInterval 秒ごとに screen の画面の段を並べて返す
@@ -135,7 +136,7 @@ private func closedLoopDesignTeamScreen(
 private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChatLayout, isDarkMode: Bool) -> [ClosedLoopStep] {
     let messages = closedLoopDesignTeamMessages
     // 始めの 3 枚 (0〜4 秒) はキーボード無し。6 秒の 1 枚は、キーボードが出てくる動きの途中 (下の端から 4 割だけ見えている) の映像。
-    // 取り込みは 2 秒に 1 枚の映像を読むため、キーボードを出すたびに、動きの途中の映像に当たることがある
+    // 「翻訳」を押す直前の映像が、キーボードが出てくる動きの途中の映像に当たることがあるため
     var slidingKeyboardScreen = closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo)
     slidingKeyboardScreen.keyboardVisibleFraction = 0.4
     let start =
@@ -349,7 +350,7 @@ private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async t
         steps,
         try await runClosedLoopSession(
             steps: steps,
-            signalMode: sessionCase.signalMode,
+            translationRequestMode: sessionCase.translationRequestMode,
             languageServices: closedLoopLanguageServices,
             latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "closed-loop-\(UUID().uuidString).json"),
             startedAt: Date(),
@@ -363,29 +364,35 @@ private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async t
 /// 画面の形と外観の組。全員の発言が左に並ぶ形は明るい外観と暗い外観、吹き出しの形は暗い外観 (owner の端末の外観) で流す
 private nonisolated let closedLoopAppearances: [(layout: ClosedLoopChatLayout, isDarkMode: Bool)] = [(.thread, false), (.thread, true), (.bubble, true)]
 
-/// 合図の届き方: 届かない / 0.3 秒遅れ (キーボードが出る動きが終わってから届く) / 3 秒遅れ (キーボードが映った映像を 1 枚読んだ後に届く)
-private nonisolated let closedLoopSignalModes: [ClosedLoopSignalMode] = [.notDelivered, .delivered(delaySeconds: 0.3), .delivered(delaySeconds: 3)]
+/// 「翻訳」を押す段: すべての段 (読み取りを最も多くの画面で確かめる) / Poppo のキーボードが出きった段だけ (利用者が実際に押せる時)
+private nonisolated let closedLoopTranslationRequestModes: [ClosedLoopTranslationRequestMode] = [.everyStep, .whilePoppoKeyboardShown]
 
-/// kinds の場面ごとの、確かめる画面の形・外観・合図の届き方の組を返す。
-/// 環境変数 POPPO_CLOSED_LOOP_ALL_CASES がある時 (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_ALL_CASES=1 で渡す) は、すべての組 (場面ごとに 9 つ) を返す。
+/// kinds の場面ごとの、確かめる画面の形・外観・「翻訳」を押す段の組を返す。
+/// 環境変数 POPPO_CLOSED_LOOP_ALL_CASES がある時 (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_ALL_CASES=1 で渡す) は、すべての組 (場面ごとに 6 つ) を返す。
 /// 無い時は、3 つの場面 (キーボードを出して置く・返信案を入れて送る・システムの英語のキーボードで自分で打つ) の 1 つの組
-/// (全員の発言が左に並ぶ明るい画面で、合図が届かない) だけを返す:
+/// (全員の発言が左に並ぶ明るい画面で、すべての段で押す。返信案を入れて送る場面だけ、Poppo のキーボードが出きった段で押す) だけを返す:
 /// 画面を描いて文字を読むため、GitHub Actions の runner (仮想マシン) では 1 つの組に 40〜80 秒かかる (2026-12-10 の実測で、場面ごとに 2 つの組・18 の組に
 /// 834 秒かかり、`make test` が job の制限時間の 45 分を超えた。https://github.com/bannzai/poppo/actions/runs/48586393027 )。
 /// マージの前に毎回流す `make test` では、直した不具合が戻っていないことだけを 3 つの組で見る。
-/// 読み取り・キーボードの表示・合図の扱いを変えた時は、仮想マシンでない Mac の simulator ですべての組を流す (81 の組に 1550 秒)
+/// 読み取り・キーボードの表示・翻訳の頼みの扱いを変えた時は、仮想マシンでない Mac の simulator ですべての組を流す
+/// (合図の届き方で組を分けていた時の 81 の組に 1550 秒。今の 48 の組では測っていない)
 private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) -> [ClosedLoopSessionCase] {
     ProcessInfo.processInfo.environment["POPPO_CLOSED_LOOP_ALL_CASES"] != nil
         ? kinds.flatMap { kind in
             closedLoopAppearances.flatMap { appearance in
-                closedLoopSignalModes.map { ClosedLoopSessionCase(kind: kind, layout: appearance.layout, isDarkMode: appearance.isDarkMode, signalMode: $0) }
+                closedLoopTranslationRequestModes.map {
+                    ClosedLoopSessionCase(kind: kind, layout: appearance.layout, isDarkMode: appearance.isDarkMode, translationRequestMode: $0)
+                }
             }
         }
         : kinds.filter { [.idleKeyboard, .replyFlow, .typeWithSystemQwerty].contains($0) }
-            .map { ClosedLoopSessionCase(kind: $0, layout: .thread, isDarkMode: false, signalMode: .notDelivered) }
+            .map {
+                ClosedLoopSessionCase(kind: $0, layout: .thread, isDarkMode: false, translationRequestMode: $0 == .replyFlow ? .whilePoppoKeyboardShown : .everyStep)
+            }
 }
 
-/// どの場面・画面の形・合図の届き方でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと。
+/// どの場面・画面の形・「翻訳」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと。
+/// 「翻訳」を押していない段では、読み取り結果が前の段のまま入れ替わらないこと。
 /// 10 分で打ち切る: 1 つの場面は 30 枚前後の画面を描いて文字を読む (1 枚あたり数秒まで) ため
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: ClosedLoopSessionKind.allCases))
 func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: ClosedLoopSessionCase) async throws {
@@ -400,39 +407,56 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
         print("CLOSED_LOOP_VIOLATION case=\(sessionCase.testDescription) \(violation)")
     }
     #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
-    // 始めの 3 枚 (キーボード無し) で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
-    #expect((result.latestReadings.dropFirst(2).first??.messages.count ?? 0) > 0)
-    // 最後の画面の最後の発言が、最後の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
-    // キーボードを引っ込めなくても読めている (合図で止めている間も、印が映った画面は読む)。
+    for (index, step) in steps.enumerated() where !closedLoopRequestsTranslation(step: step, mode: sessionCase.translationRequestMode) {
+        #expect(
+            result.latestReadings[index] == (index == 0 ? nil : result.latestReadings[index - 1]),
+            "\(step.seconds) 秒: 「翻訳」を押していないのに読み取り結果が入れ替わった"
+        )
+    }
+    guard let lastRequestedIndex = steps.lastIndex(where: { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) }) else {
+        return
+    }
+    // 最初に押した段で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
+    #expect((result.latestReadings[try #require(steps.firstIndex { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) })]?.messages.count ?? 0) > 0)
+    // 最後に押した段の画面の最後の発言が、その段の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
+    // キーボードを引っ込めなくても読めている (印が映った画面は、キーボードの部分を除いて読む)。
     // 始めの 12 文字で比べる: 吹き出しの画面は、長い発言を途中で切って出すため。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
-    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps.last?.screen.messages.last?.text)).prefix(12))
-    let lastReadingOriginalTexts = normalizedForComparison(text: (result.latestReadings.last??.messages.map(\.originalText) ?? []).joined(separator: "\n"))
+    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[lastRequestedIndex].screen.messages.last?.text)).prefix(12))
+    let lastReadingOriginalTexts = normalizedForComparison(
+        text: (result.latestReadings[lastRequestedIndex]?.messages.map(\.originalText) ?? []).joined(separator: "\n")
+    )
     #expect(
         minimumEditDistanceToSubstring(pattern: lastMessageTextHead, text: lastReadingOriginalTexts) <= 1,
         "最後の発言「\(lastMessageTextHead)」が最後の読み取り結果に無い: \(lastReadingOriginalTexts.suffix(200))"
     )
-    // Poppo のキーボードが出きった画面がある場面では、印が見つかってキーボードを除いて読んだ回数が、診断の記録に数えられていること
-    if steps.contains(where: { $0.screen.keyboard == .poppo && $0.screen.keyboardVisibleFraction >= 1 }) {
+    // Poppo のキーボードが出きった画面を読んだ場面では、印が見つかってキーボードを除いて読んだ回数が、診断の記録に数えられていること
+    if steps.contains(where: {
+        $0.screen.keyboard == .poppo && $0.screen.keyboardVisibleFraction >= 1 && closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode)
+    }) {
         #expect((result.diagnostics?.reading.keyboardAreaExcludedCount ?? 0) > 0)
     } else {
         #expect(result.diagnostics?.reading.keyboardAreaExcludedCount == 0)
     }
 }
 
-/// チャットが変わらないままキーボードを出している間は、翻訳をやり直さず、読み取り結果が変わらないこと (読み直しの繰り返しが無い)。
+/// チャットが変わらないままキーボードを出している間は、「翻訳」を押し直しても、読み取り結果が変わらないこと
+/// (キーボードに出した訳文を読み直して、押すたびに中身が入れ替わる繰り返しが無い)。
 /// キーボードが出きった後 (8 秒) の読み取りは、キーボードに隠れていない発言だけになるため、出す前と同じとは限らない。
-/// その次の映像 (10 秒) からは、翻訳に何も渡らず、読み取り結果が 10 秒の時のまま変わらないことを確かめる
+/// その次の映像 (10 秒) からは、翻訳に渡る原文と読み取り結果が 10 秒の時のまま変わらないことを確かめる
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: [.idleKeyboard]))
 func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
     let (steps, result) = try await closedLoopSessionResult(sessionCase: sessionCase)
     // どの場面も 10 秒の段を持つ (closedLoopSteps(kind:layout:isDarkMode:))。無い時は範囲の外を読んで落ちる
     let settledReading = try #require(result.latestReadings[steps.firstIndex { $0.seconds >= 10 } ?? steps.count])
-    let batchesAfterSettled = result.translatedMessageTexts.filter { $0.seconds > 10 }
+    let changedBatchesAfterSettled = result.translatedMessageTexts.filter { $0.seconds > 10 && $0.texts != settledReading.messages.map(\.originalText) }
     print(
-        "CLOSED_LOOP_IDLE case=\(sessionCase.testDescription) batchesAfterSettled=\(batchesAfterSettled.count)"
+        "CLOSED_LOOP_IDLE case=\(sessionCase.testDescription) changedBatchesAfterSettled=\(changedBatchesAfterSettled.count)"
             + " messagesSettled=\(settledReading.messages.count) messagesLast=\(result.latestReadings.last??.messages.count ?? -1)"
     )
-    #expect(batchesAfterSettled.isEmpty, "キーボードが出きった後に \(batchesAfterSettled.count) 回翻訳した: \(batchesAfterSettled.prefix(3).map(\.texts))")
+    #expect(
+        changedBatchesAfterSettled.isEmpty,
+        "キーボードが出きった後に、違う原文を \(changedBatchesAfterSettled.count) 回翻訳した: \(changedBatchesAfterSettled.prefix(3).map(\.texts))"
+    )
     #expect(!settledReading.messages.isEmpty)
     for (step, latestReading) in zip(steps, result.latestReadings) where step.seconds > 10 {
         #expect(latestReading?.messages == settledReading.messages, "\(step.seconds) 秒の読み取り結果が、キーボードが出きった後の読み取り結果と違う")

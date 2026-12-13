@@ -56,6 +56,7 @@ func makeScreenCaptureController(
     ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -69,8 +70,7 @@ func makeScreenCaptureController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { _ in }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 }
 
@@ -84,6 +84,7 @@ func makeScreenCaptureController(
             return FakeScreenCaptureSource()
         },
         latestReadingFileURL: nil,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: temporaryFileURL(),
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -97,8 +98,7 @@ func makeScreenCaptureController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { _ in }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     #expect(controller.status == .notStarted)
@@ -828,6 +828,7 @@ func makeScreenCaptureController(
     let controller = ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
         latestReadingFileURL: nil,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -841,8 +842,7 @@ func makeScreenCaptureController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { _ in }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     controller.start()

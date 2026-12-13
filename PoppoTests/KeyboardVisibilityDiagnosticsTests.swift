@@ -149,27 +149,6 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
     #expect(recorder.diagnostics.disappeared.receivedCount == 1)
 }
 
-/// 受け取った出入りの合図を、受け取った順に onKeyboardVisibilityEvent へ渡すこと (本体アプリは、これで取り込んだ画面の読み取りを止める・再開する)。
-/// 記録を保存しない (DEBUG 以外のビルドの) recorder でも渡すこと
-@Test func keyboardVisibilityRecorderPassesReceivedSignalsToHandler() async {
-    let notificationName = uniqueKeyboardVisibilityNotificationName()
-    let recorder = KeyboardVisibilityRecorder(fileURL: nil, notificationName: notificationName, coverageNotificationName: uniqueKeyboardCoverageNotificationName(), coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(), now: { Date() })
-    var handledEvents: [KeyboardVisibilityEvent] = []
-    recorder.onKeyboardVisibilityEvent = { handledEvents.append($0) }
-    recorder.startReceivingSignals()
-    defer {
-        recorder.stopReceivingSignals()
-    }
-
-    for keyboardVisibilityEvent in [KeyboardVisibilityEvent.appeared, .shown, .disappeared] {
-        #expect(postDarwinNotification(notificationName: notificationName(keyboardVisibilityEvent)))
-        // 1 つずつ届くのを待ってから次を送る。名前の違う合図は、届く順が送った順になるとは限らないため
-        await waitForKeyboardVisibilityDiagnostics(recorder: recorder) { _ in handledEvents.last == keyboardVisibilityEvent }
-    }
-
-    #expect(handledEvents == [.appeared, .shown, .disappeared])
-}
-
 /// 受け取りを 2 回始めても、1 つの合図を 2 回数えないこと
 @Test func keyboardVisibilityRecorderStartIsIdempotent() async {
     let notificationName = uniqueKeyboardVisibilityNotificationName()

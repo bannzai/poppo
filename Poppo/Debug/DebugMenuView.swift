@@ -658,6 +658,18 @@ struct DebugMenuView: View {
                     Text(verbatim: "読み取り結果を削除")
                 }
                 .accessibilityIdentifier("debug_delete_reading")
+                Button {
+                    saveDebugKeyboardCaptureStatus(isCapturing: true)
+                } label: {
+                    Text(verbatim: "キーボードに取り込み中と知らせる")
+                }
+                .accessibilityIdentifier("debug_save_keyboard_capturing_status")
+                Button {
+                    saveDebugKeyboardCaptureStatus(isCapturing: false)
+                } label: {
+                    Text(verbatim: "キーボードに取り込み中でないと知らせる")
+                }
+                .accessibilityIdentifier("debug_save_keyboard_not_capturing_status")
                 LabeledContent {
                     Text(verbatim: savedLatestReading.map { "あり (\($0.capturedAt.formatted(date: .omitted, time: .standard)) に読んだ)" } ?? "なし")
                 } label: {
@@ -672,7 +684,10 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "キーボードに渡す読み取り結果")
             } footer: {
-                Text(verbatim: "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される")
+                Text(
+                    verbatim:
+                        "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される。キーボードは取り込み中でない時に取り込みを始める案内を出すため、simulator で読み取り結果と「翻訳」のボタンを出すには「キーボードに取り込み中と知らせる」も押す (アプリを開き直すと取り込み中でない状態に戻る)"
+                )
             }
             Section {
                 Button {
@@ -858,6 +873,24 @@ struct DebugMenuView: View {
             latestReadingOperationError = error.localizedDescription
         }
         reloadSavedLatestReading()
+    }
+
+    /// キーボードが読む取り込みの状態を、取り込み中か (isCapturing) だけを決めて、頼みを扱っていない状態で置く。何度実行しても同じ状態になる。
+    /// simulator では取り込みが始まらないため、取り込み中のキーボードの表示を確かめるのに使う
+    private func saveDebugKeyboardCaptureStatus(isCapturing: Bool) {
+        guard let fileURL = keyboardCaptureStatusFileURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try save(
+                keyboardCaptureStatus: KeyboardCaptureStatus(isCapturing: isCapturing, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+                fileURL: fileURL
+            )
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
     }
 
     /// 保存してある読み取り結果を削除する。保存していない時に実行しても何も起きない
@@ -1057,12 +1090,6 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         }
         .accessibilityIdentifier("debug_reading_no_messages_count")
         LabeledContent {
-            Text(verbatim: String(diagnostics.reading.unchangedMessagesCount))
-        } label: {
-            Text(verbatim: "発言が前と同じで訳さなかった回数")
-        }
-        .accessibilityIdentifier("debug_reading_unchanged_messages_count")
-        LabeledContent {
             Text(verbatim: String(diagnostics.reading.untranslatableCount))
         } label: {
             Text(verbatim: "訳す必要が無いか訳せない言語だった回数")
@@ -1131,7 +1158,6 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         chatReadingMethod: .textRecognition,
         saving: ScreenReadingStageDiagnostics(successCount: 3, lastSucceededAt: Date(timeIntervalSinceReferenceDate: 800_000_089)),
         noMessagesCount: 4,
-        unchangedMessagesCount: 3,
         untranslatableCount: 1,
         shownLatestReadingCount: 1
     )

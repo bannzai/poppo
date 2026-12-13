@@ -1,0 +1,84 @@
+import Foundation
+
+/// キーボードの「翻訳」の頼みを本体アプリに知らせる Darwin notification の名前。
+/// 頼みの番号 (translationRequestNumber(date:)) を、この名前の Darwin notification の状態の値 (64 ビット) に載せてから知らせる。
+/// 知らせは取りこぼしやまとめられることがある (SDK の usr/include/notify.h: 「Notifications may be coalesced in some cases.」) ため、
+/// 本体アプリは届いた時に状態の値を読み、最後の頼みだけを扱う
+let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-request"
+
+/// キーボードの「翻訳」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
+/// キーボードの拡張は開くたびに作り直されることがあり、番号を覚えておけないため、時刻 (1970 年からのミリ秒) を番号にする。
+/// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない
+func translationRequestNumber(date: Date) -> UInt64 {
+    UInt64(max(0, date.timeIntervalSince1970 * 1000).rounded())
+}
+
+/// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。
+/// キーボードは共有の場所に書けない (フルアクセスを求めない) ため、本体アプリだけが書く
+struct KeyboardCaptureStatus: Codable, Equatable {
+    /// 本体アプリが取り込み中か。取り込み中でない時、キーボードは翻訳を頼めず、取り込みを始める案内を出す
+    let isCapturing: Bool
+    /// 本体アプリが最後に扱い終えた頼みの番号 (translationRequestNumber(date:))。まだ扱っていない時は nil
+    let handledTranslationRequestNumber: UInt64?
+    /// 最後に扱い終えた頼みで、読み取り結果 (LatestReading) を保存したか。
+    /// 画面に発言が無かった時・読み取りか翻訳に失敗した時・取り込みの映像がまだ無い時は false
+    let savedLatestReadingForHandledRequest: Bool
+}
+
+/// キーボードと共有する場所に置く、取り込みと翻訳の頼みの状態のファイル。App Group を使えない時は nil
+func keyboardCaptureStatusFileURL() -> URL? {
+    FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
+        .appendingPathComponent("keyboard-capture-status.json")
+}
+
+/// keyboardCaptureStatus を fileURL に保存する。前の状態は上書きされる
+func save(keyboardCaptureStatus: KeyboardCaptureStatus, fileURL: URL) throws {
+    try JSONEncoder().encode(keyboardCaptureStatus).write(to: fileURL, options: .atomic)
+}
+
+/// fileURL から取り込みと翻訳の頼みの状態を読み込む。ファイルが無い・壊れている時は nil
+func loadKeyboardCaptureStatus(fileURL: URL) -> KeyboardCaptureStatus? {
+    (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(KeyboardCaptureStatus.self, from: $0) }
+}
+
+/// キーボードに出す、翻訳の頼みの状態
+enum KeyboardTranslationState: Equatable {
+    /// 本体アプリが取り込み中でない (状態のファイルが無い時を含む)。取り込みを始める案内を出す
+    case notCapturing
+    /// 取り込み中で、頼んでいない。「翻訳」を押せる
+    case ready
+    /// 頼んだ後、本体アプリがまだ扱い終えていない
+    case translating
+    /// 本体アプリが頼みを扱い終えたが、読み取り結果を作れなかった
+    case noReadingSaved
+    /// 頼んでから keyboardTranslationRequestTimeout 秒経っても、本体アプリが扱い終えない
+    case noResponse
+}
+
+/// キーボードが翻訳を頼んでから、本体アプリが扱い終えるのを待つ秒数。過ぎたら、本体アプリが応えないことを出す。
+/// 60 秒: 端末内の翻訳と返信案の生成が背面でどれだけかかるかは実機で測っていない
+/// (documents/evaluation/2026-11-22-reply-model-benchmark.md の測定は前面の Mac で、背面の実機の値ではない) ため、
+/// 生成が遅い時に途中で応えないと出さないよう長めに取り、本体アプリが止まっている時に待たせ続けない上限として置いた見積もり
+let keyboardTranslationRequestTimeout: TimeInterval = 60
+
+/// キーボードに出す翻訳の頼みの状態を返す。captureStatus は本体アプリが置いた状態 (無い時は nil)、
+/// pendingRequest はキーボードが最後に頼んだ頼みの番号と頼んだ時刻 (頼んでいない時は nil)、now は今の時刻。
+/// 頼みを本体アプリが扱い終えた後も、次に頼むまでは、扱い終えた結果 (作れたか) を出す
+func keyboardTranslationState(
+    captureStatus: KeyboardCaptureStatus?,
+    pendingRequest: (number: UInt64, requestedAt: Date)?,
+    now: Date
+) -> KeyboardTranslationState {
+    guard let captureStatus, captureStatus.isCapturing else {
+        return .notCapturing
+    }
+    guard let pendingRequest else {
+        return .ready
+    }
+    // ?? false: 本体アプリがこの取り込みでまだ 1 つも頼みを扱っていない時は、今の頼みも扱い終えていないため
+    guard captureStatus.handledTranslationRequestNumber.map({ $0 >= pendingRequest.number }) ?? false else {
+        return now.timeIntervalSince(pendingRequest.requestedAt) >= keyboardTranslationRequestTimeout ? .noResponse : .translating
+    }
+    return captureStatus.handledTranslationRequestNumber == pendingRequest.number && !captureStatus.savedLatestReadingForHandledRequest
+        ? .noReadingSaved : .ready
+}

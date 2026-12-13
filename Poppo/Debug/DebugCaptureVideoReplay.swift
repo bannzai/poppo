@@ -7,60 +7,20 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// 録画を流す間の時計。動画の中の時刻で進み、取り込みの controller に今の時刻と待つ処理として渡す。
-/// controller が映像を間引く間隔 (前に画像にしてから 2 秒) を、実時間ではなく録画の中の時刻で効かせるため
+/// 録画を流す間の時計。動画の中の時刻で進み、取り込みの controller に今の時刻として渡す。
+/// controller が動画に書く間隔 (前に書いてから 2 秒) と読み取った時点の時刻を、実時間ではなく録画の中の時刻で決めるため
 final class CaptureVideoReplayClock {
     /// 今の時刻。最後に渡した映像の時刻
     private(set) var now: Date
-    /// wait で待っている処理と、待ち終える時刻
-    private var waiters: [(until: Date, continuation: CheckedContinuation<Void, Never>)] = []
-    /// 録画を流し終えたか。流し終えた後は待たない
-    private var isFinished = false
-    /// 待ち終えて再開したが、まだ wait から戻っていない処理の数。
-    /// 再開した処理は、ほかの処理に譲るまで動かないため、動き出したかを、時刻を進めた側がこの数で確かめる
-    private(set) var resumingCount = 0
-
-    /// wait で待っている処理の数。テストが、待ち始めたことを確かめてから時刻を進めるのに使う
-    var waitingCount: Int {
-        waiters.count
-    }
 
     // 録画を流し始める時刻を渡して作るため。class は memberwise initializer が作られない
     init(now: Date) {
         self.now = now
     }
 
-    /// 時刻を date まで進め、その時刻までに待ち終える処理を再開する。date が今の時刻より前の時は時刻を戻さない
+    /// 時刻を date まで進める。date が今の時刻より前の時は時刻を戻さない
     func advance(date: Date) {
         now = max(now, date)
-        resumeWaiters()
-    }
-
-    /// 録画を流し終えたことにし、待っている処理をすべて再開する。この後の wait は待たない
-    func finish() {
-        isFinished = true
-        resumeWaiters()
-    }
-
-    /// 時刻が今から seconds 秒進むまで待つ。録画を流し終えた時は、その時点で待ち終える
-    func wait(seconds: TimeInterval) async {
-        guard !isFinished, seconds > 0 else {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append((until: now.addingTimeInterval(seconds), continuation: continuation))
-        }
-        resumingCount -= 1
-    }
-
-    /// 待ち終える時刻になった処理と、流し終えた時は待っている処理すべてを、待っている一覧から外して再開する
-    private func resumeWaiters() {
-        let resumingWaiters = waiters.filter { isFinished || $0.until <= now }
-        waiters.removeAll { isFinished || $0.until <= now }
-        resumingCount += resumingWaiters.count
-        for resumingWaiter in resumingWaiters {
-            resumingWaiter.continuation.resume()
-        }
     }
 }
 
@@ -72,17 +32,15 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
     var onEvent: ((ScreenCaptureEvent) -> Void)?
     /// 映像を 1 枚渡すたびに呼ぶ処理
     var onFrameImage: ((_ receivedAt: Date, _ makeImage: @escaping () throws -> CGImage) -> Void)?
-    /// 映像を 1 枚渡した後に待つ処理。controller の読み取りが終わるのを待たせ、読み取りの途中に次の映像を渡しすぎないようにする。start() を呼ぶ前に設定する
-    var afterFrame: (() async -> Void)?
     /// 映像を 1 枚渡す前に、その映像の時刻を渡して呼ぶ処理。時計はまだその映像の時刻まで進めていない。
-    /// 録画の中で、その映像より前に起きた出来事 (キーボードの合図) を先に渡すのに使う。start() を呼ぶ前に設定する
+    /// 録画の中で、その映像より前に起きた出来事 (キーボードの「翻訳」の頼み) を先に渡すのに使う。start() を呼ぶ前に設定する
     var beforeFrame: ((_ receivedAt: Date) async -> Void)?
-    /// 最後の映像を渡した後、時計を流し終えたことにする前に呼ぶ処理。動画を読めなかった時と、途中で止めた時は呼ばない。start() を呼ぶ前に設定する
+    /// 最後の映像を渡した後に呼ぶ処理。動画を読めなかった時と、途中で止めた時は呼ばない。start() を呼ぶ前に設定する
     var afterLastFrame: (() async -> Void)?
     /// 流している途中の処理。始めていない時は nil。流し終えたことを知るのに待つ
     private(set) var replayTask: Task<Void, Never>?
     /// 最後に画像にした映像の時刻。まだ画像にしていない時は nil。
-    /// controller は映像を見送った後で画像にすることがあり、画像にした時の時計の時刻が、その映像の時刻とは限らないため控える
+    /// controller は持っておいた映像を後で (翻訳を頼まれた時に) 画像にするため、画像にした時の時計の時刻が、その映像の時刻とは限らないため控える
     private(set) var lastImageFrameDate: Date?
 
     /// 流す動画のファイルの場所
@@ -116,12 +74,9 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
         onEvent?(.stoppedByApp)
     }
 
-    /// 動画の映像を先頭から順に、時計をその映像の時刻まで進めてから渡す。渡し終えたら afterLastFrame を呼び、時計を流し終えたことにする。
+    /// 動画の映像を先頭から順に、時計をその映像の時刻まで進めてから渡す。渡し終えたら afterLastFrame を呼ぶ。
     /// 動画を読めなかった時は failed を知らせる
     private func replay() async {
-        defer {
-            clock.finish()
-        }
         do {
             let asset = AVURLAsset(url: videoFileURL)
             guard let track = try await asset.loadTracks(withMediaType: .video).first else {
@@ -150,7 +105,6 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
                     self?.lastImageFrameDate = receivedAt
                     return try makeCGImage(pixelBuffer: pixelBuffer)
                 }
-                await afterFrame?()
             }
             if reader.status == .failed {
                 throw reader.error ?? CocoaError(.fileReadUnknown)
@@ -164,7 +118,7 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
     }
 }
 
-/// 録画を流している間に変わる値を控える入れ物。偽物の翻訳と返信案に渡された値と、録画と一緒に流すキーボードの合図の進み具合
+/// 録画を流している間に変わる値を控える入れ物。偽物の翻訳と返信案に渡された値と、録画と一緒に渡す翻訳の頼みの進み具合
 private final class CaptureVideoReplayRecorder {
     /// 発言の翻訳として渡された原文の配列。渡された順
     var translatedMessageTexts: [[String]] = []
@@ -178,10 +132,8 @@ private final class CaptureVideoReplayRecorder {
     var readingFrameSeconds: [Double] = []
     /// 偽物の返信案が返した返信の文。この後の翻訳は返信案の意味を作る翻訳で、発言の翻訳として控えない。返信案を返していない時は nil
     var replyTextsWaitingForMeanings: [String]?
-    /// 録画と一緒に流すキーボードの合図のうち、controller に渡し終えた数 (録画の中の時刻の順に数える)
-    var deliveredKeyboardVisibilityEventCount = 0
-    /// 録画の終わりで Poppo のキーボードが出ていたために、取り込みを止める前に取っておいた結果。そうでない時は nil
-    var resultBeforeStoppingWithKeyboardShown: CaptureVideoReplayResult?
+    /// 録画と一緒に渡す翻訳の頼みのうち、controller に渡し終えた数 (録画の中の時刻の順に数える)
+    var deliveredTranslationRequestCount = 0
 }
 
 /// 録画を流した結果
@@ -195,7 +147,7 @@ struct CaptureVideoReplayResult {
     let translatedReadingMessages: [[ExtractedMessage]]
     /// translatedReadingMessages のそれぞれを読んだ映像の時刻 (録画の先頭からの秒)。translatedReadingMessages と同じ順
     let translatedReadingFrameSeconds: [Double]
-    /// 文字を読んだすべての映像の時刻 (録画の先頭からの秒)。読んだ順。翻訳へ進まなかった読み取り (発言が無い・前と同じ) も入る
+    /// 文字を読んだすべての映像の時刻 (録画の先頭からの秒)。読んだ順。翻訳へ進まなかった読み取り (発言が無い) も入る
     let readingFrameSeconds: [Double]
     /// 流し終えた時の診断の記録 (各段の成功と失敗の数)
     let diagnostics: ScreenCaptureDiagnostics?
@@ -207,17 +159,16 @@ struct CaptureVideoReplayResult {
 /// 文字の読み取りは本物の Vision を使う。翻訳と返信案は偽物で、開発用のチャットの画面の正解の訳 (debugChatScreenTranslatedText) と返信案を返す。
 /// 読み取り結果は latestReadingFileURL に置く。流し始める前に、開発用のチャットの画面の読み取り結果 (録画の時にキーボードに出していたもの) を置き、
 /// 流し終えて結果を取った後に controller が消す。キーボードが読む場所 (App Group) は渡さない (キーボードの表示を書き換えないため)。
-/// keyboardVisibilityEvents は、録画した時に本体アプリが受け取った Poppo のキーボードの合図と、その時刻 (録画の先頭からの秒)。
-/// 録画の中の時刻の順に、その時刻より後の映像を渡す前に controller に渡す (最後の映像より後の合図は、最後の映像の後に渡す)。合図を控えていない録画では空を渡す。
-/// 録画の終わりで Poppo のキーボードが出ている (controller が、キーボードが出ているとみなして画面を読まずにいる) 時は、見送った映像を読まずに終える。
-/// 録画が終わったのは取り込みが終わったのと同じで、キーボードが出ている間に見送った映像を、その後に読む時が来ないため。
-/// startedAt は録画の先頭を取り込んだことにする時刻 (間引きには録画の中の時刻の差だけが効く)。
+/// translationRequestSeconds は、キーボードの「翻訳」を押したことにする時刻 (録画の先頭からの秒)。録画の中の時刻の順に、その時刻より後の映像を渡す前に
+/// controller に頼み、その時までに渡した最後の映像の読み取りが終わるまで待つ (最後の映像より後の頼みは、最後の映像の後に頼む)。
+/// 頼まれない映像は読まれない (取り込みは、頼まれた時だけ画面を読むため)。
+/// startedAt は録画の先頭を取り込んだことにする時刻 (動画に書く間隔には録画の中の時刻の差だけが効く)。
 /// readingHistoryDirectoryURL は、流した取り込みの読み取った時点と動画を残す場所 (nil なら残さない)。
 /// 残す時は、読み取った時点の時刻が startedAt からの時刻になるため、一覧に出すには今の時刻を渡す (14 日より前の時刻は消される)
 func replayCaptureVideo(
     videoFileURL: URL,
     latestReadingFileURL: URL,
-    keyboardVisibilityEvents: [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)],
+    translationRequestSeconds: [Double],
     startedAt: Date,
     readingHistoryDirectoryURL: URL?
 ) async throws -> CaptureVideoReplayResult {
@@ -227,6 +178,7 @@ func replayCaptureVideo(
     let controller = ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
@@ -265,8 +217,7 @@ func replayCaptureVideo(
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { await clock.wait(seconds: $0) }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     /// 今の controller と控えから、録画を流した結果を作って返す
     func replayResult() -> CaptureVideoReplayResult {
@@ -280,59 +231,52 @@ func replayCaptureVideo(
             latestReading: loadLatestReading(fileURL: latestReadingFileURL)
         )
     }
-    let sortedKeyboardVisibilityEvents = keyboardVisibilityEvents.sorted { $0.seconds < $1.seconds }
-    /// まだ渡していない合図のうち、録画の中の時刻が date 以前のもの (date が nil の時は残りすべて) を、時計をその合図の時刻まで進めてから controller に渡す。
-    /// 合図の時刻より前に待ち終える読み取り (見送った映像を、画像にする間隔が空いた時に読む) は、合図を渡す前に済ませる
-    /// (実際の取り込みでは、その読み取りは合図が届く前に始まるため)
-    func deliverKeyboardVisibilityEvents(date: Date?) async {
-        while recorder.deliveredKeyboardVisibilityEventCount < sortedKeyboardVisibilityEvents.count,
-            case (let seconds, let keyboardVisibilityEvent) = sortedKeyboardVisibilityEvents[recorder.deliveredKeyboardVisibilityEventCount],
-            date.map({ startedAt.addingTimeInterval(seconds) <= $0 }) ?? true
+    let sortedTranslationRequestSeconds = translationRequestSeconds.sorted()
+    /// まだ頼んでいない翻訳の頼みのうち、録画の中の時刻が date より前のもの (date が nil の時は残りすべて) を、時計をその時刻まで進めてから controller に頼み、
+    /// 頼みごとに読み取りが終わるまで待つ
+    func deliverTranslationRequests(date: Date?) async {
+        while recorder.deliveredTranslationRequestCount < sortedTranslationRequestSeconds.count,
+            case let seconds = sortedTranslationRequestSeconds[recorder.deliveredTranslationRequestCount],
+            date.map({ startedAt.addingTimeInterval(seconds) < $0 }) ?? true
         {
-            recorder.deliveredKeyboardVisibilityEventCount += 1
+            recorder.deliveredTranslationRequestCount += 1
             clock.advance(date: startedAt.addingTimeInterval(seconds))
-            await finishReadingResumedByClock(clock: clock, controller: controller)
-            controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent)
-            await finishReadingResumedByClock(clock: clock, controller: controller)
+            controller.handleTranslationRequest(requestNumber: UInt64(recorder.deliveredTranslationRequestCount))
+            while let readingTask = controller.readingTask {
+                await readingTask.value
+            }
         }
     }
-    source.beforeFrame = { await deliverKeyboardVisibilityEvents(date: $0) }
-    source.afterFrame = { await finishReadingResumedByClock(clock: clock, controller: controller) }
-    source.afterLastFrame = {
-        await deliverKeyboardVisibilityEvents(date: nil)
-        guard controller.secondsUntilKeyboardPauseEnds() > 0 else {
-            return
-        }
-        // 止めると controller が読み取り結果を消し、診断の記録に止めた理由を書くため、止める前に結果を取っておく
-        recorder.resultBeforeStoppingWithKeyboardShown = replayResult()
-        controller.stop()
-    }
+    source.beforeFrame = { await deliverTranslationRequests(date: $0) }
+    source.afterLastFrame = { await deliverTranslationRequests(date: nil) }
     defer {
         // source は controller が持ち、渡した処理は controller を持つため、流し終えたら外して、互いに持ち合ったまま残らないようにする
         source.beforeFrame = nil
-        source.afterFrame = nil
         source.afterLastFrame = nil
     }
     // controller は作った時に読み取り結果を消すため、作った後に置く
     try save(latestReading: debugChatScreenLatestReading(capturedAt: clock.now), fileURL: latestReadingFileURL)
     controller.start()
     await source.replayTask?.value
-    // 流し終えた時計は待たないため、見送った最後の映像の読み取りまで終わる
-    while controller.readingTask != nil || controller.skippedFrameTask != nil {
-        await controller.skippedFrameTask?.value
-        await controller.readingTask?.value
-    }
-    guard let resultBeforeStoppingWithKeyboardShown = recorder.resultBeforeStoppingWithKeyboardShown else {
-        // 止めると controller が読み取り結果を消すため、結果を取った後に止める
-        let result = replayResult()
-        controller.stop()
-        // 止めた時に閉じ始めた動画を、閉じ終えるまで待つ (流し終えた後に動画のファイルを読めるようにするため)
-        await controller.captureVideoFinishTask?.value
-        return result
-    }
+    // 止めると controller が読み取り結果を消すため、結果を取った後に止める
+    let result = replayResult()
+    controller.stop()
+    // 止めた時に閉じ始めた動画を、閉じ終えるまで待つ (流し終えた後に動画のファイルを読めるようにするため)
     await controller.captureVideoFinishTask?.value
-    return resultBeforeStoppingWithKeyboardShown
+    return result
 }
+
+/// 録画 (videoFileURL) を流す時に、キーボードの「翻訳」を押したことにする時刻 (録画の先頭からの秒) を返す。
+/// 録画の先頭から captureVideoReplayTranslationRequestInterval 秒ごとと、録画の終わり。
+/// 録画のどの画面も読まれるようにして、読み取り (キーボードの部分を除く処理・発言の抜き出し) を録画の全体で確かめるため
+func captureVideoReplayTranslationRequestSeconds(videoFileURL: URL) async throws -> [Double] {
+    let duration = try await AVURLAsset(url: videoFileURL).load(.duration).seconds
+    return Array(Set(Array(stride(from: 0, through: duration, by: captureVideoReplayTranslationRequestInterval)) + [duration])).sorted()
+}
+
+/// 録画を流す時に、キーボードの「翻訳」を押したことにする間隔 (秒)。
+/// 2 秒: 取り込みが画面を自動で読んでいた時の読む間隔と同じにし、録画の見本の確かめ方 (どの画面が読まれるか) を変えないため
+let captureVideoReplayTranslationRequestInterval: TimeInterval = 2
 
 /// 読み取った発言の原文 (originalText) に当たる、開発用のチャットの画面の正解の訳を返す。
 /// 文字の読み取りは行の折り返しや空白を変えることがあるため、空白と改行を除いた形で、正解の発言の文を含む原文をその発言とみなす。
@@ -513,8 +457,7 @@ struct DebugCaptureVideoReplayView: View {
                 // 流すたびに別のファイルにする: controller は作った時と止めた時に読み取り結果を消すため、前の画面で流している途中の録画と同じファイルを使うと、
                 // その録画のキーボードの判定が読み取り結果を見失う
                 latestReadingFileURL: FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-latest-reading-\(UUID().uuidString).json"),
-                // 写真から選んだ録画には、録った時のキーボードの合図の控えが付いていない
-                keyboardVisibilityEvents: [],
+                translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFile.fileURL),
                 startedAt: startedAt,
                 readingHistoryDirectoryURL: readingHistoryDirectoryURL()
             )
@@ -539,17 +482,4 @@ struct DebugCaptureVideoReplayView: View {
     }
 }
 
-/// 時計 (clock) を進めたことか合図を渡したことで待ち終えた、controller の見送った映像の読み取りを、終わるまで進める。
-/// 待ち終えた処理は、ほかの処理に譲るまで動かないため、次の合図と映像を渡す前に呼ぶ。
-/// 時計が再開した処理が wait から戻る (読み取りを始めるか、次の待ちに入る) まで譲ってから、読み取りを待つ。
-/// 譲る回数を 1 回に決めないのは、譲った後にどの処理が先に動くかを Swift が決めていないため
-func finishReadingResumedByClock(clock: CaptureVideoReplayClock, controller: ScreenCaptureController) async {
-    await Task.yield()
-    repeat {
-        while clock.resumingCount > 0 {
-            await Task.yield()
-        }
-        await controller.readingTask?.value
-    } while clock.resumingCount > 0
-}
 #endif

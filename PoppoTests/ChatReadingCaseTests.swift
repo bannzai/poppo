@@ -235,12 +235,19 @@ private func nearestCheckpoint(seconds: Double, checkpoints: [CaptureVideoSample
 /// 5 つの項目 (渡らなかった・発言でない文・切れた発言・分かれた発言・つながった発言) がどれも 0 であること。
 /// 今の作りで合わないケースは、記録の knownIssues に合わない内容を書き、既知の不一致として扱う (残っている外れ方は
 /// documents/evaluation/2026-12-06-message-extraction-after-issue-107.md 。 https://github.com/bannzai/poppo/issues/105 )。結果は合うケースでも標準出力に出す (CI のログから結果の表を作るため)。
-/// 5 分で打ち切る: 録画は長くても 12 秒で、読むのは 2 秒ごとの映像だけのため、simulator で Vision が固まった時に CI の制限時間まで待たない
+/// 5 分で打ち切る: 録画は長くても 12 秒で、読むのは 2 秒ごとに「翻訳」を頼んだ時の映像だけのため、simulator で Vision が固まった時に CI の制限時間まで待たない
 @Test(.timeLimit(.minutes(5)), arguments: chatReadingCaseFileNames())
 func chatReadingCaseVideoPassesShownMessagesToTranslation(videoFileName: String) async throws {
     let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
     let checkpoints = try #require(sample.checkpoints)
-    let result = try await replayCaptureVideo(videoFileURL: try captureVideoSampleFileURL(fileName: videoFileName), latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
+    let videoFileURL = try captureVideoSampleFileURL(fileName: videoFileName)
+    let result = try await replayCaptureVideo(
+        videoFileURL: videoFileURL,
+        latestReadingFileURL: temporaryFileURL(),
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
+    )
     let readings = try result.readingFrameSeconds.map { seconds in
         ChatReadingCaseReading(
             checkpoint: try #require(nearestCheckpoint(seconds: seconds, checkpoints: checkpoints)),

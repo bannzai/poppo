@@ -16,6 +16,8 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardShownSignalTimer: Timer?
     /// 出入りの合図のうち何を送るかを、view の出入りの時点ごとに決める状態。画面に出ていない間は appeared・shown を送らないために持つ
     private var keyboardVisibilitySignalGate = KeyboardVisibilitySignalGate()
+    /// 翻訳の頼みの番号を状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
+    private var translationRequestNotifyToken: Int32?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -51,11 +53,14 @@ final class KeyboardViewController: UIInputViewController {
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
     // timer は run loop が持ち続けるため、止めないと解放された後も動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
             notify_cancel(keyboardCoverageNotifyToken)
+        }
+        if let translationRequestNotifyToken {
+            notify_cancel(translationRequestNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -152,8 +157,24 @@ final class KeyboardViewController: UIInputViewController {
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
             latestReadingFileURL: latestReadingFileURL(),
+            keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
-            onRetranslate: { [weak self] in self?.dismissKeyboard() }
+            onRequestTranslation: { [weak self] in self?.requestTranslation(requestedAt: $0) ?? false }
         )
+    }
+
+    /// 本体アプリに、今の画面の翻訳と返信案を頼む。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
+    /// 番号を Darwin notification の状態の値に載せてから知らせる。知らせられた時に true を返す
+    /// (状態の値を置けなかった時は、本体アプリが番号を読めないため知らせず false を返す)
+    private func requestTranslation(requestedAt: Date) -> Bool {
+        if translationRequestNotifyToken == nil {
+            translationRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName)
+        }
+        guard let translationRequestNotifyToken,
+            setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
+        else {
+            return false
+        }
+        return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
     }
 }
