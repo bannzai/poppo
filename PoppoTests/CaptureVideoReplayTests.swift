@@ -194,17 +194,18 @@ func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
     let reader = try AVAssetReader(asset: asset)
     let output = AVAssetReaderTrackOutput(
         track: try #require(try await asset.loadTracks(withMediaType: .video).first),
-        // BGRA: 録画を流す処理 (VideoFileScreenCaptureSource) と同じく画像にして読み、同じ時刻 (録画の先頭からの秒) を得るため。
-        // outputSettings を nil にして画像にせずに読むと、時刻が録画の edit list を当てる前の値になった
-        // (CI の実測: 1・2 秒に書いた映像が 0・1 秒、先頭から 0.39 秒ずれた見本の最後の映像が 11.80 秒でなく 12.20 秒。 https://github.com/bannzai/poppo/actions/runs/49076499982 )
-        outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        // nil: 画像にせずに読み、録画に書いた映像だけを得るため。画像にして読む (BGRA を渡す) と、最初の映像より前の空白の分として、
+        // 書いていない時刻 0 の映像が先頭に足された (Mac での実測、2026-12-13: 1・2・4 秒に書いた動画が 0・1・2・4 秒)
+        outputSettings: nil
     )
     reader.add(output)
     reader.startReading()
     var frameSeconds: [Double] = []
     while let sampleBuffer = output.copyNextSampleBuffer() {
         if CMSampleBufferGetNumSamples(sampleBuffer) > 0 {
-            frameSeconds.append(CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds)
+            // 録画の先頭からの秒は output の時刻で、PresentationTimeStamp は録画の edit list を当てる前の値になる
+            // (同じ実測で、1・2・4 秒に書いた映像の PresentationTimeStamp は 0・1・3 秒、output の時刻は 1・2・4 秒)
+            frameSeconds.append(CMSampleBufferGetOutputPresentationTimeStamp(sampleBuffer).seconds)
         }
     }
     return frameSeconds.sorted()
