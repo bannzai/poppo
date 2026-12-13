@@ -44,10 +44,11 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
 
 /// 取り込みを 1 つ選んで書き出すと、その取り込みの動画・読み取った時点 (読んだ時刻の古い順) とその画面の画像・チャットの記録・
 /// 診断の記録・キーボードに渡した読み取り結果・書き出した時の情報が入ること。
-/// 別の取り込みの時点と動画と画像、スクリーンショットから読んだ時点、前に書き出したファイルは入らないこと
+/// 別の取り込みの時点と動画と画像とチャット、スクリーンショットから読んだ時点、前に書き出したファイルは入らないこと
 @Test func captureRecordingExportContainsOnlySelectedRecording() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let chat = Chat(id: UUID(), title: "# design-review", titleReadFromScreen: "# design-review", sectionID: nil)
+    let otherRecordingChat = Chat(id: UUID(), title: "# other-team", titleReadFromScreen: "# other-team", sectionID: nil)
     let selectedRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
     let otherRecording = CaptureRecording(id: UUID(), startedAt: testReadAt.addingTimeInterval(-600))
     let laterMoment = exportedReadingMoment(
@@ -69,7 +70,7 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
         readAt: testReadAt.addingTimeInterval(-590),
         screenImage: .appContainerFile,
         recordingPosition: RecordingPosition(captureRecordingID: otherRecording.id, secondsFromStart: 10),
-        chatID: chat.id
+        chatID: otherRecordingChat.id
     )
     let screenshotMoment = exportedReadingMoment(
         text: "From screenshot", readAt: testReadAt.addingTimeInterval(30), screenImage: .appContainerFile, recordingPosition: nil, chatID: chat.id
@@ -77,7 +78,7 @@ private func sampleExportManifest(captureRecording: CaptureRecording, exportedAt
     try saveReadingHistoryFile(
         value: [laterMoment, otherRecordingMoment, earlierMoment, screenshotMoment], fileURL: readingMomentsFileURL(directoryURL: directoryURL)
     )
-    try saveReadingHistoryFile(value: [chat], fileURL: chatsFileURL(directoryURL: directoryURL))
+    try saveReadingHistoryFile(value: [chat, otherRecordingChat], fileURL: chatsFileURL(directoryURL: directoryURL))
     try saveReadingHistoryFile(value: [selectedRecording, otherRecording], fileURL: captureRecordingsFileURL(directoryURL: directoryURL))
     try Data("selected video".utf8).write(to: captureRecordingFileURL(captureRecordingID: selectedRecording.id, directoryURL: directoryURL))
     try Data("other video".utf8).write(to: captureRecordingFileURL(captureRecordingID: otherRecording.id, directoryURL: directoryURL))
@@ -248,8 +249,17 @@ func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapture
     #expect(screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: captureRecordingID, diagnosticsFileURL: nil) == nil)
 }
 
+/// 書き出しの名前の時刻は、渡した時間帯の時刻と UTC との差で書くこと (端末の時刻で出す一覧と同じ時刻で見分けるため)
+@Test(arguments: [
+    (TimeZone(identifier: "Asia/Tokyo")!, "poppo-capture-2026-05-09T151320+0900"),
+    (TimeZone(secondsFromGMT: 0)!, "poppo-capture-2026-05-09T061320Z"),
+])
+func captureRecordingExportNameUsesTimeZone(timeZone: TimeZone, expectedExportName: String) {
+    #expect(captureRecordingExportName(startedAt: testReadAt, timeZone: timeZone) == expectedExportName)
+}
+
 /// 書き出しを zip にすると、書き出しの場所 (exportsDirectoryURL) の下に exportName.zip ができ、その場所を返すこと。
-/// 前に書き出したもの (同じ場所の別の名前の zip) は消えること
+/// 前に書き出したもの (同じ場所の別の名前の zip) と、zip にする前のディレクトリは残らないこと
 @Test func writeCaptureRecordingExportZipReplacesPreviousExports() async throws {
     let exportsDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "CaptureExportsTests-\(UUID().uuidString)", directoryHint: .isDirectory)
     try FileManager.default.createDirectory(at: exportsDirectoryURL, withIntermediateDirectories: true)
@@ -266,7 +276,7 @@ func captureRecordingExportSkipsLatestReadingOfOtherReading(latestReadingCapture
     )
 
     #expect(zipFileURL == exportsDirectoryURL.appending(path: "poppo-capture-current.zip"))
-    #expect(try FileManager.default.contentsOfDirectory(atPath: exportsDirectoryURL.path).sorted() == ["poppo-capture-current", "poppo-capture-current.zip"])
+    #expect(try FileManager.default.contentsOfDirectory(atPath: exportsDirectoryURL.path) == ["poppo-capture-current.zip"])
     let zipData = try Data(contentsOf: zipFileURL)
     #expect(zipData.prefix(4) == Data([0x50, 0x4B, 0x03, 0x04]))
     #expect(zipData.range(of: Data("poppo-capture-current/manifest.json".utf8)) != nil)

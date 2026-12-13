@@ -27,7 +27,7 @@ nonisolated let captureRecordingExportVideoFileName = "capture.mov"
 /// readingHistoryDirectoryURL の履歴にある取り込み (manifest.captureRecording) の記録を、exportDirectoryURL のディレクトリに書き出す
 /// (ディレクトリが既にあれば消してから作る)。入れるものは次のとおりで、置き場所が無いものと、ファイルが無いものは入れない:
 /// manifest.json (manifest)、capture.mov (取り込みの動画)、reading-moments.json (動画の中の位置がその取り込みを指す読み取った時点。読んだ時刻の古い順)、
-/// screen-images/ (その時点の画面の画像)、chats.json (チャットの記録の全体)、screen-capture-diagnostics.json (取り込みの診断の記録。呼ぶ側が、その取り込みの記録の時だけ渡す)、
+/// screen-images/ (その時点の画面の画像)、chats.json (reading-moments.json の時点のチャットの記録)、screen-capture-diagnostics.json (取り込みの診断の記録。呼ぶ側が、その取り込みの記録の時だけ渡す)、
 /// keyboard-visibility-diagnostics.json (キーボードの出入りの合図の記録。取り込みごとに分けず、端末で数え続けた合計)、
 /// latest-reading.json (キーボードに渡した読み取り結果。読んだ時刻がその取り込みの読み取った時点のどれかと同じ時だけ入れる。取り込みを止めると消える)。
 /// スクリーンショットから読んだ時点は入れない (owner が渡したいのは取り込みの記録のため)。
@@ -55,7 +55,9 @@ nonisolated func writeCaptureRecordingExport(
         .filter { $0.recordingPosition?.captureRecordingID == manifest.captureRecording.id }
         .sorted { $0.readAt < $1.readAt }
     try encoder.encode(readingMoments).write(to: exportDirectoryURL.appending(path: "reading-moments.json"))
-    try encoder.encode(loadChats(directoryURL: readingHistoryDirectoryURL)).write(to: exportDirectoryURL.appending(path: "chats.json"))
+    try encoder.encode(
+        loadChats(directoryURL: readingHistoryDirectoryURL).filter { chat in readingMoments.contains { $0.chatID == chat.id } }
+    ).write(to: exportDirectoryURL.appending(path: "chats.json"))
     // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の名前の組。
     // 中の名前は元の場所によらず決める: 受け取った人が、どの書き出しでも同じ名前で読めるようにするため
     for case let (fileURL?, exportFileName) in [
@@ -154,11 +156,22 @@ func screenCaptureDiagnosticsFileURLOfCaptureRecording(captureRecordingID: UUID,
     )
     let zipFileURL = exportsDirectoryURL.appending(path: "\(exportName).zip")
     try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: zipFileURL)
+    try FileManager.default.removeItem(at: exportDirectoryURL)
     return zipFileURL
 }
 
+/// 書き出した zip を置く一時フォルダ (capture-exports)。書き出すたびと、共有の画面を閉じた時に中を消す
+nonisolated func captureRecordingExportsDirectoryURL() -> URL {
+    FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory)
+}
+
+/// 取り込みを始めた時刻 (startedAt) から、書き出しの名前 (poppo-capture-<時刻>。時刻は timeZone の時刻と、UTC との差) を返す
+nonisolated func captureRecordingExportName(startedAt: Date, timeZone: TimeZone) -> String {
+    "poppo-capture-\(startedAt.formatted(Date.ISO8601FormatStyle(timeSeparator: .omitted, timeZone: timeZone)))"
+}
+
 /// 取り込み (captureRecording) の記録を、一時フォルダの capture-exports の下に 1 つの zip として書き出し、その場所を返す。
-/// 書き出す前に capture-exports の中を消す (前に書き出したファイルを、共有の画面を閉じた後に残さないため)。
+/// 書き出す前に capture-exports の中を消す (前に書き出したファイルを残さないため)。
 /// 取り込みの診断の記録は、その取り込みの記録の時だけ入れる (screenCaptureDiagnosticsFileURLOfCaptureRecording)。
 /// 書いている途中の動画は閉じ終えるまで待つ (screenCaptureController.captureVideoFinishTask)。書けない時はエラーを投げる
 @MainActor
@@ -185,8 +198,9 @@ func exportCaptureRecording(
         ),
         keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL(),
         latestReadingFileURL: latestReadingFileURL(),
-        exportsDirectoryURL: FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory),
-        exportName: "poppo-capture-\(captureRecording.startedAt.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted).dateTimeSeparator(.standard)))"
+        exportsDirectoryURL: captureRecordingExportsDirectoryURL(),
+        // 端末の時間帯: 受け取った人が、書き出しの画面の一覧 (端末の時刻で出す) と同じ時刻で取り込みを見分けられるようにするため
+        exportName: captureRecordingExportName(startedAt: captureRecording.startedAt, timeZone: .current)
     )
 }
 
@@ -271,7 +285,11 @@ struct DebugCaptureRecordingExportView: View {
             reloadCaptureRecordings()
         }
         .sheet(item: $exportedZipFile) { exportedZipFile in
-            DebugActivityView(activityItems: [exportedZipFile.fileURL])
+            DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
+                self.exportedZipFile = nil
+                // 消せなかった時は残す: 次に書き出す時に消すため
+                try? FileManager.default.removeItem(at: captureRecordingExportsDirectoryURL())
+            }
         }
     }
 
@@ -333,10 +351,18 @@ private struct ExportedZipFile: Identifiable {
 struct DebugActivityView: UIViewControllerRepresentable {
     /// 渡すもの (ファイルの場所など)
     let activityItems: [Any]
+    /// 共有の画面が閉じた時 (渡し終えた時と、取りやめた時) に呼ぶ
+    let onComplete: @MainActor () -> Void
 
     /// activityItems を渡す共有の画面を作る
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        let activityViewController = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+        activityViewController.completionWithItemsHandler = { _, _, _, _ in
+            Task { @MainActor in
+                onComplete()
+            }
+        }
+        return activityViewController
     }
 
     /// 共有の画面は作った後に変えない
