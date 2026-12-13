@@ -31,7 +31,7 @@
 
 ファイル名が `capture-video-keyboard-` で始まる 5 本は、開発用のチャットの画面で Poppo のキーボードと標準のキーボードを出し入れした録画 ( https://github.com/bannzai/poppo/issues/94 )。録った時に本体アプリが受け取ったキーボードの出来事を記録の `keyboardEvents` に、Poppo のキーボードが映っている最初の映像の時刻 (映像を目で見て決めた時刻) を `poppoKeyboardFirstShownSeconds` に書いてある。
 
-キーボードの出入りの合図で画面の読み取りを止める処理と、この録画を合図と一緒に流してどの映像を読んだかを確かめるテスト (`KeyboardSignalReplayTests.swift`) は、取り込みが「翻訳」を頼まれた時にだけ画面を読むようにした時に消した ( https://github.com/bannzai/poppo/issues/146 )。録画と記録は、キーボードが映ったチャットの画面の見本として残す (キーボードの部分を除く処理を調べるのに使った。`Poppo/ChatReading/MessageExtraction.swift` のコメント)。記録の `messages` が開発用のチャットの画面と合うことは、上の「記録」のテストが確かめる。
+キーボードの出入りの合図で画面の読み取りを止める処理と、この録画を合図と一緒に流してどの映像を読んだかを確かめるテストは、取り込みが「翻訳」を頼まれた時にだけ画面を読むようにした時に消した ( https://github.com/bannzai/poppo/issues/146 )。録画と記録は、キーボードが映ったチャットの画面の見本として残す (キーボードの部分を除く処理を調べるのに使った。`Poppo/ChatReading/MessageExtraction.swift` のコメント)。記録の `messages` が開発用のチャットの画面と合うことは、上の「記録」のテストが確かめる。
 
 | 録画 | 操作 |
 | --- | --- |
