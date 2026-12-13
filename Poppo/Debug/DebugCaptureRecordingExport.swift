@@ -173,17 +173,18 @@ struct DebugCaptureRecordingExportView: View {
                 if captureRecordings.isEmpty {
                     Text(verbatim: "残っている取り込みなし")
                         .accessibilityIdentifier("debug_capture_export_no_recordings")
-                }
-                Picker(selection: $selectedCaptureRecordingID) {
-                    ForEach(captureRecordings) { captureRecording in
-                        Text(verbatim: "\(captureRecording.startedAt.formatted(date: .numeric, time: .standard)) から (読み取った時点 \(readingMomentCounts[captureRecording.id] ?? 0))")
-                            .tag(Optional(captureRecording.id))
+                } else {
+                    Picker(selection: $selectedCaptureRecordingID) {
+                        ForEach(captureRecordings) { captureRecording in
+                            Text(verbatim: "\(captureRecording.startedAt.formatted(date: .numeric, time: .standard)) から (読み取った時点 \(readingMomentCounts[captureRecording.id] ?? 0))")
+                                .tag(Optional(captureRecording.id))
+                        }
+                    } label: {
+                        Text(verbatim: "書き出す取り込み")
                     }
-                } label: {
-                    Text(verbatim: "書き出す取り込み")
+                    .pickerStyle(.inline)
+                    .accessibilityIdentifier("debug_capture_export_recording_picker")
                 }
-                .pickerStyle(.inline)
-                .accessibilityIdentifier("debug_capture_export_recording_picker")
             } footer: {
                 Text(verbatim: "取り込みを始めてから止めるまでが 1 つ。始めてから 14 日を過ぎた取り込みは残っていない")
             }
@@ -220,6 +221,8 @@ struct DebugCaptureRecordingExportView: View {
             }
         }
         .navigationTitle(Text(verbatim: "取り込みの記録の書き出し"))
+        // inline: 大きな題名では「取り込みの記録の書き出し」が iPhone の幅で切れるため (Devin の iPhone 18 Pro の simulator で実測)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             reloadCaptureRecordings()
         }
