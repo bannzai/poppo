@@ -110,6 +110,35 @@ nonisolated func deviceModelIdentifier() -> String {
     return withUnsafeBytes(of: systemInfo.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
 }
 
+/// exportsDirectoryURL の中を消してから、その下の exportName のフォルダに書き出しの中身を作り (writeCaptureRecordingExport)、
+/// exportName.zip にして、zip の場所を返す。書けない時はエラーを投げる。
+/// 動画 (長い取り込みで約 200 MiB) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
+@concurrent nonisolated func writeCaptureRecordingExportZip(
+    manifest: CaptureRecordingExportManifest,
+    readingHistoryDirectoryURL: URL,
+    screenCaptureDiagnosticsFileURL: URL?,
+    keyboardVisibilityDiagnosticsFileURL: URL?,
+    latestReadingFileURL: URL?,
+    exportsDirectoryURL: URL,
+    exportName: String
+) async throws -> URL {
+    if FileManager.default.fileExists(atPath: exportsDirectoryURL.path) {
+        try FileManager.default.removeItem(at: exportsDirectoryURL)
+    }
+    let exportDirectoryURL = exportsDirectoryURL.appending(path: exportName, directoryHint: .isDirectory)
+    try writeCaptureRecordingExport(
+        manifest: manifest,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+        screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURL,
+        keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL,
+        latestReadingFileURL: latestReadingFileURL,
+        exportDirectoryURL: exportDirectoryURL
+    )
+    let zipFileURL = exportsDirectoryURL.appending(path: "\(exportName).zip")
+    try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: zipFileURL)
+    return zipFileURL
+}
+
 /// 取り込み (captureRecording) の記録を、一時フォルダの capture-exports の下に 1 つの zip として書き出し、その場所を返す。
 /// 書き出す前に capture-exports の中を消す (前に書き出したファイルを、共有の画面を閉じた後に残さないため)。
 /// 書いている途中の動画は閉じ終えるまで待つ (screenCaptureController.captureVideoFinishTask)。書けない時はエラーを投げる
@@ -121,13 +150,7 @@ func exportCaptureRecording(
     readingHistoryDirectoryURL: URL
 ) async throws -> URL {
     await screenCaptureController.captureVideoFinishTask?.value
-    let exportsDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory)
-    if FileManager.default.fileExists(atPath: exportsDirectoryURL.path) {
-        try FileManager.default.removeItem(at: exportsDirectoryURL)
-    }
-    let exportName = "poppo-capture-\(captureRecording.startedAt.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted).dateTimeSeparator(.standard)))"
-    let exportDirectoryURL = exportsDirectoryURL.appending(path: exportName, directoryHint: .isDirectory)
-    try writeCaptureRecordingExport(
+    return try await writeCaptureRecordingExportZip(
         manifest: CaptureRecordingExportManifest(
             captureRecording: captureRecording,
             exportedAt: Date(),
@@ -141,11 +164,9 @@ func exportCaptureRecording(
         screenCaptureDiagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
         keyboardVisibilityDiagnosticsFileURL: keyboardVisibilityDiagnosticsFileURL(),
         latestReadingFileURL: latestReadingFileURL(),
-        exportDirectoryURL: exportDirectoryURL
+        exportsDirectoryURL: FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory),
+        exportName: "poppo-capture-\(captureRecording.startedAt.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted).dateTimeSeparator(.standard)))"
     )
-    let zipFileURL = exportsDirectoryURL.appending(path: "\(exportName).zip")
-    try zipDirectory(directoryURL: exportDirectoryURL, zipFileURL: zipFileURL)
-    return zipFileURL
 }
 
 /// 開発者メニューの、1 回の取り込みの記録を zip に書き出して共有の画面を出す画面
