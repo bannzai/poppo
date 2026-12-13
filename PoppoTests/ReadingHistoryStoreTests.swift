@@ -623,9 +623,10 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(retainedReadingMomentID(selectedReadingMomentID: older.id, readingMoments: []) == nil)
 }
 
-/// 取り込みの動画の中の時点の位置: 書けている間は受け取った時刻の位置を返すこと。書けなくなった (やめた) 後は、
-/// 最後に書いた画面までの時刻だけ位置を返し、その後に受け取った画面には位置を返さないこと (動画にその画面が無いため)
-@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionIsNilAfterRecorderStops() async throws {
+/// 取り込みの動画の中の時点の位置: 書けている間は受け取った時刻の秒数を返すこと。書けなくなった (やめた) 後は、
+/// 最後に書いた画面までの時刻だけ秒数を返し、その後に受け取った画面と、recorder が無い時は秒数を返さないこと (動画にその画面が無いため)。
+/// どの場合も取り込みの id は返すこと (書き出しで、その取り込みで読んだ時点を集めるため)
+@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionHasNoSecondsAfterRecorderStops() async throws {
     let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
     let recorder = CaptureVideoRecorder(
         fileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: try makeReadingHistoryDirectoryURL()),
@@ -644,7 +645,14 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
         captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(2))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 2)
     )
-    #expect(captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3)) == nil)
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3))
+            == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: nil)
+    )
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: nil, readAt: testReadAt.addingTimeInterval(1))
+            == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: nil)
+    )
 }
 
 /// 動画の縦横: 長い辺を 1280 までに縮めて縦横の比を保ち、縦横を 2 の倍数にそろえること。小さい画面は縮めないこと

@@ -7,7 +7,8 @@ import SwiftUI
 /// 返信案を作るモデルの API キー (端末の Keychain)、写真ライブラリ (見本のスクリーンショットを足す。消さない)、
 /// 見本の読み取りの画面で選び直した訳す先の言語と相手との関係 (本物の読み取りと取り込みでも使う選択)、
 /// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所)、
-/// 取り込みに同意したことの保存 (UserDefaults。取り消す操作で消す。本物の同意と同じ場所) だけ
+/// 取り込みに同意したことの保存 (UserDefaults。取り消す操作で消す。本物の同意と同じ場所)、
+/// 取り込みの記録の書き出し (一時フォルダに作る zip。書き出すたびに前のものを消す) だけ
 struct DebugMenuView: View {
     /// 取り込みの状態。診断の記録を出すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -732,6 +733,18 @@ struct DebugMenuView: View {
                 Text(verbatim: "同意を取り消すと、次に最初の画面の「画面の取り込み」を押した時に、初回と同じ同意のアラートが出る")
             }
             Section {
+                NavigationLink {
+                    DebugCaptureRecordingExportView()
+                } label: {
+                    Text(verbatim: "取り込みの記録を書き出す")
+                }
+                .accessibilityIdentifier("debug_open_capture_export")
+            } header: {
+                Text(verbatim: "取り込みの記録の書き出し")
+            } footer: {
+                Text(verbatim: "1 回の取り込みの動画・読み取った時点・診断の記録を 1 つの zip にして、AirDrop などで Mac へ渡す")
+            }
+            Section {
                 if let diagnostics = screenCaptureController.diagnostics {
                     DebugScreenCaptureDiagnosticsRows(diagnostics: diagnostics)
                 } else {
@@ -1107,6 +1120,28 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             Text(verbatim: "キーボードの印が映っていて、キーボードを除いて読んだ回数")
         }
         .accessibilityIdentifier("debug_reading_keyboard_area_excluded_count")
+        LabeledContent {
+            Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
+        } label: {
+            Text(verbatim: "本体アプリの画面が見えていて読まなかった映像の数")
+        }
+        .accessibilityIdentifier("debug_capture_app_visible_skipped_frame_count")
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間だけ読む")
+            if diagnostics.scenePhaseChanges.isEmpty {
+                // 「なし」: 画面の状態の記録を足す前の版の記録と、取り込みを始める前にエラーになった記録
+                Text(verbatim: "なし")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(diagnostics.scenePhaseChanges.enumerated()), id: \.offset) { _, scenePhaseChange in
+                Text(verbatim: "\(debugDiagnosticsText(date: scenePhaseChange.changedAt)): \(scenePhaseChange.scenePhase)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("debug_capture_scene_phase_changes")
     }
 }
 
@@ -1137,7 +1172,8 @@ struct DebugScreenReadingStageRow: View {
 }
 
 /// 開発者メニューで診断の記録の表示を確かめる時に使う、見本の診断の記録。
-/// 取り込み中に文字を 12 回読み、そのうち 3 回で翻訳と保存まで進み、返信案の生成は 1 回失敗した、という値
+/// 取り込み中に文字を 12 回読み、そのうち 3 回で翻訳と保存まで進み、返信案の生成は 1 回失敗した、
+/// 始めてから 3 秒間 (取り込む対象を選ぶシステムの画面と本体アプリの画面が出ていた間) に届いた 180 枚は読まなかった、という値
 private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
     startedAt: Date(timeIntervalSinceReferenceDate: 800_000_000),
     stoppedAt: nil,
@@ -1160,7 +1196,13 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         noMessagesCount: 4,
         untranslatableCount: 1,
         shownLatestReadingCount: 1
-    )
+    ),
+    scenePhaseChanges: [
+        ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_000), scenePhase: "inactive"),
+        ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_001), scenePhase: "active"),
+        ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_003), scenePhase: "background"),
+    ],
+    appVisibleSkippedFrameCount: 180
 )
 
 /// 読み取りの方法を、開発者メニューに出す名前にして返す

@@ -22,6 +22,9 @@ struct PoppoApp: App {
     /// キーボードの「翻訳」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var translationRequestReceiver = TranslationRequestReceiver()
 
+    /// 本体アプリの画面の状態 (前面で操作できる・前面だが操作できない・背面)
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -34,6 +37,9 @@ struct PoppoApp: App {
                     translationRequestReceiver.start { [screenCaptureController] in
                         screenCaptureController.handleTranslationRequest(requestNumber: $0)
                     }
+                }
+                .onChange(of: scenePhase, initial: true) {
+                    screenCaptureController.handle(scenePhase: scenePhase)
                 }
         }
     }

@@ -142,7 +142,9 @@ func makeScreenCaptureController(
                 stoppedAt: nil,
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
-                receivedFrameCount: 0
+                receivedFrameCount: 0,
+                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
+                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
             )
     )
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL) == controller.diagnostics)
@@ -237,7 +239,9 @@ func makeScreenCaptureController(
                 stoppedAt: Date(timeIntervalSinceReferenceDate: 1060),
                 stopReason: .stoppedInApp,
                 lastFrameReceivedAt: Date(timeIntervalSinceReferenceDate: 1001),
-                receivedFrameCount: 1
+                receivedFrameCount: 1,
+                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
+                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
             )
     )
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL) == controller.diagnostics)
@@ -309,7 +313,9 @@ func makeScreenCaptureController(
                 stoppedAt: Date(timeIntervalSinceReferenceDate: 1045),
                 stopReason: .error("com.apple.ScreenCaptureKit.SCStreamErrorDomain -3824: missing background mode"),
                 lastFrameReceivedAt: nil,
-                receivedFrameCount: 0
+                receivedFrameCount: 0,
+                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
+                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
             )
     )
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL) == controller.diagnostics)
@@ -383,7 +389,9 @@ func makeScreenCaptureController(
                 stoppedAt: nil,
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
-                receivedFrameCount: 0
+                receivedFrameCount: 0,
+                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
+                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 2000), scenePhase: "background")]
             )
     )
 }
@@ -538,7 +546,9 @@ func makeScreenCaptureController(
                 stoppedAt: nil,
                 stopReason: nil,
                 lastFrameReceivedAt: Date(timeIntervalSinceReferenceDate: 1001),
-                receivedFrameCount: 1
+                receivedFrameCount: 1,
+                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
+                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
             )
     )
 }
@@ -611,7 +621,9 @@ func makeScreenCaptureController(
                 stoppedAt: nil,
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
-                receivedFrameCount: 0
+                receivedFrameCount: 0,
+                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
+                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 2000), scenePhase: "background")]
             )
     )
 }
