@@ -263,6 +263,8 @@ struct DebugCaptureRecordingExportView: View {
                 }
                 // 3...8: 空でも 3 行の高さで出して、何行か書けることが分かるようにし、長く書いた時は 8 行で止めて書き出すボタンを画面に残すため
                 .lineLimit(3...8)
+                // 書き出しの間は書き足せなくする: 一言は書き出しを始めた時の文を manifest.json に書くため、書き足した分は入らない
+                .disabled(isExporting)
                 .accessibilityIdentifier("debug_capture_export_note")
                 Button {
                     Task {

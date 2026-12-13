@@ -22,7 +22,7 @@ nonisolated struct ReadingMoment: Codable, Equatable, Identifiable, Sendable {
     let replySuggestions: [ReplySuggestion]
     /// 読み取った時の画面の画像の置き場所。足す前に保存した記録は nil
     let screenImage: ScreenImage?
-    /// 取り込みの動画の中の位置。スクリーンショットから読んだ時点は nil。
+    /// どの取り込みで読んだかと、その取り込みの動画の中の位置。スクリーンショットから読んだ時点は nil。
     /// 指している動画が先に消えた時も書き換えない (動画が無い時は「この時点の動画を見る」を出さない)
     let recordingPosition: RecordingPosition?
     /// どのチャットの読み取りか (Chat の id)。チャットの名前を読めなかった時は nil
