@@ -215,7 +215,13 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try await writeDebugSampleChatVideo(fileURL: videoFileURL)
 
-    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL), startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
+    let result = try await replayCaptureVideo(
+        videoFileURL: videoFileURL,
+        latestReadingFileURL: temporaryFileURL(),
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
+    )
 
     #expect(result.diagnostics?.stopReason == nil)
     #expect(result.translatedReadingMessages.count == DebugSampleChat.allCases.count)
