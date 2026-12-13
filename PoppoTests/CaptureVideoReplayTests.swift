@@ -188,22 +188,33 @@ func captureVideoReplayReadsNothingWithoutTranslationRequest() async throws {
     #expect(result.translatedMessageTexts.isEmpty)
 }
 
+/// 録画 (videoFileURL) のすべての映像の時刻 (録画の先頭からの秒)。映す順
+private func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
+    let asset = AVURLAsset(url: videoFileURL)
+    let reader = try AVAssetReader(asset: asset)
+    // outputSettings: nil: 映像を画像にせず、時刻だけを読むため。画像にしない時は並べ直しの前の順で届くため、時刻で並べる
+    let output = AVAssetReaderTrackOutput(track: try #require(try await asset.loadTracks(withMediaType: .video).first), outputSettings: nil)
+    reader.add(output)
+    reader.startReading()
+    var frameSeconds: [Double] = []
+    while let sampleBuffer = output.copyNextSampleBuffer() {
+        if CMSampleBufferGetNumSamples(sampleBuffer) > 0 {
+            frameSeconds.append(CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds)
+        }
+    }
+    return frameSeconds.sorted()
+}
+
 /// 「翻訳」を録画の途中の時刻 (5 秒) と、録画の終わりより後の時刻 (100 秒) に頼んで流すと、頼みごとに 1 度ずつ画面を読むこと。
-/// 途中の頼みはその時刻までに届いた最後の映像 (5 秒より前で 5 秒に一番近い映像) を読み、終わりより後の頼みは録画の最後の映像を読むこと。
+/// 途中の頼みはその時刻までに届いた最後の映像 (時刻が 5 秒以下の映像のうち最後のもの) を読み、終わりより後の頼みは録画の最後の映像を読むこと。
 /// 5 分で打ち切る: 読むのは 2 回だけだが、simulator で Vision が固まった時に CI の制限時間まで待たないため
 @Test(.timeLimit(.minutes(5)))
 func captureVideoReplayReadsLatestFrameForEachTranslationRequest() async throws {
     let result = try await replayedDevChatVideo(translationRequestSeconds: [100, 5])
+    let frameSeconds = try await captureVideoFrameSeconds(videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"))
 
     #expect(result.diagnostics?.stopReason == nil)
-    #expect(result.readingFrameSeconds.count == 2, "\(result.readingFrameSeconds)")
-    let firstReadingSeconds = try #require(result.readingFrameSeconds.first)
-    // 録画は 30 fps 前後のため、5 秒の頼みで読む映像は 5 秒の直前の 1 枚 (0.1 秒の幅に入る)
-    #expect(firstReadingSeconds <= 5 && firstReadingSeconds > 4.9, "\(result.readingFrameSeconds)")
-    let duration = try await AVURLAsset(url: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4")).load(.duration).seconds
-    let lastReadingSeconds = try #require(result.readingFrameSeconds.last)
-    // 最後の映像の時刻は、録画の長さから 1 枚分 (0.1 秒の幅に入る) 前
-    #expect(lastReadingSeconds <= duration && lastReadingSeconds > duration - 0.1, "\(result.readingFrameSeconds) / \(duration)")
+    #expect(result.readingFrameSeconds == [try #require(frameSeconds.last { $0 <= 5 }), try #require(frameSeconds.last)], "\(frameSeconds)")
 }
 
 /// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。

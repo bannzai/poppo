@@ -1807,11 +1807,10 @@ private func screenLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(controller.diagnostics?.reading.translation.failureCount == 0)
 }
 
-/// 画像をモデルに直接渡す方法で、モデルが画像を受け付けない・使えないために読めなかった時は、同じ発言の画面でも次の映像で読み直すこと
-/// (API キーの保存などで使えるようにした後に、画面を変えずに読めるようにするため)。
-/// モデルを呼んで失敗した時は、同じ発言の画面を読み直さないこと (同じ画面の画像を映像のたびに送らないため)
-@Test(arguments: [(true, 2), (false, 1)])
-func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotReadImage: Bool, expectedCallCount: Int) async throws {
+/// 画像をモデルに直接渡す方法で読めなかった時は、モデルが画像を受け付けない・使えない時も、モデルを呼んで失敗した時も、
+/// 同じ発言の画面のまま次に「翻訳」を頼まれた時に読み直すこと (利用者が押した時に何も起きないことを避けるため)
+@Test(arguments: [true, false])
+func screenReadingRetriesSameMessagesWithImageInputOnNextTranslationRequest(modelCannotReadImage: Bool) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
@@ -1831,12 +1830,12 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
     // 画面の絵は違うが、読んだ発言は同じ
     await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.8))
 
-    #expect(reader.imageInputReplyModels.count == expectedCallCount)
+    #expect(reader.imageInputReplyModels.count == 2)
 }
 
 /// 読み取りの方法が画像で、翻訳を作る方法が「返信案を作るモデル」の時は、訳文と返信案を 1 回で作る処理を呼ばずに画像の読み取りを使い、
 /// 診断の記録の翻訳を作る方法を残さないこと (前に文字を読む方法で試した方法も消す)。
-/// 画像の方法のまま翻訳を作る方法だけを選び直しても、同じ画面をモデルへ送り直さないこと
+/// 画像の方法のまま翻訳を作る方法だけを選び直しても、次の「翻訳」の頼みで画像をモデルへ送り、Translation を呼ばないこと
 @Test func screenReadingWithImageInputIgnoresTranslationMethod() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -1864,7 +1863,7 @@ func screenReadingRetriesSameMessagesOnlyWhenModelCannotReadImage(modelCannotRea
     reader.selectedTranslationMethod = .translationFramework
     await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.2))
 
-    #expect(reader.imageInputReplyModels == [.onDevice])
+    #expect(reader.imageInputReplyModels == [.onDevice, .onDevice])
     #expect(reader.translationCallCount == 0)
 }
 
@@ -2421,8 +2420,7 @@ private func saveChat(
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).first?.targetLanguageIdentifier == "de-Latn-DE")
 }
 
-/// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、選び直したもので読み直すこと
-/// (発言が同じだからと見送ると、キーボードに前の言語の訳が残るため)
+/// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、次の「翻訳」の頼みで選び直したもので読むこと
 @Test func screenReadingReReadsSameMessagesAfterChatChoicesChange() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -2437,9 +2435,6 @@ private func saveChat(
     source.onEvent?(.started)
     clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
-    // 同じ発言の画面は、選択を変えていない間は読み直さない
-    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
-    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4))
     #expect(reader.replyChatPartnerRelationships == [nil])
 
     let chatID = try #require(loadChats(directoryURL: directoryURL).first?.id)
