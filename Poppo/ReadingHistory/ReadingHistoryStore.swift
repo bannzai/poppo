@@ -234,7 +234,7 @@ nonisolated func updateReadingMoment(
 }
 
 /// readingMoment の発言と返信案を messages・replySuggestions に、訳文を作った言語を targetLanguageIdentifier に、画面の画像を screenImage に、
-/// 動画の中の位置を recordingPosition に、読んだ時刻を readAt に、画面から読んだ名前を chatTitleReadFromScreen・speakerNames に置き換えた時点を返す。
+/// どの取り込みで読んだかと動画の中の位置を recordingPosition に、読んだ時刻を readAt に、画面から読んだ名前を chatTitleReadFromScreen・speakerNames に置き換えた時点を返す。
 /// id・チャット・メモは readingMoment のまま (利用者が付けたメモを、同じ時点を新しい画面で置き換えた時に消さないため)
 nonisolated func readingMomentReplacingReading(
     readingMoment: ReadingMoment,

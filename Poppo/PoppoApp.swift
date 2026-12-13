@@ -18,6 +18,9 @@ struct PoppoApp: App {
         now: { Date() }
     )
 
+    /// 本体アプリの画面の状態 (前面で操作できる・前面だが操作できない・背面)
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some Scene {
         WindowGroup {
             ContentView()
@@ -31,6 +34,9 @@ struct PoppoApp: App {
                         screenCaptureController.handle(keyboardVisibilityEvent: $0)
                     }
                     keyboardVisibilityRecorder.startReceivingSignals()
+                }
+                .onChange(of: scenePhase, initial: true) {
+                    screenCaptureController.handle(scenePhase: scenePhase)
                 }
         }
     }
