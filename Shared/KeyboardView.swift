@@ -57,9 +57,9 @@ struct KeyboardView: View {
                 screenThumbnails: keyboardScreensDirectoryURL.map { screenThumbnailCache.thumbnails(screens: screens, directoryURL: $0) } ?? [:],
                 selectedScreenNumbers: selectedScreenNumbers,
                 onToggleScreen: { screenNumber in
-                    screenSelectionChangesText = keyboardScreenSelectionChangesText(
-                        selectionChanges: keyboardScreenSelectionChanges(text: screenSelectionChangesText)
-                            .merging([screenNumber: !selectedScreenNumbers.contains(screenNumber)]) { $1 },
+                    screenSelectionChangesText = keyboardScreenSelectionChangesTextByTap(
+                        tappedScreenNumber: screenNumber,
+                        selectionChangesText: screenSelectionChangesText,
                         screens: screens
                     )
                 },
@@ -420,9 +420,9 @@ struct KeyboardContentView: View {
                         .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
                     }
                     .buttonStyle(.plain)
-                    // 作っている間は押させない (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)。
-                    // 並んでいる画面を全部外している間も押させない (読む画面が無いため)
-                    .disabled(translationState == .translating || (!screens.isEmpty && selectedScreenNumbers.isEmpty))
+                    .disabled(
+                        !canRequestKeyboardTranslation(translationState: translationState, screens: screens, selectedScreenNumbers: selectedScreenNumbers)
+                    )
                     .accessibilityIdentifier("keyboard_translate")
                 }
                 Spacer()
@@ -440,8 +440,7 @@ struct KeyboardContentView: View {
                     .accessibilityIdentifier("keyboard_reading_age")
                 }
             }
-            // 取り込み中でない時は、本体アプリが画面を持っておらず訳せないため、並びも出さない
-            if !screens.isEmpty, translationState != .notCapturing {
+            if showsKeyboardScreenList(translationState: translationState, screens: screens) {
                 screenList
             }
             if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {

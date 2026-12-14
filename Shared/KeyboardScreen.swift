@@ -87,6 +87,18 @@ nonisolated func keyboardScreenSelectionChanges(text: String) -> [UInt32: Bool] 
     }
 }
 
+/// 並んでいる画面 (tappedScreenNumber) を押した後に、キーボード拡張の UserDefaults に置く文字 (keyboardScreenSelectionChangesText) を返す。
+/// selectionChangesText は押す前に置いてあった文字、screens は並んでいる画面 (古い順)。選ばれていた画面は外し、外れていた画面は選ぶ
+nonisolated func keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: UInt32, selectionChangesText: String, screens: [KeyboardScreen]) -> String {
+    let selectionChanges = keyboardScreenSelectionChanges(text: selectionChangesText)
+    return keyboardScreenSelectionChangesText(
+        selectionChanges: selectionChanges.merging([
+            tappedScreenNumber: !selectedKeyboardScreenNumbers(screens: screens, selectionChanges: selectionChanges).contains(tappedScreenNumber)
+        ]) { $1 },
+        screens: screens
+    )
+}
+
 /// キーボードで選ばれている画面を、翻訳の頼みと一緒に本体アプリへ渡す Darwin notification の名前。
 /// この名前では知らせを送らず、状態の値 (64 ビット) だけを使う: キーボードが「翻訳」の頼みを知らせる前に、
 /// keyboardScreenSelectionState(screens:selectedNumbers:) の値を載せ、本体アプリが頼みを受け取った時に読む。

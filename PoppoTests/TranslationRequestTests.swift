@@ -242,3 +242,29 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
         ) == nil
     )
 }
+
+/// 「翻訳」を押せるのは、作っている間でなく、読む画面がある時だけであること: 作っている間は、画面が選ばれていても押せない。
+/// 画面が並んでいて 1 枚も選ばれていない間は押せない。画面が 1 枚も並んでいない時は押せる (最後に受け取った映像を読む)
+@Test func canRequestKeyboardTranslationNeedsSelectedScreenAndNoPendingRequest() {
+    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
+
+    #expect(canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: [1]))
+    #expect(canRequestKeyboardTranslation(translationState: .ready, screens: [], selectedScreenNumbers: []))
+    #expect(!canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: []))
+    #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: screens, selectedScreenNumbers: [1]))
+    #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: [], selectedScreenNumbers: []))
+    // 作れなかった・応えが無かった後は、頼み直せる
+    #expect(canRequestKeyboardTranslation(translationState: .noReadingSaved, screens: screens, selectedScreenNumbers: [1]))
+    #expect(canRequestKeyboardTranslation(translationState: .noResponse, screens: screens, selectedScreenNumbers: [1]))
+}
+
+/// 画面の並びを出すのは、画面が 1 枚以上あり、取り込み中の時だけであること (取り込み中でない時は、前の取り込みの一覧が残っていても出さない)
+@Test func showsKeyboardScreenListOnlyWhileCapturingWithScreens() {
+    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
+
+    #expect(showsKeyboardScreenList(translationState: .ready, screens: screens))
+    #expect(showsKeyboardScreenList(translationState: .translating, screens: screens))
+    #expect(showsKeyboardScreenList(translationState: .noReadingSaved, screens: screens))
+    #expect(!showsKeyboardScreenList(translationState: .notCapturing, screens: screens))
+    #expect(!showsKeyboardScreenList(translationState: .ready, screens: []))
+}

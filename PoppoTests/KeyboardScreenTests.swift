@@ -64,6 +64,21 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     )
 }
 
+/// 並んでいる画面を押すと、選ばれていた画面は外れ、外れていた画面は選ばれること (始めから選ばれている新しい方の 2 枚も、
+/// 始めは選ばれていない古い画面も)。同じ画面をもう 1 度押すと元に戻ること。もう並んでいない画面の分は、押した後の文字から消えること
+@Test func keyboardScreenSelectionChangesTextByTapTogglesTappedScreen() {
+    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+
+    // 始めから選ばれている 3 を押すと外れ、もう 1 度押すと選ばれる
+    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 3, selectionChangesText: "", screens: screens) == "-3")
+    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 3, selectionChangesText: "-3", screens: screens) == "+3")
+    // 始めは選ばれていない 1 を押すと選ばれ、もう 1 度押すと外れる
+    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 1, selectionChangesText: "", screens: screens) == "+1")
+    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 1, selectionChangesText: "+1", screens: screens) == "-1")
+    // ほかの画面の選び直しは変えない。もう並んでいない 9 の分は消える
+    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 2, selectionChangesText: "+1,-3,+9", screens: screens) == "+1,-2,-3")
+}
+
 /// 利用者が選び直した画面を、キーボードが覚えておく文字にして読み戻せること。もう並んでいない画面の分は書かないこと
 /// (消えた画面の選び直しを覚え続けないため)。読めない部分は捨てること
 @Test func keyboardScreenSelectionChangesTextRoundTripsAndDropsScreensNoLongerListed() {
