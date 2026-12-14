@@ -511,7 +511,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
-/// 名前が 1 文字だけ違う 2 つの発言が、ほかの発言で決まった位置で重なっても、文が違う時 (名前を除いても違う時) は、どちらの発言も残すこと
+/// 名前が 1 文字だけ違う 2 つの発言が、ほかの発言で決まった位置 (重ねた 3 つのうち 2 つが同じ発言) で重なっても、文が違う時 (名前を除いても違う時) は、どちらの発言も残すこと
 /// (前の画面の発言、後の画面の発言の順。名前が 1 文字だけ違う別の人の発言を、後の画面の発言で置き換えて消さないため)。
 /// 名前の行が文に入る形でも同じ
 @Test func mergedScreenMessagesKeepsBothMessagesOfMisreadNamesWhenTextsDiffer() {
@@ -521,13 +521,15 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
                 [
                     ExtractedMessage(text: "On my way", isFromUser: false, speakerName: "Tom"),
                     ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Bring the tickets", isFromUser: false, speakerName: "Mira Solberg"),
                 ],
                 [
                     ExtractedMessage(text: "Running late", isFromUser: false, speakerName: "Tim"),
                     ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Bring the tickets", isFromUser: false, speakerName: "Mira Solberg"),
                 ],
             ]
-        ).map(\.text) == ["On my way", "Running late", "See you at two"]
+        ).map(\.text) == ["On my way", "Running late", "See you at two", "Bring the tickets"]
     )
     #expect(
         mergedScreenMessages(
@@ -535,13 +537,15 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
                 [
                     ExtractedMessage(text: "Daniel Weber 9:10 AM\nOn my way", isFromUser: false, speakerName: "Daniel Weber"),
                     ExtractedMessage(text: "Mira Solberg 9:12 AM\nSee you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Mira Solberg 9:13 AM\nBring the tickets", isFromUser: false, speakerName: "Mira Solberg"),
                 ],
                 [
                     ExtractedMessage(text: "Daniela Weber 9:10 AM\nRunning late", isFromUser: false, speakerName: "Daniela Weber"),
                     ExtractedMessage(text: "Mira Solberg 9:12 AM\nSee you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Mira Solberg 9:13 AM\nBring the tickets", isFromUser: false, speakerName: "Mira Solberg"),
                 ],
             ]
-        ).map(\.speakerName) == ["Daniel Weber", "Daniela Weber", "Mira Solberg"]
+        ).map(\.speakerName) == ["Daniel Weber", "Daniela Weber", "Mira Solberg", "Mira Solberg"]
     )
 }
 
