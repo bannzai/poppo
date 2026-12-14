@@ -30,6 +30,9 @@ struct ReadingMomentPagesView: View {
     @State private var readingMoments: [ReadingMoment] = []
     /// このチャット。名前を読めなかった時点を開いた時と、チャットが消えた時は nil
     @State private var chat: Chat?
+    /// このチャットに、残す期間の中の時点が 1 つも無いか (chatHasNoReadingMoments。横に送って見返す時点に出さない、発言の無い時点も数える)。
+    /// 「チャットを消す」を出すかを決める
+    @State private var isChatWithoutReadingMoments = false
     /// 一覧のセクション。移す先に出す
     @State private var chatSections: [ChatSection] = []
     /// 取り込みの動画の記録のうち、残す期間の中のもの
@@ -300,7 +303,7 @@ struct ReadingMomentPagesView: View {
                 Label("Move to section", systemImage: "folder")
             }
             .accessibilityIdentifier("reading_moment_move_chat")
-            if readingMoments.isEmpty {
+            if isChatWithoutReadingMoments {
                 Button(role: .destructive) {
                     changeReadingHistoryAndReload { try deleteChatWithoutReadingMoments(chatID: chat.id, now: Date(), directoryURL: $0) }
                     if !failedToChangeReadingHistory, onChangeReadingHistory == nil {
@@ -365,6 +368,8 @@ struct ReadingMomentPagesView: View {
             chatID.map { readingMomentsOfChat(chatID: $0, readingMoments: allReadingMoments) }
             ?? allReadingMoments.filter { $0.id == firstReadingMomentID && isShownInReadingHistory(readingMoment: $0) }
         chat = loadChats(directoryURL: directoryURL).first { $0.id == chatID }
+        // false: チャットを開いていない (名前を読めなかった時点だけを開いた) 時は、消すチャットが無い
+        isChatWithoutReadingMoments = chatID.map { chatHasNoReadingMoments(chatID: $0, readingMoments: allReadingMoments) } ?? false
         chatSections = loadChatSections(directoryURL: directoryURL)
         captureRecordings = loadCaptureRecordings(directoryURL: directoryURL, now: now)
         selectedReadingMomentID = retainedReadingMomentID(selectedReadingMomentID: selectedReadingMomentID, readingMoments: readingMoments)

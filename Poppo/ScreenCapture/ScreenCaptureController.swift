@@ -222,7 +222,7 @@ final class ScreenCaptureController {
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さず、読み取りを待っている頼みは読まずに扱い終える。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
     /// 診断の記録の取り込みの動画の記録の id をその動画のものにする。
     /// 消せた時は、キーボードの左に並べるチャットの一覧も書き直す (消したチャットの名前を、キーボードと共有する場所に残さないため)。
-    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
+    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時と、一覧を書き直せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
     func discardCaptureStateAndDeleteAllReadingHistory(directoryURL: URL) throws {
         readingHistoryDeletionCount += 1
@@ -248,7 +248,7 @@ final class ScreenCaptureController {
             }
         }
         try deleteAllReadingHistory(directoryURL: directoryURL)
-        saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+        try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
     }
 
     /// 取り込みの実体が知らせた出来事で、状態と診断の記録を移す
@@ -1010,7 +1010,8 @@ final class ScreenCaptureController {
             // 置き換える時も、選ばれているチャットは前に残した時と同じ (違う時は足す。recordCaptureReadingMoment)
             lastCaptureReadingSelectedChatID = captureReading.readingMoment.chatID
             readingHistoryRevision += 1
-            saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+            // 書けない時は前の一覧のままにする: 時点は保存できていて、一覧は次に時点を保存した時か本体アプリを開いた時に書き直すため
+            try? saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
         } catch {
             // 保存できない時は lastCaptureReadingMoment を変えない: 保存してある前の時点と次の画面を比べ、前の時点を置き換えられるようにするため
         }

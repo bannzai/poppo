@@ -433,9 +433,11 @@ struct ReadingHistoryView: View {
         chatSections = loadChatSections(directoryURL: directoryURL)
     }
 
-    /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を一覧の上に出す
-    private func changeReadingHistoryAndReload(operation: (URL) throws -> Void) {
+    /// 履歴に operation を行ってから読み直し、できたかを返す。失敗した時は、その旨を一覧の上に出す
+    @discardableResult
+    private func changeReadingHistoryAndReload(operation: (URL) throws -> Void) -> Bool {
         failedToChangeReadingHistory = !changeReadingHistory(directoryURL: directoryURL, operation: operation)
         reloadReadingHistory()
+        return !failedToChangeReadingHistory
     }
 }

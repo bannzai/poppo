@@ -401,6 +401,12 @@ nonisolated func latestShownReadingMoment(chatID: UUID, readingMoments: [Reading
         .max { $0.readAt < $1.readAt }
 }
 
+/// チャット (chatID) に、残す期間の中の時点 (readingMoments) が 1 つも無いか。一覧と会話の画面に出さない時点 (発言の無い時点) も数える。
+/// 「チャットを消す」を出すかと、消してよいか (deleteChatWithoutReadingMoments) を、同じ条件で決めるのに使う
+nonisolated func chatHasNoReadingMoments(chatID: UUID, readingMoments: [ReadingMoment]) -> Bool {
+    !readingMoments.contains { $0.chatID == chatID }
+}
+
 /// 会話の画面で横に送って見返す、チャット (chatID) の時点を、古い順 (左から右へ時間が進む順) に返す。一覧と会話の画面に出さない時点は除く
 nonisolated func readingMomentsOfChat(chatID: UUID, readingMoments: [ReadingMoment]) -> [ReadingMoment] {
     readingMoments

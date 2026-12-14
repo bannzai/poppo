@@ -122,8 +122,10 @@ func chatIconColorText(chatIconColor: ChatIconColor?) -> Text {
 struct NewChatView: View {
     /// 画面を閉じる操作
     @Environment(\.dismiss) private var dismiss
-    /// 入力した内容でチャットを足す処理。名前・アイコン・訳す先の言語 (選んでいない時は nil)・相手との関係を渡す
-    let addChat: (_ title: String, _ icon: ChatIcon?, _ targetLanguageIdentifier: String?, _ chatPartnerRelationship: ChatPartnerRelationship?) -> Void
+    /// 入力した内容でチャットを足す処理。名前・アイコン・訳す先の言語 (選んでいない時は nil)・相手との関係を渡し、足せたかを返す
+    let addChat: (_ title: String, _ icon: ChatIcon?, _ targetLanguageIdentifier: String?, _ chatPartnerRelationship: ChatPartnerRelationship?) -> Bool
+    /// 直前の「足す」で、チャットを足せなかったか。足せなかった時は、入力した内容を残したまま画面を閉じず、その旨を出す
+    @State private var failedToAddChat = false
     /// 入力中の名前
     @State private var title = ""
     /// 選んでいるアイコン。選んでいない時は nil
@@ -187,6 +189,15 @@ struct NewChatView: View {
                     // ja: 返信案の口調と翻訳の言語に使います
                     Text("Used for the tone of replies and the language of translations")
                 }
+                if failedToAddChat {
+                    Section {
+                        // ja: 履歴を変更できませんでした
+                        Text("Couldn't update your readings")
+                            .font(.footnote)
+                            .foregroundStyle(.poppoError)
+                            .accessibilityIdentifier("new_chat_add_failed")
+                    }
+                }
             }
             .scrollContentBackground(.hidden)
             .poppoScreenBackground()
@@ -205,8 +216,10 @@ struct NewChatView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        addChat(title, icon, targetLanguageIdentifier, chatPartnerRelationship)
-                        dismiss()
+                        failedToAddChat = !addChat(title, icon, targetLanguageIdentifier, chatPartnerRelationship)
+                        if !failedToAddChat {
+                            dismiss()
+                        }
                     } label: {
                         // ja: 足す
                         Text("Add")
