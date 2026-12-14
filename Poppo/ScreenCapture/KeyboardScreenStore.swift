@@ -11,13 +11,15 @@ nonisolated let screenLuminanceGridColumnCount = 24
 nonisolated let screenLuminanceGridRowCount = 52
 
 /// 升の明るさ (0〜255) がこの値以上違う時に、その升が変わったとみなす。
-/// 12: 白い背景の升に文字が 1 行入ると、升の明るさは 20 以上下がる (PoppoTests/KeyboardScreenTests.swift の drawnScreenChangeRatios が出す、描いたチャットの画面での実測)。
-/// 時計の数字が替わった時や、動画にした時の色のずれ (数段) では変わったとみなさない
+/// 12: この値と screenLargeChangeRatio の組で、描いたチャットの画面の変わり方を測り、残す変わり方と残さない変わり方が分かれることを確かめた
+/// (測った割合は screenLargeChangeRatio のコメント)
 nonisolated let screenLuminanceCellChangeThreshold = 12
 
 /// 変わった升の割合がこの値以上の時に、画面が大きく変わったとみなす。
-/// 値と、描いたチャットの画面で測った割合 (発言が 1 つ増えた・スクロールした・キーボードが出た・時計だけが替わった) は
-/// PoppoTests/KeyboardScreenTests.swift の drawnScreenChangeRatios に書いてある
+/// 0.08: 描いたチャットの画面で測った割合 (PoppoTests/KeyboardScreenTests.swift の drawnScreenChangeRatios。2026-12-14、iPhone 17 の simulator) で、
+/// 残す変わり方の最小 (発言 1 つぶん送った 0.123。ほかは、別のチャットを開いた 0.141・新しい発言が届いた 0.323・Poppo のキーボードが出た 0.367) と、
+/// 残さない変わり方の最大 (Poppo のキーボードで書きかけの文を入れた 0.014。ほかは、システムのキーボードで書きかけの文を打った 0.007・
+/// キーボードに訳文と返信案が出た 0・キーボードに画面の画像が並んだ 0) の間にある
 nonisolated let screenLargeChangeRatio = 0.08
 
 /// 画面が落ち着いたかを確かめる間隔 (秒)。この間隔を空けて見た 2 つの画面が大きく変わっていなければ、落ち着いた画面とみなす。

@@ -87,6 +87,31 @@ private func plainScreenImage(luminance: Int) throws -> CGImage {
     return try #require(context.makeImage())
 }
 
+/// 全面を luminance (0 が黒、255 が白) で塗り、上の端の高さ 20 画素だけを topBandLuminance で塗った、幅 240・高さ 520 の画像を返す。
+/// 20 画素: 明るさの格子 (縦 52 段。1 段が 10 画素) の上の 2 段で、升の約 4% にあたる。全面が luminance の画面から、大きく変わったとはみなされない
+/// (screenLargeChangeRatio より小さい) が、左上の升の明るさは topBandLuminance になり、偽物の読む処理 (KeyboardScreenKeepingRecorder) が別の画面として見分ける
+private func topBandScreenImage(luminance: Int, topBandLuminance: Int) throws -> CGImage {
+    let context = try #require(
+        CGContext(
+            data: nil,
+            width: 240,
+            height: 520,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )
+    )
+    context.setFillColor(CGColor(red: CGFloat(luminance) / 255, green: CGFloat(luminance) / 255, blue: CGFloat(luminance) / 255, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 240, height: 520))
+    context.setFillColor(
+        CGColor(red: CGFloat(topBandLuminance) / 255, green: CGFloat(topBandLuminance) / 255, blue: CGFloat(topBandLuminance) / 255, alpha: 1)
+    )
+    // CGContext は下の端が原点
+    context.fill(CGRect(x: 0, y: 500, width: 240, height: 20))
+    return try #require(context.makeImage())
+}
+
 /// 上から topEdge (画像の高さを 1 とした位置) の所に Poppo のキーボードの印を描き、印より上を gray、印より下 (キーボードの板) を keyboardGray で塗った、
 /// 幅 400・高さ 800 の画像を返す
 private func keyboardShownScreenImage(gray: CGFloat, keyboardGray: CGFloat, topEdge: CGFloat) throws -> CGImage {
@@ -393,14 +418,14 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 @Test(.timeLimit(.minutes(1))) func translationRequestReadsLatestFrameForNewestScreenUnlessChangedLargely() async throws {
     let gate = ClosedLoopScreenSampleGate()
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
-    // 明るさ 50 と 58 の違い (8) は、升が変わったとみなす差 (screenLuminanceCellChangeThreshold の 12) より小さい
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false)]),
-        58: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
+        130: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
         210: chatScreenLines(messages: [("See you tomorrow", false)]),
     ]
     let keptImage = try plainScreenImage(luminance: 50)
-    let slightlyChangedImage = try plainScreenImage(luminance: 58)
+    // 残した画面から、上の端だけが変わった画面 (大きく変わったとはみなされない)
+    let slightlyChangedImage = try topBandScreenImage(luminance: 50, topBandLuminance: 130)
     let largelyChangedImage = try plainScreenImage(luminance: 210)
     keeping.source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { keptImage }
     await runNextScreenSample(controller: keeping.controller, gate: gate)
@@ -416,7 +441,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001])
     )
 
-    #expect(keeping.recorder.recognizedLuminances == [58])
+    #expect(keeping.recorder.recognizedLuminances == [130])
 
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1003)
     keeping.source.onFrameImage?(keeping.clock.now) { largelyChangedImage }
@@ -426,7 +451,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001])
     )
 
-    #expect(keeping.recorder.recognizedLuminances == [58, 50])
+    #expect(keeping.recorder.recognizedLuminances == [130, 50])
     #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?"])
 
     // 門で待ったままの確かめを終わらせる
