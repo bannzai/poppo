@@ -2945,7 +2945,9 @@ private func saveChat(
 }
 
 /// キーボードでチャットを選んで頼んだ時は、画面から読んだ名前が選んだチャットと違っても、選んだチャットの言語と関係で作り、
-/// 画面から読んだ名前のチャットを新しく作らずに、時点を選んだチャットに入れること。同じチャットを選んだまま、画面から読んだ名前が替わっても同じこと
+/// 画面から読んだ名前のチャットを新しく作らずに、時点を選んだチャットに入れること。同じチャットを選んだまま、画面から読んだ名前が替わっても同じこと。
+/// 同じチャットを選んだまま、発言が同じで画面から読んだ名前だけが替わった時は、別のチャットに移ったものとせず、前の時点を置き換えること
+/// (名前の読み違いで、同じ発言の時点を 2 つ残さないため)
 @Test func screenReadingPrefersChatSelectedOnKeyboardOverTitleReadFromScreen() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -2973,13 +2975,17 @@ private func saveChat(
     await receiveFrame(
         source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4), selectedChatID: selectedChatID
     )
+    reader.lines = [RecognizedTextLine(text: "Quay Cafe", boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] + otherChatLines
+    await receiveFrame(
+        source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6), selectedChatID: selectedChatID
+    )
 
     #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
-    #expect(reader.replyChatPartnerRelationships == [.coworker, .coworker])
+    #expect(reader.replyChatPartnerRelationships == [.coworker, .coworker, .coworker])
     #expect(loadChats(directoryURL: directoryURL).map(\.title) == ["Harbor Books", "Mika"])
     // 1000 の時点は、saveChat が「Harbor Books」のチャットを作るために足したもの
     let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now).filter { $0.readAt > Date(timeIntervalSinceReferenceDate: 1000) }
-    #expect(!readingMoments.isEmpty)
+    #expect(readingMoments.count == 2)
     #expect(readingMoments.allSatisfy { $0.chatID == selectedChatID })
 }
 
