@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Add" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "足す"
+          }
+        }
+      }
+    },
     "Add a memo to this moment" : {
       "localizations" : {
         "ja" : {
@@ -81,6 +91,16 @@
         }
       }
     },
+    "Blue" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "青"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "ja" : {
@@ -97,6 +117,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面を取り込んでいます"
+          }
+        }
+      }
+    },
+    "Change icon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンを変える"
           }
         }
       }
@@ -271,6 +301,16 @@
         }
       }
     },
+    "Delete chat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットを消す"
+          }
+        }
+      }
+    },
     "Delete section" : {
       "localizations" : {
         "ja" : {
@@ -341,6 +381,26 @@
         }
       }
     },
+    "Emoji" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字"
+          }
+        }
+      }
+    },
+    "Emoji for the icon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンにする絵文字"
+          }
+        }
+      }
+    },
     "Filter" : {
       "localizations" : {
         "ja" : {
@@ -391,6 +451,16 @@
         }
       }
     },
+    "Green" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緑"
+          }
+        }
+      }
+    },
     "I help with chats in other languages" : {
       "localizations" : {
         "ja" : {
@@ -407,6 +477,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面のチャットを翻訳して\n返信案を出します"
+          }
+        }
+      }
+    },
+    "Icon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコン"
           }
         }
       }
@@ -481,6 +561,26 @@
         }
       }
     },
+    "Name it after a person or a place you chat in" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手の名前や会話の場所の名前を付けます"
+          }
+        }
+      }
+    },
+    "New chat" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットを足す"
+          }
+        }
+      }
+    },
     "New section" : {
       "localizations" : {
         "ja" : {
@@ -507,6 +607,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "チャットの文字が見つかりませんでした"
+          }
+        }
+      }
+    },
+    "No color" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色なし"
           }
         }
       }
@@ -601,6 +711,16 @@
         }
       }
     },
+    "Orange" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "オレンジ"
+          }
+        }
+      }
+    },
     "Other photos" : {
       "localizations" : {
         "ja" : {
@@ -641,6 +761,16 @@
         }
       }
     },
+    "Pick a color to show the first letter of the name\n\nEnter an emoji to use it as the icon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色を選ぶと名前の頭文字が出ます\n\n絵文字を入れるとその絵文字がアイコンになります"
+          }
+        }
+      }
+    },
     "Pick a frame" : {
       "localizations" : {
         "ja" : {
@@ -671,12 +801,42 @@
         }
       }
     },
+    "Pick this chat on the left of the keyboard and tap '%@' and the translations and replies stay here" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードの左でこのチャットを選んで「%@」を押すと翻訳と返信案がここに残ります"
+          }
+        }
+      }
+    },
+    "Pink" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピンク"
+          }
+        }
+      }
+    },
     "Poppo" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Poppo"
+          }
+        }
+      }
+    },
+    "Purple" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "紫"
           }
         }
       }
@@ -831,12 +991,12 @@
         }
       }
     },
-    "Screen images, translations, replies, memos, capture videos, chat names, and sections are all deleted\n\nThis can't be undone" : {
+    "Screen images, translations, replies, memos, capture videos, chats, and sections are all deleted\n\nThis can't be undone" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画面の画像・翻訳・返信案・メモ・取り込みの動画・チャットの名前・セクションを全部消します\n\n元に戻せません"
+            "value" : "画面の画像・翻訳・返信案・メモ・取り込みの動画・チャット・セクションを全部消します\n\n元に戻せません"
           }
         }
       }
@@ -1001,6 +1161,16 @@
         }
       }
     },
+    "Teal" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "青緑"
+          }
+        }
+      }
+    },
     "The screen image isn't available" : {
       "localizations" : {
         "ja" : {
@@ -1017,6 +1187,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この言語はあなたの言語に翻訳できません"
+          }
+        }
+      }
+    },
+    "Translate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳"
           }
         }
       }
@@ -1077,6 +1257,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "名前を読めなかったチャット"
+          }
+        }
+      }
+    },
+    "Used for the tone of replies and the language of translations" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信案の口調と翻訳の言語に使います"
           }
         }
       }

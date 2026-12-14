@@ -72,14 +72,16 @@ nonisolated struct RecordingPosition: Codable, Equatable, Sendable {
     let secondsFromStart: Double?
 }
 
-/// チャット。一覧の 1 行で、会話の画面 1 つに当たる
+/// チャット。一覧の 1 行で、会話の画面 1 つに当たる。画面の上部から読んだ名前で自動で作るものと、利用者が本体アプリで自分で足すものがある
 nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     /// チャットごとに振る識別子
     let id: UUID
-    /// 一覧と会話の画面に出す名前。最初は画面の上部から読んだ文字で、利用者が書き換えられる
+    /// 一覧と会話の画面に出す名前。画面から自動で作ったチャットは、最初は画面の上部から読んだ文字。利用者が書き換えられる
     var title: String
-    /// 画面の上部から読んだままの名前。新しく読んだ画面がこのチャットのものかを比べるのに使う。title を書き換えても変えない
-    let titleReadFromScreen: String
+    /// 画面の上部から読んだままの名前。新しく読んだ画面がこのチャットのものかを比べるのに使う。title を書き換えても変えない。
+    /// 利用者が自分で足したチャットは nil で、画面と比べるのには title を使う (chatMatchingTitle)。
+    /// nil のチャットは、読み取った時点が無くても残す (removeExpiredReadingHistory)
+    let titleReadFromScreen: String?
     /// 一覧のどのセクションに置くか (ChatSection の id)。置いていない時は nil で、一覧の先頭に並べる
     var sectionID: UUID?
     /// このチャットの発言を訳す先の言語 (Locale.Language の maximalIdentifier)。このチャットで選んでいない時は nil で、
@@ -90,6 +92,9 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     /// (アプリ全体で選んでいる関係は使わない。readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。
     // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var chatPartnerRelationship: ChatPartnerRelationship? = nil
+    /// 利用者が選んだアイコン。選んでいない時は nil で、名前の頭文字を出す (ChatIconView)。
+    // nil: 足す前に保存したチャットと、画面から自動で作ったチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
+    var icon: ChatIcon? = nil
 }
 
 /// 一覧のセクション。利用者が自由に作って、チャットを分ける (「Slack」「仕事」など)
@@ -181,32 +186,52 @@ nonisolated func chatIDAddingChatIfNeeded(chatTitleReadFromScreen: String?, chat
 }
 
 /// 画面の上部から読んだチャットの名前 (chatTitleReadFromScreen) に当たるチャットを chats から返す。
-/// 画面から読んだままの名前 (Chat.titleReadFromScreen) が comparableClueText で比べて同じものを当たるとする。
+/// 画面から読んだままの名前 (Chat.titleReadFromScreen。利用者が自分で足したチャットは title) が comparableClueText で比べて同じものを当たるとする。
+/// 当たるチャットが 2 つ以上ある時は、chats の先に並ぶ方を返す。
 /// 名前を読めなかった時・比べる文字が残らない名前の時・当たるチャットが無い時は nil
 nonisolated func chatMatchingTitle(chatTitleReadFromScreen: String?, chats: [Chat]) -> Chat? {
     guard let chatTitleReadFromScreen, case let comparableTitle = comparableClueText(text: chatTitleReadFromScreen), !comparableTitle.isEmpty else {
         return nil
     }
-    return chats.first { comparableClueText(text: $0.titleReadFromScreen) == comparableTitle }
+    return chats.first { comparableClueText(text: $0.titleReadFromScreen ?? $0.title) == comparableTitle }
 }
 
-/// 読み取りで発言を訳す先の言語を返す。chatTitleReadFromScreen はその読み取りで画面から読んだチャットの名前 (読めなかった時は nil)、
+/// 読み取りの設定 (訳す先の言語・相手との関係) と入れ先に使うチャットを chats から返す。selectedChatID はキーボードで選ばれているチャットの識別子
+/// (選ばれていない時と、スクリーンショットから読む時は nil)、chatTitleReadFromScreen はその読み取りで画面から読んだチャットの名前 (読めなかった時は nil)。
+/// 選ばれているチャットが chats にある時は、画面から読んだ名前が違ってもそのチャットを返す (利用者が自分で選んだものを、自動の判定で上書きしないため)。
+/// 選ばれていない時と、選ばれているチャットが chats に無い時 (選んだ後に消えた) は、名前に当たるチャット (chatMatchingTitle)。どちらも無い時は nil
+nonisolated func readingChat(selectedChatID: UUID?, chatTitleReadFromScreen: String?, chats: [Chat]) -> Chat? {
+    chats.first { $0.id == selectedChatID } ?? chatMatchingTitle(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)
+}
+
+/// 読み取りで発言を訳す先の言語を返す。selectedChatID と chatTitleReadFromScreen は、読み取りに使うチャットを決める手がかり (readingChat)、
 /// chats は履歴のチャット、appTargetLanguage はアプリ全体で選んでいる言語 (selectedTargetLanguage(userDefaults:preferredLanguages:))。
-/// 名前に当たるチャット (chatMatchingTitle) で言語を選んでいる時はその言語、それ以外は appTargetLanguage
-nonisolated func readingTargetLanguage(chatTitleReadFromScreen: String?, chats: [Chat], appTargetLanguage: Locale.Language) -> Locale.Language {
-    chatMatchingTitle(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)?.targetLanguageIdentifier.map { Locale.Language(identifier: $0) }
-        ?? appTargetLanguage
+/// 読み取りに使うチャットで言語を選んでいる時はその言語、それ以外は appTargetLanguage
+nonisolated func readingTargetLanguage(
+    selectedChatID: UUID?,
+    chatTitleReadFromScreen: String?,
+    chats: [Chat],
+    appTargetLanguage: Locale.Language
+) -> Locale.Language {
+    readingChat(selectedChatID: selectedChatID, chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)?.targetLanguageIdentifier
+        .map { Locale.Language(identifier: $0) } ?? appTargetLanguage
 }
 
-/// 読み取りで返信案の口調に使う相手との関係を返す (nil は未選択)。chatTitleReadFromScreen はその読み取りで画面から読んだチャットの名前
-/// (読めなかった時は nil)、chats は履歴のチャット、appChatPartnerRelationship はアプリ全体で選んでいる関係 (selectedChatPartnerRelationship(userDefaults:))。
-/// チャットの名前を読めた時は、その名前に当たるチャットで選んだ関係だけを使い、チャットで未選択の時と、まだチャットが無い (初めて読んだ相手) 時は未選択にする
-/// (関係は相手ごとに違うため、ほかの相手に選んだ関係を当てない)。名前を読めなかった時だけ appChatPartnerRelationship を使う
+/// 読み取りで返信案の口調に使う相手との関係を返す (nil は未選択)。selectedChatID と chatTitleReadFromScreen は、読み取りに使うチャットを決める手がかり
+/// (readingChat)、chats は履歴のチャット、appChatPartnerRelationship はアプリ全体で選んでいる関係 (selectedChatPartnerRelationship(userDefaults:))。
+/// キーボードで選ばれているチャットが chats にある時は、そのチャットで選んだ関係を使う (未選択なら未選択)。
+/// 選ばれていない時は、チャットの名前を読めたなら、その名前に当たるチャットで選んだ関係だけを使い、チャットで未選択の時と、まだチャットが無い
+/// (初めて読んだ相手) 時は未選択にする (関係は相手ごとに違うため、ほかの相手に選んだ関係を当てない)。
+/// 選ばれているチャットが無く、名前も読めなかった時だけ appChatPartnerRelationship を使う
 nonisolated func readingChatPartnerRelationship(
+    selectedChatID: UUID?,
     chatTitleReadFromScreen: String?,
     chats: [Chat],
     appChatPartnerRelationship: ChatPartnerRelationship?
 ) -> ChatPartnerRelationship? {
+    if let selectedChat = chats.first(where: { $0.id == selectedChatID }) {
+        return selectedChat.chatPartnerRelationship
+    }
     guard let chatTitleReadFromScreen, !comparableClueText(text: chatTitleReadFromScreen).isEmpty else {
         return appChatPartnerRelationship
     }
@@ -329,8 +354,10 @@ nonisolated func searchReadingMoments(query: String, readingMoments: [ReadingMom
         .sorted { $0.readAt > $1.readAt }
 }
 
-/// 一覧のセクション (sectionID。nil はセクションに置かない一覧の先頭) に並べるチャットを、最後に読んだ時点の新しい順に返す。
-/// 一覧と会話の画面に出す時点 (isShownInReadingHistory) が 1 つも無いチャットは並べない (開いても見返す内容が無いため)
+/// 一覧のセクション (sectionID。nil はセクションに置かない一覧の先頭) に並べるチャットを返す。
+/// 一覧と会話の画面に出す時点 (isShownInReadingHistory) があるチャットを、最後に読んだ時点の新しい順に並べ、
+/// その後に、時点が 1 つも無い、利用者が自分で足したチャット (titleReadFromScreen が nil) を chats の順に並べる。
+/// 画面から自動で作ったチャットで時点が 1 つも無いものは並べない (開いても見返す内容が無く、次に期間を過ぎた記録を消す時に消えるため)
 nonisolated func chatsInReadingHistorySection(sectionID: UUID?, chats: [Chat], readingMoments: [ReadingMoment]) -> [Chat] {
     chats
         .filter { $0.sectionID == sectionID }
@@ -339,6 +366,10 @@ nonisolated func chatsInReadingHistorySection(sectionID: UUID?, chats: [Chat], r
         }
         .sorted { $0.latestReadAt > $1.latestReadAt }
         .map(\.chat)
+        + chats.filter {
+            $0.sectionID == sectionID && $0.titleReadFromScreen == nil
+                && latestShownReadingMoment(chatID: $0.id, readingMoments: readingMoments) == nil
+        }
 }
 
 /// チャット (chatID) の時点のうち、一覧と会話の画面に出すもの (isShownInReadingHistory) で最も新しいものを返す。無い時は nil

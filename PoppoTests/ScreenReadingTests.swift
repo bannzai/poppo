@@ -157,7 +157,7 @@ final class FakeScreenReader {
 
 /// 偽物の取り込みの実体 (source) と、偽物の読む処理 (reader) をつないだ controller を作って返す。clock は時計、
 /// latestReadingFileURL は読み取り結果の場所、diagnosticsFileURL は診断の記録の場所、readingHistoryDirectoryURL は読み取った時点と動画を残す場所、
-/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態の場所
+/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態の場所、keyboardChatsFileURL はキーボードの左に並べるチャットの一覧の場所
 private func makeScreenReadingController(
     source: FakeScreenCaptureSource,
     reader: FakeScreenReader,
@@ -167,13 +167,16 @@ private func makeScreenReadingController(
     // nil: 履歴を残す場所を渡さない。ほとんどのテストは読み取り結果と診断の記録だけを確かめ、時点と動画のファイルを作らないため
     readingHistoryDirectoryURL: URL? = nil,
     // nil: キーボードに読ませる状態を置かない。ほとんどのテストは読み取り結果と診断の記録だけを確かめるため
-    keyboardCaptureStatusFileURL: URL? = nil
+    keyboardCaptureStatusFileURL: URL? = nil,
+    // nil: キーボードに並べるチャットの一覧を置かない。一覧を確かめるのは、チャットの一覧のテストだけのため
+    keyboardChatsFileURL: URL? = nil
 ) -> ScreenCaptureController {
     source.clock = clock
     return ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
+        keyboardChatsFileURL: keyboardChatsFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
@@ -225,14 +228,22 @@ private func deliverFrame(source: FakeScreenCaptureSource, receivedAt: TimeInter
 
 /// 取り込み中の controller に、receivedAt (基準の時刻からの秒) に受け取った映像として image を流し、
 /// キーボードの「翻訳」の頼みを受け取ったものとして、その画面の読み取りを頼み、読み取りが終わるまで待つ。
-/// 時計が receivedAt より前の時は、頼む前に receivedAt まで進める (受け取るより前に頼むことは無いため)
-private func receiveFrame(source: FakeScreenCaptureSource, controller: ScreenCaptureController, receivedAt: TimeInterval, image: CGImage) async {
+/// 時計が receivedAt より前の時は、頼む前に receivedAt まで進める (受け取るより前に頼むことは無いため)。
+/// selectedChatID は、頼んだ時にキーボードで選ばれていたチャット (nil は選ばれていない)
+private func receiveFrame(
+    source: FakeScreenCaptureSource,
+    controller: ScreenCaptureController,
+    receivedAt: TimeInterval,
+    image: CGImage,
+    // nil: キーボードでチャットを選んでいない頼みにする。ほとんどのテストは、画面から読んだ名前でチャットを決める流れを確かめるため
+    selectedChatID: UUID? = nil
+) async {
     deliverFrame(source: source, receivedAt: receivedAt, image: image)
     if let clock = source.clock {
         clock.now = max(clock.now, Date(timeIntervalSinceReferenceDate: receivedAt))
     }
     // 頼みの番号は、受け取った時刻のミリ秒にする (キーボードが付ける番号と同じく、後の頼みほど大きくなるため)
-    controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000))
+    controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: chatSelectionState(chatID: selectedChatID))
     await waitUntilIdle(controller: controller)
 }
 
@@ -358,7 +369,7 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == savedLatestReading.capturedAt)
 
     clock.now = Date(timeIntervalSinceReferenceDate: 1008)
-    controller.handleTranslationRequest(requestNumber: 1_008_000)
+    controller.handleTranslationRequest(requestNumber: 1_008_000, chatSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 2)
@@ -432,7 +443,7 @@ private let otherChatLines = [
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
     )
 
-    controller.handleTranslationRequest(requestNumber: 1)
+    controller.handleTranslationRequest(requestNumber: 1, chatSelectionState: 0)
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
@@ -441,7 +452,7 @@ private let otherChatLines = [
 
     controller.start()
     source.onEvent?(.started)
-    controller.handleTranslationRequest(requestNumber: 2)
+    controller.handleTranslationRequest(requestNumber: 2, chatSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 0)
@@ -474,7 +485,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
     let newCaptureImage = try makeScreenImage(gray: 0.6)
     reader.onRecognize = {
         reader.onRecognize = nil
-        controller.handleTranslationRequest(requestNumber: 1_002_000)
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0)
         if restartsCapture {
             controller.stop()
             controller.start()
@@ -524,7 +535,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
         controller.start()
         source.onEvent?(.started)
         deliverFrame(source: source, receivedAt: 1010, image: newCaptureImage)
-        controller.handleTranslationRequest(requestNumber: 1_010_000)
+        controller.handleTranslationRequest(requestNumber: 1_010_000, chatSelectionState: 0)
     }
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
@@ -666,7 +677,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
             return requestedImage
         }
         requestedImageCallCountBeforeRequest = requestedImageCallCount
-        controller.handleTranslationRequest(requestNumber: 1_001_500)
+        controller.handleTranslationRequest(requestNumber: 1_001_500, chatSelectionState: 0)
         clock.now = Date(timeIntervalSinceReferenceDate: 1002)
         source.onFrameImage?(clock.now) {
             laterImageCallCount += 1
@@ -706,7 +717,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
     reader.onRecognize = {
         reader.onRecognize = nil
         source.onEvent?(.started)
-        controller.handleTranslationRequest(requestNumber: 1_002_000)
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0)
         deliverFrame(source: source, receivedAt: 1003, image: laterImage)
     }
 
@@ -753,6 +764,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
         makeSource: { source },
         latestReadingFileURL: temporaryFileURL(),
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -1009,7 +1021,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
     #expect(makeImageCallCount == 0)
     #expect(reader.recognitionCallCount == 0)
 
-    controller.handleTranslationRequest(requestNumber: 1_003_000)
+    controller.handleTranslationRequest(requestNumber: 1_003_000, chatSelectionState: 0)
     await waitUntilIdle(controller: controller)
     #expect(makeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 1)
@@ -2228,7 +2240,7 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     clock.now = Date(timeIntervalSinceReferenceDate: 1005)
     try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
 
-    controller.handleTranslationRequest(requestNumber: 1_005_000)
+    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0)
     await waitUntilIdle(controller: controller)
     #expect(reader.recognitionCallCount == 1)
 
@@ -2364,7 +2376,7 @@ func captureVideoAppendsHeldFrameWhenNextFrameArrivesAfterInterval(nextFrameRece
     source.onEvent?(.started)
     reader.onRecognize = {
         reader.onRecognize = nil
-        controller.handleTranslationRequest(requestNumber: 1_002_000)
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0)
         try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
     }
 
@@ -2400,6 +2412,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -2465,6 +2478,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -2515,6 +2529,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -2880,6 +2895,181 @@ private func saveChat(
     #expect(reader.replyChatPartnerRelationships == [.friendOrFamily, nil])
 }
 
+/// キーボードでチャットを選んで「翻訳」を頼んだ時は、同じ画面でも、選んだチャットの言語で訳し、選んだチャットの関係で返信案を作り、
+/// 読み取った時点を選んだチャットに入れること。選ぶチャットを替えて頼んだ時は、発言が前と同じでも、替えた先のチャットに時点を足すこと。
+/// 選ばずに頼んだ時は、アプリ全体の言語と関係で作ること (名前の無い画面のため)
+@Test func screenReadingUsesLanguageAndRelationshipOfChatSelectedOnKeyboard() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatPartnerRelationship = .friendOrFamily
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let germanChatID = UUID()
+    let frenchChatID = UUID()
+    _ = try addChat(
+        id: germanChatID, title: "Mika", icon: nil, targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, directoryURL: directoryURL
+    )
+    _ = try addChat(
+        id: frenchChatID, title: "Jonas", icon: nil, targetLanguageIdentifier: "fr-Latn-FR", chatPartnerRelationship: .superiorOrClient,
+        directoryURL: directoryURL
+    )
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(
+        source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: germanChatID
+    )
+    #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
+    #expect(reader.replyChatPartnerRelationships == [.coworker])
+
+    await receiveFrame(
+        source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2), selectedChatID: frenchChatID
+    )
+    #expect(reader.translationTargetLanguages.last?.maximalIdentifier == "fr-Latn-FR")
+    #expect(reader.replyChatPartnerRelationships == [.coworker, .superiorOrClient])
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.translationTargetLanguages.last?.maximalIdentifier == Locale.Language(identifier: "ja").maximalIdentifier)
+    #expect(reader.replyChatPartnerRelationships == [.coworker, .superiorOrClient, .friendOrFamily])
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now).sorted { $0.readAt < $1.readAt }
+    #expect(readingMoments.map(\.targetLanguageIdentifier).prefix(2) == ["de-Latn-DE", "fr-Latn-FR"])
+    #expect(readingMoments.map(\.chatID).prefix(2) == [germanChatID, frenchChatID])
+    #expect(readingMoments.count == 3)
+    #expect(readingMoments.last?.chatID != germanChatID)
+    #expect(readingMoments.last?.chatID != frenchChatID)
+}
+
+/// キーボードでチャットを選んで頼んだ時は、画面から読んだ名前が選んだチャットと違っても、選んだチャットの言語と関係で作り、
+/// 画面から読んだ名前のチャットを新しく作らずに、時点を選んだチャットに入れること。同じチャットを選んだまま、画面から読んだ名前が替わっても同じこと
+@Test func screenReadingPrefersChatSelectedOnKeyboardOverTitleReadFromScreen() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    reader.chatPartnerRelationship = .friendOrFamily
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    try saveChat(
+        titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "fr-Latn-FR", chatPartnerRelationship: .stranger, readAt: clock.now, directoryURL: directoryURL
+    )
+    let selectedChatID = UUID()
+    _ = try addChat(
+        id: selectedChatID, title: "Mika", icon: nil, targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, directoryURL: directoryURL
+    )
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(
+        source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: selectedChatID
+    )
+    reader.lines = [RecognizedTextLine(text: "Mira Solberg", boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] + otherChatLines
+    await receiveFrame(
+        source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4), selectedChatID: selectedChatID
+    )
+
+    #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
+    #expect(reader.replyChatPartnerRelationships == [.coworker, .coworker])
+    #expect(loadChats(directoryURL: directoryURL).map(\.title) == ["Harbor Books", "Mika"])
+    // 1000 の時点は、saveChat が「Harbor Books」のチャットを作るために足したもの
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now).filter { $0.readAt > Date(timeIntervalSinceReferenceDate: 1000) }
+    #expect(!readingMoments.isEmpty)
+    #expect(readingMoments.allSatisfy { $0.chatID == selectedChatID })
+}
+
+/// キーボードで選ばれていたチャットが履歴に無い時 (選んだ後に消された) は、選ばれていないものとして、画面から読んだ名前のチャットの言語と関係で作り、
+/// 時点をそのチャットに入れること
+@Test func screenReadingFallsBackToTitleReadFromScreenWhenSelectedChatIsMissing() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    try saveChat(
+        titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, readAt: clock.now, directoryURL: directoryURL
+    )
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: UUID())
+
+    #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
+    #expect(reader.replyChatPartnerRelationships == [.coworker])
+    let chats = loadChats(directoryURL: directoryURL)
+    #expect(chats.map(\.title) == ["Harbor Books"])
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).allSatisfy { $0.chatID == chats.first?.id })
+}
+
+/// 前の読み取りが途中の間に、チャットを選んで頼まれた時は、待った後の読み取りを、頼まれた時に選ばれていたチャットの言語と関係で作ること
+@Test func screenReadingKeepsChatSelectedAtRequestTimeForRequestArrivingDuringReading() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let selectedChatID = UUID()
+    _ = try addChat(
+        id: selectedChatID, title: "Mika", icon: nil, targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: .coworker, directoryURL: directoryURL
+    )
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    let requestedImage = try makeScreenImage(gray: 0.8)
+    reader.onRecognize = {
+        reader.onRecognize = nil
+        clock.now = Date(timeIntervalSinceReferenceDate: 1001.5)
+        source.onFrameImage?(clock.now) { requestedImage }
+        controller.handleTranslationRequest(requestNumber: 1_001_500, chatSelectionState: chatSelectionState(chatID: selectedChatID))
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.replyChatPartnerRelationships == [nil, .coworker])
+    #expect(reader.translationTargetLanguages.last?.maximalIdentifier == "de-Latn-DE")
+    #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).map(\.chatID).contains(selectedChatID))
+}
+
+/// 取り込みで読んだ画面から新しいチャットが作られた時に、キーボードの左に並べるチャットの一覧を書き直し、
+/// 履歴をすべて消した時に、一覧を空に書き直すこと (消したチャットの名前を、キーボードと共有する場所に残さないため)
+@Test func screenReadingRewritesKeyboardChatsWhenChatsChange() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let keyboardChatsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL,
+        keyboardChatsFileURL: keyboardChatsFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).isEmpty)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).map(\.title) == ["Harbor Books"])
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).map(\.id) == loadChats(directoryURL: directoryURL).map(\.id))
+
+    try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).isEmpty)
+    #expect(FileManager.default.fileExists(atPath: keyboardChatsFileURL.path))
+}
+
 /// 画面の上部の中央にチャットの名前 (chatTitle。nil の時は名前の行を置かない) があり、その下に texts の発言が交互に写った画面の行
 private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> [RecognizedTextLine] {
     (chatTitle.map { [RecognizedTextLine(text: $0, boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] } ?? [])
@@ -3090,7 +3280,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
             madeImageCount += 1
             return appImage
         }
-        controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000))
+        controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: 0)
         await waitUntilIdle(controller: controller)
     }
     #expect(madeImageCount == 0)
@@ -3141,7 +3331,7 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     controller.handle(scenePhase: .active)
     deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
     controller.handle(scenePhase: .background)
-    controller.handleTranslationRequest(requestNumber: 1_005_000)
+    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 0)

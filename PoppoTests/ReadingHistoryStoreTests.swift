@@ -342,6 +342,162 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(!fileExists(orphanVideoFileURL))
 }
 
+/// 利用者が自分で足すチャット: 前後の空白を除いた名前・選んだアイコン・言語・関係で、画面から読んだままの名前を持たないチャットを末尾に足すこと。
+/// 同じ id で 2 回足しても 1 つだけにし、前のチャットを変えないこと。空白だけの名前では足さずに nil を返すこと
+@Test func addChatAppendsUserMadeChatOnce() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let existingChat = Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil)
+    try saveReadingHistoryFile(value: [existingChat], fileURL: chatsFileURL(directoryURL: directoryURL))
+    let chatID = UUID()
+    let expectedChat = Chat(
+        id: chatID,
+        title: "Mika",
+        titleReadFromScreen: nil,
+        sectionID: nil,
+        targetLanguageIdentifier: "fr-Latn-FR",
+        chatPartnerRelationship: .friendOrFamily,
+        icon: .emoji(character: "🌸")
+    )
+
+    #expect(
+        try addChat(
+            id: chatID,
+            title: "  Mika\n",
+            icon: .emoji(character: "🌸"),
+            targetLanguageIdentifier: "fr-Latn-FR",
+            chatPartnerRelationship: .friendOrFamily,
+            directoryURL: directoryURL
+        ) == expectedChat
+    )
+    #expect(loadChats(directoryURL: directoryURL) == [existingChat, expectedChat])
+
+    #expect(
+        try addChat(id: chatID, title: "Other", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+            == expectedChat
+    )
+    #expect(loadChats(directoryURL: directoryURL) == [existingChat, expectedChat])
+
+    #expect(try addChat(id: UUID(), title: " \n", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL) == nil)
+    #expect(loadChats(directoryURL: directoryURL) == [existingChat, expectedChat])
+}
+
+/// 残す期間を過ぎた記録を消す時: 利用者が自分で足したチャットは、読み取った時点が 1 つも無くても残し、
+/// 画面から自動で作ったチャットは、時点が無ければ消すこと
+@Test func removeExpiredReadingHistoryKeepsUserMadeChatWithoutReadingMoments() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let userMadeChat = try #require(
+        try addChat(id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    )
+    try saveReadingHistoryFile(
+        value: [Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil), userMadeChat],
+        fileURL: chatsFileURL(directoryURL: directoryURL)
+    )
+
+    try removeExpiredReadingHistory(now: testReadAt, directoryURL: directoryURL)
+
+    #expect(loadChats(directoryURL: directoryURL) == [userMadeChat])
+}
+
+/// チャットのアイコンの書き換え: 選んだチャットのアイコンだけを変え、選んでいない状態 (nil) にも戻せること。無いチャットでは何も変えないこと
+@Test func changeChatIconChangesOnlyIconOfOneChat() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let chat = Chat(id: UUID(), title: "Design team", titleReadFromScreen: "# design-review", sectionID: nil, targetLanguageIdentifier: "de-Latn-DE")
+    let otherChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil, icon: .emoji(character: "🌸"))
+    try saveReadingHistoryFile(value: [chat, otherChat], fileURL: chatsFileURL(directoryURL: directoryURL))
+
+    try changeChatIcon(chatID: chat.id, icon: .coloredInitial(color: .purple), directoryURL: directoryURL)
+    #expect(
+        loadChats(directoryURL: directoryURL) == [
+            Chat(
+                id: chat.id,
+                title: "Design team",
+                titleReadFromScreen: "# design-review",
+                sectionID: nil,
+                targetLanguageIdentifier: "de-Latn-DE",
+                icon: .coloredInitial(color: .purple)
+            ),
+            otherChat,
+        ]
+    )
+
+    try changeChatIcon(chatID: chat.id, icon: nil, directoryURL: directoryURL)
+    try changeChatIcon(chatID: UUID(), icon: .emoji(character: "🎉"), directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL) == [chat, otherChat])
+}
+
+/// チャットを消す操作: 読み取った時点が 1 つも無いチャットだけを消し、時点があるチャットと、ほかのチャットは残すこと。無いチャットでは何も変えないこと
+@Test func deleteChatWithoutReadingMomentsDeletesOnlyChatWithoutMoments() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let emptyChat = try #require(
+        try addChat(id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    )
+    let chatWithMoment = try #require(
+        try addChat(id: UUID(), title: "Team", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    )
+    _ = try upsertReadingMoment(
+        readingMoment: readingMoment(chatTitle: "Harbor Books", texts: ["Hello"], readAt: testReadAt, chatID: chatWithMoment.id),
+        screenImageFileImage: nil,
+        now: testReadAt,
+        directoryURL: directoryURL
+    )
+
+    try deleteChatWithoutReadingMoments(chatID: chatWithMoment.id, now: testReadAt, directoryURL: directoryURL)
+    try deleteChatWithoutReadingMoments(chatID: UUID(), now: testReadAt, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL) == [emptyChat, chatWithMoment])
+
+    try deleteChatWithoutReadingMoments(chatID: emptyChat.id, now: testReadAt, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL) == [chatWithMoment])
+}
+
+/// キーボードで選んだチャット (chatID を入れた時点) は、画面から読んだ名前が別でも、その名前のチャットを新しく作らず、選んだチャットに入れること
+@Test func upsertReadingMomentKeepsGivenChatWithoutAddingChatForScreenTitle() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let selectedChat = try #require(
+        try addChat(id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    )
+
+    #expect(
+        try upsertReadingMoment(
+            readingMoment: readingMoment(chatTitle: "Harbor Books", texts: ["Hello"], readAt: testReadAt, chatID: selectedChat.id),
+            screenImageFileImage: nil,
+            now: testReadAt,
+            directoryURL: directoryURL
+        ).chatID == selectedChat.id
+    )
+    #expect(loadChats(directoryURL: directoryURL) == [selectedChat])
+}
+
+/// アイコンを足す前に保存したチャット (chats.json に icon のキーが無い) は、アイコンを選んでいない (nil) として読み、ほかの項目はそのまま読むこと。
+/// 保存してあるアイコンの 2 つの形 (絵文字・色つきの頭文字) と、画面から読んだままの名前が無いチャットを読めること
+@Test func chatsSavedBeforeIconAreReadWithoutIconAndSavedIconsAreRead() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let chatIDs = [UUID(), UUID(), UUID()]
+    try Data(
+        #"""
+        [
+          {"id":"\#(chatIDs[0].uuidString)","title":"Design team","titleReadFromScreen":"# design-review","targetLanguageIdentifier":"de-Latn-DE","chatPartnerRelationship":"coworker"},
+          {"id":"\#(chatIDs[1].uuidString)","title":"Mika","icon":{"emoji":{"character":"🌸"}}},
+          {"id":"\#(chatIDs[2].uuidString)","title":"Team","icon":{"coloredInitial":{"color":"blue"}}}
+        ]
+        """#.utf8
+    ).write(to: chatsFileURL(directoryURL: directoryURL))
+
+    #expect(
+        loadChats(directoryURL: directoryURL) == [
+            Chat(
+                id: chatIDs[0],
+                title: "Design team",
+                titleReadFromScreen: "# design-review",
+                sectionID: nil,
+                targetLanguageIdentifier: "de-Latn-DE",
+                chatPartnerRelationship: .coworker
+            ),
+            Chat(id: chatIDs[1], title: "Mika", titleReadFromScreen: nil, sectionID: nil, icon: .emoji(character: "🌸")),
+            Chat(id: chatIDs[2], title: "Team", titleReadFromScreen: nil, sectionID: nil, icon: .coloredInitial(color: .blue)),
+        ]
+    )
+}
+
 /// 動画の記録を読み出す時: 始めてから 14 日を過ぎたものを除き (ちょうど 14 日は除き、その 1 秒前は残す)、新しい順に並べること
 @Test func loadCaptureRecordingsDropsRecordingsOlderThan14Days() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
@@ -579,7 +735,8 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
 }
 
 /// 一覧のセクションに並べるチャット: そのセクションのチャットだけを、最後に読んだ時点の新しい順に並べ、
-/// 発言のある時点が 1 つも無いチャットは並べないこと。会話の画面の時点は古い順で、名前を読めなかった時点は新しい順に並べること
+/// 画面から読んだ名前で作られたチャットのうち、発言のある時点が 1 つも無いものは並べないこと。利用者が自分で足したチャットは、時点が無くても、
+/// 時点のあるチャットの後に並べること。会話の画面の時点は古い順で、名前を読めなかった時点は新しい順に並べること
 @Test func readingHistoryListHelpersFilterAndOrderMoments() {
     let section = ChatSection(id: UUID(), name: "仕事")
     let olderChat = Chat(id: UUID(), title: "A", titleReadFromScreen: "A", sectionID: nil)
@@ -606,6 +763,21 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
 
     #expect(chatsInReadingHistorySection(sectionID: nil, chats: chats, readingMoments: readingMoments) == [newerChat, olderChat])
     #expect(chatsInReadingHistorySection(sectionID: section.id, chats: chats, readingMoments: readingMoments) == [sectionChat])
+    // 利用者が自分で足したチャットは、時点が無くても、時点のあるチャットの後に、履歴の並びの順で並べる (セクションに置いたものはそのセクションに)
+    let userMadeChats = ["E", "F"].map { Chat(id: UUID(), title: $0, titleReadFromScreen: nil, sectionID: nil) }
+    let userMadeSectionChat = Chat(id: UUID(), title: "G", titleReadFromScreen: nil, sectionID: section.id)
+    let userMadeChatWithMoment = Chat(id: UUID(), title: "H", titleReadFromScreen: nil, sectionID: nil)
+    #expect(
+        chatsInReadingHistorySection(
+            sectionID: nil,
+            chats: userMadeChats + [userMadeSectionChat, userMadeChatWithMoment] + chats,
+            readingMoments: readingMoments + [readingMoment(chatTitle: nil, texts: ["7"], readAt: testReadAt.addingTimeInterval(15), chatID: userMadeChatWithMoment.id)]
+        ) == [newerChat, userMadeChatWithMoment, olderChat] + userMadeChats
+    )
+    #expect(
+        chatsInReadingHistorySection(sectionID: section.id, chats: userMadeChats + [userMadeSectionChat] + chats, readingMoments: readingMoments)
+            == [sectionChat, userMadeSectionChat]
+    )
     #expect(latestShownReadingMoment(chatID: olderChat.id, readingMoments: readingMoments) == olderChatLatest)
     #expect(latestShownReadingMoment(chatID: emptyChat.id, readingMoments: readingMoments) == nil)
     #expect(readingMomentsOfChat(chatID: olderChat.id, readingMoments: readingMoments) == [olderChatFirst, olderChatLatest])

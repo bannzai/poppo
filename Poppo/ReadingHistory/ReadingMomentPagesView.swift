@@ -5,10 +5,13 @@ import SwiftUI
 /// 会話の画面。1 つのチャットの読み取った時点を、古い順に左から右へ並べて横に送って見返す。
 /// 上に時点の時刻のチップを並べ、押すとその時点へ飛ぶ。各時点のページには、その時の画面の画像・翻訳・返信案・メモを出し、
 /// 取り込みの動画が残っている時点には「この時点の動画を見る」を出す。
-/// 右上のメニューから、チャットの名前の変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しができる
+/// 右上のメニューから、チャットの名前とアイコンの変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しができる
 /// (選び直した言語と関係は、次にこのチャットを読んだ時から使う。見返している時点の翻訳と返信案は作り直さない)。
+/// 時点がまだ無いチャット (利用者が自分で足したチャット) は、キーボードでの使い方の案内を出し、メニューからチャットを消せる。
 /// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す
 struct ReadingMomentPagesView: View {
+    /// 画面を閉じる操作。チャットを消した時に一覧へ戻る
+    @Environment(\.dismiss) private var dismiss
     /// 取り込みの controller。開いている間に取り込みが履歴を変えた時 (readingHistoryRevision) に読み直すために見る
     @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 見返すチャット (Chat の id)。名前を読めなかった時点を開いた時は nil
@@ -31,9 +34,11 @@ struct ReadingMomentPagesView: View {
     @State private var isRenamingChat = false
     /// 入力中のチャットの名前
     @State private var newChatTitle = ""
+    /// アイコンを変える画面を出しているか
+    @State private var isChangingChatIcon = false
     /// 見せている取り込みの動画の位置。見せていない時は nil
     @State private var presentedRecordingPosition: RecordingPosition?
-    /// 直前の操作 (名前の変更・セクションへの移動・言語と関係の選び直し・メモの保存) が失敗したか
+    /// 直前の操作 (名前とアイコンの変更・セクションへの移動・言語と関係の選び直し・チャットを消す・メモの保存) が失敗したか
     @State private var failedToChangeReadingHistory = false
     /// Translation が端末で訳せる言語。訳す先の言語の選択肢に出す。読み出すまでは空
     @State private var supportedLanguages: [Locale.Language] = []
@@ -44,30 +49,42 @@ struct ReadingMomentPagesView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            readingMomentChips
-            TabView(selection: $selectedReadingMomentID) {
-                ForEach(readingMoments) { readingMoment in
-                    ReadingMomentPage(
-                        readingMoment: readingMoment,
-                        hasCaptureRecording: readingMoment.recordingPosition.map { recordingPosition in
-                            recordingPosition.secondsFromStart != nil
-                                && captureRecordings.contains { $0.id == recordingPosition.captureRecordingID }
-                                && directoryURL.map {
-                                    FileManager.default.fileExists(
-                                        atPath: captureRecordingFileURL(captureRecordingID: recordingPosition.captureRecordingID, directoryURL: $0).path
-                                    )
-                                } == true
-                        }
-                            // 動画の位置が無い時点 (スクリーンショットから読んだ時点と、動画に画面が入っていない時点) には、動画を見る操作を出さないため
-                            ?? false,
-                        directoryURL: directoryURL,
-                        showCaptureRecording: { presentedRecordingPosition = readingMoment.recordingPosition },
-                        saveMemo: { memo in saveMemo(readingMomentID: readingMoment.id, memo: memo) }
-                    )
-                    .tag(Optional(readingMoment.id))
+            if chat != nil, readingMoments.isEmpty {
+                PoppoEmptyStateView(
+                    // ja: まだ読み取りがありません
+                    title: Text("No readings yet"),
+                    // ja: キーボードの左でこのチャットを選んで「翻訳」を押すと翻訳と返信案がここに残ります
+                    description: Text("Pick this chat on the left of the keyboard and tap '\(Text("Translate"))' and the translations and replies stay here")
+                ) {
+                    EmptyView()
                 }
+                .accessibilityIdentifier("reading_moment_empty")
+            } else {
+                readingMomentChips
+                TabView(selection: $selectedReadingMomentID) {
+                    ForEach(readingMoments) { readingMoment in
+                        ReadingMomentPage(
+                            readingMoment: readingMoment,
+                            hasCaptureRecording: readingMoment.recordingPosition.map { recordingPosition in
+                                recordingPosition.secondsFromStart != nil
+                                    && captureRecordings.contains { $0.id == recordingPosition.captureRecordingID }
+                                    && directoryURL.map {
+                                        FileManager.default.fileExists(
+                                            atPath: captureRecordingFileURL(captureRecordingID: recordingPosition.captureRecordingID, directoryURL: $0).path
+                                        )
+                                    } == true
+                            }
+                                // 動画の位置が無い時点 (スクリーンショットから読んだ時点と、動画に画面が入っていない時点) には、動画を見る操作を出さないため
+                                ?? false,
+                            directoryURL: directoryURL,
+                            showCaptureRecording: { presentedRecordingPosition = readingMoment.recordingPosition },
+                            saveMemo: { memo in saveMemo(readingMomentID: readingMoment.id, memo: memo) }
+                        )
+                        .tag(Optional(readingMoment.id))
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .poppoScreenBackground()
         .navigationTitle(
@@ -86,6 +103,15 @@ struct ReadingMomentPagesView: View {
         // ja: チャットの名前
         .alert(Text("Chat name"), isPresented: $isRenamingChat) {
             renameChatAlertActions
+        }
+        .sheet(isPresented: $isChangingChatIcon) {
+            if let chat {
+                ChatIconPickerView(
+                    title: chat.title,
+                    saveIcon: { icon in changeReadingHistoryAndReload { try changeChatIcon(chatID: chat.id, icon: icon, directoryURL: $0) } },
+                    icon: chat.icon
+                )
+            }
         }
         .sheet(item: $presentedRecordingPosition) { recordingPosition in
             if let directoryURL, let secondsFromStart = recordingPosition.secondsFromStart {
@@ -158,7 +184,8 @@ struct ReadingMomentPagesView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 右上のメニュー。チャットの名前を変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すことができる
+    /// 右上のメニュー。チャットの名前とアイコンを変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すことができる。
+    /// 時点がまだ無いチャットでは、チャットを消すこともできる
     private func chatMenu(chat: Chat) -> some View {
         Menu {
             Menu {
@@ -230,6 +257,13 @@ struct ReadingMomentPagesView: View {
                 Label("Rename", systemImage: "pencil")
             }
             .accessibilityIdentifier("reading_moment_rename_chat")
+            Button {
+                isChangingChatIcon = true
+            } label: {
+                // ja: アイコンを変える
+                Label("Change icon", systemImage: "face.smiling")
+            }
+            .accessibilityIdentifier("reading_moment_change_chat_icon")
             Menu {
                 Picker(
                     selection: Binding(
@@ -251,6 +285,18 @@ struct ReadingMomentPagesView: View {
                 Label("Move to section", systemImage: "folder")
             }
             .accessibilityIdentifier("reading_moment_move_chat")
+            if readingMoments.isEmpty {
+                Button(role: .destructive) {
+                    changeReadingHistoryAndReload { try deleteChatWithoutReadingMoments(chatID: chat.id, now: Date(), directoryURL: $0) }
+                    if !failedToChangeReadingHistory {
+                        dismiss()
+                    }
+                } label: {
+                    // ja: チャットを消す
+                    Label("Delete chat", systemImage: "trash")
+                }
+                .accessibilityIdentifier("reading_moment_delete_chat")
+            }
         } label: {
             // ja: その他
             Label("More", systemImage: "ellipsis.circle")
@@ -285,7 +331,8 @@ struct ReadingMomentPagesView: View {
     /// チャット (chat) の発言を次に訳す先の言語。チャットで選んだ言語、選んでいない時はアプリ全体で選んでいる言語
     private func chatTargetLanguage(chat: Chat) -> Locale.Language {
         readingTargetLanguage(
-            chatTitleReadFromScreen: chat.titleReadFromScreen,
+            selectedChatID: chat.id,
+            chatTitleReadFromScreen: nil,
             chats: [chat],
             appTargetLanguage: targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages)
         )

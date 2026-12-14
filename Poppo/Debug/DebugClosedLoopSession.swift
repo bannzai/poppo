@@ -168,6 +168,10 @@ private struct ClosedLoopKeyboardAreaView: View {
             case .poppo:
                 Color.clear.frame(height: closedLoopKeyboardTopInset)
                 KeyboardPanelView(
+                    // チャットの並びは出さない: 通しの再現が確かめるのは、板に出した訳文と返信案を読み取りが読まないことで、並びの有無では変わらない
+                    chats: [],
+                    selectedChatID: nil,
+                    onSelectChat: { _ in },
                     latestReading: keyboardReading,
                     // 取り込み中で、翻訳を頼んでいない時の板 (利用者が読み取り結果を見ている時の板) を描く
                     translationState: .ready,
@@ -454,6 +458,7 @@ func runClosedLoopSession(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -509,7 +514,7 @@ func runClosedLoopSession(
         }
         source.emit(image: image, receivedAt: frameDate)
         if closedLoopRequestsTranslation(step: step, mode: translationRequestMode) {
-            controller.handleTranslationRequest(requestNumber: UInt64(index + 1))
+            controller.handleTranslationRequest(requestNumber: UInt64(index + 1), chatSelectionState: 0)
             while let readingTask = controller.readingTask {
                 await readingTask.value
             }

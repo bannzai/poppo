@@ -61,6 +61,7 @@ private func makeKeyboardMarkerScreenReadingController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -87,7 +88,7 @@ private func makeKeyboardMarkerScreenReadingController(
 /// キーボードの「翻訳」を頼んだことにして (頼みの番号は clock の時刻のミリ秒)、始まった読み取りが終わるまで待つ。
 /// 取り込みは頼まれた時にだけ、最後に届いた映像を読むため、映像を渡した後に呼ぶ
 private func requestTranslationAndWaitUntilRead(controller: ScreenCaptureController, clock: TestClock) async {
-    controller.handleTranslationRequest(requestNumber: UInt64(clock.now.timeIntervalSinceReferenceDate * 1000))
+    controller.handleTranslationRequest(requestNumber: UInt64(clock.now.timeIntervalSinceReferenceDate * 1000), chatSelectionState: 0)
     while let readingTask = controller.readingTask {
         await readingTask.value
     }

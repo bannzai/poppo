@@ -2,7 +2,8 @@ import SwiftUI
 
 /// 読み取った時点の一覧。本体アプリの最初の画面の中身で、チャットを利用者が作ったセクションごとに分けて並べ、
 /// 名前を読めなかった時点はその後に時点ごとに並べる。行を開くと会話の画面 (ReadingMomentPagesView) に進む。
-/// 検索欄に文字を入れると、当たる時点を新しい順に並べる。右上のメニューからセクションを作る・消すことと、履歴を全部消すことができる。
+/// 検索欄に文字を入れると、当たる時点を新しい順に並べる。
+/// 右上のメニューから、チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる。
 /// 開いた時と前面に戻った時に、残す期間を過ぎた記録を消してから読み直す。開いている間に取り込みが時点を保存した時は、消さずに読み直す
 struct ReadingHistoryView: View {
     /// 本体アプリが前面にいるか。前面に戻った時に、期間を過ぎた記録を消して読み直すために見る
@@ -26,7 +27,9 @@ struct ReadingHistoryView: View {
     @State private var newChatSectionName = ""
     /// 全部消すかを確かめる表示を出しているか
     @State private var isConfirmingDeleteAll = false
-    /// 直前の操作 (セクションを作る・消す・全部消す) が失敗したか
+    /// チャットを足す画面を出しているか
+    @State private var isAddingChat = false
+    /// 直前の操作 (チャットを足す・セクションを作る・消す・全部消す) が失敗したか
     @State private var failedToChangeReadingHistory = false
 
     var body: some View {
@@ -45,6 +48,20 @@ struct ReadingHistoryView: View {
                 // ja: チャットの画面のメニューからこのセクションへ移せます
                 Text("You can move chats into this section from the menu on each chat")
             }
+            .sheet(isPresented: $isAddingChat) {
+                NewChatView { title, icon, targetLanguageIdentifier, chatPartnerRelationship in
+                    changeReadingHistoryAndReload {
+                        _ = try addChat(
+                            id: UUID(),
+                            title: title,
+                            icon: icon,
+                            targetLanguageIdentifier: targetLanguageIdentifier,
+                            chatPartnerRelationship: chatPartnerRelationship,
+                            directoryURL: $0
+                        )
+                    }
+                }
+            }
             .confirmationDialog(
                 // ja: 読み取った履歴を全部消しますか
                 Text("Delete all readings?"),
@@ -53,10 +70,10 @@ struct ReadingHistoryView: View {
             ) {
                 deleteAllConfirmationActions
             } message: {
-                // ja: 画面の画像・翻訳・返信案・メモ・取り込みの動画・チャットの名前・セクションを全部消します
+                // ja: 画面の画像・翻訳・返信案・メモ・取り込みの動画・チャット・セクションを全部消します
                 //
                 // 元に戻せません
-                Text("Screen images, translations, replies, memos, capture videos, chat names, and sections are all deleted\n\nThis can't be undone")
+                Text("Screen images, translations, replies, memos, capture videos, chats, and sections are all deleted\n\nThis can't be undone")
             }
             .safeAreaInset(edge: .top) {
                 if failedToChangeReadingHistory {
@@ -81,12 +98,12 @@ struct ReadingHistoryView: View {
             }
     }
 
-    /// 一覧の中身。検索欄に文字がある時は検索の結果、見返す時点がある時は一覧、無い時は空の時の案内
+    /// 一覧の中身。検索欄に文字がある時は検索の結果、見返す時点か利用者が自分で足したチャットがある時は一覧、どちらも無い時は空の時の案内
     private var content: some View {
         Group {
             if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
-            } else if readingMoments.contains(where: { isShownInReadingHistory(readingMoment: $0) }) {
+            } else if readingMoments.contains(where: { isShownInReadingHistory(readingMoment: $0) }) || chats.contains(where: { $0.titleReadFromScreen == nil }) {
                 historyList
             } else {
                 PoppoEmptyStateView(
@@ -102,9 +119,16 @@ struct ReadingHistoryView: View {
         }
     }
 
-    /// 右上のメニュー。セクションを作る・消すことと、履歴を全部消すことができる
+    /// 右上のメニュー。チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる
     private var historyMenu: some View {
         Menu {
+            Button {
+                isAddingChat = true
+            } label: {
+                // ja: チャットを足す
+                Label("New chat", systemImage: "plus.bubble")
+            }
+            .accessibilityIdentifier("reading_history_new_chat")
             Button {
                 newChatSectionName = ""
                 isAddingChatSection = true
@@ -236,15 +260,19 @@ struct ReadingHistoryView: View {
         }
     }
 
-    /// チャットの行。名前と、最後に読んだ時点の最後の発言の訳文と時刻を出し、開くとそのチャットの最後の時点から見せる
+    /// チャットの行。アイコン・名前と、最後に読んだ時点の最後の発言の訳文と時刻を出し、開くとそのチャットの最後の時点から見せる
     private func chatRow(chat: Chat) -> some View {
         NavigationLink {
             ReadingMomentPagesView(chatID: chat.id, firstReadingMomentID: latestShownReadingMoment(chatID: chat.id, readingMoments: readingMoments)?.id)
         } label: {
-            readingHistoryRowLabel(
-                title: Text(verbatim: chat.title),
-                readingMoment: latestShownReadingMoment(chatID: chat.id, readingMoments: readingMoments)
-            )
+            HStack(spacing: 12) {
+                // 36: 名前と訳文 2 行までの行の高さに収まる大きさ
+                ChatIconView(title: chat.title, icon: chat.icon, diameter: 36)
+                readingHistoryRowLabel(
+                    title: Text(verbatim: chat.title),
+                    readingMoment: latestShownReadingMoment(chatID: chat.id, readingMoments: readingMoments)
+                )
+            }
         }
         .accessibilityIdentifier("reading_history_chat_\(chat.title)")
     }

@@ -58,6 +58,30 @@ import Foundation
     }
 }
 
+/// 利用者が自分で足したチャットの見本 2 つ (絵文字のアイコンの「Mika」と、色つきの頭文字のアイコンの「取引先 佐藤さん」) を directoryURL の履歴に足し、
+/// キーボードの左に並べるチャットの一覧 (keyboardChatsFileURL。nil なら置かない) を書き直す。
+/// 本体アプリの一覧のアイコンと、キーボードの左のチャットの並びを simulator で確かめる状態を作る。
+/// 見本の id は決まった値で、何度押しても増えない (前に入れた見本の名前・アイコンを変えていた時は、変えたままにする)。保存できない時はエラーを投げる
+nonisolated func addDebugUserMadeChatSamples(directoryURL: URL, keyboardChatsFileURL: URL?) throws {
+    _ = try addChat(
+        id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1)),
+        title: "Mika",
+        icon: .emoji(character: "🌸"),
+        targetLanguageIdentifier: Locale.Language(identifier: "ja").maximalIdentifier,
+        chatPartnerRelationship: .friendOrFamily,
+        directoryURL: directoryURL
+    )
+    _ = try addChat(
+        id: UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2)),
+        title: "取引先 佐藤さん",
+        icon: .coloredInitial(color: .blue),
+        targetLanguageIdentifier: Locale.Language(identifier: "en").maximalIdentifier,
+        chatPartnerRelationship: .superiorOrClient,
+        directoryURL: directoryURL
+    )
+    saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+}
+
 /// 見本の取り込みの動画の記録の id。何度足しても同じ記録と動画のファイルを置き換える
 private nonisolated let debugSampleCaptureRecordingID = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1))
 

@@ -94,7 +94,15 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
-        .environment(makeOnDeviceScreenCaptureController(latestReadingFileURL: nil, keyboardCaptureStatusFileURL: nil, diagnosticsFileURL: nil, readingHistoryDirectoryURL: nil))
+        .environment(
+            makeOnDeviceScreenCaptureController(
+                latestReadingFileURL: nil,
+                keyboardCaptureStatusFileURL: nil,
+                keyboardChatsFileURL: nil,
+                diagnosticsFileURL: nil,
+                readingHistoryDirectoryURL: nil
+            )
+        )
         .environment(
             KeyboardVisibilityRecorder(
                 fileURL: nil,

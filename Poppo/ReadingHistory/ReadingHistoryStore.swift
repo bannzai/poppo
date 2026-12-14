@@ -326,9 +326,11 @@ nonisolated func addCaptureRecording(captureRecording: CaptureRecording, now: Da
     )
 }
 
-/// directoryURL から、残す期間を過ぎた読み取った時点と取り込みの動画の記録を除き、どの時点にも使われなくなったチャット、
+/// directoryURL から、残す期間を過ぎた読み取った時点と取り込みの動画の記録を除き、画面から自動で作ったチャットのうちどの時点にも使われなくなったもの、
 /// 残す時点の無い画面の画像のファイル、残す記録の無い動画のファイルを消す。
 /// チャットを消すのは、チャットの名前が画面から読んだ相手の名前で、時点と同じ期間だけ残すため (利用者が付けた名前とセクションもその時に無くなる)。
+/// 利用者が自分で足したチャット (titleReadFromScreen が nil) は、名前を利用者が付けたもので、時点が無くても消さない
+/// (利用者が消す (deleteChatWithoutReadingMoments) か、「全部消す」まで残す)。
 /// セクションは利用者が付けた名前だけで、画面から読んだものを含まないため消さない。
 /// ファイルは記録に無いものをまとめて消す (記録を書いた後・ファイルを消す前に本体アプリが終了して残ったファイルも消すため)。
 /// 消せなかった時はエラーを投げる (消せたものは消えたまま)
@@ -338,7 +340,9 @@ nonisolated func removeExpiredReadingHistory(now: Date, directoryURL: URL) throw
     try saveReadingHistoryFile(value: readingMoments, fileURL: readingMomentsFileURL(directoryURL: directoryURL))
     try saveReadingHistoryFile(value: captureRecordings, fileURL: captureRecordingsFileURL(directoryURL: directoryURL))
     try saveReadingHistoryFile(
-        value: loadChats(directoryURL: directoryURL).filter { chat in readingMoments.contains { $0.chatID == chat.id } },
+        value: loadChats(directoryURL: directoryURL).filter { chat in
+            chat.titleReadFromScreen == nil || readingMoments.contains { $0.chatID == chat.id }
+        },
         fileURL: chatsFileURL(directoryURL: directoryURL)
     )
     try removeFiles(
@@ -383,6 +387,73 @@ func changeReadingHistory(directoryURL: URL?, operation: (URL) throws -> Void) -
     } catch {
         return false
     }
+}
+
+/// directoryURL に、利用者が自分で足すチャットを id で作って末尾に足して返す。title は名前、icon は選んだアイコン (選んでいない時は nil)、
+/// targetLanguageIdentifier は発言を訳す先の言語 (Locale.Language の maximalIdentifier。選んでいない時は nil で、アプリ全体で選んでいる言語で訳す)、
+/// chatPartnerRelationship は相手との関係 (nil は未選択)。セクションには置かない。同じ id のチャットが既にある時は、足さずにそのチャットを返す。
+/// 前後の空白を除いて空になる名前の時は作らずに nil を返す。保存できなかった時はエラーを投げる
+nonisolated func addChat(
+    id: UUID,
+    title: String,
+    icon: ChatIcon?,
+    targetLanguageIdentifier: String?,
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    directoryURL: URL
+) throws -> Chat? {
+    let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmedTitle.isEmpty else {
+        return nil
+    }
+    let chats = loadChats(directoryURL: directoryURL)
+    if let existingChat = chats.first(where: { $0.id == id }) {
+        return existingChat
+    }
+    let chat = Chat(
+        id: id,
+        title: trimmedTitle,
+        titleReadFromScreen: nil,
+        sectionID: nil,
+        targetLanguageIdentifier: targetLanguageIdentifier,
+        chatPartnerRelationship: chatPartnerRelationship,
+        icon: icon
+    )
+    try saveReadingHistoryFile(value: chats + [chat], fileURL: chatsFileURL(directoryURL: directoryURL))
+    return chat
+}
+
+/// directoryURL のチャット (chatID) のアイコンを icon (nil は選んでいない。名前の頭文字を出す) にする。チャットが無い時は何もしない。
+/// 保存できなかった時はエラーを投げる
+nonisolated func changeChatIcon(chatID: UUID, icon: ChatIcon?, directoryURL: URL) throws {
+    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.icon = icon }
+}
+
+/// directoryURL のチャット (chatID) を、読み取った時点が 1 つも無い時にだけ消す (利用者が自分で足したチャットを消す操作)。
+/// 時点があるチャットは消さない (時点は残す期間を過ぎた時に消え、画面から自動で作ったチャットもその時に消える。removeExpiredReadingHistory)。
+/// チャットが無い時は何もしない。保存できなかった時はエラーを投げる
+nonisolated func deleteChatWithoutReadingMoments(chatID: UUID, now: Date, directoryURL: URL) throws {
+    let chats = loadChats(directoryURL: directoryURL)
+    guard chats.contains(where: { $0.id == chatID }),
+        !loadReadingMoments(directoryURL: directoryURL, now: now).contains(where: { $0.chatID == chatID })
+    else {
+        return
+    }
+    try saveReadingHistoryFile(value: chats.filter { $0.id != chatID }, fileURL: chatsFileURL(directoryURL: directoryURL))
+}
+
+/// 履歴 (readingHistoryDirectoryURL) のチャットの一覧を、キーボードの左に並べる一覧 (KeyboardChat) にして keyboardChatsFileURL に書く。
+/// 並びは履歴のチャットの並びのまま。どちらかが nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。
+/// 書けなかった時は何もしない (キーボードには前の一覧が並んだままになり、次に書けた時に合う。一覧に無いチャットが選ばれた頼みは、
+/// 選ばれていないものとして扱われる。selectedChatID(selectionState:chatIDs:))。
+/// キーボードに渡すのは識別子・名前・アイコンだけ (訳す言語と相手との関係は、本体アプリが識別子から引くため渡さない)
+nonisolated func saveKeyboardChats(readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) {
+    guard let readingHistoryDirectoryURL, let keyboardChatsFileURL else {
+        return
+    }
+    try? save(
+        keyboardChats: loadChats(directoryURL: readingHistoryDirectoryURL).map { KeyboardChat(id: $0.id, title: $0.title, icon: $0.icon) },
+        fileURL: keyboardChatsFileURL
+    )
 }
 
 /// directoryURL のチャット (chatID) の、一覧と会話の画面に出す名前を title に書き換える。前後の空白を除いて空になる時と、チャットが無い時は何もしない。

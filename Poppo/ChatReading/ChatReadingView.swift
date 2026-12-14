@@ -239,9 +239,15 @@ func chatReadingTaskID(
     readRequestCount: Int
 ) -> [String?] {
     [
-        readingTargetLanguage(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appTargetLanguage: appTargetLanguage).maximalIdentifier,
-        readingChatPartnerRelationship(chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appChatPartnerRelationship: appChatPartnerRelationship)?
-            .rawValue,
+        readingTargetLanguage(selectedChatID: nil, chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats, appTargetLanguage: appTargetLanguage)
+            .maximalIdentifier,
+        readingChatPartnerRelationship(
+            selectedChatID: nil,
+            chatTitleReadFromScreen: chatTitleReadFromScreen,
+            chats: chats,
+            appChatPartnerRelationship: appChatPartnerRelationship
+        )?
+        .rawValue,
         String(readRequestCount),
     ]
 }
@@ -291,8 +297,9 @@ func chatPartnerRelationshipText(chatPartnerRelationship: ChatPartnerRelationshi
 
 /// 読み取りの画面。訳す先の言語と相手との関係を選ぶ欄を上に置き、その下に読み取りの状態 (翻訳と返信案など) を出す。
 /// 画面を開いて文字を読んだ時に、読み取った時点を履歴に足し (addScreenshotReadingMoment)、読んだチャットの名前のチャット (Chat) で選んである
-/// 言語と関係で読む (readingTargetLanguage(chatTitleReadFromScreen:chats:appTargetLanguage:)・
-/// readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。読み終えた時は、翻訳と返信案と訳した言語をその時点に書き足す。
+/// 言語と関係で読む (readingTargetLanguage(selectedChatID:chatTitleReadFromScreen:chats:appTargetLanguage:)・
+/// readingChatPartnerRelationship(selectedChatID:chatTitleReadFromScreen:chats:appChatPartnerRelationship:)。
+/// スクリーンショットから読む時は、キーボードで選ばれているチャットを使わない)。読み終えた時は、翻訳と返信案と訳した言語をその時点に書き足す。
 /// 言語か関係を選び直すと、選び直したものだけを、チャットがある時はそのチャットに、無い時 (チャットの名前を読めなかった・時点を残せなかった) は
 /// アプリ全体の選択 (UserDefaults) に書いて、読み取りをやり直す。名前を読めたが時点を残せなかった時は、関係の欄を選ばせない
 /// (名前を読めた時の関係はそのチャットの関係だけで決まり、アプリ全体の関係を使わないため、選んでも読み取りに使われない)
@@ -352,6 +359,7 @@ struct ChatReadingView: View {
     /// この画面の読み取りで訳す先の言語 (チャットで選んだ言語。無ければアプリ全体で選んだ言語)
     private var chatTargetLanguage: Locale.Language {
         readingTargetLanguage(
+            selectedChatID: nil,
             chatTitleReadFromScreen: chatTitle,
             chats: chats,
             appTargetLanguage: targetLanguage(savedIdentifier: savedTargetLanguageIdentifier, preferredLanguages: Locale.preferredLanguages)
@@ -360,7 +368,12 @@ struct ChatReadingView: View {
 
     /// この画面の読み取りで返信案の口調に使う相手との関係 (チャットの名前を読めた時はチャットで選んだ関係、読めなかった時はアプリ全体で選んだ関係)
     private var chatPartnerRelationship: ChatPartnerRelationship? {
-        readingChatPartnerRelationship(chatTitleReadFromScreen: chatTitle, chats: chats, appChatPartnerRelationship: appChatPartnerRelationship)
+        readingChatPartnerRelationship(
+            selectedChatID: nil,
+            chatTitleReadFromScreen: chatTitle,
+            chats: chats,
+            appChatPartnerRelationship: appChatPartnerRelationship
+        )
     }
 
     /// 読み取りを動かすタスクの id (chatReadingTaskID)。読む言語・関係・読み直しを頼んだ回数のどれかが変わると変わる
