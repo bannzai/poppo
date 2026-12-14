@@ -181,65 +181,87 @@ nonisolated func loadCaptureScreenImage(captureScreensDirectoryURL: URL, number:
 }
 
 /// 複数の画面から抜き出した発言 (screenMessages。画面ごとの発言を、画面の古い順に渡す) を、重なった発言 (スクロールで 2 枚に映った同じ発言) を
-/// 1 つにまとめて、会話の順に並べて返す。前の画面までをまとめた並びに、次の画面の発言を次のように足す。
-/// - 片方がもう片方の続きの一部としてそのまま含まれる時 (キーボードが出て上へずれただけの画面等) は、長い方を使う
-/// - 前の並びの末尾と次の画面の先頭が重なる時 (下へ送った・新しい発言が増えた) は、重なりを 1 つにして後ろへ足す
-/// - 次の画面の末尾と前の並びの先頭が重なる時 (上へさかのぼった) は、重なりを 1 つにして前へ足す
-/// - 重なりが無い時は、画面の古い順のまま後ろへ足す
-/// 同じ発言かは、読み取った時点の比べ方と同じく、文を comparableClueText で比べる (同じ発言でも、映像ごとに空白や記号の読み方が変わるため)。
-/// 重なった発言は、名前を読めた方を残す
+/// 1 つにまとめて、会話の順に並べて返す。前の画面までをまとめた並びに、次の画面の発言を、2 つの並びが最もよく重なる位置
+/// (mergedMessagesOffset(olderMessages:newerMessages:)) で重ねて足す。重なる位置が無い時は、画面の古い順のまま後ろへ足す。
+/// 重ねた位置の 2 つの発言は、文の長い方を残す (画面の端で途中から映った発言より、全体が映った発言を残すため)。名前は読めた方を残す
 nonisolated func mergedScreenMessages(screenMessages: [[ExtractedMessage]]) -> [ExtractedMessage] {
     screenMessages.reduce([]) { mergedMessages(olderMessages: $0, newerMessages: $1) }
 }
 
 /// 前の画面までをまとめた発言 (olderMessages) に、次の画面の発言 (newerMessages) を足した並びを返す (足し方は mergedScreenMessages(screenMessages:))
 private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage]) -> [ExtractedMessage] {
-    let olderTexts = olderMessages.map { comparableClueText(text: $0.text) }
-    let newerTexts = newerMessages.map { comparableClueText(text: $0.text) }
-    if let offset = containedOffset(texts: newerTexts, containingTexts: olderTexts) {
-        return olderMessages.enumerated().map { index, message in
-            index >= offset && index < offset + newerMessages.count ? messageWithSpeakerName(message: message, sameMessage: newerMessages[index - offset]) : message
+    guard let offset = mergedMessagesOffset(olderMessages: olderMessages, newerMessages: newerMessages) else {
+        return olderMessages + newerMessages
+    }
+    return (min(0, offset)..<max(olderMessages.count, newerMessages.count + offset)).compactMap { index in
+        switch (olderMessages.indices.contains(index), newerMessages.indices.contains(index - offset)) {
+        case (true, true):
+            return longerMessage(message: olderMessages[index], sameMessage: newerMessages[index - offset])
+        case (true, false):
+            return olderMessages[index]
+        case (false, true):
+            return newerMessages[index - offset]
+        case (false, false):
+            return nil
         }
     }
-    if let offset = containedOffset(texts: olderTexts, containingTexts: newerTexts) {
-        return newerMessages.enumerated().map { index, message in
-            index >= offset && index < offset + olderMessages.count ? messageWithSpeakerName(message: olderMessages[index - offset], sameMessage: message) : message
-        }
-    }
-    let overlapAfterOlder = overlapCount(leadingTexts: olderTexts, trailingTexts: newerTexts)
-    let overlapBeforeOlder = overlapCount(leadingTexts: newerTexts, trailingTexts: olderTexts)
-    // 重なりの数が同じ時は、後ろへ足す (新しい発言は下に増えるため、後に残した画面は続きである方が多い)
-    if overlapBeforeOlder > overlapAfterOlder {
-        return newerMessages.dropLast(overlapBeforeOlder)
-            + zip(newerMessages.suffix(overlapBeforeOlder), olderMessages.prefix(overlapBeforeOlder)).map {
-                messageWithSpeakerName(message: $1, sameMessage: $0)
-            }
-            + olderMessages.dropFirst(overlapBeforeOlder)
-    }
-    return olderMessages.dropLast(overlapAfterOlder)
-        + zip(olderMessages.suffix(overlapAfterOlder), newerMessages.prefix(overlapAfterOlder)).map {
-            messageWithSpeakerName(message: $0, sameMessage: $1)
-        }
-        + newerMessages.dropFirst(overlapAfterOlder)
 }
 
-/// texts が containingTexts の中に、続きの一部としてそのまま含まれる時に、その始まりの位置を返す。含まれない時と、texts が空の時は nil
-private nonisolated func containedOffset(texts: [String], containingTexts: [String]) -> Int? {
-    guard !texts.isEmpty, texts.count <= containingTexts.count else {
+/// 次の画面の発言 (newerMessages) の先頭を、前の画面までをまとめた発言 (olderMessages) の何番目に重ねるかを返す
+/// (負の値は、次の画面が前の並びより前から始まる = 上へさかのぼった画面)。重ねた範囲で、同じ発言 (isSameScreenMessage) が最も多い位置を選ぶ。
+/// 同じ発言が 1 つも無い位置と、重ねた範囲の半分より少ない位置は選ばない (たまたま同じ短い発言が 1 つあるだけの位置で、違う発言どうしを重ねないため)。
+/// 同じ発言の数が同じ位置が複数ある時は、後ろの位置を選ぶ (新しい発言は下に増えるため、後に残した画面は続きである方が多い)。
+/// 選べる位置が無い時 (重なりが無い時と、どちらかが空の時) は nil
+private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage]) -> Int? {
+    guard !olderMessages.isEmpty, !newerMessages.isEmpty else {
         return nil
     }
-    return (0...(containingTexts.count - texts.count)).first { Array(containingTexts[$0..<($0 + texts.count)]) == texts }
+    let olderTexts = olderMessages.map { comparableClueText(text: $0.text) }
+    let newerTexts = newerMessages.map { comparableClueText(text: $0.text) }
+    return ((1 - newerMessages.count)...(olderMessages.count - 1))
+        .map { offset -> (offset: Int, sameCount: Int, overlapCount: Int) in
+            let overlappedIndices = max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)
+            return (
+                offset,
+                overlappedIndices.count { index in
+                    isSameScreenMessage(
+                        text: olderTexts[index],
+                        isAtEdge: index == 0 || index == olderMessages.count - 1,
+                        otherText: newerTexts[index - offset],
+                        otherIsAtEdge: index - offset == 0 || index - offset == newerMessages.count - 1
+                    )
+                },
+                overlappedIndices.count
+            )
+        }
+        .filter { $0.sameCount > 0 && $0.sameCount * 2 >= $0.overlapCount }
+        .max { ($0.sameCount, $0.offset) < ($1.sameCount, $1.offset) }?
+        .offset
 }
 
-/// leadingTexts の末尾と trailingTexts の先頭が重なる数 (同じ並びが続く最も長い数) を返す。重ならない時は 0
-private nonisolated func overlapCount(leadingTexts: [String], trailingTexts: [String]) -> Int {
-    // ?? 0: 1 つも重ならない時
-    (1...max(1, min(leadingTexts.count, trailingTexts.count))).reversed().first {
-        $0 <= min(leadingTexts.count, trailingTexts.count) && Array(leadingTexts.suffix($0)) == Array(trailingTexts.prefix($0))
-    } ?? 0
+/// 画面の端 (並びの最初か最後) の発言が、途中から映った発言として、もう片方の発言の一部とみなせる最も短い文字数 (comparableClueText の文字数)。
+// 6: 実測ではなく見積もり。「ok」「yes」「了解」のような短い発言は、別の発言の終わりや始まりとたまたま同じになりやすいため一部とみなさず、
+// 1 行ぶん (英語で 2 語、日本語で 1 文節より長い) が映った発言だけを一部とみなす
+private nonisolated let screenMessageFragmentMinimumLength = 6
+
+/// 2 枚の画面の発言 (comparableClueText にした文 text と otherText) が同じ発言かを返す。文が同じ時は同じ発言。
+/// 文が違っても、片方が画面の端 (isAtEdge・otherIsAtEdge。並びの最初か最後) の発言で、もう片方の文の始まりか終わりと同じ
+/// (画面の端で発言の一部だけが映った) 時は、同じ発言とする。端の発言の文が screenMessageFragmentMinimumLength より短い時は、一部とみなさない
+private nonisolated func isSameScreenMessage(text: String, isAtEdge: Bool, otherText: String, otherIsAtEdge: Bool) -> Bool {
+    text == otherText
+        || isAtEdge && isScreenMessageFragment(fragmentText: text, wholeText: otherText)
+        || otherIsAtEdge && isScreenMessageFragment(fragmentText: otherText, wholeText: text)
 }
 
-/// 2 枚の画面に映った同じ発言 (message と sameMessage) から、名前を読めた方の名前を持つ発言を返す。文と、利用者の発言かは message のものを使う
-private nonisolated func messageWithSpeakerName(message: ExtractedMessage, sameMessage: ExtractedMessage) -> ExtractedMessage {
-    ExtractedMessage(text: message.text, isFromUser: message.isFromUser, speakerName: message.speakerName ?? sameMessage.speakerName)
+/// fragmentText が、wholeText の発言の一部だけが映ったものとみなせるか (wholeText の始まりか終わりと同じで、screenMessageFragmentMinimumLength 以上の長さ) を返す
+private nonisolated func isScreenMessageFragment(fragmentText: String, wholeText: String) -> Bool {
+    fragmentText.count >= screenMessageFragmentMinimumLength && (wholeText.hasPrefix(fragmentText) || wholeText.hasSuffix(fragmentText))
+}
+
+/// 重ねた位置の 2 つの発言 (message と sameMessage) から、文の長い方を返す (長さが同じ時は message)。名前は、残す方が読めていなければもう片方のものを使う
+private nonisolated func longerMessage(message: ExtractedMessage, sameMessage: ExtractedMessage) -> ExtractedMessage {
+    guard sameMessage.text.count > message.text.count else {
+        return ExtractedMessage(text: message.text, isFromUser: message.isFromUser, speakerName: message.speakerName ?? sameMessage.speakerName)
+    }
+    return longerMessage(message: sameMessage, sameMessage: message)
 }
