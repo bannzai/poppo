@@ -741,3 +741,22 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     #expect(keeping.recorder.recognizedLuminances == [50])
     #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 }
+
+/// 取り込みが終わった時に、キーボードに並べるために残した画面を消せなかったら、そのことが controller に残ること (画面に出すため)。
+/// 消せなかった画面は、場所に残ったままになること
+@Test func screenKeepingRemembersFailureToDeleteKeyboardScreens() throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
+    try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
+    // 書き込めないディレクトリは、中のファイルを消せないため、ディレクトリごと消せない
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    }
+    #expect(!keeping.controller.failedToDeleteLatestReading)
+
+    keeping.controller.stop()
+
+    #expect(keeping.controller.failedToDeleteLatestReading)
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
+}
