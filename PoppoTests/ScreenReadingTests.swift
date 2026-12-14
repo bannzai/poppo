@@ -2944,6 +2944,40 @@ private func saveChat(
     #expect(readingMoments.last?.chatID != frenchChatID)
 }
 
+/// キーボードで選んだチャットを、翻訳と返信案を作っている間に利用者が本体アプリで消した時は、消えたチャットに時点を入れず、
+/// 選ばれていない時と同じく、画面から読んだ名前のチャットに入れること (消えたチャットの識別子を持つ時点は、一覧のどこにも出ず見返せなくなるため)
+@Test func screenReadingPutsMomentInChatReadFromScreenWhenSelectedChatIsDeletedDuringReading() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let selectedChatID = UUID()
+    _ = try addChat(id: selectedChatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    var deletionErrors: [any Error] = []
+    reader.onTranslate = {
+        do {
+            try deleteChatWithoutReadingMoments(chatID: selectedChatID, now: clock.now, directoryURL: directoryURL)
+        } catch {
+            deletionErrors.append(error)
+        }
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: selectedChatID)
+
+    #expect(deletionErrors.isEmpty)
+    let chats = loadChats(directoryURL: directoryURL)
+    #expect(chats.map(\.title) == ["Harbor Books"])
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    #expect(readingMoments.count == 1)
+    #expect(readingMoments.first?.chatID == chats.first?.id)
+}
+
 /// キーボードでチャットを選んで頼んだ時は、画面から読んだ名前が選んだチャットと違っても、選んだチャットの言語と関係で作り、
 /// 画面から読んだ名前のチャットを新しく作らずに、時点を選んだチャットに入れること。同じチャットを選んだまま、画面から読んだ名前が替わっても同じこと。
 /// 同じチャットを選んだまま、発言が同じで画面から読んだ名前だけが替わった時は、別のチャットに移ったものとせず、前の時点を置き換えること
