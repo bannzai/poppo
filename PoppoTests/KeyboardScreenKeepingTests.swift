@@ -760,3 +760,22 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     #expect(keeping.controller.failedToDeleteLatestReading)
     #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
 }
+
+/// 取り込みを始めた時に、前の取り込みで残した画面を消せなかったら、そのことが controller に残ること (始めた時に消せたことに戻さない)
+@Test func screenKeepingRemembersFailureToDeleteKeyboardScreensWhenCaptureStarts() throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.controller.stop()
+    try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
+    try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
+    // 書き込めないディレクトリは、中のファイルを消せないため、ディレクトリごと消せない
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    }
+    #expect(!keeping.controller.failedToDeleteLatestReading)
+
+    keeping.controller.start()
+    keeping.source.onEvent?(.started)
+
+    #expect(keeping.controller.failedToDeleteLatestReading)
+}

@@ -289,13 +289,15 @@ final class ScreenCaptureController {
             // 前の対象の画面の読み取りが途中でも、その結果を新しい対象の読み取り結果として保存しないよう、取り込みの回を進める
             appendLatestFrameToCaptureVideoIfNotAppended()
             captureCount += 1
+            if status != .capturing {
+                failedToDeleteLatestReading = false
+            }
             forgetReadScreens()
             guard status != .capturing else {
                 return
             }
             status = .capturing
             captureStartedAt = now()
-            failedToDeleteLatestReading = false
             saveKeyboardCaptureStatus(handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
             startCaptureRecording()
             diagnostics = ScreenCaptureDiagnostics(
@@ -363,7 +365,8 @@ final class ScreenCaptureController {
     /// 選ばれた画面のうち一番新しく残した画面は、最後に受け取った映像がそこから大きく変わっていなければ、その映像を読む
     /// (残した後の小さな変化を読むため。大きく変わっている時は、利用者がまだキーボードで見ていない画面なので読まない)。
     /// 扱い終えたら (読み取り結果を作れなかった時を含む)、キーボードと共有する状態のファイルに requestNumber と、保存したかを書く。
-    /// 取り込み中でない時と、読める映像が無い時 (まだ 1 枚も受け取っていない・本体アプリの画面が見えた時に捨てた) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
+    /// 取り込み中でない時と、読める画面が無い時 (screenSelectionState が 0 で、映像をまだ 1 枚も受け取っていないか、本体アプリの画面が見えた時に捨てた) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
+    /// screenSelectionState が 0 でない時は、最後に受け取った映像が無くても、選ばれていた残した画面を読む。
     /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「翻訳」を押した時の画面を訳すため)。
     /// 待っている間に次の頼みが届いた時は、最後の頼みだけを扱う。
     /// 読み取りの途中か待っている間に、取り込みが止まった・始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
@@ -635,7 +638,7 @@ final class ScreenCaptureController {
     /// 見えるようになった時は、最後に受け取った映像 (latestFrame) を捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
     /// 動画に書いていない映像のうち、受け取ってから captureVideoFrameInterval 秒以上経ったものは、移る前に見ていた画面として、動画に書いてから捨てる
     /// (画面が変わらない間は次の映像が届かず、何分前の画面でも書かれないまま残っているため)。
-    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、読む映像が無いため、読み取り結果を作れなかったものとして扱い終える。
+    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、キーボードで選ばれていた残した画面があればそれを読み、無ければ読む映像が無いため、読み取り結果を作れなかったものとして扱い終える。
     /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、画面の状態は覚える。
     /// 取り込み中に画面の状態が変わった時は、診断の記録 (scenePhaseChanges) に足して保存する
     func handle(scenePhase newScenePhase: ScenePhase) {
