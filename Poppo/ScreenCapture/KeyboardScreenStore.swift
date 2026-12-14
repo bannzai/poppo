@@ -227,8 +227,9 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
 /// (isSameScreenMessage。端の発言の一部とみなすのは screenMessageFragmentMinimumLength 以上の文字数だけ) が最も多い位置を選ぶ。
 /// 同じ発言が 1 つも無い位置と、重ねた範囲の半分より少ない位置は選ばない (たまたま同じ短い発言が 1 つあるだけの位置で、違う発言どうしを重ねないため)。
 /// 両方の名前を読めていて名前が違う発言どうし (isDifferentSpeakerName) が重なる位置も選ばない (ほかの発言が同じでも、別の人の発言を後の画面の発言で置き換えないため)。
-/// 名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は、同じ発言の数に数えない: 重ねる位置は、名前が同じか読めていない発言だけで決める
-/// (名前が 1 文字だけ違う別の人が同じ文を送った時に、その 2 つの発言だけを根拠に重ねて、片方を消さないため)。
+/// 名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は、同じ発言の数にも、重ねた範囲の数にも数えない: 重ねる位置は、名前が同じか読めていない発言だけで決める
+/// (名前が 1 文字だけ違う別の人が同じ文を送った時に、その 2 つの発言だけを根拠に重ねて、片方を消さないため。重ねた範囲の数にも数えないのは、
+/// 名前を読み違えた人の発言が重なりの半分より多い時にも、残りの発言で重ねる位置を選ぶため)。
 /// 同じ発言の数が同じ位置が複数ある時は、後ろの位置を選ぶ (新しい発言は下に増えるため、後に残した画面は続きである方が多い)。
 /// 選べる位置が無い時 (重なりが無い時と、どちらかが空の時) は nil
 private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage]) -> Int? {
@@ -241,24 +242,25 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
                 isDifferentSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
             }
         }
-        .map { offset -> (offset: Int, sameCount: Int, overlapCount: Int) in
-            let overlappedIndices = max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)
+        .map { offset -> (offset: Int, sameCount: Int, comparedCount: Int) in
+            let comparedIndices = (max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)).filter {
+                !isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
+            }
             return (
                 offset,
-                overlappedIndices.count {
-                    !isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
-                        && isSameScreenMessage(
-                            olderMessages: olderMessages,
-                            olderIndex: $0,
-                            newerMessages: newerMessages,
-                            newerIndex: $0 - offset,
-                            fragmentMinimumLength: screenMessageFragmentMinimumLength
-                        )
+                comparedIndices.count {
+                    isSameScreenMessage(
+                        olderMessages: olderMessages,
+                        olderIndex: $0,
+                        newerMessages: newerMessages,
+                        newerIndex: $0 - offset,
+                        fragmentMinimumLength: screenMessageFragmentMinimumLength
+                    )
                 },
-                overlappedIndices.count
+                comparedIndices.count
             )
         }
-        .filter { $0.sameCount > 0 && $0.sameCount * 2 >= $0.overlapCount }
+        .filter { $0.sameCount > 0 && $0.sameCount * 2 >= $0.comparedCount }
         .max { ($0.sameCount, $0.offset) < ($1.sameCount, $1.offset) }?
         .offset
 }
@@ -320,21 +322,24 @@ private nonisolated func isDifferentSpeakerName(speakerName: String?, otherSpeak
 
 /// 2 つの発言の名前 (speakerName と otherSpeakerName) が、同じ人の名前の読み違いとみなす違い方かを返す (comparableClueText にして比べる)。
 /// どちらも speakerNameMisreadMinimumLength 以上の文字数で、1 文字だけ違う (differsByAtMostOneCharacter) 時に true。
-/// 同じ名前の時と、片方でも名前を読めていない時 (nil) は false
+/// 同じ名前の時と、片方でも名前を読めていない時 (nil) は false。違う 1 文字が数字の時 (名前の中の数字の並びが違う時。「一」のような漢数字は数字に含めない) も false
+/// (「Guest 1」と「Guest 2」のように番号で分けた名前は、読み違いより別の人である方が多いと見た。実測ではなく見積もり)
 private nonisolated func isMisreadSpeakerName(speakerName: String?, otherSpeakerName: String?) -> Bool {
     guard let speakerName, let otherSpeakerName else {
         return false
     }
     let comparableNames = [speakerName, otherSpeakerName].map { comparableClueText(text: $0) }
     return comparableNames[0] != comparableNames[1] && comparableNames.allSatisfy { $0.count >= speakerNameMisreadMinimumLength }
+        && Set(comparableNames.map { $0.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value) }).count == 1
         && differsByAtMostOneCharacter(text: comparableNames[0], otherText: comparableNames[1])
 }
 
 /// 1 文字だけ違う 2 つの名前を、同じ人の名前の読み違いとみなす、名前の最も短い文字数 (comparableClueText の文字数)。
 // 3: 実測ではなく見積もり。2 文字以下の名前は、1 文字違うと名前の半分以上が違い (「李」と「王」、「田中」と「山中」)、読み違いより別の人である方が多いと見て、
 // 違う字が名前の 3 分の 1 以下の時だけを読み違いとみなす。3 文字以上でも 1 文字違いの別の人はいる (「Mika」と「Mila」、「Alexandra」と「Alexandre」) ため、
-// 読み違いとみなした発言どうしは、重ねる位置を選ぶ根拠にせず (mergedMessagesOffset)、文が違う時はどちらも残す (mergedMessages)。短い名前を読み違いとみなさないと、名前を 1 つ読み違えただけで
-// 重ねる位置が選ばれず、2 枚の画面に重なる発言の全部が 2 回並ぶ。
+// 読み違いとみなした発言どうしは、重ねる位置を選ぶ根拠にせず (mergedMessagesOffset)、文が違う時はどちらも残す (mergedMessages)。
+// 名前が 1 文字だけ違う別の人が同じ文を送り、ほかの発言で決まった位置で重なった時だけは、1 つにまとまる (同じ人の名前の読み違いと、入力から見分けられない)。
+// 短い名前を読み違いとみなさないと、名前を 1 つ読み違えただけで重ねる位置が選ばれず、2 枚の画面に重なる発言の全部が 2 回並ぶ。
 // 読み違いの実測は 15 文字の名前の 1 文字 (Devin の simulator で、描いた画面の「Tobias Lindqvist」を、画面を送った後に「Tobias Lindavist」と読んだ)
 private nonisolated let speakerNameMisreadMinimumLength = 3
 
