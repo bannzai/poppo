@@ -562,7 +562,9 @@ final class ScreenCaptureController {
     /// 取り込みの回が変わった時・本体アプリの画面が見えている時・映像が無い時・画像にできない時は残さない。
     /// 書けなかった時は残さず、次に落ち着いた画面で残し直す (前に残した画面と比べるため、大きく変わったままなら残る)。
     /// 残した画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
-    /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)
+    /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)。
+    /// 前の画面を符号化している途中で書けなかった時は、受け取られるまで待って書く (appendToCaptureVideoWaitingForWriter(image:receivedAt:)。
+    /// 待つ時間を過ぎた時と、待っている間に後の画面が先に書かれた時は書かれず、その位置には前の画面が映る)
     private func sampleLatestFrame(captureCount: Int) {
         guard isCapturing(captureCount: captureCount), !isAppVisible, let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする
@@ -614,6 +616,10 @@ final class ScreenCaptureController {
             )
             lastKeptScreen = (grid, keyboardTopEdge)
             appendLatestFrameImageToCaptureVideoIfNotAppended(image: image, receivedAt: latestFrame.receivedAt)
+            if !latestFrameAppendedToCaptureVideo {
+                appendToCaptureVideoWaitingForWriter(image: image, receivedAt: latestFrame.receivedAt)
+                latestFrameAppendedToCaptureVideo = true
+            }
         } catch {
             // 一覧に足せなかった画面の画像は、取り込みが止まった時にディレクトリごと消す
         }
