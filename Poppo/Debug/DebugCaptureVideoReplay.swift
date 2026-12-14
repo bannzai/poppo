@@ -180,6 +180,9 @@ func replayCaptureVideo(
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
@@ -242,7 +245,7 @@ func replayCaptureVideo(
         {
             recorder.deliveredTranslationRequestCount += 1
             clock.advance(date: startedAt.addingTimeInterval(seconds))
-            controller.handleTranslationRequest(requestNumber: UInt64(recorder.deliveredTranslationRequestCount), chatSelectionState: 0)
+            controller.handleTranslationRequest(requestNumber: UInt64(recorder.deliveredTranslationRequestCount), chatSelectionState: 0, screenSelectionState: 0)
             while let readingTask = controller.readingTask {
                 await readingTask.value
             }

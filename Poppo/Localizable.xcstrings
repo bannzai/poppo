@@ -971,6 +971,16 @@
         }
       }
     },
+    "Screen %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面 %lld"
+          }
+        }
+      }
+    },
     "Screen capture" : {
       "localizations" : {
         "ja" : {

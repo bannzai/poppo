@@ -23,12 +23,7 @@ nonisolated enum ChatReadingError: Error, Equatable {
 }
 
 /// 画像 1 枚から読んだ行 (lines) から、写っている発言ごとの原文と訳文と、返信案を作る。
-/// 発言は画面の上から下の順に、利用者自身の発言も含めてすべて返す (どの発言を訳すかは translateTexts が決める)。
-/// 返信案は replyModel (選ばれている、返信案を作るモデル) で作る。canGenerateReplies に replyModel を渡して true が返った時だけ作り、
-/// 作れなかった時 (モデルが使えない・生成に失敗した) は返信案を空にして翻訳だけを返す。ほかのモデルに切り替えて作ることはしない
-/// (どのモデルが作った返信案かが分からなくなるため)。
-/// 翻訳・返信の文の生成は引数で受け取る (simulator では翻訳と生成が動かないため、テストで差し替える)。
-/// 発言を読み取れない時と、翻訳できない時は ChatReadingError か、引数の処理が投げたエラーを投げる
+/// 発言は画面の上から下の順に、利用者自身の発言も含めてすべて返す。作り方と投げるエラーは readChat(extractedMessages:...) と同じ
 func readChat(
     lines: [RecognizedTextLine],
     translateTexts: @MainActor ([String]) async throws -> [String],
@@ -36,7 +31,29 @@ func readChat(
     canGenerateReplies: @MainActor (ReplyModel) -> Bool,
     generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String]
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
-    let extractedMessages = extractMessages(lines: lines)
+    try await readChat(
+        extractedMessages: extractMessages(lines: lines),
+        translateTexts: translateTexts,
+        replyModel: replyModel,
+        canGenerateReplies: canGenerateReplies,
+        generateReplyTexts: generateReplyTexts
+    )
+}
+
+/// 画面から抜き出した発言 (extractedMessages。会話の順。複数の画面の発言をまとめたものでもよい) から、発言ごとの原文と訳文と、返信案を作る。
+/// 発言は渡された順に、利用者自身の発言も含めてすべて返す (どの発言を訳すかは translateTexts が決める)。
+/// 返信案は replyModel (選ばれている、返信案を作るモデル) で作る。canGenerateReplies に replyModel を渡して true が返った時だけ作り、
+/// 作れなかった時 (モデルが使えない・生成に失敗した) は返信案を空にして翻訳だけを返す。ほかのモデルに切り替えて作ることはしない
+/// (どのモデルが作った返信案かが分からなくなるため)。
+/// 翻訳・返信の文の生成は引数で受け取る (simulator では翻訳と生成が動かないため、テストで差し替える)。
+/// 発言が 1 つも無い時と、翻訳できない時は ChatReadingError か、引数の処理が投げたエラーを投げる
+func readChat(
+    extractedMessages: [ExtractedMessage],
+    translateTexts: @MainActor ([String]) async throws -> [String],
+    replyModel: ReplyModel,
+    canGenerateReplies: @MainActor (ReplyModel) -> Bool,
+    generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel) async throws -> [String]
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     guard !extractedMessages.isEmpty else {
         throw ChatReadingError.noMessages
     }
@@ -66,13 +83,8 @@ func readChat(
 }
 
 /// 画像 1 枚から読んだ行 (lines) から、写っている発言ごとの原文と訳文と、返信案を、replyModel (選ばれている、返信案を作るモデル) で作る
-/// (翻訳を作る方法が TranslationMethod.replyModel の時)。訳文と返信案は generateTranslationsAndReplies の 1 回の呼び出しで作る。
-/// 発言は画面の上から下の順に、利用者自身の発言も含めてすべて返す。
-/// canGenerateReplies に replyModel を渡して false が返った時は、ほかのモデルにも Translation にも切り替えずに
-/// ChatReadingError.translationModelUnavailable を投げる (どの方法が作った翻訳かが分からなくなるため)。
-/// 発言を読み取れない時は ChatReadingError.noMessages を、訳文の数が発言の数と合わない時は ChatReadingError.incompleteTranslation を
-/// (一部だけを出さない。documents/DIRECTION.md の 2026-11-17 の行。空の訳文がある時も同じ)、文が空の返信案は除き、generateTranslationsAndReplies が投げたエラーはそのまま投げる。
-/// 1 回の呼び出しのため、呼び出しが失敗すると翻訳も返信案も返らない
+/// (翻訳を作る方法が TranslationMethod.replyModel の時)。発言は画面の上から下の順に、利用者自身の発言も含めてすべて返す。
+/// 作り方と投げるエラーは readChatWithReplyModel(extractedMessages:...) と同じ
 func readChatWithReplyModel(
     lines: [RecognizedTextLine],
     replyModel: ReplyModel,
@@ -82,7 +94,32 @@ func readChatWithReplyModel(
             translatedTexts: [String], replySuggestions: [ReplySuggestion]
         )
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
-    let extractedMessages = extractMessages(lines: lines)
+    try await readChatWithReplyModel(
+        extractedMessages: extractMessages(lines: lines),
+        replyModel: replyModel,
+        canGenerateReplies: canGenerateReplies,
+        generateTranslationsAndReplies: generateTranslationsAndReplies
+    )
+}
+
+/// 画面から抜き出した発言 (extractedMessages。会話の順。複数の画面の発言をまとめたものでもよい) から、発言ごとの原文と訳文と、返信案を、
+/// replyModel (選ばれている、返信案を作るモデル) で作る (翻訳を作る方法が TranslationMethod.replyModel の時)。
+/// 訳文と返信案は generateTranslationsAndReplies の 1 回の呼び出しで作る。
+/// 発言は渡された順に、利用者自身の発言も含めてすべて返す。
+/// canGenerateReplies に replyModel を渡して false が返った時は、ほかのモデルにも Translation にも切り替えずに
+/// ChatReadingError.translationModelUnavailable を投げる (どの方法が作った翻訳かが分からなくなるため)。
+/// 発言が 1 つも無い時は ChatReadingError.noMessages を、訳文の数が発言の数と合わない時は ChatReadingError.incompleteTranslation を
+/// (一部だけを出さない。documents/DIRECTION.md の 2026-11-17 の行。空の訳文がある時も同じ)、文が空の返信案は除き、generateTranslationsAndReplies が投げたエラーはそのまま投げる。
+/// 1 回の呼び出しのため、呼び出しが失敗すると翻訳も返信案も返らない
+func readChatWithReplyModel(
+    extractedMessages: [ExtractedMessage],
+    replyModel: ReplyModel,
+    canGenerateReplies: @MainActor (ReplyModel) -> Bool,
+    generateTranslationsAndReplies:
+        @MainActor ([ExtractedMessage], ReplyModel) async throws -> (
+            translatedTexts: [String], replySuggestions: [ReplySuggestion]
+        )
+) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     guard !extractedMessages.isEmpty else {
         throw ChatReadingError.noMessages
     }

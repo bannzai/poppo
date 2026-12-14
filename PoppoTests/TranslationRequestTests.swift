@@ -107,25 +107,33 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     #expect(loadKeyboardCaptureStatus(fileURL: fileURL) == nil)
 }
 
-/// 受け取りを 2 回始めても、1 回の頼みで onRequest が 1 回だけ呼ばれ、頼みの番号と、頼む前にキーボードが置いた選ばれているチャットの値が渡ること。
+/// 受け取りを 2 回始めても、1 回の頼みで onRequest が 1 回だけ呼ばれ、頼みの番号と、頼む前にキーボードが置いた選ばれているチャットの値と、
+/// 選ばれている画面の値が渡ること。
 /// アプリの .task が走り直した時に二重に登録すると、1 回押しただけで画面を 2 回読み、2 回目が押した後の画面で読み取り結果を入れ替えるため。
 /// Darwin notification は simulator の全体で共有されるため、翻訳の頼みを知らせるテストはこの 1 つだけにする (2 つあると、互いの頼みを受け取る)
 @MainActor @Test func translationRequestReceiverHandlesOneRequestOnceAfterStartingTwice() async throws {
     let receiver = TranslationRequestReceiver()
     var receivedRequestNumbers: [UInt64] = []
     var receivedChatSelectionStates: [UInt64] = []
+    var receivedScreenSelectionStates: [UInt64] = []
     receiver.start {
         receivedRequestNumbers.append($0)
         receivedChatSelectionStates.append($1)
+        receivedScreenSelectionStates.append($2)
     }
     receiver.start {
         receivedRequestNumbers.append($0)
         receivedChatSelectionStates.append($1)
+        receivedScreenSelectionStates.append($2)
     }
     let selectedChatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName))
     defer { notify_cancel(selectedChatNotifyToken) }
     // 5678: 選ばれているチャットの値として 0 (選ばれていない) でない値なら何でもよい
     setDarwinNotificationState(notifyToken: selectedChatNotifyToken, state: 5678)
+    let selectedScreensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardSelectedScreensDarwinNotificationName))
+    defer { notify_cancel(selectedScreensNotifyToken) }
+    // 一番新しい画面の番号が 9 で、新しい方から 1 枚目と 3 枚目が選ばれている時の値。選ばれているチャットの値 (5678) と取り違えていないことも分かる値にする
+    setDarwinNotificationState(notifyToken: selectedScreensNotifyToken, state: (9 << 32) | 0b101)
     let postingNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName))
     defer { notify_cancel(postingNotifyToken) }
     // 1234: 頼みの番号として 0 (載せる前の値) でない値なら何でもよい
@@ -138,4 +146,5 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     try await Task.sleep(for: .milliseconds(500))
     #expect(receivedRequestNumbers == [1234])
     #expect(receivedChatSelectionStates == [5678])
+    #expect(receivedScreenSelectionStates == [(9 << 32) | 0b101])
 }
