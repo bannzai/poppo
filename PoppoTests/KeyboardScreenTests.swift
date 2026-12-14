@@ -535,10 +535,56 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
+/// 重なっていない 2 枚の画面に、たまたま同じ短い発言が 1 つあり、同じ位置のほかの発言が、名前が 1 文字だけ違い文も違う発言どうしの時は、
+/// 2 枚の画面を重ねず、6 つの発言を画面の順に並べること (文が違う、名前が 1 文字だけ違う発言どうしは、重ねた範囲の数に数える。
+/// 数えないと、同じ発言が「1 つのうち 1 つ」になって重なり、「ok」が 1 つ消えて 2 枚の画面の発言が入れ違う)
+@Test func mergedScreenMessagesDoesNotOverlapScreensByOneShortMessageWhenMisreadNameTextsDiffer() {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Can you send the file?", isFromUser: false, speakerName: "Tobias Lindqvist"),
+                    ExtractedMessage(text: "ok", isFromUser: true),
+                    ExtractedMessage(text: "Thanks a lot", isFromUser: false, speakerName: "Tobias Lindqvist"),
+                ],
+                [
+                    ExtractedMessage(text: "Are you free tomorrow?", isFromUser: false, speakerName: "Tobias Lindavist"),
+                    ExtractedMessage(text: "ok", isFromUser: true),
+                    ExtractedMessage(text: "See you at noon", isFromUser: false, speakerName: "Tobias Lindavist"),
+                ],
+            ]
+        ).map(\.text) == ["Can you send the file?", "ok", "Thanks a lot", "Are you free tomorrow?", "ok", "See you at noon"]
+    )
+}
+
+/// 名前が文に入らない形の画面で、文がたまたまその人の名前の字で始まる発言 (「Will」の「Will do」) の名前を、後の画面で 1 文字読み違えても、
+/// 同じ発言として 1 つにまとめること (文の始まりの名前を除いて比べるのは、どちらの文もその発言の名前で始まる時だけ。
+/// 片方だけを除くと、「do」と「Will do」を比べて別の発言になり、同じ発言が 2 回並ぶ)
+@Test func mergedScreenMessagesMergesMisreadNameMessageWhoseTextStartsWithSpeakerName() {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Will do", isFromUser: false, speakerName: "Will"),
+                    ExtractedMessage(text: "Great, thank you both", isFromUser: false, speakerName: "Priya Nakamoto"),
+                ],
+                [
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Will do", isFromUser: false, speakerName: "Wili"),
+                    ExtractedMessage(text: "Great, thank you both", isFromUser: false, speakerName: "Priya Nakamoto"),
+                    ExtractedMessage(text: "Talk soon", isFromUser: false, speakerName: "Kenji Arai"),
+                ],
+            ]
+        ).map(\.text) == ["See you at two", "Will do", "Great, thank you both", "Talk soon"]
+    )
+}
+
 /// 名前の読み違いとみなす範囲の境界。2 枚の画面のどちらにも、同じ文の 2 つの発言と、その次の同じ発言 (名前も同じ) がある時に、
-/// 3 文字以上の名前が 1 文字だけ違う時 (1 文字が別の字・1 文字少ない) は、同じ人の同じ発言として 2 枚の画面を重ね (発言は 2 つ)、
+/// 3 文字以上の名前が 1 文字だけ違う時 (1 文字が別の字・1 文字少ない・字と数字が入れ替わった「Olivia」と「0livia」) は、
+/// 同じ人の同じ発言として 2 枚の画面を重ね (発言は 2 つ)、
 /// 2 文字違う時と、片方でも 2 文字以下の名前が 1 文字違う時 (「Jo」と「Ja」、「Jon」と「Jo」、「李」と「王」) と、
-/// 違う 1 文字が数字の時 (「Guest 1」と「Guest 2」、「Guest 1」と「Guest 12」) は、別の人の発言として重ねないこと (発言は 4 つ)
+/// 数字が別の数字に替わった時・数字が 1 つ増えた時 (「Guest 1」と「Guest 2」、「Guest 1」と「Guest 12」) は、別の人の発言として重ねないこと (発言は 4 つ)
 @Test(
     arguments: [
         ("Tobias Lindqvist", "Tobias Lindavist", 2),
@@ -554,6 +600,8 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
         ("Guest 1", "Guest 2", 4),
         ("Guest 1", "Guest 12", 4),
         ("Guest 12", "Gaest 12", 2),
+        ("Olivia", "0livia", 2),
+        ("Guest l", "Guest 1", 2),
     ]
 )
 func mergedScreenMessagesTreatsOneCharacterNameDifferenceAsSameSpeaker(speakerName: String, otherSpeakerName: String, mergedCount: Int) {

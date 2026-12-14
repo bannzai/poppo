@@ -227,9 +227,10 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
 /// (isSameScreenMessage。端の発言の一部とみなすのは screenMessageFragmentMinimumLength 以上の文字数だけ) が最も多い位置を選ぶ。
 /// 同じ発言が 1 つも無い位置と、重ねた範囲の半分より少ない位置は選ばない (たまたま同じ短い発言が 1 つあるだけの位置で、違う発言どうしを重ねないため)。
 /// 両方の名前を読めていて名前が違う発言どうし (isDifferentSpeakerName) が重なる位置も選ばない (ほかの発言が同じでも、別の人の発言を後の画面の発言で置き換えないため)。
-/// 名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は、同じ発言の数にも、重ねた範囲の数にも数えない: 重ねる位置は、名前が同じか読めていない発言だけで決める
-/// (名前が 1 文字だけ違う別の人が同じ文を送った時に、その 2 つの発言だけを根拠に重ねて、片方を消さないため。重ねた範囲の数にも数えないのは、
-/// 名前を読み違えた人の発言が重なりの半分より多い時にも、残りの発言で重ねる位置を選ぶため)。
+/// 名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は、同じ発言の数に数えない: 重ねる位置は、名前が同じか読めていない発言だけで決める
+/// (名前が 1 文字だけ違う別の人が同じ文を送った時に、その 2 つの発言だけを根拠に重ねて、片方を消さないため)。
+/// そのうち文が同じもの (isSameScreenMessage) は、重ねた範囲の数にも数えない (名前を読み違えた人の発言が重なりの半分より多い時にも、残りの発言で重ねる位置を選ぶため)。
+/// 文が違うものは、重ねた範囲の数に数える (重なっていない 2 枚の画面を、たまたま同じ短い発言 1 つだけで重ねないため)。
 /// 同じ発言の数が同じ位置が複数ある時は、後ろの位置を選ぶ (新しい発言は下に増えるため、後に残した画面は続きである方が多い)。
 /// 選べる位置が無い時 (重なりが無い時と、どちらかが空の時) は nil
 private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage]) -> Int? {
@@ -243,21 +244,22 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
             }
         }
         .map { offset -> (offset: Int, sameCount: Int, comparedCount: Int) in
-            let comparedIndices = (max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)).filter {
-                !isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
+            let sameIndices = (max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)).filter {
+                isSameScreenMessage(
+                    olderMessages: olderMessages,
+                    olderIndex: $0,
+                    newerMessages: newerMessages,
+                    newerIndex: $0 - offset,
+                    fragmentMinimumLength: screenMessageFragmentMinimumLength
+                )
+            }
+            let misreadNameSameCount = sameIndices.count {
+                isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
             }
             return (
                 offset,
-                comparedIndices.count {
-                    isSameScreenMessage(
-                        olderMessages: olderMessages,
-                        olderIndex: $0,
-                        newerMessages: newerMessages,
-                        newerIndex: $0 - offset,
-                        fragmentMinimumLength: screenMessageFragmentMinimumLength
-                    )
-                },
-                comparedIndices.count
+                sameIndices.count - misreadNameSameCount,
+                min(olderMessages.count, newerMessages.count + offset) - max(0, offset) - misreadNameSameCount
             )
         }
         .filter { $0.sameCount > 0 && $0.sameCount * 2 >= $0.comparedCount }
@@ -275,8 +277,9 @@ private nonisolated let screenMessageFragmentMinimumLength = 6
 /// 同じ発言ではない。文 (comparableClueText にして比べる。文字と数字が残らない絵文字だけの発言は、元の文で比べる) が
 /// 同じ時は同じ発言。文が違っても、片方が並びの端 (最初か最後。画面の端で発言の一部だけが映りうる) の発言で、
 /// もう片方の文の始まりか終わりと同じ、fragmentMinimumLength 以上の文字数の文の時は、同じ発言とする。
-/// 名前が 1 文字だけ違う 2 つの発言 (isMisreadSpeakerName) は、文の始まりの名前を除いて比べる (comparableMessageText(message:removesSpeakerName:)。
-/// 名前の行が文に入る形の画面では、名前の読み違いが文の違いにもなるため)
+/// 名前が 1 文字だけ違う 2 つの発言 (isMisreadSpeakerName) は、どちらの文もその発言の名前で始まる時 (startsWithSpeakerName(message:)) に、
+/// 文の始まりの名前を除いて比べる (名前の行が文に入る形の画面では、名前の読み違いが文の違いにもなるため。片方だけが名前で始まる時は除かない:
+/// 名前が文に入らない形の画面で、文がたまたま名前の字で始まる発言 (「Will」の「Will do」) の、片方の文だけを削らないため)
 private nonisolated func isSameScreenMessage(
     olderMessages: [ExtractedMessage], olderIndex: Int, newerMessages: [ExtractedMessage], newerIndex: Int, fragmentMinimumLength: Int
 ) -> Bool {
@@ -285,9 +288,11 @@ private nonisolated func isSameScreenMessage(
     else {
         return false
     }
-    let isMisreadName = isMisreadSpeakerName(speakerName: olderMessages[olderIndex].speakerName, otherSpeakerName: newerMessages[newerIndex].speakerName)
-    let olderText = comparableMessageText(message: olderMessages[olderIndex], removesSpeakerName: isMisreadName)
-    let newerText = comparableMessageText(message: newerMessages[newerIndex], removesSpeakerName: isMisreadName)
+    let removesSpeakerName =
+        isMisreadSpeakerName(speakerName: olderMessages[olderIndex].speakerName, otherSpeakerName: newerMessages[newerIndex].speakerName)
+        && startsWithSpeakerName(message: olderMessages[olderIndex]) && startsWithSpeakerName(message: newerMessages[newerIndex])
+    let olderText = comparableMessageText(message: olderMessages[olderIndex], removesSpeakerName: removesSpeakerName)
+    let newerText = comparableMessageText(message: newerMessages[newerIndex], removesSpeakerName: removesSpeakerName)
     guard olderText != newerText else {
         return !olderText.isEmpty || olderMessages[olderIndex].text == newerMessages[newerIndex].text
     }
@@ -298,13 +303,18 @@ private nonisolated func isSameScreenMessage(
 }
 
 /// 発言 (message) の文を、比べる形 (comparableClueText) にして返す。removesSpeakerName が true で、文が発言した人の名前 (speakerName) で始まる時
-/// (名前の行が文に入る形の画面) は、名前を除いた残りを返す
+/// (startsWithSpeakerName(message:)) は、名前を除いた残りを返す
 private nonisolated func comparableMessageText(message: ExtractedMessage, removesSpeakerName: Bool) -> String {
-    let text = comparableClueText(text: message.text)
-    guard removesSpeakerName, let speakerName = message.speakerName, text.hasPrefix(comparableClueText(text: speakerName)) else {
-        return text
+    guard removesSpeakerName, let speakerName = message.speakerName, startsWithSpeakerName(message: message) else {
+        return comparableClueText(text: message.text)
     }
-    return String(text.dropFirst(comparableClueText(text: speakerName).count))
+    return String(comparableClueText(text: message.text).dropFirst(comparableClueText(text: speakerName).count))
+}
+
+/// 発言 (message) の文が、発言した人の名前 (speakerName) で始まるかを返す (comparableClueText にして比べる。名前の行が文に入る形の画面の発言が当たる)。
+/// 名前を読めていない時 (nil) は false
+private nonisolated func startsWithSpeakerName(message: ExtractedMessage) -> Bool {
+    message.speakerName.map { comparableClueText(text: message.text).hasPrefix(comparableClueText(text: $0)) } ?? false
 }
 
 /// 2 つの発言の名前 (speakerName と otherSpeakerName) が、別の人の名前かを返す。comparableClueText にして比べる (Vision が名前の間の空白を落とすことがあるため)。
@@ -322,15 +332,19 @@ private nonisolated func isDifferentSpeakerName(speakerName: String?, otherSpeak
 
 /// 2 つの発言の名前 (speakerName と otherSpeakerName) が、同じ人の名前の読み違いとみなす違い方かを返す (comparableClueText にして比べる)。
 /// どちらも speakerNameMisreadMinimumLength 以上の文字数で、1 文字だけ違う (differsByAtMostOneCharacter) 時に true。
-/// 同じ名前の時と、片方でも名前を読めていない時 (nil) は false。違う 1 文字が数字の時 (名前の中の数字の並びが違う時。「一」のような漢数字は数字に含めない) も false
-/// (「Guest 1」と「Guest 2」のように番号で分けた名前は、読み違いより別の人である方が多いと見た。実測ではなく見積もり)
+/// 同じ名前の時と、片方でも名前を読めていない時 (nil) は false。数字が別の数字に替わった時と、数字が 1 つ増えた・減った時
+/// (名前の中の数字の並びが違い、数字の個数が同じか名前の長さが違う時。「一」のような漢数字は数字に含めない) も false
+/// (「Guest 1」と「Guest 2」、「Guest 1」と「Guest 12」のように番号で分けた名前は、読み違いより別の人である方が多いと見た。実測ではなく見積もり)。
+/// 字と数字が入れ替わった時 (「Olivia」と「0livia」。数字の個数が違い、名前の長さは同じ) は true (字を形の似た数字に読む読み違いとみなす)
 private nonisolated func isMisreadSpeakerName(speakerName: String?, otherSpeakerName: String?) -> Bool {
     guard let speakerName, let otherSpeakerName else {
         return false
     }
     let comparableNames = [speakerName, otherSpeakerName].map { comparableClueText(text: $0) }
+    let numberScalars = comparableNames.map { $0.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value) }
     return comparableNames[0] != comparableNames[1] && comparableNames.allSatisfy { $0.count >= speakerNameMisreadMinimumLength }
-        && Set(comparableNames.map { $0.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value) }).count == 1
+        && (numberScalars[0] == numberScalars[1]
+            || numberScalars[0].count != numberScalars[1].count && comparableNames[0].count == comparableNames[1].count)
         && differsByAtMostOneCharacter(text: comparableNames[0], otherText: comparableNames[1])
 }
 
