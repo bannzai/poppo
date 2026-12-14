@@ -245,7 +245,11 @@ func replayCaptureVideo(
         {
             recorder.deliveredTranslationRequestCount += 1
             clock.advance(date: startedAt.addingTimeInterval(seconds))
-            controller.handleTranslationRequest(requestNumber: UInt64(recorder.deliveredTranslationRequestCount), chatSelectionState: 0, screenSelectionState: 0)
+            controller.handleTranslationRequest(
+                requestNumber: UInt64(recorder.deliveredTranslationRequestCount),
+                chatSelectionState: chatSelectionState(chatID: nil),
+                screenSelectionState: keyboardScreenSelectionState(screens: [], selectedNumbers: [])
+            )
             while let readingTask = controller.readingTask {
                 await readingTask.value
             }

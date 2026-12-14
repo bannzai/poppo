@@ -434,7 +434,7 @@ nonisolated func changeChatIcon(chatID: UUID, icon: ChatIcon?, directoryURL: URL
 nonisolated func deleteChatWithoutReadingMoments(chatID: UUID, now: Date, directoryURL: URL) throws {
     let chats = loadChats(directoryURL: directoryURL)
     guard chats.contains(where: { $0.id == chatID }),
-        !loadReadingMoments(directoryURL: directoryURL, now: now).contains(where: { $0.chatID == chatID })
+        chatHasNoReadingMoments(chatID: chatID, readingMoments: loadReadingMoments(directoryURL: directoryURL, now: now))
     else {
         return
     }
@@ -444,14 +444,14 @@ nonisolated func deleteChatWithoutReadingMoments(chatID: UUID, now: Date, direct
 /// 履歴 (readingHistoryDirectoryURL) のチャットの一覧を、キーボードの左に並べる一覧 (KeyboardChat) にして keyboardChatsFileURL に書く。
 /// 並びは履歴のチャットの並びのまま。前の一覧は 1 回で置き換え (書いている途中のファイルをキーボードが読まない)、端末のバックアップから外す
 /// (履歴のチャットの名前と同じ扱いにするため。saveReadingHistoryFile)。どちらかが nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。
-/// 書けなかった時は何もしない (キーボードには前の一覧が並んだままになり、次に書けた時に合う。一覧に無いチャットが選ばれた頼みは、
+/// 書けなかった時はエラーを投げる (キーボードには前の一覧が並んだままになる。一覧に無いチャットが選ばれた頼みは、
 /// 選ばれていないものとして扱われる。selectedChatID(selectionState:chatIDs:))。
 /// キーボードに渡すのは識別子・名前・アイコンだけ (訳す言語と相手との関係は、本体アプリが識別子から引くため渡さない)
-nonisolated func saveKeyboardChats(readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) {
+nonisolated func saveKeyboardChats(readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) throws {
     guard let readingHistoryDirectoryURL, let keyboardChatsFileURL else {
         return
     }
-    try? saveReadingHistoryFile(
+    try saveReadingHistoryFile(
         value: loadChats(directoryURL: readingHistoryDirectoryURL).map { KeyboardChat(id: $0.id, title: $0.title, icon: $0.icon) },
         fileURL: keyboardChatsFileURL
     )

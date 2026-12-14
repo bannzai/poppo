@@ -3125,6 +3125,27 @@ private func saveChat(
     #expect(FileManager.default.fileExists(atPath: keyboardChatsFileURL.path))
 }
 
+/// 「全部消す」で、キーボードの左に並べるチャットの一覧を書き直せない時 (書く場所のディレクトリが無い) は、エラーを投げること
+/// (消したチャットの名前がキーボードと共有する場所に残った時に、消せたものとして扱わないため)。履歴のチャットは消えていること
+@Test func deleteAllReadingHistoryThrowsWhenKeyboardChatsCannotBeRewritten() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    _ = try addChat(id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: FakeScreenCaptureSource(),
+        reader: FakeScreenReader(),
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL,
+        keyboardChatsFileURL: directoryURL.appendingPathComponent("missing-directory/keyboard-chats.json")
+    )
+
+    #expect(throws: (any Error).self) {
+        try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
+    }
+    #expect(loadChats(directoryURL: directoryURL).isEmpty)
+}
+
 /// 画面の上部の中央にチャットの名前 (chatTitle。nil の時は名前の行を置かない) があり、その下に texts の発言が交互に写った画面の行
 private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> [RecognizedTextLine] {
     (chatTitle.map { [RecognizedTextLine(text: $0, boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] } ?? [])

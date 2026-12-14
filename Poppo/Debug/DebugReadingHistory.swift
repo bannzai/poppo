@@ -79,7 +79,7 @@ nonisolated func addDebugUserMadeChatSamples(directoryURL: URL, keyboardChatsFil
         chatPartnerRelationship: .superiorOrClient,
         directoryURL: directoryURL
     )
-    saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+    try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
 }
 
 /// 見本の取り込みの動画の記録の id。何度足しても同じ記録と動画のファイルを置き換える

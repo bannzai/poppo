@@ -449,6 +449,25 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(loadChats(directoryURL: directoryURL) == [chatWithMoment])
 }
 
+/// チャットに時点が無いかの判定 (「チャットを消す」を出す条件): 会話の画面に出さない時点 (発言の無い時点) だけがあるチャットも、時点があるものとすること
+/// (消す操作 deleteChatWithoutReadingMoments が消さないチャットに、消す操作を出さないため)。ほかのチャットの時点は数えず、時点が無い時は無いとすること。
+/// 発言の無い時点だけがあるチャットは、消す操作でも消えないこと
+@Test func chatHasNoReadingMomentsCountsMomentsWithoutMessages() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let chat = try #require(
+        try addChat(id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    )
+    let momentWithoutMessages = readingMoment(chatTitle: "Mika", texts: [], readAt: testReadAt, chatID: chat.id)
+    #expect(readingMomentsOfChat(chatID: chat.id, readingMoments: [momentWithoutMessages]).isEmpty)
+    #expect(!chatHasNoReadingMoments(chatID: chat.id, readingMoments: [momentWithoutMessages]))
+    #expect(chatHasNoReadingMoments(chatID: chat.id, readingMoments: [readingMoment(chatTitle: "Team", texts: ["Hello"], readAt: testReadAt, chatID: UUID())]))
+    #expect(chatHasNoReadingMoments(chatID: chat.id, readingMoments: []))
+
+    _ = try upsertReadingMoment(readingMoment: momentWithoutMessages, screenImageFileImage: nil, now: testReadAt, directoryURL: directoryURL)
+    try deleteChatWithoutReadingMoments(chatID: chat.id, now: testReadAt, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL) == [chat])
+}
+
 /// キーボードで選んだチャット (chatID を入れた時点) は、画面から読んだ名前が別でも、その名前のチャットを新しく作らず、選んだチャットに入れること
 @Test func upsertReadingMomentKeepsGivenChatWithoutAddingChatForScreenTitle() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()

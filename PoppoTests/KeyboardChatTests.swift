@@ -127,11 +127,11 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     ]
     try saveReadingHistoryFile(value: chats, fileURL: chatsFileURL(directoryURL: directoryURL))
 
-    saveKeyboardChats(readingHistoryDirectoryURL: nil, keyboardChatsFileURL: fileURL)
-    saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: nil)
+    try saveKeyboardChats(readingHistoryDirectoryURL: nil, keyboardChatsFileURL: fileURL)
+    try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: nil)
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
 
-    saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: fileURL)
+    try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: fileURL)
     #expect(
         loadKeyboardChats(fileURL: fileURL) == [
             KeyboardChat(id: chats[0].id, title: "Design team", icon: nil),
@@ -144,12 +144,24 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     )
 
     try saveReadingHistoryFile(value: [chats[1]], fileURL: chatsFileURL(directoryURL: directoryURL))
-    saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: fileURL)
+    try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: fileURL)
     #expect(loadKeyboardChats(fileURL: fileURL).map(\.id) == [chats[1].id])
     #expect(try fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     #expect(
         try FileManager.default.contentsOfDirectory(atPath: fileURL.deletingLastPathComponent().path).filter { $0.hasSuffix(".staging") } == []
     )
+}
+
+/// キーボードの左に並べる一覧を書けない時 (書く場所のディレクトリが無い) は、エラーを投げること
+/// (「全部消す」が、消したチャットの名前を共有する場所に残したまま、消せたものとして終わらないようにするため)
+@Test func saveKeyboardChatsThrowsWhenListCannotBeWritten() throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    #expect(throws: (any Error).self) {
+        try saveKeyboardChats(
+            readingHistoryDirectoryURL: directoryURL,
+            keyboardChatsFileURL: directoryURL.appendingPathComponent("missing-directory/keyboard-chats.json")
+        )
+    }
 }
 
 /// アイコンの頭文字の地の色は、どれも上に置く白い文字とのコントラスト比が 4.5 以上であること

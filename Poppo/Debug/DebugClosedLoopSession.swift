@@ -621,14 +621,14 @@ func runClosedLoopSession(
         if closedLoopRequestsTranslation(step: step, mode: translationRequestMode) {
             controller.handleTranslationRequest(
                 requestNumber: UInt64(index + 1),
-                chatSelectionState: 0,
+                chatSelectionState: chatSelectionState(chatID: nil),
                 screenSelectionState: step.screen.keyboard == .poppo && step.screen.keyboardVisibleFraction >= 1
                     ? keyboardScreenSelectionState(
                         screens: keptKeyboardScreens,
                         selectedNumbers: selectedKeyboardScreenNumbers(screens: keptKeyboardScreens, selectionChanges: [:])
                     )
-                    // 0: キーボードに画面が並んでいない時の頼み (Poppo のキーボードが出きっていない段では、利用者は画面を選べない)
-                    : 0
+                    // 空: キーボードに画面が並んでいない時の頼み (Poppo のキーボードが出きっていない段では、利用者は画面を選べない)
+                    : keyboardScreenSelectionState(screens: [], selectedNumbers: [])
             )
             while let readingTask = controller.readingTask {
                 await readingTask.value
