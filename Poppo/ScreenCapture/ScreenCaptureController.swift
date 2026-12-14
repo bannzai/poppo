@@ -385,7 +385,10 @@ final class ScreenCaptureController {
                 screens: keyboardScreensWithinLifetime(screens: keyboardScreens, now: now())
             ).map {
                 makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
-            } ?? latestFrameImage.map { image in [(requestedAt, { image })] } ?? [],
+            }
+                ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
+                    [(requestedAt, { @MainActor () -> CGImage? in image })]
+                } ?? [],
             captureCount: captureCount,
             readingHistoryDeletionCount: readingHistoryDeletionCount
         )
@@ -421,11 +424,11 @@ final class ScreenCaptureController {
                 shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?
             ) in
             if selectedScreen == newestKeyboardScreen, let unchangedLatestFrameImage {
-                return (requestedAt, { unchangedLatestFrameImage })
+                return (requestedAt, { @MainActor () -> CGImage? in unchangedLatestFrameImage })
             }
             return (
                 selectedScreen.capturedAt,
-                {
+                { @MainActor () -> CGImage? in
                     captureScreensDirectoryURL.flatMap { loadCaptureScreenImage(captureScreensDirectoryURL: $0, number: selectedScreen.number) }
                 }
             )
