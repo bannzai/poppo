@@ -468,6 +468,18 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(loadChats(directoryURL: directoryURL) == [chat])
 }
 
+/// 時点を入れるチャットがまだあるかの確かめ (readingMomentInExistingChat): 一覧にあるチャットの時点はそのまま返し、一覧に無いチャット (消された) の時点は
+/// チャットを決めていない時点にして返すこと (消えたチャットの識別子を持つ時点を残さないため)。もともとチャットを決めていない時点はそのまま返すこと
+@Test func readingMomentInExistingChatClearsOnlyMissingChat() {
+    let chat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil)
+    let momentInChat = readingMoment(chatTitle: "Mika", texts: ["Hello"], readAt: testReadAt, chatID: chat.id)
+    let momentWithoutChat = readingMoment(chatTitle: "Mika", texts: ["Hello"], readAt: testReadAt, chatID: nil)
+    #expect(readingMomentInExistingChat(readingMoment: momentInChat, chats: [chat]) == momentInChat)
+    #expect(readingMomentInExistingChat(readingMoment: momentInChat, chats: []).chatID == nil)
+    #expect(readingMomentInExistingChat(readingMoment: momentInChat, chats: []).messages == momentInChat.messages)
+    #expect(readingMomentInExistingChat(readingMoment: momentWithoutChat, chats: [chat]) == momentWithoutChat)
+}
+
 /// キーボードで選んだチャット (chatID を入れた時点) は、画面から読んだ名前が別でも、その名前のチャットを新しく作らず、選んだチャットに入れること
 @Test func upsertReadingMomentKeepsGivenChatWithoutAddingChatForScreenTitle() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()

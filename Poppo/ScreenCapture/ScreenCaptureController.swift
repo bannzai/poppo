@@ -51,7 +51,8 @@ final class ScreenCaptureController {
     private var captureRecording: CaptureRecording?
     /// 今の取り込みの動画を書くもの。取り込んでいない時と、動画を残さない時は nil
     private var captureVideoRecorder: CaptureVideoRecorder?
-    /// 動画を閉じている途中の処理。閉じていない間は nil。テストと録画を流す処理は、この値を待って動画のファイルができたことを知る
+    /// 動画に待ってから書く処理と、動画を閉じる処理を、頼んだ順につないだもの。どちらも頼んでいない間は nil。
+    /// テストと録画を流す処理は、この値を待って動画のファイルができたことを知る
     @ObservationIgnored private(set) var captureVideoFinishTask: Task<Void, Never>?
     /// 今の取り込みで最後に残した読み取った時点。会話が大きく変わったか (captureReadingMomentAction) を比べる元。まだ残していない時は nil
     private var lastCaptureReadingMoment: ReadingMoment?
@@ -656,12 +657,19 @@ final class ScreenCaptureController {
 
     /// 最後に受け取った映像 (latestFrame) を動画に書いていなければ、画像にして今の取り込みの動画に書く。
     /// 対象を選び直す時・本体アプリの画面が見えるようになった時に呼ぶ (取り込みが終わる時は finishCaptureRecording() が書く)。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
-    /// 次の映像が届くまで画面が変わらないと書かれないため、最後の画面を動画に残す
+    /// 次の映像が届くまで画面が変わらないと書かれないため、最後の画面を動画に残す。
+    /// 前の画面を符号化している途中で書けなかった時は、受け取られるまで待って書く (appendToCaptureVideoWaitingForWriter(image:receivedAt:))。
+    /// 呼ぶ側はこの後に latestFrame を捨てるため、次の映像を書く時にも、取り込みが終わる時にも書き直されない
     private func appendLatestFrameToCaptureVideoIfNotAppended() {
         guard let latestFrame, !latestFrameAppendedToCaptureVideo else {
             return
         }
         latestFrameAppendedToCaptureVideo = appendFrameToCaptureVideo(receivedAt: latestFrame.receivedAt, makeImage: latestFrame.makeImage)
+        // 画像にできない映像は、動画に書けないため無いものとして扱う
+        if !latestFrameAppendedToCaptureVideo, let image = try? latestFrame.makeImage() {
+            appendToCaptureVideoWaitingForWriter(image: image, receivedAt: latestFrame.receivedAt)
+            latestFrameAppendedToCaptureVideo = true
+        }
     }
 
     /// 映像 (receivedAt に受け取り、makeImage で画像にする) を画像にして、今の取り込みの動画に書き、書いた時刻として覚える。
@@ -1116,6 +1124,26 @@ final class ScreenCaptureController {
             || captureVideoRecorder.stopReason != nil
     }
 
+    /// 画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に、受け取られるまで (前の画面の符号化が終わるまで) 待って書く。
+    /// 書く処理は captureVideoFinishTask につなぎ、先に頼んだ書き込みの後に書く (この後に頼む動画を閉じる処理は、この書き込みの後になる)。
+    /// 待っている間に後の画面が先に書かれた時と、待つ時間を過ぎた時は書かない。動画を残さない時は何もしない
+    private func appendToCaptureVideoWaitingForWriter(image: CGImage, receivedAt: Date) {
+        guard let captureRecording, let captureVideoRecorder else {
+            return
+        }
+        let previousTask = captureVideoFinishTask
+        captureVideoFinishTask = Task {
+            await previousTask?.value
+            _ = await captureVideoRecorder.appendWaitingForWriter(
+                image: image,
+                secondsFromStart: receivedAt.timeIntervalSince(captureRecording.startedAt),
+                // 1 秒: 前の画面 1 枚の符号化が終わるのを待つ時間として置いた見積もり (実機では測っていない)。
+                // 取り込みを止めた後の本体アプリは背面にいることがあり、長く待つと動画を閉じる前に止められるため、長くしない
+                timeout: .seconds(1)
+            )
+        }
+    }
+
     /// 取り込み中に読んだ画面 (captureReading) を、今の取り込みで前に残した時点と比べ (captureReadingMomentAction)、
     /// 新しい時点として足すか、前の時点を置き換えるか、持っておくかを決めて、読み取った時点を残す。
     /// 別のチャットに移った時と、持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、
@@ -1165,7 +1193,7 @@ final class ScreenCaptureController {
 
     /// captureReading を読み取った時点として保存し、lastCaptureReadingMoment にする。replacing があればその時点を同じ id のまま置き換え
     /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す。新しい画面でチャットの名前を読めなかった時は、置き換える時点の名前を残す)、
-    /// nil なら新しい時点を足す。画面の画像は本体アプリの中のファイルに置き、今の取り込みの id と、動画にその画面がある時はその中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:readAt:))。
+    /// nil なら新しい時点を足す (入れるチャットが消えていた時は、チャットを決めずに足す: readingMomentInExistingChat)。画面の画像は本体アプリの中のファイルに置き、今の取り込みの id と、動画にその画面がある時はその中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:readAt:))。
     /// 保存できた時は readingHistoryRevision を 1 増やし、その画面を読んだ時にキーボードで選ばれていたチャットを覚え (lastCaptureReadingSelectedChatID)、
     /// キーボードの左に並べるチャットの一覧を書き直す (画面から読んだ名前のチャットが足された時に、キーボードに並ぶようにするため)。
     /// 保存できない時は、時点を残さず、lastCaptureReadingMoment も変えずに取り込みを続ける
@@ -1179,7 +1207,13 @@ final class ScreenCaptureController {
                 readingMoment: readingMomentReplacingReading(
                     readingMoment: replacedReadingMoment.flatMap { replacedReadingMoment in
                         loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: now()).first { $0.id == replacedReadingMoment.id }
-                    } ?? captureReading.readingMoment,
+                        // 新しく足す時点は、入れるチャットがまだあるかを確かめる: 持っておいた画面は、読んでから残すまでの間に、
+                        // 利用者が本体アプリでそのチャットを消すことがあるため
+                    }
+                        ?? readingMomentInExistingChat(
+                            readingMoment: captureReading.readingMoment,
+                            chats: loadChats(directoryURL: readingHistoryDirectoryURL)
+                        ),
                     readAt: captureReading.readingMoment.readAt,
                     // 置き換える時点の名前を残す: 同じチャットでも映像によって名前の行を読めないことがあり、読めなかった画面で置き換えた後も、
                     // 次に別のチャットの名前を読んだ時に別のチャットへ移ったと分かるようにするため (captureReadingMomentAction は両方の名前がある時だけ比べる)
@@ -1218,26 +1252,14 @@ final class ScreenCaptureController {
         heldCaptureReading = nil
         lastCaptureReadingMoment = nil
         if let captureRecording, let captureVideoRecorder {
+            // 画像にできない映像は、動画に書けないため無いものとして閉じる
+            if !latestFrameAppendedToCaptureVideo, let latestFrame, let image = try? latestFrame.makeImage() {
+                appendToCaptureVideoWaitingForWriter(image: image, receivedAt: latestFrame.receivedAt)
+            }
             let secondsFromStart = now().timeIntervalSince(captureRecording.startedAt)
             let previousFinishTask = captureVideoFinishTask
-            let lastFrame =
-                latestFrameAppendedToCaptureVideo
-                ? nil
-                : latestFrame.flatMap { frame in
-                    // 画像にできない映像は、動画に書けないため無いものとして閉じる
-                    (try? frame.makeImage()).map { (image: $0, secondsFromStart: frame.receivedAt.timeIntervalSince(captureRecording.startedAt)) }
-                }
             captureVideoFinishTask = Task {
                 await previousFinishTask?.value
-                if let lastFrame {
-                    _ = await captureVideoRecorder.appendWaitingForWriter(
-                        image: lastFrame.image,
-                        secondsFromStart: lastFrame.secondsFromStart,
-                        // 1 秒: 前の画面 1 枚の符号化が終わるのを待つ時間として置いた見積もり (実機では測っていない)。
-                        // 取り込みを止めた後の本体アプリは背面にいることがあり、長く待つと動画を閉じる前に止められるため、長くしない
-                        timeout: .seconds(1)
-                    )
-                }
                 await captureVideoRecorder.finish(secondsFromStart: secondsFromStart)
             }
         }

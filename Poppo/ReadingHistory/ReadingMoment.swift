@@ -392,6 +392,18 @@ nonisolated func chatHasNoReadingMoments(chatID: UUID, readingMoments: [ReadingM
     !readingMoments.contains { $0.chatID == chatID }
 }
 
+/// readingMoment を入れるチャット (chatID) が chats に無い時 (キーボードで選んだ後に、利用者が本体アプリで消した) は、chatID を nil にした時点を返す。
+/// chats にある時と、もともと nil の時は readingMoment のまま返す。時点を新しく保存する直前に通す
+/// (消えたチャットの識別子を持つ時点は、一覧のどこにも出ないため。nil にした時点は、保存する時に画面から読んだ名前のチャットに入る: upsertReadingMoment)
+nonisolated func readingMomentInExistingChat(readingMoment: ReadingMoment, chats: [Chat]) -> ReadingMoment {
+    guard !chats.contains(where: { $0.id == readingMoment.chatID }) else {
+        return readingMoment
+    }
+    var readingMomentWithoutChat = readingMoment
+    readingMomentWithoutChat.chatID = nil
+    return readingMomentWithoutChat
+}
+
 /// 会話の画面で横に送って見返す、チャット (chatID) の時点を、古い順 (左から右へ時間が進む順) に返す。一覧と会話の画面に出さない時点は除く
 nonisolated func readingMomentsOfChat(chatID: UUID, readingMoments: [ReadingMoment]) -> [ReadingMoment] {
     readingMoments
