@@ -55,25 +55,26 @@ func chatInitialIsFirstLetterOrNumberInUppercase(title: String, expectedInitial:
 
 /// アイコンにする絵文字: 入力された文字のうち最後の絵文字を返すこと (肌の色や、絵文字にする印を伴うものを含む)。
 /// 絵文字でない文字 (英字・かな・1 文字だけの数字や記号) だけの時は nil を返すこと
-@Test(arguments: [
-    ("🌸", "🌸"),
-    ("a🌸b🎉", "🎉"),
-    ("🌸x", "🌸"),
-    ("👍🏽", "👍🏽"),
-    ("❤️", "❤️"),
-    ("1️⃣", "1️⃣"),
-    ("1", nil),
-    ("#", nil),
-    ("©", nil),
-    ("abc", nil),
-    ("あ", nil),
-    ("", nil),
-] as [(String, String?)])
+@Test(
+    arguments: [
+        ("🌸", "🌸"),
+        ("a🌸b🎉", "🎉"),
+        ("🌸x", "🌸"),
+        ("👍🏽", "👍🏽"),
+        ("❤️", "❤️"),
+        ("1️⃣", "1️⃣"),
+        ("1", nil),
+        ("#", nil),
+        ("©", nil),
+        ("abc", nil),
+        ("あ", nil),
+        ("", nil),
+    ] as [(String, String?)])
 func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     #expect(chatIconEmoji(text: text) == expectedEmoji)
 }
 
-/// キーボードの左に並べるチャットの一覧を、保存したとおりの順と中身 (アイコンの 3 つの形) で読めること。
+/// キーボードの左に並べるチャットの一覧を、書いたとおりの順と中身 (アイコンの 3 つの形) で読めること。
 /// ファイルが無い時と、壊れている時は空を返すこと (キーボードは左の並びを出さない)
 @Test func keyboardChatsSaveAndLoad() throws {
     let fileURL = temporaryFileURL()
@@ -84,7 +85,7 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
         KeyboardChat(id: UUID(), title: "取引先 佐藤さん", icon: .coloredInitial(color: .blue)),
         KeyboardChat(id: UUID(), title: "Harbor Books", icon: nil),
     ]
-    try save(keyboardChats: keyboardChats, fileURL: fileURL)
+    try JSONEncoder().encode(keyboardChats).write(to: fileURL)
     #expect(loadKeyboardChats(fileURL: fileURL) == keyboardChats)
 
     try Data("not chats".utf8).write(to: fileURL)
@@ -92,10 +93,12 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
 }
 
 /// 履歴のチャットを、キーボードの左に並べる一覧として、履歴の並びのまま、識別子・名前・アイコンだけで書くこと。
-/// 履歴の場所か書く場所が nil の時は何も書かないこと
+/// 履歴の場所か書く場所が nil の時は何も書かないこと。書いたファイルは、書き直した後も、端末のバックアップから外してあり、
+/// 置き換えに使う一時ファイルを同じ場所に残さないこと
 @Test func saveKeyboardChatsWritesIDTitleAndIconOfHistoryChats() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
-    let fileURL = temporaryFileURL()
+    // このテストだけのディレクトリに置く: ほかのテストが同じ場所で書いている途中の一時ファイルを、残った一時ファイルとして数えないため
+    let fileURL = try makeReadingHistoryDirectoryURL().appendingPathComponent("keyboard-chats.json")
     let chats = [
         Chat(id: UUID(), title: "Design team", titleReadFromScreen: "# design-review", sectionID: UUID(), targetLanguageIdentifier: "de-Latn-DE"),
         Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil, chatPartnerRelationship: .friendOrFamily, icon: .emoji(character: "🌸")),
@@ -116,6 +119,14 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     // 共有する場所に置くのは 3 つの項目だけ (画面から読んだままの名前・セクション・言語・関係を置かない)
     #expect(
         try (JSONSerialization.jsonObject(with: Data(contentsOf: fileURL)) as? [[String: Any]])?.map { Set($0.keys) } == [["id", "title"], ["id", "title", "icon"]]
+    )
+
+    try saveReadingHistoryFile(value: [chats[1]], fileURL: chatsFileURL(directoryURL: directoryURL))
+    saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: fileURL)
+    #expect(loadKeyboardChats(fileURL: fileURL).map(\.id) == [chats[1].id])
+    #expect(try fileURL.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    #expect(
+        try FileManager.default.contentsOfDirectory(atPath: fileURL.deletingLastPathComponent().path).filter { $0.hasSuffix(".staging") } == []
     )
 }
 

@@ -125,12 +125,6 @@ func keyboardChatsFileURL() -> URL? {
         .appendingPathComponent("keyboard-chats.json")
 }
 
-/// keyboardChats を fileURL に保存する。前の一覧は上書きされる。書き込めない時はエラーを投げる
-nonisolated func save(keyboardChats: [KeyboardChat], fileURL: URL) throws {
-    // atomic: 書いている途中のファイルをキーボードが読まないようにするため
-    try JSONEncoder().encode(keyboardChats).write(to: fileURL, options: .atomic)
-}
-
 /// fileURL に保存してあるチャットの一覧を返す。保存していない時と、読めない中身の時は空 (キーボードは左の並びを出さない)
 nonisolated func loadKeyboardChats(fileURL: URL) -> [KeyboardChat] {
     // 空: 一覧を読めない時は、チャットを選ばせず、画面から読んだ名前でチャットを決める今までの動きにするため
