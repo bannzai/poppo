@@ -216,7 +216,7 @@ nonisolated struct MergedScreenMessagesCase: CustomTestStringConvertible, Sendab
 }
 
 /// 複数の画面の発言をまとめる組。発言はどれも相手のもの
-private let mergedScreenMessagesCases = [
+nonisolated private let mergedScreenMessagesCases = [
     MergedScreenMessagesCase(
         name: "同じ画面を 2 枚",
         screenTexts: [["Are you free today?", "Yes, after lunch", "At the station"], ["Are you free today?", "Yes, after lunch", "At the station"]],
