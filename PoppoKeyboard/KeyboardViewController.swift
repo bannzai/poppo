@@ -16,6 +16,8 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardShownSignalTimer: Timer?
     /// 出入りの合図のうち何を送るかを、view の出入りの時点ごとに決める状態。画面に出ていない間は appeared・shown を送らないために持つ
     private var keyboardVisibilitySignalGate = KeyboardVisibilitySignalGate()
+    /// 翻訳の頼みの番号を状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
+    private var translationRequestNotifyToken: Int32?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -46,16 +48,19 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         // .common: 既定のモードだけに置くと、キーボードの中の一覧を指で動かしている間 (run loop が tracking のモード) は呼ばれず、
-        // 出ている合図が途絶えて本体アプリが間隔の 3 倍で読み取りを再開するため
+        // 出ている合図が途絶えて、本体アプリの診断の記録にキーボードが引っ込んだように残るため
         RunLoop.main.add(keyboardShownSignalTimer, forMode: .common)
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
     // timer は run loop が持ち続けるため、止めないと解放された後も動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
             notify_cancel(keyboardCoverageNotifyToken)
+        }
+        if let translationRequestNotifyToken {
+            notify_cancel(translationRequestNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -98,7 +103,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// view の出入りの時点 (moment) で、キーボードが出た・出ている・引っ込んだことを、本体アプリへの合図として送る。
     /// 画面に出ていない間は appeared・shown を送らない (KeyboardVisibilitySignalGate)。
-    /// 本体アプリはこの合図で、取り込んだ画面の読み取りを止める・再開するため、利用者に配るビルドでも送る
+    /// 本体アプリはこの合図を診断の記録に残し、実機でキーボードの出入りを確かめるのに使うため、利用者に配るビルドでも送る
     private func postKeyboardVisibilitySignalIfNeeded(moment: KeyboardViewLifecycleMoment) {
         guard
             let keyboardVisibilityEvent = keyboardVisibilitySignalGate.signal(
@@ -152,8 +157,24 @@ final class KeyboardViewController: UIInputViewController {
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
             latestReadingFileURL: latestReadingFileURL(),
+            keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
-            onRetranslate: { [weak self] in self?.dismissKeyboard() }
+            onRequestTranslation: { [weak self] in self?.requestTranslation(requestedAt: $0) ?? false }
         )
+    }
+
+    /// 本体アプリに、今の画面の翻訳と返信案を頼む。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
+    /// 番号を Darwin notification の状態の値に載せてから知らせる。知らせられた時に true を返す
+    /// (状態の値を置けなかった時は、本体アプリが番号を読めないため知らせず false を返す)
+    private func requestTranslation(requestedAt: Date) -> Bool {
+        if translationRequestNotifyToken == nil {
+            translationRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName)
+        }
+        guard let translationRequestNotifyToken,
+            setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
+        else {
+            return false
+        }
+        return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
     }
 }

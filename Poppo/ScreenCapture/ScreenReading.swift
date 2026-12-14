@@ -24,38 +24,6 @@ nonisolated func makeCGImage(pixelBuffer: CVPixelBuffer) throws -> CGImage {
     return image
 }
 
-/// 画面の画像を、前に読んだ画面と同じかを比べるための小さな画素の並び (明るさだけ) にして返す。
-/// 同じ画素の画像からは同じ並びが返る。画像を縮められなかった時は nil を返す
-nonisolated func screenFingerprint(image: CGImage) -> [UInt8]? {
-    // 90 × 195: iPhone の画面の縦横の比 (約 9 : 19.5) のまま、1 行の文字 (画面の高さの約 2%) が 3〜4 個の升にまたがる細かさ。
-    // 発言が 1 つ増えた・スクロールした、という変化を拾える細かさとして置いた見積もりで、実際の画面では測っていない
-    let width = 90
-    let height = 195
-    var pixels = [UInt8](repeating: 0, count: width * height)
-    guard
-        pixels.withUnsafeMutableBytes({ buffer -> Bool in
-            guard
-                let context = CGContext(
-                    data: buffer.baseAddress,
-                    width: width,
-                    height: height,
-                    bitsPerComponent: 8,
-                    bytesPerRow: width,
-                    space: CGColorSpaceCreateDeviceGray(),
-                    bitmapInfo: CGImageAlphaInfo.none.rawValue
-                )
-            else {
-                return false
-            }
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        })
-    else {
-        return nil
-    }
-    return pixels
-}
-
 /// 画面の画像 (image) の中から、Poppo のキーボードの板の上の端の印 (Shared/KeyboardView.swift の KeyboardMarkerView) を探し、
 /// 見つけた時は、印の上の端の位置を、画像の高さを 1 とした上からの距離で返す。見つからない時 (キーボードが映っていない) は nil を返す。
 /// キーボードが出てくる動きの途中の映像でも、印が画面に入っていれば見つかる。

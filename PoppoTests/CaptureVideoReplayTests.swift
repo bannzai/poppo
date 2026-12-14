@@ -39,10 +39,10 @@ nonisolated struct CaptureVideoSample: Decodable {
     /// 名前と時刻の見出しで始まる発言の、発言した人の名前 (speakerNameMismatches(readingMessages:sample:)) が今の作りで正解と合わない内容。
     /// 合う録画には書かない。書き方と扱いは knownIssues と同じ
     let speakerNameKnownIssue: String?
-    /// 録った時に本体アプリが受け取ったキーボードの出入りの出来事。録画の中の時刻の順。キーボードを出し入れした録画 (KeyboardSignalReplayTests.swift が流す) だけに書く
+    /// 録った時に本体アプリが受け取ったキーボードの出入りの出来事。録画の中の時刻の順。キーボードを出し入れした録画だけに書く (録画と一緒に流すテストは無い。CaptureVideoSamples/README.md)
     let keyboardEvents: [CaptureVideoSampleKeyboardEvent]?
     /// Poppo のキーボードが映っている最初の映像の時刻 (録画の先頭からの秒。映像を目で見て決めた)。
-    /// キーボードが映った映像を読んでいないことを、合図の時刻と録画の時刻の合わせ方によらずに確かめるために書く。Poppo のキーボードが出始める前後の読み取りを確かめる録画だけに書く
+    /// キーボードを出し入れした録画だけに書く (録画と一緒に流すテストは無い。CaptureVideoSamples/README.md)
     let poppoKeyboardFirstShownSeconds: Double?
 }
 
@@ -137,11 +137,17 @@ nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
 
 /// 開発用のチャットの画面を録画した動画を取り込みの代わりに流すと、画面の正解の発言がすべて翻訳に渡されること。
 /// 翻訳に渡された原文に、キーボードの文 (訳文・返信案の文・返信案の意味) が入らないことも確かめる。
-/// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとの映像だけのため)
+/// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとに「翻訳」を頼んだ時の映像だけのため)
 @Test(.timeLimit(.minutes(5)))
 func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation() async throws {
+    let videoFileURL = try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4")
     let result = try await replayCaptureVideo(
-        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"), latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
+        videoFileURL: videoFileURL,
+        latestReadingFileURL: temporaryFileURL(),
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
+    )
     let comparison = compareCaptureVideoReplay(
         translatedMessageTexts: result.translatedMessageTexts,
         messages: debugChatScreenMessages,
@@ -158,129 +164,70 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
     #expect(comparison.keyboardTextLines.isEmpty, replayedText)
 }
 
-/// 開発用のチャットの画面の録画 (12 秒。キーボードの合図は控えていない) に、時刻を決めて作った合図を付けて流す。
-/// 合図を録画の時刻で渡す流し方 (replayCaptureVideo の keyboardVisibilityEvents) を、録画の中身によらない時刻で確かめるために使う。
-/// 録った時の本物の合図を付けた録画は KeyboardSignalReplayTests.swift が流す
-private func replayedDevChatVideo(
-    keyboardVisibilityEvents: [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)]
-) async throws -> CaptureVideoReplayResult {
+/// 開発用のチャットの画面の録画 (12 秒) を、「翻訳」を押したことにする時刻を決めて流す。
+/// 頼みを録画の時刻で渡す流し方 (replayCaptureVideo の translationRequestSeconds) を、録画の中身によらない時刻で確かめるために使う
+private func replayedDevChatVideo(translationRequestSeconds: [Double]) async throws -> CaptureVideoReplayResult {
     try await replayCaptureVideo(
         videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"),
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: keyboardVisibilityEvents,
+        translationRequestSeconds: translationRequestSeconds,
         startedAt: Date(timeIntervalSinceReferenceDate: 0),
         readingHistoryDirectoryURL: nil
     )
 }
 
-/// 録画の最初から最後まで、出た合図と 2 秒ごとの出ている合図を付けて流すと、映像を 1 枚も読まないこと。
-/// 録画の終わりでキーボードが出ている時に、見送った最後の映像を読まずに終えることも確かめる (最後の映像より後の合図も渡す)
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を流すため、同じ時間にする
+/// 「翻訳」を 1 度も頼まずに録画を流すと、映像が届き続けても画面を 1 度も読まず、翻訳にも何も渡さないこと
+/// (取り込みが自分で画面を読み、キーボードの中身を入れ替えないこと)。
+/// 5 分で打ち切る: 読まない時は録画を流すだけで終わるが、読んでしまう不具合で Vision が固まった時に CI の制限時間まで待たないため
 @Test(.timeLimit(.minutes(5)))
-func captureVideoReplayReadsNothingWhileKeyboardShownSignalsKeepArriving() async throws {
-    let result = try await replayedDevChatVideo(
-        keyboardVisibilityEvents: [(seconds: 0, keyboardVisibilityEvent: KeyboardVisibilityEvent.appeared)]
-            + stride(from: 2.0, through: 12.0, by: keyboardShownSignalInterval).map { (seconds: $0, keyboardVisibilityEvent: KeyboardVisibilityEvent.shown) }
-    )
+func captureVideoReplayReadsNothingWithoutTranslationRequest() async throws {
+    let result = try await replayedDevChatVideo(translationRequestSeconds: [])
 
-    #expect(result.readingFrameSeconds.isEmpty)
-    #expect(result.translatedMessageTexts.isEmpty)
     #expect(result.diagnostics?.stopReason == nil)
     #expect((result.diagnostics?.receivedFrameCount ?? 0) > 0)
+    #expect(result.readingFrameSeconds.isEmpty, "\(result.readingFrameSeconds)")
+    #expect(result.translatedMessageTexts.isEmpty)
 }
 
-/// 出た・出ている合図の後に引っ込んだ合図 (5 秒) を付けて流すと、引っ込んだ合図より後の映像だけを読むこと。
-/// 引っ込んだ合図のすぐ後の映像 (映像は 0.2 秒ごと) から読み始めることも確かめる。
-/// 合図は時刻の順に並べずに渡す (引っ込んだ合図を先頭に置く)。渡した順ではなく録画の中の時刻の順に controller に渡ることを確かめるため
-/// (渡した順のまま渡ると、引っ込んだ合図の後に出た・出ている合図が届き、4 秒の出ている合図から止める時間が終わる 10 秒まで読まない)
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を流すため、同じ時間にする
-@Test(.timeLimit(.minutes(5)))
-func captureVideoReplayReadsOnlyFramesAfterKeyboardDisappearedSignal() async throws {
-    let result = try await replayedDevChatVideo(keyboardVisibilityEvents: [(5, .disappeared), (0, .appeared), (2, .shown), (4, .shown)])
-
-    #expect(result.readingFrameSeconds.allSatisfy { $0 >= 5 }, "\(result.readingFrameSeconds)")
-    // 5.2: 引っ込んだ合図 (5 秒) の後の最初の映像。映像は 0.2 秒ごと (ffprobe で確かめた録画の映像の間隔は 0.197 秒)
-    #expect(try #require(result.readingFrameSeconds.first) <= 5.2, "\(result.readingFrameSeconds)")
-    #expect(result.diagnostics?.stopReason == nil)
-}
-
-/// 出た合図 (0 秒) と出ている合図 (2 秒) の後、合図が途絶えると、最後の合図から keyboardShownSignalTimeout 秒経つまで読まず、経った後に読み始めること
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を流すため、同じ時間にする
-@Test(.timeLimit(.minutes(5)))
-func captureVideoReplayResumesReadingAfterKeyboardShownSignalsStop() async throws {
-    let result = try await replayedDevChatVideo(keyboardVisibilityEvents: [(0, .appeared), (2, .shown)])
-
-    // 0.2: 止める時間が終わった時に読むのは、持っていた最後の映像か、その時に届いた映像で、持っていた映像は 1 枚分 (0.2 秒) 前のことがあるため
-    #expect(result.readingFrameSeconds.allSatisfy { $0 >= 2 + keyboardShownSignalTimeout - 0.2 }, "\(result.readingFrameSeconds)")
-    #expect(try #require(result.readingFrameSeconds.first) <= 2 + keyboardShownSignalTimeout + 0.2, "\(result.readingFrameSeconds)")
-    #expect(result.diagnostics?.stopReason == nil)
-}
-
-/// 録画の途中 (10 秒) で出た合図を付けて流すと、その前の映像は読み、出た合図より後の映像は、録画の終わりで見送ったものも含めて読まないこと
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ録画を流すため、同じ時間にする
-@Test(.timeLimit(.minutes(5)))
-func captureVideoReplayDoesNotReadSkippedFrameWhenVideoEndsWithKeyboardShown() async throws {
-    let result = try await replayedDevChatVideo(keyboardVisibilityEvents: [(10, .appeared)])
-
-    #expect(!result.readingFrameSeconds.isEmpty)
-    #expect(result.readingFrameSeconds.allSatisfy { $0 < 10 }, "\(result.readingFrameSeconds)")
-    #expect(result.diagnostics?.stopReason == nil)
-}
-
-/// 見送った映像を読める時刻 (前の読み取りから画像にする間隔が空いた時刻) の後、次の映像が届く前に出た合図が届く録画では、
-/// 見送った映像を、合図より前に読むこと (実際の取り込みでは、その読み取りは合図が届く前に始まる。合図を先に controller に渡すと読まない)。
-/// 標準のキーボードを出し入れした録画を使う: 画面が変わらない間は映像が無く、10.20 秒の映像の次が 10.78 秒で、合図 (10.5 秒) をその間に置ける。
-/// 合図なしで流すと 8.28 秒の次に読むのは 10.78 秒の映像 (CI の実測: https://github.com/bannzai/poppo/actions/runs/47798172904 ) で、
-/// 8.28 秒から画像にする間隔 (2 秒) が空く 10.28 秒には、10.20 秒の映像を見送って持っている
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ長さの録画を流すため、同じ時間にする
-@Test(.timeLimit(.minutes(5)))
-func captureVideoReplayReadsSkippedFrameBeforeKeyboardSignalThatArrivesAfterReadingInterval() async throws {
-    let result = try await replayCaptureVideo(
-        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-keyboard-standard.mp4"),
-        latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [(10.5, .appeared)],
-        startedAt: Date(timeIntervalSinceReferenceDate: 0),
-        readingHistoryDirectoryURL: nil
+/// 録画 (videoFileURL) のすべての映像の時刻 (録画の先頭からの秒)。映す順
+func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
+    let asset = AVURLAsset(url: videoFileURL)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(
+        track: try #require(try await asset.loadTracks(withMediaType: .video).first),
+        // nil: 画像にせずに読み、録画に書いた映像だけを得るため。画像にして読む (BGRA を渡す) と、最初の映像より前の空白の分として、
+        // 書いていない時刻 0 の映像が先頭に足された (Mac での実測、2026-12-13: 1・2・4 秒に書いた動画が 0・1・2・4 秒)
+        outputSettings: nil
     )
-
-    // 10.2: 合図の前に最後に届いた映像の時刻 (ffprobe で確かめた 10.2045 秒)
-    #expect(try #require(result.readingFrameSeconds.last) >= 10.2, "\(result.readingFrameSeconds)")
-    #expect(result.readingFrameSeconds.allSatisfy { $0 < 10.5 }, "\(result.readingFrameSeconds)")
+    reader.add(output)
+    try #require(reader.startReading(), "読み始められない: \(String(describing: reader.error))")
+    var frameSeconds: [Double] = []
+    while let sampleBuffer = output.copyNextSampleBuffer() {
+        if CMSampleBufferGetNumSamples(sampleBuffer) > 0 {
+            // 録画の先頭からの秒は output の時刻で、PresentationTimeStamp は録画の edit list を当てる前の値になる
+            // (同じ実測で、1・2・4 秒に書いた映像の PresentationTimeStamp は 0・1・3 秒、output の時刻は 1・2・4 秒)
+            frameSeconds.append(CMSampleBufferGetOutputPresentationTimeStamp(sampleBuffer).seconds)
+        }
+    }
+    // 途中で読めなくなった時も copyNextSampleBuffer は nil を返すため、最後まで読めたかを確かめる
+    try #require(reader.status == .completed, "最後まで読めない: \(String(describing: reader.error))")
+    return frameSeconds.sorted()
 }
 
-/// 出た合図 (0 秒) と出ている合図 (2 秒) の後に合図が途絶えた録画では、流し終えた時に、見送っていた最後の映像を読むこと (止める時間が終わっているため)。
-/// 同じ合図に、最後の映像 (12.42 秒) より後の出ている合図 (13 秒) を足すと、最後の映像だけを読まなくなること (最後の映像より後の合図も controller に渡し、録画の終わりでキーボードが出ている時は見送った映像を読まない)。
-/// 標準のキーボードを出し入れした録画を使う: 最後の映像でキーボードが引っ込み切り、前に読んだ画面から変わるため、最後の映像を読んだかが読み取りの記録で分かる
-/// (録った時に Poppo のキーボードの合図は届いておらず、合図はこのテストが時刻を決めて作る)
-/// 5 分で打ち切る: devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation と同じ長さの録画を 2 回流すため、同じ時間にする
+/// 「翻訳」を録画の途中の時刻 (5 秒) と、録画の終わりより後の時刻 (100 秒) に頼んで流すと、頼みごとに 1 度ずつ画面を読むこと。
+/// 途中の頼みはその時刻までに届いた最後の映像 (時刻が 5 秒以下の映像のうち最後のもの) を読み、終わりより後の頼みは録画の最後の映像を読むこと。
+/// 5 分で打ち切る: 読むのは 2 回だけだが、simulator で Vision が固まった時に CI の制限時間まで待たないため
 @Test(.timeLimit(.minutes(5)))
-func captureVideoReplayDeliversKeyboardSignalAfterLastFrameAndSkipsLastFrameOnlyWhileKeyboardIsShown() async throws {
-    let videoFileURL = try captureVideoSampleFileURL(fileName: "capture-video-keyboard-standard.mp4")
-    let readingFrameSecondsWithExpiredSignal = try await replayCaptureVideo(
-        videoFileURL: videoFileURL,
-        latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [(0, .appeared), (2, .shown)],
-        startedAt: Date(timeIntervalSinceReferenceDate: 0),
-        readingHistoryDirectoryURL: nil
-    ).readingFrameSeconds
-    let readingFrameSecondsWithSignalAfterLastFrame = try await replayCaptureVideo(
-        videoFileURL: videoFileURL,
-        latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [(0, .appeared), (2, .shown), (13, .shown)],
-        startedAt: Date(timeIntervalSinceReferenceDate: 0),
-        readingHistoryDirectoryURL: nil
-    ).readingFrameSeconds
+func captureVideoReplayReadsLatestFrameForEachTranslationRequest() async throws {
+    let result = try await replayedDevChatVideo(translationRequestSeconds: [100, 5])
+    let frameSeconds = try await captureVideoFrameSeconds(videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"))
 
-    // 12.4: 録画の最後の映像の時刻 (12.419 秒。合図なしで流した CI の実測で、最後に読んだ映像の時刻)
-    #expect(try #require(readingFrameSecondsWithExpiredSignal.last) >= 12.4, "\(readingFrameSecondsWithExpiredSignal)")
-    #expect(
-        readingFrameSecondsWithSignalAfterLastFrame == Array(readingFrameSecondsWithExpiredSignal.dropLast()),
-        "\(readingFrameSecondsWithSignalAfterLastFrame) / \(readingFrameSecondsWithExpiredSignal)"
-    )
+    #expect(result.diagnostics?.stopReason == nil)
+    #expect(result.readingFrameSeconds == [try #require(frameSeconds.last { $0 <= 5 }), try #require(frameSeconds.last)], "\(frameSeconds)")
 }
 
 /// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。
-/// 後の画面の映像は、前の画面を画像にしてから 2 秒経つ前に届くため見送られ、動画の終わりで読まれる (見送った映像を読む流れを通す)
+/// 「翻訳」は録画を流す時の既定の時刻 (先頭から 2 秒ごとと録画の終わり) に頼むため、先頭の頼みで前の画面を、録画の終わりの頼みで後の画面を読む
 /// 1 分で打ち切る: CI の simulator で 2〜4 秒で終わる (CI の実測: run ID 46374307151) ため、Vision が固まった時に CI の制限時間まで待たないよう、十分な余裕を残して打ち切る
 @Test(.timeLimit(.minutes(1)))
 func sampleChatVideoReplayReadsEachScreenOnce() async throws {
@@ -288,7 +235,13 @@ func sampleChatVideoReplayReadsEachScreenOnce() async throws {
     let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try await writeDebugSampleChatVideo(fileURL: videoFileURL)
 
-    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
+    let result = try await replayCaptureVideo(
+        videoFileURL: videoFileURL,
+        latestReadingFileURL: temporaryFileURL(),
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
+        startedAt: Date(timeIntervalSinceReferenceDate: 0),
+        readingHistoryDirectoryURL: nil
+    )
 
     #expect(result.diagnostics?.stopReason == nil)
     #expect(result.translatedReadingMessages.count == DebugSampleChat.allCases.count)
@@ -359,7 +312,8 @@ func videoFileScreenCaptureSourceStopsReplayingWhenStopped() async throws {
     )
     let events = recordedEvents(source: source)
     let afterLastFrameCalls = CallCounter()
-    source.afterFrame = { source.stop() }
+    // 1 枚目の映像を渡した時に止める (渡した後の処理を controller の代わりに受け取る場所が、映像を受け取る処理だけのため)
+    source.onFrameImage = { _, _ in source.stop() }
     source.afterLastFrame = { afterLastFrameCalls.count += 1 }
 
     source.start()
@@ -416,7 +370,7 @@ func videoFileScreenCaptureSourceCallsAfterLastFrameOnlyWhenVideoIsReplayedToEnd
     let videoFileURL = FileManager.default.temporaryDirectory.appending(path: "capture-video-replay-\(UUID().uuidString).mp4")
     try Data("not a video".utf8).write(to: videoFileURL)
 
-    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), keyboardVisibilityEvents: [], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
+    let result = try await replayCaptureVideo(videoFileURL: videoFileURL, latestReadingFileURL: temporaryFileURL(), translationRequestSeconds: [0], startedAt: Date(timeIntervalSinceReferenceDate: 0), readingHistoryDirectoryURL: nil)
 
     #expect(result.translatedMessageTexts.isEmpty)
     guard case .error = result.diagnostics?.stopReason else {
@@ -425,60 +379,13 @@ func videoFileScreenCaptureSourceCallsAfterLastFrameOnlyWhenVideoIsReplayedToEnd
     }
 }
 
-/// テストの中で、別の Task が処理を終えたかを控える入れ物
-private final class FinishedFlag {
-    /// 処理を終えたか
-    var isFinished = false
-}
+/// 時計の時刻は、今より後の時刻を渡すとその時刻まで進むこと
+@Test func captureVideoReplayClockAdvancesToLaterDate() {
+    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 5))
 
-/// 時計の wait は、時刻が待つ秒数ぶん進むまで待ち、進んだら待ち終えること。進んだ秒数が足りない間は待ち続けること
-@Test func captureVideoReplayClockWaitsUntilAdvanced() async {
-    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
-    let finishedWaiting = FinishedFlag()
-    let waitingTask = Task {
-        await clock.wait(seconds: 2)
-        finishedWaiting.isFinished = true
-    }
-    // wait は呼ばれた時の時刻から待つ秒数を数えるため、待ち始めてから時刻を進める
-    while clock.waitingCount == 0 {
-        await Task.yield()
-    }
+    clock.advance(date: Date(timeIntervalSinceReferenceDate: 7))
 
-    clock.advance(date: Date(timeIntervalSinceReferenceDate: 1.9))
-    await Task.yield()
-    #expect(clock.waitingCount == 1)
-    #expect(!finishedWaiting.isFinished)
-
-    clock.advance(date: Date(timeIntervalSinceReferenceDate: 2))
-    await waitingTask.value
-    #expect(finishedWaiting.isFinished)
-}
-
-/// 流し終えた時計は、待っている処理を再開し、後から呼んだ wait も待たないこと (動画の終わりで、見送った最後の映像を読むため)
-@Test func captureVideoReplayClockStopsWaitingWhenFinished() async {
-    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
-    let waitingTask = Task {
-        await clock.wait(seconds: 2)
-    }
-    while clock.waitingCount == 0 {
-        await Task.yield()
-    }
-
-    clock.finish()
-    await waitingTask.value
-    await clock.wait(seconds: 2)
-    #expect(clock.now == Date(timeIntervalSinceReferenceDate: 0))
-}
-
-/// 時計の wait は、待つ秒数が 0 以下の時は時刻を進めなくても待たずに戻ること (待っている処理の一覧に積まないこと)
-/// 1 分で打ち切る: 待ってしまう不具合では wait が戻らないため、CI の制限時間まで待たずに失敗にする (待たない時はすぐ戻る)
-@Test(.timeLimit(.minutes(1)), arguments: [0.0, -1.0])
-func captureVideoReplayClockDoesNotWaitForZeroOrNegativeSeconds(seconds: TimeInterval) async {
-    let clock = CaptureVideoReplayClock(now: Date(timeIntervalSinceReferenceDate: 0))
-
-    await clock.wait(seconds: seconds)
-
-    #expect(clock.waitingCount == 0)
+    #expect(clock.now == Date(timeIntervalSinceReferenceDate: 7))
 }
 
 /// 時計の時刻は、前より前の時刻を渡しても戻らないこと
@@ -573,10 +480,11 @@ func captureVideoReplayClockDoesNotWaitForZeroOrNegativeSeconds(seconds: TimeInt
 func simulatorScrollCaptureVideoReplayKeepsEveryTranslatedMessageInReadingHistory() async throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let startedAt = Date(timeIntervalSinceReferenceDate: 0)
+    let videoFileURL = try captureVideoSampleFileURL(fileName: "capture-video-sim-scroll-thread-english.mp4")
     let result = try await replayCaptureVideo(
-        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-sim-scroll-thread-english.mp4"),
+        videoFileURL: videoFileURL,
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [],
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
         startedAt: startedAt,
         readingHistoryDirectoryURL: directoryURL
     )
@@ -589,11 +497,11 @@ func simulatorScrollCaptureVideoReplayKeepsEveryTranslatedMessageInReadingHistor
     let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: startedAt.addingTimeInterval(60 * 60)).first)
     #expect(readingMoments.allSatisfy { $0.recordingPosition?.captureRecordingID == captureRecording.id })
     #expect(readingMoments.allSatisfy { FileManager.default.fileExists(atPath: screenImageFileURL(readingMomentID: $0.id, directoryURL: directoryURL).path) })
-    let videoFileURL = captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL)
-    #expect(try await AVURLAsset(url: videoFileURL).load(.duration).seconds > 0)
+    let captureRecordingVideoFileURL = captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL)
+    #expect(try await AVURLAsset(url: captureRecordingVideoFileURL).load(.duration).seconds > 0)
     print(
         "simulatorScrollReadingHistory: \(readingMoments.count) moments from \(result.translatedMessageTexts.count) translated readings, "
-            + "video \(try #require(try FileManager.default.attributesOfItem(atPath: videoFileURL.path)[.size] as? Int)) bytes"
+            + "video \(try #require(try FileManager.default.attributesOfItem(atPath: captureRecordingVideoFileURL.path)[.size] as? Int)) bytes"
     )
 }
 #endif

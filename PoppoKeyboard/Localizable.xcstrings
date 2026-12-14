@@ -1,6 +1,26 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "'%@' didn't respond\nCheck that screen capture is still running" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」から応答がありません\n画面の取り込みが続いているか確かめてください"
+          }
+        }
+      }
+    },
+    "Couldn't translate the chat on your screen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面のチャットを翻訳できませんでした"
+          }
+        }
+      }
+    },
     "Next keyboard" : {
       "localizations" : {
         "ja" : {
@@ -11,12 +31,12 @@
         }
       }
     },
-    "Open '%@' and start reading a chat to see translations and reply suggestions here" : {
+    "Open '%@' and start screen capture to translate the chat on your screen" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「%@」を開いてチャットの読み取りを始めると翻訳と返信案がここに出ます"
+            "value" : "「%@」を開いて画面の取り込みを始めると画面のチャットを翻訳できます"
           }
         }
       }
@@ -41,12 +61,32 @@
         }
       }
     },
-    "Retranslate" : {
+    "Tap '%@' to see translations and reply suggestions for the chat on your screen" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "再翻訳"
+            "value" : "「%@」を押すと画面のチャットの翻訳と返信案がここに出ます"
+          }
+        }
+      }
+    },
+    "Translate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳"
+          }
+        }
+      }
+    },
+    "Translating" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳中"
           }
         }
       }

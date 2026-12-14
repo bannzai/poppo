@@ -2,8 +2,7 @@ import Foundation
 import notify
 
 /// Poppo のキーボードが出た・出ている・引っ込んだことの合図の種類。
-/// キーボード拡張が Darwin notification で送り、本体アプリが受け取る。本体アプリは、出た・出ている合図を受け取ってから引っ込んだ合図を受け取るまで、
-/// 取り込んだ画面を読まない (キーボードに出した訳文と返信案を、画面の発言として読み直さないため)。
+/// キーボード拡張が Darwin notification で送り、本体アプリが受け取って開発者メニューの診断の記録に残す (実機でキーボードの出入りが本体アプリに届くかを確かめるため)。
 /// この合図は通知の名前だけで、画面から読んだ文字や入力欄の内容は載せない (覆う範囲の数は KeyboardCoverage で別に送る)
 enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
     /// キーボードが出た (キーボードの viewDidAppear か、その後のレイアウト・出ている合図の時点のうち、view が画面に出ていると分かった最初の時点。
@@ -11,7 +10,7 @@ enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
     /// appeared を送った表示が viewDidDisappear 無しのまま次の表示が始まった時は、その表示でもう一度送る)
     case appeared
     /// キーボードが出ている。出ている間、keyboardShownSignalInterval 秒ごとに送る。
-    /// 引っ込んだ合図を本体アプリが取りこぼした時に、この合図が途絶えたことで読み取りを再開させるため
+    /// 引っ込んだ合図を本体アプリが取りこぼした時も、この合図が途絶えたことで、キーボードが引っ込んだと診断の記録から分かるようにするため
     case shown
     /// キーボードが引っ込んだ (キーボードの viewDidDisappear か、appeared を送った後の viewDidAppear で view が画面に出ていないと分かった時点。
     /// appeared を送った表示が viewDidDisappear 無しのまま次の表示が始まった時は、その表示の viewDidAppear の時点を含む。どれも appeared を送った後の時だけ)
@@ -25,8 +24,8 @@ enum KeyboardVisibilityEvent: String, CaseIterable, Codable {
 }
 
 /// キーボードが出ている間に、出ている合図 (KeyboardVisibilityEvent.shown) を送る間隔 (秒)。
-/// 2: 引っ込んだ合図を取りこぼした時に本体アプリが読み取りを止めておく時間 (この間隔の 3 倍。ScreenCaptureController.swift の keyboardShownSignalTimeout) を、
-/// キーボードを引っ込めてからチャットを読み直すまでの待ちとして数秒に収めるため (見積もりで、実機では測っていない)
+/// 2: 自動で画面を読んでいた時に、引っ込んだ合図を取りこぼした後の読み取りの再開を数秒に収めるために選んだ値。
+/// 今は診断の記録にだけ使い、送る回数を変える理由が無いため、そのままにしている (見積もりで、実機では測っていない)
 let keyboardShownSignalInterval: TimeInterval = 2
 
 /// notificationName の Darwin notification を送る。端末内の、その名前を受け取る登録をしたプロセスに届く。

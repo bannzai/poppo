@@ -18,6 +18,8 @@ final class FakeScreenCaptureSource: ScreenCaptureSource {
     /// stop が呼ばれた時に知らせる出来事。nil の時は何も知らせない (止める操作の結果がまだ届いていない間を表す)。
     /// 既定は、本物の実体が止められた時と同じ stoppedByApp
     var eventOnStop: ScreenCaptureEvent? = .stoppedByApp
+    /// この実体をつないだ controller の時計。翻訳を頼むテストが、頼む時刻まで進めるのに使う。nil の時は進めない
+    var clock: TestClock?
 
     /// 呼ばれた回数を数えるだけで、出来事は知らせない
     func start() {
@@ -56,6 +58,7 @@ func makeScreenCaptureController(
     ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -69,8 +72,7 @@ func makeScreenCaptureController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { _ in }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 }
 
@@ -84,6 +86,7 @@ func makeScreenCaptureController(
             return FakeScreenCaptureSource()
         },
         latestReadingFileURL: nil,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: temporaryFileURL(),
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -97,8 +100,7 @@ func makeScreenCaptureController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { _ in }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     #expect(controller.status == .notStarted)
@@ -840,6 +842,7 @@ func makeScreenCaptureController(
     let controller = ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
         latestReadingFileURL: nil,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -853,8 +856,7 @@ func makeScreenCaptureController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { _ in }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     controller.start()

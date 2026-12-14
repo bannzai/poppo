@@ -330,10 +330,11 @@ func writeCaptureRecordingExportForMacRoundTrip() async throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
     // 今の時刻: 読み取った時点の時刻は流し始めた時刻からの時刻になり、14 日より前の時点は書き出しに入らないため
     let startedAt = Date()
+    let videoFileURL = try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4")
     _ = try await replayCaptureVideo(
-        videoFileURL: try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4"),
+        videoFileURL: videoFileURL,
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [],
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
         startedAt: startedAt,
         readingHistoryDirectoryURL: directoryURL
     )
@@ -366,7 +367,7 @@ func capturedExportVideoReplaysDevChatMessages() async throws {
     let result = try await replayCaptureVideo(
         videoFileURL: videoFileURL,
         latestReadingFileURL: temporaryFileURL(),
-        keyboardVisibilityEvents: [],
+        translationRequestSeconds: try await captureVideoReplayTranslationRequestSeconds(videoFileURL: videoFileURL),
         startedAt: Date(timeIntervalSinceReferenceDate: 0),
         readingHistoryDirectoryURL: nil
     )

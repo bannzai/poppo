@@ -169,11 +169,13 @@ private struct ClosedLoopKeyboardAreaView: View {
                 Color.clear.frame(height: closedLoopKeyboardTopInset)
                 KeyboardPanelView(
                     latestReading: keyboardReading,
+                    // 取り込み中で、翻訳を頼んでいない時の板 (利用者が読み取り結果を見ている時の板) を描く
+                    translationState: .ready,
                     now: now,
                     needsInputModeSwitchKey: false,
                     onSwitchKeyboard: {},
                     onInsertText: { _ in },
-                    onRetranslate: {}
+                    onRequestTranslation: {}
                 )
             case .systemKana:
                 ClosedLoopSystemKeyboardView(
@@ -364,12 +366,23 @@ nonisolated struct ClosedLoopStep: Equatable, Sendable {
     let screen: ClosedLoopScreen
 }
 
-/// 再現する時の、キーボードの出入りの合図の届き方
-nonisolated enum ClosedLoopSignalMode: Equatable, Sendable {
-    /// 合図が本体アプリに 1 つも届かない
-    case notDelivered
-    /// 合図が、キーボードの出入りから delaySeconds 秒遅れて届く
-    case delivered(delaySeconds: Double)
+/// 再現する時に、キーボードの「翻訳」を押す段
+nonisolated enum ClosedLoopTranslationRequestMode: Equatable, Sendable {
+    /// どの段でも、映像を渡した後に押す。キーボードが出ていない段・システムのキーボードの段・出てくる途中の段の画面も読ませ、
+    /// 画面の読み取り (キーボードの部分を除く処理・発言の抜き出し) を最も多くの画面で確かめる
+    case everyStep
+    /// Poppo のキーボードが出きった段 (keyboard が poppo で、keyboardVisibleFraction が 1) でだけ押す。利用者が実際に押せる時だけ頼む使い方
+    case whilePoppoKeyboardShown
+}
+
+/// mode のとき、step の段で、映像を渡した後にキーボードの「翻訳」を押すかを返す
+nonisolated func closedLoopRequestsTranslation(step: ClosedLoopStep, mode: ClosedLoopTranslationRequestMode) -> Bool {
+    switch mode {
+    case .everyStep:
+        true
+    case .whilePoppoKeyboardShown:
+        step.screen.keyboard == .poppo && step.screen.keyboardVisibleFraction >= 1
+    }
 }
 
 /// 再現の中で、モデルと翻訳の代わりに決まった答えを返す役
@@ -421,12 +434,12 @@ final class ManualScreenCaptureSource: ScreenCaptureSource {
 /// 文字の読み取りは本物の Vision を使う。翻訳と返信案は languageServices の決まった答えを返す。
 /// 正解に無い原文の翻訳は、日本語の文字を含む原文 (キーボードの訳文を読み直したもの) はそのまま、それ以外は「（訳）」を前に付けて返す
 /// (本物の翻訳も、読み直した文に何かの訳文を返すため。読み直しが起きた時に、次の画面のキーボードへその文が出るようにする)。
-/// キーボードの出入りの合図は、段の間で Poppo のキーボードが出た・引っ込んだ時刻から signalMode のとおりに作って渡す (出ている間は keyboardShownSignalInterval 秒ごと)。
+/// キーボードの「翻訳」は、translationRequestMode が押すと決めた段で、その段の映像を渡した後に押し、読み取りが終わるまで待つ (押さない段の映像は読まれない)。
 /// frameDirectoryURL を渡すと、各段の画面の画像を PNG でそこへ書き出す (目で確かめるため)。
 /// startedAt は最初の段の 0 秒に当たる時刻
 func runClosedLoopSession(
     steps: [ClosedLoopStep],
-    signalMode: ClosedLoopSignalMode,
+    translationRequestMode: ClosedLoopTranslationRequestMode,
     languageServices: ClosedLoopFakeLanguageServices,
     latestReadingFileURL: URL,
     startedAt: Date,
@@ -440,6 +453,7 @@ func runClosedLoopSession(
     let controller = ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -464,41 +478,22 @@ func runClosedLoopSession(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         selectedChatReadingMethod: { .textRecognition },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
-        wait: { await clock.wait(seconds: $0) }
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
-    let keyboardVisibilityEvents = closedLoopKeyboardVisibilityEvents(steps: steps, signalMode: signalMode)
-    var deliveredKeyboardVisibilityEventCount = 0
-    /// まだ渡していない合図のうち、seconds 以前のものを、時計をその合図の時刻まで進めてから controller に渡す
-    func deliverKeyboardVisibilityEvents(seconds: Double) async {
-        while deliveredKeyboardVisibilityEventCount < keyboardVisibilityEvents.count,
-            keyboardVisibilityEvents[deliveredKeyboardVisibilityEventCount].seconds <= seconds
-        {
-            let keyboardVisibilityEvent = keyboardVisibilityEvents[deliveredKeyboardVisibilityEventCount]
-            deliveredKeyboardVisibilityEventCount += 1
-            clock.advance(date: startedAt.addingTimeInterval(keyboardVisibilityEvent.seconds))
-            await finishReadingResumedByClock(clock: clock, controller: controller)
-            controller.handle(keyboardVisibilityEvent: keyboardVisibilityEvent.keyboardVisibilityEvent)
-            await finishReadingResumedByClock(clock: clock, controller: controller)
-        }
-    }
     guard let firstStep = steps.first else {
         return ClosedLoopSessionResult(translatedMessageTexts: [], replyInputMessages: [], latestReadings: [], diagnostics: nil)
     }
     let renderer = ClosedLoopFrameRenderer(screen: firstStep.screen, keyboardReading: nil, now: startedAt)
     defer {
         renderer.invalidate()
-        // 途中でエラーを投げて抜ける時も、待っている処理を残さない (2 度呼んでも、止まった後は何もしない)
-        clock.finish()
+        // 途中でエラーを投げて抜ける時も、取り込みを止める (2 度呼んでも、止まった後は何もしない)
         controller.stop()
     }
     controller.start()
     var latestReadings: [LatestReading?] = []
     for (index, step) in steps.enumerated() {
-        await deliverKeyboardVisibilityEvents(seconds: step.seconds)
         let frameDate = startedAt.addingTimeInterval(step.seconds)
         clock.advance(date: frameDate)
-        await finishReadingResumedByClock(clock: clock, controller: controller)
         guard
             let image = await renderer.renderFrame(
                 screen: step.screen,
@@ -513,7 +508,12 @@ func runClosedLoopSession(
             try UIImage(cgImage: image).pngData()?.write(to: frameDirectoryURL.appending(path: String(format: "frame-%03d.png", index)))
         }
         source.emit(image: image, receivedAt: frameDate)
-        await finishReadingResumedByClock(clock: clock, controller: controller)
+        if closedLoopRequestsTranslation(step: step, mode: translationRequestMode) {
+            controller.handleTranslationRequest(requestNumber: UInt64(index + 1))
+            while let readingTask = controller.readingTask {
+                await readingTask.value
+            }
+        }
         latestReadings.append(loadLatestReading(fileURL: latestReadingFileURL))
     }
     let result = ClosedLoopSessionResult(
@@ -522,12 +522,7 @@ func runClosedLoopSession(
         latestReadings: latestReadings,
         diagnostics: controller.diagnostics
     )
-    clock.finish()
     controller.stop()
-    while controller.readingTask != nil || controller.skippedFrameTask != nil {
-        await controller.skippedFrameTask?.value
-        await controller.readingTask?.value
-    }
     await controller.captureVideoFinishTask?.value
     return result
 }
@@ -552,41 +547,4 @@ nonisolated func containsJapaneseCharacter(text: String) -> Bool {
     }
 }
 
-/// steps の段の間で Poppo のキーボードが出た・引っ込んだ時刻 (システムのキーボードは合図を送らない) から、signalMode のとおりに届く合図を、届く時刻の順に並べて返す。
-/// 届かない時は空。届く時は、出た段の時刻の delaySeconds 秒後に appeared、その後は引っ込む段まで keyboardShownSignalInterval 秒ごとに shown、
-/// 引っ込んだ段の時刻の delaySeconds 秒後に disappeared。最後の段でも出ている時は、最後の段の時刻まで shown を並べる
-func closedLoopKeyboardVisibilityEvents(
-    steps: [ClosedLoopStep],
-    signalMode: ClosedLoopSignalMode
-) -> [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)] {
-    guard case .delivered(let delaySeconds) = signalMode else {
-        return []
-    }
-    var events: [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)] = []
-    var shownSinceSeconds: Double?
-    for step in steps {
-        if step.screen.keyboard == .poppo, shownSinceSeconds == nil {
-            shownSinceSeconds = step.seconds
-            events.append((seconds: step.seconds + delaySeconds, keyboardVisibilityEvent: .appeared))
-        } else if step.screen.keyboard != .poppo, let shownSince = shownSinceSeconds {
-            events.append(contentsOf: closedLoopShownEvents(fromSeconds: shownSince + delaySeconds, untilSeconds: step.seconds + delaySeconds))
-            events.append((seconds: step.seconds + delaySeconds, keyboardVisibilityEvent: .disappeared))
-            shownSinceSeconds = nil
-        }
-    }
-    if let shownSince = shownSinceSeconds, let lastStep = steps.last {
-        events.append(contentsOf: closedLoopShownEvents(fromSeconds: shownSince + delaySeconds, untilSeconds: lastStep.seconds + delaySeconds + keyboardShownSignalInterval))
-    }
-    return events.sorted { $0.seconds < $1.seconds }
-}
-
-/// fromSeconds (appeared を送った時刻) の後、untilSeconds より前まで、keyboardShownSignalInterval 秒ごとの shown の合図を返す
-private func closedLoopShownEvents(
-    fromSeconds: Double,
-    untilSeconds: Double
-) -> [(seconds: Double, keyboardVisibilityEvent: KeyboardVisibilityEvent)] {
-    stride(from: fromSeconds + keyboardShownSignalInterval, to: untilSeconds, by: keyboardShownSignalInterval).map {
-        (seconds: $0, keyboardVisibilityEvent: KeyboardVisibilityEvent.shown)
-    }
-}
 #endif

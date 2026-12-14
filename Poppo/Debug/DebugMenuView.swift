@@ -323,7 +323,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "読み取りの方法")
             } footer: {
-                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) を、選んだ方法で読む。「画像をモデルに渡す」は、画面の画像を上で選んだモデルに渡し、発言と訳文と返信案をまとめて作らせる。選んだモデルが画像を受け付けない時と使えない時は、文字の読み取りに切り替えず、読み取りの失敗にする。取り込みの間も、キーボードが映った画面と発言の変わらない画面は、文字の読み取りで見分けてモデルに渡さない。アプリを起動し直しても選んだままになる。端末の外へ送るモデルを選んでいる時に「画像をモデルに渡す」を選ぶと確認が出る")
+                Text(verbatim: "選んだ後に読む画面 (スクリーンショットからの読み取りと、取り込み) を、選んだ方法で読む。「画像をモデルに渡す」は、画面の画像を上で選んだモデルに渡し、発言と訳文と返信案をまとめて作らせる。選んだモデルが画像を受け付けない時と使えない時は、文字の読み取りに切り替えず、読み取りの失敗にする。取り込みの間も、キーボードが映った画面は、文字の読み取りで見分けてモデルに渡さない。アプリを起動し直しても選んだままになる。端末の外へ送るモデルを選んでいる時に「画像をモデルに渡す」を選ぶと確認が出る")
             }
             .alert(
                 Text(verbatim: "画面の画像を端末の外へ送る"),
@@ -659,6 +659,21 @@ struct DebugMenuView: View {
                     Text(verbatim: "読み取り結果を削除")
                 }
                 .accessibilityIdentifier("debug_delete_reading")
+                // 実機では、実際の取り込みの状態 (扱い終えた翻訳の頼みの番号を含む) を書き換えてしまうため出さない
+                #if targetEnvironment(simulator)
+                Button {
+                    saveDebugKeyboardCaptureStatus(isCapturing: true)
+                } label: {
+                    Text(verbatim: "キーボードに取り込み中と知らせる")
+                }
+                .accessibilityIdentifier("debug_save_keyboard_capturing_status")
+                Button {
+                    saveDebugKeyboardCaptureStatus(isCapturing: false)
+                } label: {
+                    Text(verbatim: "キーボードに取り込み中でないと知らせる")
+                }
+                .accessibilityIdentifier("debug_save_keyboard_not_capturing_status")
+                #endif
                 LabeledContent {
                     Text(verbatim: savedLatestReading.map { "あり (\($0.capturedAt.formatted(date: .omitted, time: .standard)) に読んだ)" } ?? "なし")
                 } label: {
@@ -673,7 +688,10 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "キーボードに渡す読み取り結果")
             } footer: {
-                Text(verbatim: "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される")
+                Text(
+                    verbatim:
+                        "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される。キーボードは取り込み中でない時に取り込みを始める案内を出すため、simulator で読み取り結果と「翻訳」のボタンを出すには「キーボードに取り込み中と知らせる」も押す (アプリを開き直すと取り込み中でない状態に戻る)"
+                )
             }
             Section {
                 Button {
@@ -747,7 +765,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "画面の取り込みの診断の記録")
             } footer: {
-                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、取り込み中に画面が変わるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
+                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、キーボードで「翻訳」を頼まれるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
             }
             Section {
                 DebugKeyboardVisibilityEventRow(
@@ -871,6 +889,24 @@ struct DebugMenuView: View {
             latestReadingOperationError = error.localizedDescription
         }
         reloadSavedLatestReading()
+    }
+
+    /// キーボードが読む取り込みの状態を、取り込み中か (isCapturing) だけを決めて、頼みを扱っていない状態で置く。何度実行しても同じ状態になる。
+    /// simulator では取り込みが始まらないため、取り込み中のキーボードの表示を確かめるのに使う
+    private func saveDebugKeyboardCaptureStatus(isCapturing: Bool) {
+        guard let fileURL = keyboardCaptureStatusFileURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try save(
+                keyboardCaptureStatus: KeyboardCaptureStatus(captureStartedAt: isCapturing ? Date() : nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+                fileURL: fileURL
+            )
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
     }
 
     /// 保存してある読み取り結果を削除する。保存していない時に実行しても何も起きない
@@ -1070,12 +1106,6 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         }
         .accessibilityIdentifier("debug_reading_no_messages_count")
         LabeledContent {
-            Text(verbatim: String(diagnostics.reading.unchangedMessagesCount))
-        } label: {
-            Text(verbatim: "発言が前と同じで訳さなかった回数")
-        }
-        .accessibilityIdentifier("debug_reading_unchanged_messages_count")
-        LabeledContent {
             Text(verbatim: String(diagnostics.reading.untranslatableCount))
         } label: {
             Text(verbatim: "訳す必要が無いか訳せない言語だった回数")
@@ -1096,11 +1126,11 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         LabeledContent {
             Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
         } label: {
-            Text(verbatim: "本体アプリの画面が見えていて読まなかった映像の数")
+            Text(verbatim: "本体アプリの画面が見えていて捨てた映像の数")
         }
         .accessibilityIdentifier("debug_capture_app_visible_skipped_frame_count")
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間だけ読む")
+            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間に届いた映像だけを持ち、動画に書く")
             if diagnostics.scenePhaseChanges.isEmpty {
                 // 「なし」: 画面の状態の記録を足す前の版の記録と、取り込みを始める前にエラーになった記録
                 Text(verbatim: "なし")
@@ -1167,7 +1197,6 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         chatReadingMethod: .textRecognition,
         saving: ScreenReadingStageDiagnostics(successCount: 3, lastSucceededAt: Date(timeIntervalSinceReferenceDate: 800_000_089)),
         noMessagesCount: 4,
-        unchangedMessagesCount: 3,
         untranslatableCount: 1,
         shownLatestReadingCount: 1
     ),

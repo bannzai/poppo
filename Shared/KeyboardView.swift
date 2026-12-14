@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// キーボードに表示する画面。本体アプリが保存した読み取り結果 (発言ごとの翻訳と返信案) を出し、返信案をタップで入力させる
+/// キーボードに表示する画面。「翻訳」で本体アプリに今の画面の翻訳を頼み、本体アプリが保存した読み取り結果 (発言ごとの翻訳と返信案) を出し、
+/// 返信案をタップで入力させる
 struct KeyboardView: View {
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
     let needsInputModeSwitchKey: Bool
@@ -8,22 +9,34 @@ struct KeyboardView: View {
     let onSwitchKeyboard: () -> Void
     /// 読み取り結果を置くファイルの場所。App Group を使えない時は nil
     let latestReadingFileURL: URL?
+    /// 本体アプリが置く、取り込みと翻訳の頼みの状態のファイルの場所。App Group を使えない時は nil
+    let keyboardCaptureStatusFileURL: URL?
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「再翻訳」のボタンを押した時に呼ぶ処理。キーボードを引っ込める (引っ込んだ合図で本体アプリが画面の読み取りを再開し、引っ込んだ後に届いた画面で訳し直す)
-    let onRetranslate: () -> Void
+    /// 「翻訳」を押した時に、押した時刻を渡して呼ぶ処理。本体アプリに今の画面の翻訳を頼み、頼めた時に true を返す
+    let onRequestTranslation: (Date) -> Bool
+    /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻。頼んでいない時と、頼めなかった時は nil
+    @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date)?
 
     var body: some View {
-        // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果を上書き・削除した時に、開き直さなくても追従させるため。
+        // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             KeyboardPanelView(
                 latestReading: latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) },
+                translationState: keyboardTranslationState(
+                    captureStatus: keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) },
+                    pendingRequest: pendingTranslationRequest,
+                    now: timeline.date
+                ),
                 now: timeline.date,
                 needsInputModeSwitchKey: needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
                 onInsertText: onInsertText,
-                onRetranslate: onRetranslate
+                onRequestTranslation: {
+                    let requestedAt = Date()
+                    pendingTranslationRequest = onRequestTranslation(requestedAt) ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
+                }
             )
         }
     }
@@ -35,6 +48,8 @@ struct KeyboardView: View {
 struct KeyboardPanelView: View {
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
+    /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
+    let translationState: KeyboardTranslationState
     /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
     let now: Date
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
@@ -43,17 +58,18 @@ struct KeyboardPanelView: View {
     let onSwitchKeyboard: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「再翻訳」のボタンを押した時に呼ぶ処理
-    let onRetranslate: () -> Void
+    /// 「翻訳」のボタンを押した時に呼ぶ処理
+    let onRequestTranslation: () -> Void
 
     var body: some View {
         KeyboardContentView(
             latestReading: latestReading,
+            translationState: translationState,
             now: now,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: onSwitchKeyboard,
             onInsertText: onInsertText,
-            onRetranslate: onRetranslate
+            onRequestTranslation: onRequestTranslation
         )
         .frame(height: keyboardPanelHeight)
         .poppoThemed()
@@ -127,6 +143,8 @@ let keyboardContentVerticalPadding: CGFloat = 8
 struct KeyboardContentView: View {
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
+    /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
+    let translationState: KeyboardTranslationState
     /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
     let now: Date
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
@@ -135,8 +153,8 @@ struct KeyboardContentView: View {
     let onSwitchKeyboard: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「再翻訳」のボタンを押した時に呼ぶ処理
-    let onRetranslate: () -> Void
+    /// 「翻訳」のボタンを押した時に呼ぶ処理
+    let onRequestTranslation: () -> Void
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
 
@@ -154,19 +172,32 @@ struct KeyboardContentView: View {
                     .accessibilityLabel("Next keyboard")
                     .accessibilityIdentifier("keyboard_switch")
                 }
-                // 読み取り結果がある時 (本体アプリが取り込みで画面を読んでいる時) だけ出す。読み取り結果が無い時に押しても、
-                // キーボードが引っ込むだけで訳し直されないため
-                if latestReading != nil {
-                    Button(action: onRetranslate) {
-                        // ja: 再翻訳
-                        Label("Retranslate", systemImage: "arrow.clockwise")
-                            .font(.footnote)
-                            .padding(.horizontal, 10)
-                            .frame(height: 32)
-                            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                // 取り込み中の時だけ出す。取り込み中でない時は、本体アプリが画面を持っておらず訳せないため、代わりに案内を出す
+                if translationState != .notCapturing {
+                    Button(action: onRequestTranslation) {
+                        Group {
+                            if translationState == .translating {
+                                HStack(spacing: 6) {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                    // ja: 翻訳中
+                                    Text("Translating")
+                                }
+                            } else {
+                                // ja: 翻訳
+                                Label("Translate", systemImage: "character.bubble")
+                            }
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(height: 32)
+                        .foregroundStyle(.poppoOnAccent)
+                        .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("keyboard_retranslate")
+                    // 作っている間は押させない (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)
+                    .disabled(translationState == .translating)
+                    .accessibilityIdentifier("keyboard_translate")
                 }
                 Spacer()
                 if let latestReading {
@@ -183,7 +214,23 @@ struct KeyboardContentView: View {
                     .accessibilityIdentifier("keyboard_reading_age")
                 }
             }
-            if let latestReading {
+            if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
+                translationStatusText
+                    .font(.caption)
+                    .foregroundStyle(.poppoStale)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("keyboard_translation_status")
+            }
+            if translationState == .notCapturing {
+                Spacer()
+                // ja: 「Poppo」を開いて画面の取り込みを始めると画面のチャットを翻訳できます
+                Text("Open '\(Text("Poppo"))' and start screen capture to translate the chat on your screen")
+                    .font(.footnote)
+                    .foregroundStyle(.poppoSecondaryText)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("keyboard_not_capturing")
+                Spacer()
+            } else if let latestReading {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         VStack(alignment: .leading, spacing: 6) {
@@ -243,8 +290,8 @@ struct KeyboardContentView: View {
                 .scrollEdgeEffectHidden()
             } else {
                 Spacer()
-                // ja: 「Poppo」を開いてチャットの読み取りを始めると翻訳と返信案がここに出ます
-                Text("Open '\(Text("Poppo"))' and start reading a chat to see translations and reply suggestions here")
+                // ja: 「翻訳」を押すと画面のチャットの翻訳と返信案がここに出ます
+                Text("Tap '\(Text("Translate"))' to see translations and reply suggestions for the chat on your screen")
                     .font(.footnote)
                     .foregroundStyle(.poppoSecondaryText)
                     .multilineTextAlignment(.center)
@@ -254,5 +301,21 @@ struct KeyboardContentView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, keyboardContentVerticalPadding)
+    }
+}
+
+/// 翻訳の頼みの状態 (translationState) のうち、作れなかった・応えがないことを知らせる文を返す。知らせることが無い状態では nil
+private func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -> Text? {
+    switch translationState {
+    case .noReadingSaved:
+        // ja: 画面のチャットを翻訳できませんでした
+        Text("Couldn't translate the chat on your screen")
+    case .noResponse:
+        // ja: 「Poppo」から応答がありません
+        //
+        // 画面の取り込みが続いているか確かめてください
+        Text("'\(Text("Poppo"))' didn't respond\nCheck that screen capture is still running")
+    case .notCapturing, .ready, .translating:
+        nil
     }
 }

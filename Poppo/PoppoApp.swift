@@ -6,10 +6,11 @@ struct PoppoApp: App {
     /// 取り込みの状態。どの画面へ進んでも取り込み中の表示と停止の操作を出せるよう、アプリの入口で 1 つだけ持つ
     @State private var screenCaptureController = makeOnDeviceScreenCaptureController(
         latestReadingFileURL: latestReadingFileURL(),
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
         diagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
         readingHistoryDirectoryURL: readingHistoryDirectoryURL()
     )
-    /// キーボードの出入りと覆う範囲の合図の受け取りと記録。受け取った出入りの合図を取り込みの状態に渡す。記録は開発者メニューが表示する
+    /// キーボードの出入りと覆う範囲の合図の受け取りと記録。記録は開発者メニューが表示する
     @State private var keyboardVisibilityRecorder = KeyboardVisibilityRecorder(
         fileURL: keyboardVisibilityDiagnosticsFileURL(),
         notificationName: { $0.darwinNotificationName },
@@ -17,6 +18,9 @@ struct PoppoApp: App {
         coverageStateNotSetNotificationName: keyboardCoverageStateNotSetDarwinNotificationName,
         now: { Date() }
     )
+
+    /// キーボードの「翻訳」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
+    @State private var translationRequestReceiver = TranslationRequestReceiver()
 
     /// 本体アプリの画面の状態 (前面で操作できる・前面だが操作できない・背面)
     @Environment(\.scenePhase) private var scenePhase
@@ -28,12 +32,11 @@ struct PoppoApp: App {
                 .environment(keyboardVisibilityRecorder)
                 .poppoThemed()
                 .task {
-                    // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)。
-                    // 利用者に配るビルドでも受け取り、キーボードが出ている間は取り込んだ画面を読まない
-                    keyboardVisibilityRecorder.onKeyboardVisibilityEvent = { [screenCaptureController] in
-                        screenCaptureController.handle(keyboardVisibilityEvent: $0)
-                    }
+                    // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
+                    translationRequestReceiver.start { [screenCaptureController] in
+                        screenCaptureController.handleTranslationRequest(requestNumber: $0)
+                    }
                 }
                 .onChange(of: scenePhase, initial: true) {
                     screenCaptureController.handle(scenePhase: scenePhase)
@@ -43,16 +46,19 @@ struct PoppoApp: App {
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、diagnosticsFileURL は診断の記録を置く場所、
+/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、
+/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態を置く場所、diagnosticsFileURL は診断の記録を置く場所、
 /// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)
 func makeOnDeviceScreenCaptureController(
     latestReadingFileURL: URL?,
+    keyboardCaptureStatusFileURL: URL?,
     diagnosticsFileURL: URL?,
     readingHistoryDirectoryURL: URL?
 ) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
         latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { Date() },
@@ -68,8 +74,7 @@ func makeOnDeviceScreenCaptureController(
             try await generateTranslationsAndRepliesIfTranslatable(messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyModel: $1)
         },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
-        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) },
-        wait: { try? await Task.sleep(for: .seconds($0)) }
+        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
     )
 }
 
