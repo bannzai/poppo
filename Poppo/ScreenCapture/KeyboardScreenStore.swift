@@ -187,7 +187,8 @@ nonisolated func loadCaptureScreenImage(captureScreensDirectoryURL: URL, number:
 /// (mergedMessagesOffset(olderMessages:newerMessages:)) で重ねて足す。重なる位置が無い時は、画面の古い順のまま後ろへ足す。
 /// 重ねた位置の 2 つの発言が同じ発言の時 (文が同じか、片方が並びの端にあって、もう片方の文の始まりか終わりだけが映ったもの) は、文の長い方を残す
 /// (画面の端で途中から映った発言より、全体が映った発言を残すため。名前は読めた方を残す)。
-/// 同じ発言でない時 (読み違いか、後の画面で発言が替わった) は、後の画面の発言を残す
+/// 同じ発言でない時 (読み違いか、後の画面で発言が替わった) は、後の画面の発言を残す。ただし、名前が 1 文字だけ違う 2 つの発言 (isMisreadSpeakerName) が
+/// 同じ発言でない時は、どちらも残す (前の画面の発言、後の画面の発言の順。名前が 1 文字だけ違う別の人の発言を、後の画面の発言で置き換えて消さないため)
 nonisolated func mergedScreenMessages(screenMessages: [[ExtractedMessage]]) -> [ExtractedMessage] {
     screenMessages.reduce([]) { mergedMessages(olderMessages: $0, newerMessages: $1) }
 }
@@ -197,21 +198,26 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
     guard let offset = mergedMessagesOffset(olderMessages: olderMessages, newerMessages: newerMessages) else {
         return olderMessages + newerMessages
     }
-    return (min(0, offset)..<max(olderMessages.count, newerMessages.count + offset)).compactMap { index in
+    return (min(0, offset)..<max(olderMessages.count, newerMessages.count + offset)).flatMap { index -> [ExtractedMessage] in
         switch (olderMessages.indices.contains(index), newerMessages.indices.contains(index - offset)) {
         case (true, true):
             // fragmentMinimumLength 1: 重ねる位置がほかの発言で決まった後なので、端の短い切れ端 (「meet?」など) も、全体が映った発言の一部として扱う
-            return isSameScreenMessage(
-                olderMessages: olderMessages, olderIndex: index, newerMessages: newerMessages, newerIndex: index - offset, fragmentMinimumLength: 1
-            )
-                ? longerMessage(message: olderMessages[index], sameMessage: newerMessages[index - offset])
-                : newerMessages[index - offset]
+            guard
+                !isSameScreenMessage(
+                    olderMessages: olderMessages, olderIndex: index, newerMessages: newerMessages, newerIndex: index - offset, fragmentMinimumLength: 1
+                )
+            else {
+                return [longerMessage(message: olderMessages[index], sameMessage: newerMessages[index - offset])]
+            }
+            return isMisreadSpeakerName(speakerName: olderMessages[index].speakerName, otherSpeakerName: newerMessages[index - offset].speakerName)
+                ? [olderMessages[index], newerMessages[index - offset]]
+                : [newerMessages[index - offset]]
         case (true, false):
-            return olderMessages[index]
+            return [olderMessages[index]]
         case (false, true):
-            return newerMessages[index - offset]
+            return [newerMessages[index - offset]]
         case (false, false):
-            return nil
+            return []
         }
     }
 }
@@ -266,7 +272,9 @@ private nonisolated let screenMessageFragmentMinimumLength = 6
 /// 自分の発言か相手の発言かが違う時と、両方の名前を読めていて別の人の名前の時 (isDifferentSpeakerName。グループで別の相手が同じ文を送った時) は、
 /// 同じ発言ではない。文 (comparableClueText にして比べる。文字と数字が残らない絵文字だけの発言は、元の文で比べる) が
 /// 同じ時は同じ発言。文が違っても、片方が並びの端 (最初か最後。画面の端で発言の一部だけが映りうる) の発言で、
-/// もう片方の文の始まりか終わりと同じ、fragmentMinimumLength 以上の文字数の文の時は、同じ発言とする
+/// もう片方の文の始まりか終わりと同じ、fragmentMinimumLength 以上の文字数の文の時は、同じ発言とする。
+/// 名前が 1 文字だけ違う 2 つの発言 (isMisreadSpeakerName) は、文の始まりの名前を除いて比べる (comparableMessageText(message:removesSpeakerName:)。
+/// 名前の行が文に入る形の画面では、名前の読み違いが文の違いにもなるため)
 private nonisolated func isSameScreenMessage(
     olderMessages: [ExtractedMessage], olderIndex: Int, newerMessages: [ExtractedMessage], newerIndex: Int, fragmentMinimumLength: Int
 ) -> Bool {
@@ -275,8 +283,9 @@ private nonisolated func isSameScreenMessage(
     else {
         return false
     }
-    let olderText = comparableClueText(text: olderMessages[olderIndex].text)
-    let newerText = comparableClueText(text: newerMessages[newerIndex].text)
+    let isMisreadName = isMisreadSpeakerName(speakerName: olderMessages[olderIndex].speakerName, otherSpeakerName: newerMessages[newerIndex].speakerName)
+    let olderText = comparableMessageText(message: olderMessages[olderIndex], removesSpeakerName: isMisreadName)
+    let newerText = comparableMessageText(message: newerMessages[newerIndex], removesSpeakerName: isMisreadName)
     guard olderText != newerText else {
         return !olderText.isEmpty || olderMessages[olderIndex].text == newerMessages[newerIndex].text
     }
@@ -284,6 +293,16 @@ private nonisolated func isSameScreenMessage(
         && (newerText.hasPrefix(olderText) || newerText.hasSuffix(olderText))
         || (newerIndex == 0 || newerIndex == newerMessages.count - 1) && newerText.count >= fragmentMinimumLength
             && (olderText.hasPrefix(newerText) || olderText.hasSuffix(newerText))
+}
+
+/// 発言 (message) の文を、比べる形 (comparableClueText) にして返す。removesSpeakerName が true で、文が発言した人の名前 (speakerName) で始まる時
+/// (名前の行が文に入る形の画面) は、名前を除いた残りを返す
+private nonisolated func comparableMessageText(message: ExtractedMessage, removesSpeakerName: Bool) -> String {
+    let text = comparableClueText(text: message.text)
+    guard removesSpeakerName, let speakerName = message.speakerName, text.hasPrefix(comparableClueText(text: speakerName)) else {
+        return text
+    }
+    return String(text.dropFirst(comparableClueText(text: speakerName).count))
 }
 
 /// 2 つの発言の名前 (speakerName と otherSpeakerName) が、別の人の名前かを返す。comparableClueText にして比べる (Vision が名前の間の空白を落とすことがあるため)。
@@ -314,7 +333,7 @@ private nonisolated func isMisreadSpeakerName(speakerName: String?, otherSpeaker
 /// 1 文字だけ違う 2 つの名前を、同じ人の名前の読み違いとみなす、名前の最も短い文字数 (comparableClueText の文字数)。
 // 3: 実測ではなく見積もり。2 文字以下の名前は、1 文字違うと名前の半分以上が違い (「李」と「王」、「田中」と「山中」)、読み違いより別の人である方が多いと見て、
 // 違う字が名前の 3 分の 1 以下の時だけを読み違いとみなす。3 文字以上でも 1 文字違いの別の人はいる (「Mika」と「Mila」、「Alexandra」と「Alexandre」) ため、
-// 読み違いとみなした発言どうしは、重ねる位置を選ぶ根拠にしない (mergedMessagesOffset)。短い名前を読み違いとみなさないと、名前を 1 つ読み違えただけで
+// 読み違いとみなした発言どうしは、重ねる位置を選ぶ根拠にせず (mergedMessagesOffset)、文が違う時はどちらも残す (mergedMessages)。短い名前を読み違いとみなさないと、名前を 1 つ読み違えただけで
 // 重ねる位置が選ばれず、2 枚の画面に重なる発言の全部が 2 回並ぶ。
 // 読み違いの実測は 15 文字の名前の 1 文字 (Devin の simulator で、描いた画面の「Tobias Lindqvist」を、画面を送った後に「Tobias Lindavist」と読んだ)
 private nonisolated let speakerNameMisreadMinimumLength = 3

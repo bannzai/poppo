@@ -414,8 +414,9 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
 }
 
 /// 後の画面で名前の 1 文字が別の字に読まれても (Devin の simulator で、描いた画面を送った後に「Tobias Lindqvist」を「Tobias Lindavist」と読んだ)、
-/// 2 枚の画面の同じ発言を同じ位置で重ねて、同じ発言を 2 回並べないこと。名前の行が文に入る形 (スレッドの形。文も 1 文字違う) では、
-/// ほかの発言で重ねる位置を決めて後の画面の発言を残し、名前が文に入らない形 (吹き出しの形) では、同じ発言としてまとめること
+/// 2 枚の画面の同じ発言を同じ位置で重ねて、同じ発言を 2 回並べないこと。名前の行が文に入る形 (スレッドの形。文も 1 文字違う) でも、
+/// 名前が文に入らない形 (吹き出しの形) でも、ほかの発言で重ねる位置を決めて、名前を除いた文が同じ 2 つの発言を同じ発言としてまとめること
+/// (文の長さが同じため、前の画面の発言が残る)
 @Test func mergedScreenMessagesOverlapsScreensWhenOneNameCharacterIsMisread() {
     let mergedThreadMessages = mergedScreenMessages(
         screenMessages: [
@@ -435,13 +436,13 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
     #expect(
         mergedThreadMessages.map(\.text) == [
-            "Tobias Lindavist 10:45 AM\nSure, I will take a look after lunch.",
+            "Tobias Lindqvist 10:45 AM\nSure, I will take a look after lunch.",
             "Mira Solberg 10:47 AM\nThanks. The second screen feels crowded\nto me.",
             "Priya Nakamoto 11:02 AM|\nWe could move the settings link to the\nlast step.",
             "Kenji Arai 11:06 AM\nThat sounds like a good plan to me.",
         ]
     )
-    #expect(mergedThreadMessages.map(\.speakerName) == ["Tobias Lindavist", "Mira Solberg", "Priya Nakamoto", "Kenji Arai"])
+    #expect(mergedThreadMessages.map(\.speakerName) == ["Tobias Lindqvist", "Mira Solberg", "Priya Nakamoto", "Kenji Arai"])
     #expect(
         mergedScreenMessages(
             screenMessages: [
@@ -475,6 +476,40 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
                 ],
             ]
         ).map(\.speakerName) == [nil, "Alexandra Moreau", "Alexandre Moreau", "Mira Solberg"]
+    )
+}
+
+/// 名前が 1 文字だけ違う 2 つの発言が、ほかの発言で決まった位置で重なっても、文が違う時 (名前を除いても違う時) は、どちらの発言も残すこと
+/// (前の画面の発言、後の画面の発言の順。名前が 1 文字だけ違う別の人の発言を、後の画面の発言で置き換えて消さないため)。
+/// 名前の行が文に入る形でも同じ
+@Test func mergedScreenMessagesKeepsBothMessagesOfMisreadNamesWhenTextsDiffer() {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "On my way", isFromUser: false, speakerName: "Tom"),
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+                [
+                    ExtractedMessage(text: "Running late", isFromUser: false, speakerName: "Tim"),
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+            ]
+        ).map(\.text) == ["On my way", "Running late", "See you at two"]
+    )
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Daniel Weber 9:10 AM\nOn my way", isFromUser: false, speakerName: "Daniel Weber"),
+                    ExtractedMessage(text: "Mira Solberg 9:12 AM\nSee you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+                [
+                    ExtractedMessage(text: "Daniela Weber 9:10 AM\nRunning late", isFromUser: false, speakerName: "Daniela Weber"),
+                    ExtractedMessage(text: "Mira Solberg 9:12 AM\nSee you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+            ]
+        ).map(\.speakerName) == ["Daniel Weber", "Daniela Weber", "Mira Solberg"]
     )
 }
 
