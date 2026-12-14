@@ -421,7 +421,9 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 
 /// 残した画面は、前に動画に書いてから captureVideoFrameInterval 秒経たずに届いた画面 (1001 秒の画面を書いた後の、1002 秒の画面) でも、
 /// 残した時に動画に書くこと (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。書かないと、その位置に前の別の画面が映る)。
-/// 書かない時は、動画の映像の時刻は 1 秒と、取り込みを止める時に書く最後の 2.5 秒だけになる
+/// 書かない時は、動画の映像の時刻は 1 秒と、取り込みを止める時に書く最後の 2.5 秒だけになる。
+/// 画面を 1 枚流すたびに、動画への書き込みの終わり (captureVideoFinishTask) を待つ: 前の画面の符号化の途中で書けなかった画面は待ってから書かれるため、
+/// 待たずに次の画面を流すと、次の画面が先に書かれて、前の画面が書かれないことがある
 @Test(.timeLimit(.minutes(1))) func keptScreenIsWrittenToCaptureVideoWithinFrameInterval() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
     let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
@@ -433,6 +435,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
             receivedAt: receivedAt,
             image: try plainScreenImage(luminance: luminance)
         )
+        await keeping.controller.captureVideoFinishTask?.value
     }
     #expect(
         loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.capturedAt.timeIntervalSinceReferenceDate) == [1001, 1002, 1002.5]
