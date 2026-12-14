@@ -564,7 +564,8 @@ final class ScreenCaptureController {
     /// 残した画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
     /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)。
     /// 前の画面を符号化している途中で書けなかった時は、受け取られるまで待って書く (appendToCaptureVideoWaitingForWriter(image:receivedAt:)。
-    /// 待つ時間を過ぎた時と、待っている間に後の画面が先に書かれた時は書かれず、その位置には前の画面が映る)
+    /// 待つ時間を過ぎた時と、待っている間に後の画面が先に書かれた時は書かれず、その画面を読んだ時点には動画の中の位置を持たせない:
+    /// captureVideoRecordingPosition(captureRecording:recorder:shownAt:))
     private func sampleLatestFrame(captureCount: Int) {
         guard isCapturing(captureCount: captureCount), !isAppVisible, let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする

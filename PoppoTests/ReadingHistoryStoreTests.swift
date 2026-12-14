@@ -963,6 +963,27 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
 }
 
+/// 待っても書けなかった画面 (後の秒数の画面が先に書かれた 1 秒の画面) の時刻には、動画の中の秒数を返さないこと
+/// (その秒数の動画には、前に書いた 0 秒の別の画面が映るため)。書けた画面の時刻と、最後に書いた画面と同じ秒数で書き直そうとした時刻には、秒数を返すこと
+@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionHasNoSecondsForScreenNotWritten() async throws {
+    let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: captureVideoMaxFileSize
+    )
+    let image = try makeSolidImage(width: 1206, height: 2622, gray: 0.2)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 0, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 1, timeout: .milliseconds(100)) == false)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .milliseconds(100)) == false)
+
+    #expect(
+        [0.0, 1.0, 2.0].map {
+            captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval($0)).secondsFromStart
+        } == [0, nil, 2]
+    )
+}
+
 /// 受け取られるまで書き直す書き方: 書けた画面には true を返すこと。前と同じ秒数の画面と、やめた後の画面には false を返すこと
 @Test(.timeLimit(.minutes(1))) func captureVideoRecorderAppendWaitingForWriterReportsWhetherWritten() async throws {
     let recorder = CaptureVideoRecorder(
