@@ -107,8 +107,10 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     #expect(loadKeyboardCaptureStatus(fileURL: fileURL) == nil)
 }
 
-/// 受け取りを 2 回始めても、1 回の頼みで onRequest が 1 回だけ呼ばれ、頼みの番号と、頼む前にキーボードが置いた選ばれているチャットの値が渡ること。
+/// 受け取りを 2 回始めても、キーボードの 1 回の頼み (postTranslationRequest) で onRequest が 1 回だけ呼ばれ、頼んだ時刻の番号と、選ばれているチャットの値が渡ること。
 /// アプリの .task が走り直した時に二重に登録すると、1 回押しただけで画面を 2 回読み、2 回目が押した後の画面で読み取り結果を入れ替えるため。
+/// 状態の値を置くための token が無い時と、どちらかの状態の値を置けない時 (取り消した token) は、頼みが false を返し、本体アプリに知らせないこと
+/// (知らせると、前の頼みで選ばれていたチャットで作るか、前の頼みの番号を読むため)。
 /// Darwin notification は simulator の全体で共有されるため、翻訳の頼みを知らせるテストはこの 1 つだけにする (2 つあると、互いの頼みを受け取る)
 @MainActor @Test func translationRequestReceiverHandlesOneRequestOnceAfterStartingTwice() async throws {
     let receiver = TranslationRequestReceiver()
@@ -124,18 +126,58 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     }
     let selectedChatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName))
     defer { notify_cancel(selectedChatNotifyToken) }
-    // 5678: 選ばれているチャットの値として 0 (選ばれていない) でない値なら何でもよい
-    setDarwinNotificationState(notifyToken: selectedChatNotifyToken, state: 5678)
-    let postingNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName))
-    defer { notify_cancel(postingNotifyToken) }
-    // 1234: 頼みの番号として 0 (載せる前の値) でない値なら何でもよい
-    setDarwinNotificationState(notifyToken: postingNotifyToken, state: 1234)
-    notify_post(translationRequestDarwinNotificationName)
+    let translationRequestNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName))
+    defer { notify_cancel(translationRequestNotifyToken) }
+    // 取り消した token では、状態の値を置けない (notify_set_state が NOTIFY_STATUS_OK のほかを返す)
+    let cancelledNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName))
+    notify_cancel(cancelledNotifyToken)
+    let failedRequestedAt = Date(timeIntervalSince1970: 1000)
+    let selectedChatID = UUID()
+
+    #expect(
+        !postTranslationRequest(
+            requestedAt: failedRequestedAt, selectedChatID: selectedChatID, selectedChatNotifyToken: nil, translationRequestNotifyToken: translationRequestNotifyToken
+        )
+    )
+    #expect(
+        !postTranslationRequest(
+            requestedAt: failedRequestedAt, selectedChatID: selectedChatID, selectedChatNotifyToken: selectedChatNotifyToken, translationRequestNotifyToken: nil
+        )
+    )
+    #expect(
+        !postTranslationRequest(
+            requestedAt: failedRequestedAt,
+            selectedChatID: selectedChatID,
+            selectedChatNotifyToken: cancelledNotifyToken,
+            translationRequestNotifyToken: translationRequestNotifyToken
+        )
+    )
+    #expect(
+        !postTranslationRequest(
+            requestedAt: failedRequestedAt,
+            selectedChatID: selectedChatID,
+            selectedChatNotifyToken: selectedChatNotifyToken,
+            translationRequestNotifyToken: cancelledNotifyToken
+        )
+    )
+    // 0.5 秒: 知らせていれば main queue に届く時間 (下の、届いた後に 2 回目を待つ時間と同じ)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(receivedRequestNumbers.isEmpty)
+
+    let requestedAt = Date(timeIntervalSince1970: 2000)
+    #expect(
+        postTranslationRequest(
+            requestedAt: requestedAt,
+            selectedChatID: selectedChatID,
+            selectedChatNotifyToken: selectedChatNotifyToken,
+            translationRequestNotifyToken: translationRequestNotifyToken
+        )
+    )
     // 2 秒: main queue に届く通知を待つ上限。届いた後も 0.5 秒待ち、2 回目が届かないことを確かめる
     for _ in 0..<20 where receivedRequestNumbers.isEmpty {
         try await Task.sleep(for: .milliseconds(100))
     }
     try await Task.sleep(for: .milliseconds(500))
-    #expect(receivedRequestNumbers == [1234])
-    #expect(receivedChatSelectionStates == [5678])
+    #expect(receivedRequestNumbers == [translationRequestNumber(date: requestedAt)])
+    #expect(receivedChatSelectionStates == [chatSelectionState(chatID: selectedChatID)])
 }

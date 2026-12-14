@@ -74,6 +74,28 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     #expect(chatIconEmoji(text: text) == expectedEmoji)
 }
 
+/// キーボードが覚えておいた識別子から、選ばれているチャットを決めること。一覧にあるチャットの識別子ならそのチャット、
+/// 選んでいない時 (空文字)・一覧から消えたチャットの識別子・識別子でない文字列は、選ばれていないもの (nil) として扱うこと
+@Test func keyboardSelectedChatIDIsNilUnlessRememberedChatIsListed() {
+    let chats = [KeyboardChat(id: UUID(), title: "Mika", icon: nil), KeyboardChat(id: UUID(), title: "Harbor Books", icon: nil)]
+
+    #expect(keyboardSelectedChatID(chats: chats, selectedChatIDText: chats[1].id.uuidString) == chats[1].id)
+    #expect(keyboardSelectedChatID(chats: chats, selectedChatIDText: "") == nil)
+    #expect(keyboardSelectedChatID(chats: chats, selectedChatIDText: UUID().uuidString) == nil)
+    #expect(keyboardSelectedChatID(chats: [], selectedChatIDText: chats[1].id.uuidString) == nil)
+    #expect(keyboardSelectedChatID(chats: chats, selectedChatIDText: "Mika") == nil)
+}
+
+/// 左の並びのチャットを押した時: 選ばれていない時と、別のチャットが選ばれている時は押したチャットを選び、
+/// 選ばれているチャットをもう一度押した時は選ばれていない状態に戻すこと
+@Test func keyboardChatIDSelectedByTapTogglesSelectedChat() {
+    let tappedChatID = UUID()
+
+    #expect(keyboardChatIDSelectedByTap(tappedChatID: tappedChatID, selectedChatID: nil) == tappedChatID)
+    #expect(keyboardChatIDSelectedByTap(tappedChatID: tappedChatID, selectedChatID: UUID()) == tappedChatID)
+    #expect(keyboardChatIDSelectedByTap(tappedChatID: tappedChatID, selectedChatID: tappedChatID) == nil)
+}
+
 /// キーボードの左に並べるチャットの一覧を、書いたとおりの順と中身 (アイコンの 3 つの形) で読めること。
 /// ファイルが無い時と、壊れている時は空を返すこと (キーボードは左の並びを出さない)
 @Test func keyboardChatsSaveAndLoad() throws {

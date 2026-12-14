@@ -169,10 +169,9 @@ final class KeyboardViewController: UIInputViewController {
         )
     }
 
-    /// 本体アプリに、今の画面の翻訳と返信案を頼む。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
-    /// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)。
-    /// 選ばれているチャット (chatSelectionState(chatID:)) と番号を、それぞれの Darwin notification の状態の値に載せてから知らせる。知らせられた時に true を返す
-    /// (どちらかの状態の値を置けなかった時は、本体アプリが番号を読めないか、前の頼みで選ばれていたチャットで作ってしまうため、知らせず false を返す)
+    /// 本体アプリに、今の画面の翻訳と返信案を頼み、頼めた時に true を返す (postTranslationRequest(requestedAt:selectedChatID:selectedChatNotifyToken:translationRequestNotifyToken:))。
+    /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)。
+    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
     private func requestTranslation(requestedAt: Date, selectedChatID: UUID?) -> Bool {
         if selectedChatNotifyToken == nil {
             selectedChatNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName)
@@ -180,12 +179,11 @@ final class KeyboardViewController: UIInputViewController {
         if translationRequestNotifyToken == nil {
             translationRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName)
         }
-        guard let selectedChatNotifyToken, let translationRequestNotifyToken,
-            setDarwinNotificationState(notifyToken: selectedChatNotifyToken, state: chatSelectionState(chatID: selectedChatID)) == UInt32(NOTIFY_STATUS_OK),
-            setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
-        else {
-            return false
-        }
-        return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
+        return postTranslationRequest(
+            requestedAt: requestedAt,
+            selectedChatID: selectedChatID,
+            selectedChatNotifyToken: selectedChatNotifyToken,
+            translationRequestNotifyToken: translationRequestNotifyToken
+        )
     }
 }
