@@ -41,6 +41,8 @@ final class ScreenCaptureController {
     private let latestReadingFileURL: URL?
     /// キーボードに読ませる、取り込みと翻訳の頼みの状態 (KeyboardCaptureStatus) を置く場所。nil なら置かない
     private let keyboardCaptureStatusFileURL: URL?
+    /// キーボードの左に並べるチャットの一覧 (KeyboardChat) を置く場所。nil なら置かない
+    private let keyboardChatsFileURL: URL?
     /// 診断の記録を置くファイルの場所。nil の時は保存しない
     private let diagnosticsFileURL: URL?
     /// 読み取った時点と取り込みの動画を残すディレクトリの場所 (readingHistoryDirectoryURL())。nil の時は残さない
@@ -53,6 +55,9 @@ final class ScreenCaptureController {
     @ObservationIgnored private(set) var captureVideoFinishTask: Task<Void, Never>?
     /// 今の取り込みで最後に残した読み取った時点。会話が大きく変わったか (captureReadingMomentAction) を比べる元。まだ残していない時は nil
     private var lastCaptureReadingMoment: ReadingMoment?
+    /// lastCaptureReadingMoment の画面を読んだ時に、キーボードで選ばれていたチャットの識別子 (選ばれていなかった時は nil)。
+    /// 次に読んだ画面と、選ばれているチャットが変わったかを比べるのに使う。lastCaptureReadingMoment が nil の間は使わない
+    private var lastCaptureReadingSelectedChatID: UUID?
     /// 今の取り込みで読んだが、まだ時点として残していない画面 (captureReadingMomentAction が hold を返した画面)。無い時は nil。
     /// 取り込みが終わった時に、新しい時点として残す (最後に読んだ画面を見返せるようにするため)
     private var heldCaptureReading: CaptureReading?
@@ -78,10 +83,10 @@ final class ScreenCaptureController {
     /// 翻訳を作る方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedTranslationMethod: @MainActor () -> TranslationMethod
     /// アプリ全体で訳す先として選ばれている言語を返す処理。読んだ画面のチャット (Chat) で言語を選んでいない時と、チャットが分からない時に使う
-    /// (readingTargetLanguage(chatTitleReadFromScreen:chats:appTargetLanguage:))。取り込み中に選び直されることがあるため、発言を読んだ画面のたびに呼ぶ
+    /// (readingTargetLanguage(selectedChatID:chatTitleReadFromScreen:chats:appTargetLanguage:))。取り込み中に選び直されることがあるため、発言を読んだ画面のたびに呼ぶ
     private let selectedTargetLanguage: @MainActor () -> Locale.Language
-    /// アプリ全体で選ばれている相手との関係 (nil は未選択) を返す処理。読んだ画面からチャットの名前を読めなかった時にだけ使う
-    /// (readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。発言を読んだ画面のたびに呼ぶ
+    /// アプリ全体で選ばれている相手との関係 (nil は未選択) を返す処理。キーボードでチャットが選ばれておらず、読んだ画面からチャットの名前も読めなかった時にだけ使う
+    /// (readingChatPartnerRelationship(selectedChatID:chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。発言を読んだ画面のたびに呼ぶ
     private let selectedChatPartnerRelationship: @MainActor () -> ChatPartnerRelationship?
     /// 発言から、渡したモデルで、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調の返信案を 1 回の呼び出しで作る処理
     /// (翻訳を作る方法が TranslationMethod.replyModel の時に使う)
@@ -129,8 +134,10 @@ final class ScreenCaptureController {
     /// selectedChatPartnerRelationship・generateTranslationsAndReplies・selectedChatReadingMethod・readChatFromImage は、取り込んだ画面を読む時に使う処理
     /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
     /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
-    /// 訳す先の言語と相手との関係は、画面から読んだチャットの名前に当たる、readingHistoryDirectoryURL のチャット (Chat) で選んであるものを使う
-    /// (チャットで言語を選んでいない時は selectedTargetLanguage が返した言語、名前を読めなかった時は selectedChatPartnerRelationship が返した関係)。
+    /// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
+    /// 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
+    /// (readingHistoryDirectoryURL のチャット (Chat)。チャットで言語を選んでいない時は selectedTargetLanguage が返した言語、
+    /// チャットが選ばれておらず名前も読めなかった時は selectedChatPartnerRelationship が返した関係)。
     /// diagnosticsFileURL に前回の記録があれば、それを diagnostics として読み込む (アプリが終了した後でも前回の記録を見られるようにするため)。
     /// latestReadingFileURL に読み取り結果が残っていれば削除する。作った時点では取り込んでいないため、残っているのは
     /// 取り込み中にアプリが終了した時に消せなかったもので、画面を読んでいない間はキーボードに出し続けない
@@ -138,6 +145,7 @@ final class ScreenCaptureController {
         makeSource: @escaping @MainActor () -> any ScreenCaptureSource,
         latestReadingFileURL: URL?,
         keyboardCaptureStatusFileURL: URL?,
+        keyboardChatsFileURL: URL?,
         diagnosticsFileURL: URL?,
         readingHistoryDirectoryURL: URL?,
         now: @escaping () -> Date,
@@ -160,6 +168,7 @@ final class ScreenCaptureController {
         self.makeSource = makeSource
         self.latestReadingFileURL = latestReadingFileURL
         self.keyboardCaptureStatusFileURL = keyboardCaptureStatusFileURL
+        self.keyboardChatsFileURL = keyboardChatsFileURL
         self.diagnosticsFileURL = diagnosticsFileURL
         self.readingHistoryDirectoryURL = readingHistoryDirectoryURL
         self.now = now
@@ -212,7 +221,8 @@ final class ScreenCaptureController {
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さず、読み取りを待っている頼みは読まずに扱い終える。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
     /// 診断の記録の取り込みの動画の記録の id をその動画のものにする。
-    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時はエラーを投げる
+    /// 消せた時は、キーボードの左に並べるチャットの一覧も書き直す (消したチャットの名前を、キーボードと共有する場所に残さないため)。
+    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時と、一覧を書き直せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
     func discardCaptureStateAndDeleteAllReadingHistory(directoryURL: URL) throws {
         readingHistoryDeletionCount += 1
@@ -238,6 +248,7 @@ final class ScreenCaptureController {
             }
         }
         try deleteAllReadingHistory(directoryURL: directoryURL)
+        try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
     }
 
     /// 取り込みの実体が知らせた出来事で、状態と診断の記録を移す
@@ -313,17 +324,24 @@ final class ScreenCaptureController {
     }
 
     /// キーボードの「翻訳」の頼み (番号 requestNumber) を受け取った時に呼ぶ。頼まれた時に最後に受け取っていた映像 (今の画面) を読んで、
-    /// 翻訳と返信案を作り、読み取り結果として保存する。同じ画面・同じ発言でも、頼まれるたびに画面を読み直し、返信案を作り直す (前に訳した発言の訳文は使い回す)。
+    /// 翻訳と返信案を作り、読み取り結果として保存する。chatSelectionState は、頼まれた時にキーボードで選ばれていたチャットを表す値
+    /// (chatSelectionState(chatID:)。選ばれていない時は 0)。選ばれているチャットが履歴にある時は、画面から読んだ名前が違っても、
+    /// そのチャットで選んである言語と相手との関係で作り、読み取った時点をそのチャットに入れる。同じ画面・同じ発言でも、頼まれるたびに画面を読み直し、返信案を作り直す (前に訳した発言の訳文は使い回す)。
     /// 扱い終えたら (読み取り結果を作れなかった時を含む)、キーボードと共有する状態のファイルに requestNumber と、保存したかを書く。
     /// 取り込み中でない時と、読める映像が無い時 (まだ 1 枚も受け取っていない・本体アプリの画面が見えた時に捨てた) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
     /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「翻訳」を押した時の画面を訳すため)。
     /// 待っている間に次の頼みが届いた時は、最後の頼みだけを扱う。
     /// 読み取りの途中か待っている間に、取り込みが止まった・始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
     /// 読み取り結果を作れなかったものとして扱い終える (頼まれていない画面の取り込みに、前の画面の読み取り結果を残さないため)
-    func handleTranslationRequest(requestNumber: UInt64) {
+    func handleTranslationRequest(requestNumber: UInt64, chatSelectionState: UInt64) {
         let translationRequestScreen = TranslationRequestScreen(
             requestNumber: requestNumber,
             requestedAt: now(),
+            // 履歴を残せない時は、チャットが選ばれていないものとして扱う
+            selectedChatID: selectedChatID(
+                selectionState: chatSelectionState,
+                chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
+            ),
             image: makeLatestFrameImageForTranslationRequest(),
             captureCount: captureCount,
             readingHistoryDeletionCount: readingHistoryDeletionCount
@@ -379,6 +397,7 @@ final class ScreenCaptureController {
             let savedLatestReading = await self.readScreen(
                 image: image,
                 readAt: translationRequestScreen.requestedAt,
+                selectedChatID: translationRequestScreen.selectedChatID,
                 captureCount: translationRequestScreen.captureCount,
                 readingHistoryDeletionCount: translationRequestScreen.readingHistoryDeletionCount,
                 readingSelection: readingSelection,
@@ -509,6 +528,7 @@ final class ScreenCaptureController {
     private func readScreen(
         image: CGImage,
         readAt: Date,
+        selectedChatID: UUID?,
         captureCount: Int,
         readingHistoryDeletionCount: Int,
         readingSelection: ChatReadingSelection,
@@ -554,13 +574,19 @@ final class ScreenCaptureController {
             }
             return false
         }
-        // 訳す先の言語と相手との関係は、読んだ画面のチャットで選んであるものを、この読み取りで 1 回だけ決める
-        // (取り込みの間に別のチャットを開くと、そのチャットの選択で読む)
+        // 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は読んだ画面のチャット) で選んであるものを、
+        // この読み取りで 1 回だけ決める (取り込みの間に別のチャットを開くと、そのチャットの選択で読む)
         let chatTitle = chatTitleReadFromScreen(lines: lines)
         // 履歴を残せない時は、チャットの選択が無いものとして決める
         let chats = readingHistoryDirectoryURL.map { loadChats(directoryURL: $0) } ?? []
-        let targetLanguage = readingTargetLanguage(chatTitleReadFromScreen: chatTitle, chats: chats, appTargetLanguage: selectedTargetLanguage())
+        let targetLanguage = readingTargetLanguage(
+            selectedChatID: selectedChatID,
+            chatTitleReadFromScreen: chatTitle,
+            chats: chats,
+            appTargetLanguage: selectedTargetLanguage()
+        )
         let chatPartnerRelationship = readingChatPartnerRelationship(
+            selectedChatID: selectedChatID,
             chatTitleReadFromScreen: chatTitle,
             chats: chats,
             appChatPartnerRelationship: selectedChatPartnerRelationship()
@@ -631,7 +657,11 @@ final class ScreenCaptureController {
                         replySuggestions: reading.replySuggestions,
                         screenImage: .appContainerFile,
                         recordingPosition: nil,
-                        chatID: nil,
+                        // 選ばれているチャットが履歴にある時は、そのチャットに入れる。無い時 (選ばれていない・選んだ後に消えた) は nil で、
+                        // 保存する時に、画面から読んだ名前のチャットに入れる (upsertReadingMoment)。
+                        // 履歴を読み直す: 翻訳と返信案を作っている間に、利用者が本体アプリでそのチャットを消すことがあり、
+                        // 消えたチャットの識別子を持つ時点は、一覧のどこにも出ないため
+                        chatID: readingHistoryDirectoryURL.flatMap { loadChats(directoryURL: $0).first { $0.id == selectedChatID }?.id },
                         memo: nil
                     ),
                     image: image
@@ -898,15 +928,21 @@ final class ScreenCaptureController {
 
     /// 取り込み中に読んだ画面 (captureReading) を、今の取り込みで前に残した時点と比べ (captureReadingMomentAction)、
     /// 新しい時点として足すか、前の時点を置き換えるか、持っておくかを決めて、読み取った時点を残す。
-    /// 別のチャットに移った時 (readsOtherChat) と、持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、
+    /// 別のチャットに移った時と、持っておいた画面にしか映らなかった発言がある時 (heldMessagesWouldBeLost) は、
     /// 持っておいた画面を先に時点として残してから、その時点と比べ直す (別のチャットに同じ発言があっても、持っておいた画面を前のチャットの時点として残すため)。
+    /// 別のチャットに移ったかは、キーボードで選ばれているチャット (captureReading.readingMoment.chatID。選ばれていない時は nil) が
+    /// 前に残した時と違う時は移ったものとし、同じチャットが選ばれている間は、画面から読んだ名前が変わっても移っていないものとする
+    /// (選ばれているチャットを、画面から読んだ名前より優先するため)。どちらの時も選ばれていない時だけ、画面から読んだ名前で比べる (readsOtherChat)。
     /// readingHistoryDirectoryURL が nil の時と、発言が無い時は何もしない
     private func recordCaptureReadingMoment(captureReading: CaptureReading) {
         guard readingHistoryDirectoryURL != nil, !captureReading.readingMoment.messages.isEmpty else {
             return
         }
+        let selectedChatChanged = lastCaptureReadingMoment != nil && captureReading.readingMoment.chatID != lastCaptureReadingSelectedChatID
+        let comparedChatTitle = captureReading.readingMoment.chatID == nil ? captureReading.readingMoment.chatTitleReadFromScreen : nil
         if let heldCaptureReading, let lastCaptureReadingMoment,
-            readsOtherChat(previousReadingMoment: lastCaptureReadingMoment, chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen)
+            selectedChatChanged
+                || readsOtherChat(previousReadingMoment: lastCaptureReadingMoment, chatTitleReadFromScreen: comparedChatTitle)
                 || heldMessagesWouldBeLost(
                     heldMessages: heldCaptureReading.readingMoment.messages,
                     previousMessages: lastCaptureReadingMoment.messages,
@@ -918,11 +954,14 @@ final class ScreenCaptureController {
             recordCaptureReadingMoment(captureReading: captureReading)
             return
         }
-        switch captureReadingMomentAction(
-            previousReadingMoment: lastCaptureReadingMoment,
-            chatTitleReadFromScreen: captureReading.readingMoment.chatTitleReadFromScreen,
-            messages: captureReading.readingMoment.messages
-        ) {
+        switch selectedChatChanged
+            ? .add
+            : captureReadingMomentAction(
+                previousReadingMoment: lastCaptureReadingMoment,
+                chatTitleReadFromScreen: comparedChatTitle,
+                messages: captureReading.readingMoment.messages
+            )
+        {
         case .add:
             heldCaptureReading = nil
             saveCaptureReadingMoment(captureReading: captureReading, replacing: nil)
@@ -937,7 +976,9 @@ final class ScreenCaptureController {
     /// captureReading を読み取った時点として保存し、lastCaptureReadingMoment にする。replacing があればその時点を同じ id のまま置き換え
     /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す。新しい画面でチャットの名前を読めなかった時は、置き換える時点の名前を残す)、
     /// nil なら新しい時点を足す。画面の画像は本体アプリの中のファイルに置き、今の取り込みの id と、動画にその画面がある時はその中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:readAt:))。
-    /// 保存できた時は readingHistoryRevision を 1 増やす。保存できない時は、時点を残さず、lastCaptureReadingMoment も変えずに取り込みを続ける
+    /// 保存できた時は readingHistoryRevision を 1 増やし、その画面を読んだ時にキーボードで選ばれていたチャットを覚え (lastCaptureReadingSelectedChatID)、
+    /// キーボードの左に並べるチャットの一覧を書き直す (画面から読んだ名前のチャットが足された時に、キーボードに並ぶようにするため)。
+    /// 保存できない時は、時点を残さず、lastCaptureReadingMoment も変えずに取り込みを続ける
     /// (キーボードへの受け渡しには関わらないため。次の画面は、保存してある前の時点と比べる)
     private func saveCaptureReadingMoment(captureReading: CaptureReading, replacing replacedReadingMoment: ReadingMoment?) {
         guard let readingHistoryDirectoryURL else {
@@ -966,7 +1007,11 @@ final class ScreenCaptureController {
                 now: now(),
                 directoryURL: readingHistoryDirectoryURL
             )
+            // 置き換える時も、選ばれているチャットは前に残した時と同じ (違う時は足す。recordCaptureReadingMoment)
+            lastCaptureReadingSelectedChatID = captureReading.readingMoment.chatID
             readingHistoryRevision += 1
+            // 書けない時は前の一覧のままにする: 時点は保存できていて、一覧は次に時点を保存した時か本体アプリを開いた時に書き直すため
+            try? saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
         } catch {
             // 保存できない時は lastCaptureReadingMoment を変えない: 保存してある前の時点と次の画面を比べ、前の時点を置き換えられるようにするため
         }
@@ -1058,6 +1103,8 @@ private struct TranslationRequestScreen {
     let requestNumber: UInt64
     /// 頼まれた時刻。読み取り結果と読み取った時点の、画面を読んだ時刻にする
     let requestedAt: Date
+    /// 頼まれた時にキーボードで選ばれていたチャットの識別子。選ばれていない時と、選ばれていたチャットが履歴に無い時は nil
+    let selectedChatID: UUID?
     /// 頼まれた時に最後に受け取っていた映像の画像。取り込み中でない時・映像が無い時・画像にできなかった時は nil
     let image: CGImage?
     /// 頼まれた時の取り込みの回 (ScreenCaptureController.captureCount)

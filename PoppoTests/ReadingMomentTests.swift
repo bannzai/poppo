@@ -529,12 +529,12 @@ private func testChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
     ]
 
     #expect(
-        readingTargetLanguage(chatTitleReadFromScreen: "# design-review", chats: chats, appTargetLanguage: appTargetLanguage).maximalIdentifier
+        readingTargetLanguage(selectedChatID: nil, chatTitleReadFromScreen: "# design-review", chats: chats, appTargetLanguage: appTargetLanguage).maximalIdentifier
             == "de-Latn-DE"
     )
-    #expect(readingTargetLanguage(chatTitleReadFromScreen: "Harbor Books", chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
-    #expect(readingTargetLanguage(chatTitleReadFromScreen: "# general", chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
-    #expect(readingTargetLanguage(chatTitleReadFromScreen: nil, chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
+    #expect(readingTargetLanguage(selectedChatID: nil, chatTitleReadFromScreen: "Harbor Books", chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
+    #expect(readingTargetLanguage(selectedChatID: nil, chatTitleReadFromScreen: "# general", chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
+    #expect(readingTargetLanguage(selectedChatID: nil, chatTitleReadFromScreen: nil, chats: chats, appTargetLanguage: appTargetLanguage) == appTargetLanguage)
 }
 
 /// 相手との関係: 名前を読めた時は、当たるチャットで選んだ関係だけを使い、チャットで未選択の時と、まだチャットが無い (初めて読んだ相手の) 時は
@@ -545,11 +545,114 @@ private func testChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
         testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: nil),
     ]
 
-    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "# design-review", chats: chats, appChatPartnerRelationship: .friendOrFamily) == .coworker)
-    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "Harbor Books", chats: chats, appChatPartnerRelationship: .friendOrFamily) == nil)
-    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "# general", chats: chats, appChatPartnerRelationship: .friendOrFamily) == nil)
-    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: nil, chats: chats, appChatPartnerRelationship: .friendOrFamily) == .friendOrFamily)
-    #expect(readingChatPartnerRelationship(chatTitleReadFromScreen: "#", chats: chats, appChatPartnerRelationship: .friendOrFamily) == .friendOrFamily)
+    #expect(readingChatPartnerRelationship(selectedChatID: nil, chatTitleReadFromScreen: "# design-review", chats: chats, appChatPartnerRelationship: .friendOrFamily) == .coworker)
+    #expect(readingChatPartnerRelationship(selectedChatID: nil, chatTitleReadFromScreen: "Harbor Books", chats: chats, appChatPartnerRelationship: .friendOrFamily) == nil)
+    #expect(readingChatPartnerRelationship(selectedChatID: nil, chatTitleReadFromScreen: "# general", chats: chats, appChatPartnerRelationship: .friendOrFamily) == nil)
+    #expect(readingChatPartnerRelationship(selectedChatID: nil, chatTitleReadFromScreen: nil, chats: chats, appChatPartnerRelationship: .friendOrFamily) == .friendOrFamily)
+    #expect(readingChatPartnerRelationship(selectedChatID: nil, chatTitleReadFromScreen: "#", chats: chats, appChatPartnerRelationship: .friendOrFamily) == .friendOrFamily)
+}
+
+/// 利用者が自分で足したチャット (画面から読んだままの名前が無い) は、付けた名前で画面の名前と比べること。
+/// 同じ名前に当たるチャットが 2 つある時は、先に並ぶ方を当てること
+@Test func chatMatchingTitleMatchesUserMadeChatByItsTitle() {
+    let userMadeChat = Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: nil, sectionID: nil)
+    let renamedChat = Chat(id: UUID(), title: "本屋", titleReadFromScreen: "Harbor Books", sectionID: nil)
+
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: "‹ harbor books", chats: [userMadeChat]) == userMadeChat)
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: "本屋", chats: [renamedChat]) == nil)
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: "Harbor Books", chats: [renamedChat, userMadeChat]) == renamedChat)
+    #expect(chatMatchingTitle(chatTitleReadFromScreen: "Mira Solberg", chats: [userMadeChat]) == nil)
+}
+
+/// 読み取りに使うチャット: キーボードで選ばれているチャットが履歴にある時は、画面から読んだ名前が別のチャットに当たってもそのチャットを使うこと。
+/// 選ばれていない時と、選ばれているチャットが履歴に無い時 (選んだ後に消えた) は、画面から読んだ名前に当たるチャットを使うこと
+@Test func readingChatPrefersSelectedChatOverChatMatchingTitle() {
+    let selectedChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil)
+    let titledChat = testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil)
+    let chats = [titledChat, selectedChat]
+
+    #expect(readingChat(selectedChatID: selectedChat.id, chatTitleReadFromScreen: "Harbor Books", chats: chats) == selectedChat)
+    #expect(readingChat(selectedChatID: selectedChat.id, chatTitleReadFromScreen: nil, chats: chats) == selectedChat)
+    #expect(readingChat(selectedChatID: nil, chatTitleReadFromScreen: "Harbor Books", chats: chats) == titledChat)
+    #expect(readingChat(selectedChatID: UUID(), chatTitleReadFromScreen: "Harbor Books", chats: chats) == titledChat)
+    #expect(readingChat(selectedChatID: UUID(), chatTitleReadFromScreen: "Mira Solberg", chats: chats) == nil)
+    #expect(readingChat(selectedChatID: nil, chatTitleReadFromScreen: nil, chats: chats) == nil)
+}
+
+/// 訳す先の言語: キーボードで選ばれているチャットで言語を選んでいる時は、画面から読んだ名前のチャットの言語ではなく、その言語を使うこと。
+/// 選ばれているチャットで言語を選んでいない時は、画面から読んだ名前のチャットの言語ではなく、アプリ全体の言語を使うこと。
+/// 選ばれているチャットが履歴に無い時は、画面から読んだ名前のチャットの言語を使うこと
+@Test func readingTargetLanguageUsesSelectedChatLanguage() {
+    let appTargetLanguage = Locale.Language(identifier: "ja")
+    let selectedChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil, targetLanguageIdentifier: "fr-Latn-FR")
+    let selectedChatWithoutLanguage = Chat(id: UUID(), title: "Team", titleReadFromScreen: nil, sectionID: nil)
+    let chats = [
+        testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: "de-Latn-DE", chatPartnerRelationship: nil),
+        selectedChat,
+        selectedChatWithoutLanguage,
+    ]
+
+    #expect(
+        readingTargetLanguage(selectedChatID: selectedChat.id, chatTitleReadFromScreen: "Harbor Books", chats: chats, appTargetLanguage: appTargetLanguage)
+            .maximalIdentifier == "fr-Latn-FR"
+    )
+    #expect(
+        readingTargetLanguage(
+            selectedChatID: selectedChatWithoutLanguage.id,
+            chatTitleReadFromScreen: "Harbor Books",
+            chats: chats,
+            appTargetLanguage: appTargetLanguage
+        ) == appTargetLanguage
+    )
+    #expect(
+        readingTargetLanguage(selectedChatID: UUID(), chatTitleReadFromScreen: "Harbor Books", chats: chats, appTargetLanguage: appTargetLanguage)
+            .maximalIdentifier == "de-Latn-DE"
+    )
+}
+
+/// 相手との関係: キーボードで選ばれているチャットが履歴にある時は、画面から読んだ名前のチャットの関係でもアプリ全体の関係でもなく、
+/// 選ばれているチャットの関係 (未選択なら未選択) を使うこと。名前を読めなかった画面でも同じにすること。
+/// 選ばれているチャットが履歴に無い時は、選ばれていない時と同じに決めること
+@Test func readingChatPartnerRelationshipUsesSelectedChatRelationship() {
+    let selectedChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil, chatPartnerRelationship: .friendOrFamily)
+    let selectedChatWithoutRelationship = Chat(id: UUID(), title: "Team", titleReadFromScreen: nil, sectionID: nil)
+    let chats = [
+        testChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: .coworker),
+        selectedChat,
+        selectedChatWithoutRelationship,
+    ]
+
+    #expect(
+        readingChatPartnerRelationship(selectedChatID: selectedChat.id, chatTitleReadFromScreen: "Harbor Books", chats: chats, appChatPartnerRelationship: .stranger)
+            == .friendOrFamily
+    )
+    #expect(
+        readingChatPartnerRelationship(selectedChatID: selectedChat.id, chatTitleReadFromScreen: nil, chats: chats, appChatPartnerRelationship: .stranger)
+            == .friendOrFamily
+    )
+    #expect(
+        readingChatPartnerRelationship(
+            selectedChatID: selectedChatWithoutRelationship.id,
+            chatTitleReadFromScreen: "Harbor Books",
+            chats: chats,
+            appChatPartnerRelationship: .stranger
+        ) == nil
+    )
+    #expect(
+        readingChatPartnerRelationship(
+            selectedChatID: selectedChatWithoutRelationship.id,
+            chatTitleReadFromScreen: nil,
+            chats: chats,
+            appChatPartnerRelationship: .stranger
+        ) == nil
+    )
+    #expect(
+        readingChatPartnerRelationship(selectedChatID: UUID(), chatTitleReadFromScreen: "Harbor Books", chats: chats, appChatPartnerRelationship: .stranger)
+            == .coworker
+    )
+    #expect(
+        readingChatPartnerRelationship(selectedChatID: UUID(), chatTitleReadFromScreen: nil, chats: chats, appChatPartnerRelationship: .stranger) == .stranger
+    )
 }
 
 /// 言語と関係を足す前に保存したチャット (chats.json にキーが無い) は、どちらも選んでいない (nil) として読むこと

@@ -150,6 +150,14 @@ struct ClosedLoopDeviceScreenView: View {
     }
 }
 
+/// 通しの再現で Poppo のキーボードの板の左に並べる、作り物のチャット (絵文字のアイコン・色つきの頭文字のアイコン・アイコンを選んでいないもの)。
+/// 板に出したチャットの名前と頭文字を、読み取りが発言として読まないことを確かめるために並べる。先頭のチャットを選んだ見た目にする
+private let closedLoopKeyboardChats = [
+    KeyboardChat(id: UUID(), title: "Mika", icon: .emoji(character: "🌸")),
+    KeyboardChat(id: UUID(), title: "Jonas Weber", icon: .coloredInitial(color: .teal)),
+    KeyboardChat(id: UUID(), title: "Harbor Books", icon: nil),
+]
+
 /// キーボードが画面を覆う範囲。Poppo のキーボードの時は、システムが置く上の余白・Poppo のキーボードの板・システムが置く下の帯。
 /// システムのキーボードの時は、候補の列・キーの段・システムが置く下の帯
 private struct ClosedLoopKeyboardAreaView: View {
@@ -168,6 +176,9 @@ private struct ClosedLoopKeyboardAreaView: View {
             case .poppo:
                 Color.clear.frame(height: closedLoopKeyboardTopInset)
                 KeyboardPanelView(
+                    chats: closedLoopKeyboardChats,
+                    selectedChatID: closedLoopKeyboardChats.first?.id,
+                    onSelectChat: { _ in },
                     latestReading: keyboardReading,
                     // 取り込み中で、翻訳を頼んでいない時の板 (利用者が読み取り結果を見ている時の板) を描く
                     translationState: .ready,
@@ -454,6 +465,7 @@ func runClosedLoopSession(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -509,7 +521,7 @@ func runClosedLoopSession(
         }
         source.emit(image: image, receivedAt: frameDate)
         if closedLoopRequestsTranslation(step: step, mode: translationRequestMode) {
-            controller.handleTranslationRequest(requestNumber: UInt64(index + 1))
+            controller.handleTranslationRequest(requestNumber: UInt64(index + 1), chatSelectionState: chatSelectionState(chatID: nil))
             while let readingTask = controller.readingTask {
                 await readingTask.value
             }

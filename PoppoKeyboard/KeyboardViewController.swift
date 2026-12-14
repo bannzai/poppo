@@ -18,6 +18,8 @@ final class KeyboardViewController: UIInputViewController {
     private var keyboardVisibilitySignalGate = KeyboardVisibilitySignalGate()
     /// 翻訳の頼みの番号を状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
     private var translationRequestNotifyToken: Int32?
+    /// 選ばれているチャットを状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
+    private var selectedChatNotifyToken: Int32?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -53,7 +55,7 @@ final class KeyboardViewController: UIInputViewController {
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken・selectedChatNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
     // timer は run loop が持ち続けるため、止めないと解放された後も動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
@@ -61,6 +63,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let translationRequestNotifyToken {
             notify_cancel(translationRequestNotifyToken)
+        }
+        if let selectedChatNotifyToken {
+            notify_cancel(selectedChatNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -158,23 +163,27 @@ final class KeyboardViewController: UIInputViewController {
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
             latestReadingFileURL: latestReadingFileURL(),
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
+            keyboardChatsFileURL: keyboardChatsFileURL(),
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
-            onRequestTranslation: { [weak self] in self?.requestTranslation(requestedAt: $0) ?? false }
+            onRequestTranslation: { [weak self] in self?.requestTranslation(requestedAt: $0, selectedChatID: $1) ?? false }
         )
     }
 
-    /// 本体アプリに、今の画面の翻訳と返信案を頼む。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
-    /// 番号を Darwin notification の状態の値に載せてから知らせる。知らせられた時に true を返す
-    /// (状態の値を置けなかった時は、本体アプリが番号を読めないため知らせず false を返す)
-    private func requestTranslation(requestedAt: Date) -> Bool {
+    /// 本体アプリに、今の画面の翻訳と返信案を頼み、頼めた時に true を返す (postTranslationRequest(requestedAt:selectedChatID:selectedChatNotifyToken:translationRequestNotifyToken:))。
+    /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)。
+    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
+    private func requestTranslation(requestedAt: Date, selectedChatID: UUID?) -> Bool {
+        if selectedChatNotifyToken == nil {
+            selectedChatNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName)
+        }
         if translationRequestNotifyToken == nil {
             translationRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName)
         }
-        guard let translationRequestNotifyToken,
-            setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
-        else {
-            return false
-        }
-        return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
+        return postTranslationRequest(
+            requestedAt: requestedAt,
+            selectedChatID: selectedChatID,
+            selectedChatNotifyToken: selectedChatNotifyToken,
+            translationRequestNotifyToken: translationRequestNotifyToken
+        )
     }
 }

@@ -440,6 +440,12 @@ struct DebugMenuView: View {
                     Text(verbatim: "読み取った時点の見本を入れる (複数のチャット・何日も前の時点・セクション)")
                 }
                 .accessibilityIdentifier("debug_add_reading_history_samples")
+                Button {
+                    changeReadingHistoryAndReloadCount { try addDebugUserMadeChatSamples(directoryURL: $0, keyboardChatsFileURL: keyboardChatsFileURL()) }
+                } label: {
+                    Text(verbatim: "自分で足したチャットの見本を入れる (アイコン 2 種類。キーボードの左の並びにも出る)")
+                }
+                .accessibilityIdentifier("debug_add_user_made_chat_samples")
                 Button(role: .destructive) {
                     changeReadingHistoryAndReloadCount { try screenCaptureController.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: $0) }
                 } label: {

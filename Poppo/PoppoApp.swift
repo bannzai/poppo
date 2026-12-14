@@ -7,6 +7,7 @@ struct PoppoApp: App {
     @State private var screenCaptureController = makeOnDeviceScreenCaptureController(
         latestReadingFileURL: latestReadingFileURL(),
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
+        keyboardChatsFileURL: keyboardChatsFileURL(),
         diagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
         readingHistoryDirectoryURL: readingHistoryDirectoryURL()
     )
@@ -35,23 +36,30 @@ struct PoppoApp: App {
                     // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
                     translationRequestReceiver.start { [screenCaptureController] in
-                        screenCaptureController.handleTranslationRequest(requestNumber: $0)
+                        screenCaptureController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1)
                     }
                 }
                 .onChange(of: scenePhase, initial: true) {
                     screenCaptureController.handle(scenePhase: scenePhase)
+                    // 起動した時と、本体アプリの画面の状態が変わるたびに書き直す: 本体アプリでチャットを足す・名前やアイコンを変える・消す操作は、
+                    // 前面にいる間に行われ、キーボードは本体アプリが前面を離れてから開かれるため、離れる時に書けば、キーボードが読む一覧は今のチャットに合う。
+                    // 背面で画面を読んでチャットが足された時は、読んだ時に書き直す (ScreenCaptureController)
+                    // 書けない時は前の一覧のままにする: 次に画面から離れた時・戻った時・時点を保存した時に書き直すため
+                    try? saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL(), keyboardChatsFileURL: keyboardChatsFileURL())
                 }
         }
     }
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、
-/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態を置く場所、diagnosticsFileURL は診断の記録を置く場所、
+/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は、キーボードで選ばれているチャットか読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、
+/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態を置く場所、
+/// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧を置く場所、diagnosticsFileURL は診断の記録を置く場所、
 /// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)
 func makeOnDeviceScreenCaptureController(
     latestReadingFileURL: URL?,
     keyboardCaptureStatusFileURL: URL?,
+    keyboardChatsFileURL: URL?,
     diagnosticsFileURL: URL?,
     readingHistoryDirectoryURL: URL?
 ) -> ScreenCaptureController {
@@ -59,6 +67,7 @@ func makeOnDeviceScreenCaptureController(
         makeSource: makeScreenCaptureSource,
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
+        keyboardChatsFileURL: keyboardChatsFileURL,
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { Date() },

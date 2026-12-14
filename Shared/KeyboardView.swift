@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// キーボードに表示する画面。「翻訳」で本体アプリに今の画面の翻訳を頼み、本体アプリが保存した読み取り結果 (発言ごとの翻訳と返信案) を出し、
-/// 返信案をタップで入力させる
+/// 返信案をタップで入力させる。左に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを翻訳の頼みに添える
 struct KeyboardView: View {
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
     let needsInputModeSwitchKey: Bool
@@ -11,18 +11,31 @@ struct KeyboardView: View {
     let latestReadingFileURL: URL?
     /// 本体アプリが置く、取り込みと翻訳の頼みの状態のファイルの場所。App Group を使えない時は nil
     let keyboardCaptureStatusFileURL: URL?
+    /// 本体アプリが置く、左に並べるチャットの一覧のファイルの場所。App Group を使えない時は nil
+    let keyboardChatsFileURL: URL?
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「翻訳」を押した時に、押した時刻を渡して呼ぶ処理。本体アプリに今の画面の翻訳を頼み、頼めた時に true を返す
-    let onRequestTranslation: (Date) -> Bool
+    /// 「翻訳」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) を渡して呼ぶ処理。
+    /// 本体アプリに今の画面の翻訳を頼み、頼めた時に true を返す
+    let onRequestTranslation: (_ requestedAt: Date, _ selectedChatID: UUID?) -> Bool
     /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻。頼んでいない時と、頼めなかった時は nil
     @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date)?
+    /// 選んだチャットの識別子 (UUID の文字列)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
+    /// (本体アプリと共有する場所ではない。フルアクセス無しのキーボードは共有する場所へ書けないため)
+    // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
+    @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
 
     var body: some View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            // 一覧を読めない時は空: 左の並びを出さず、チャットを選ばせない
+            let chats = keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? []
             KeyboardPanelView(
+                chats: chats,
+                selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
+                // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
+                onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
                 latestReading: latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) },
                 translationState: keyboardTranslationState(
                     captureStatus: keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) },
@@ -35,17 +48,40 @@ struct KeyboardView: View {
                 onInsertText: onInsertText,
                 onRequestTranslation: {
                     let requestedAt = Date()
-                    pendingTranslationRequest = onRequestTranslation(requestedAt) ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
+                    pendingTranslationRequest =
+                        onRequestTranslation(requestedAt, keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText))
+                        ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
                 }
             )
         }
     }
 }
 
+/// 選んだチャットの識別子を、キーボード拡張の UserDefaults に置く時の key
+let keyboardSelectedChatIDUserDefaultsKey = "keyboardSelectedChatID"
+
+/// キーボードで選ばれているチャットの識別子を返す。selectedChatIDText は、キーボードが覚えておいた識別子 (UUID の文字列。選んでいない時は空文字)。
+/// 選んでいない時と、選んだ後に一覧 (chats) から消えたチャットを覚えている時は、選ばれていないものとして nil を返す
+nonisolated func keyboardSelectedChatID(chats: [KeyboardChat], selectedChatIDText: String) -> UUID? {
+    chats.first { $0.id.uuidString == selectedChatIDText }?.id
+}
+
+/// 左の並びのチャット (tappedChatID) を押した後に選ばれているチャットの識別子を返す。selectedChatID は押す前に選ばれていたチャット (選ばれていない時は nil)。
+/// 選ばれているチャットをもう一度押した時は、選ばれていない状態 (nil) に戻す
+nonisolated func keyboardChatIDSelectedByTap(tappedChatID: UUID, selectedChatID: UUID?) -> UUID? {
+    tappedChatID == selectedChatID ? nil : tappedChatID
+}
+
 /// キーボードの板。中身 (KeyboardContentView) を、キーボードの高さと地の形にして出す。
 /// キーボード拡張 (KeyboardView) と、本体アプリの開発用の通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift。キーボードが映った画面を作る) が同じ見た目を使うため、
-/// 読み取り結果と今の時刻を外から渡す形で分けてある
+/// チャットの一覧・読み取り結果・今の時刻を外から渡す形で分けてある
 struct KeyboardPanelView: View {
+    /// 左に並べるチャット。空の時は左の並びを出さない
+    let chats: [KeyboardChat]
+    /// 選ばれているチャットの識別子。選ばれていない時は nil
+    let selectedChatID: UUID?
+    /// 左のチャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
+    let onSelectChat: (UUID?) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
     /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
@@ -63,6 +99,9 @@ struct KeyboardPanelView: View {
 
     var body: some View {
         KeyboardContentView(
+            chats: chats,
+            selectedChatID: selectedChatID,
+            onSelectChat: onSelectChat,
             latestReading: latestReading,
             translationState: translationState,
             now: now,
@@ -139,8 +178,19 @@ let keyboardPanelHeight: CGFloat = 340
 /// 8: 中身どうしの間隔 (8) と同じにして、限られた高さ (340) を余白で使いすぎない
 let keyboardContentVerticalPadding: CGFloat = 8
 
-/// キーボードの中身。読み取り結果がある時はその翻訳と返信案を、無い時は本体アプリで読み取りを始めるよう促す文を出す
+/// 左のチャットの並びの幅 (point)。
+/// 48: アイコンを押せる面の最小の大きさ (Apple の Human Interface Guidelines の 44pt) に、選んだ印の枠のぶんを足した幅
+let keyboardChatListWidth: CGFloat = 48
+
+/// キーボードの中身。左にチャットのアイコンの並び (チャットがある時) を、その右に、読み取り結果がある時はその翻訳と返信案を、
+/// 無い時は本体アプリで読み取りを始めるよう促す文を出す
 struct KeyboardContentView: View {
+    /// 左に並べるチャット。空の時は左の並びを出さない
+    let chats: [KeyboardChat]
+    /// 選ばれているチャットの識別子。選ばれていない時は nil
+    let selectedChatID: UUID?
+    /// 左のチャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
+    let onSelectChat: (UUID?) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
     /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
@@ -159,6 +209,63 @@ struct KeyboardContentView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
+        // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
+        HStack(spacing: 8) {
+            if !chats.isEmpty {
+                chatList
+            }
+            readingContent
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, keyboardContentVerticalPadding)
+    }
+
+    /// 左のチャットの並び。アイコンと名前を縦に並べ、押すとそのチャットを選ぶ。選ばれているチャットには枠を付け、もう一度押すと外す
+    /// (外すと、画面から読んだ名前でチャットを決める)
+    private var chatList: some View {
+        ScrollView {
+            // 8: 隣のチャットの名前とアイコンが、別のチャットのものに見える間隔 (アイコンと名前の間の 2 より広げる)
+            VStack(spacing: 8) {
+                ForEach(chats) { chat in
+                    Button {
+                        onSelectChat(keyboardChatIDSelectedByTap(tappedChatID: chat.id, selectedChatID: selectedChatID))
+                    } label: {
+                        // 2: アイコンとその下の名前が 1 つのチャットに見えるよう詰める
+                        VStack(spacing: 2) {
+                            // 36: 並びの幅 (48) の中に、選んだ印の枠 (2) と枠までの空き (2) を左右に取って収まる大きさ
+                            ChatIconView(title: chat.title, icon: chat.icon, diameter: 36)
+                                .padding(4)
+                                .overlay {
+                                    if chat.id == selectedChatID {
+                                        Circle().strokeBorder(.poppoAccent, lineWidth: 2)
+                                    }
+                                }
+                            Text(verbatim: chat.title)
+                                .font(.caption2)
+                                .lineLimit(1)
+                                .foregroundStyle(chat.id == selectedChatID ? Color.poppoAccent : Color.poppoSecondaryText)
+                        }
+                        .frame(width: keyboardChatListWidth)
+                        // 名前が短い時も、並びの幅いっぱいを押せる面にする (文字とアイコンの形だけだと、幅が 44pt に届かない)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: chat.title))
+                    .accessibilityAddTraits(chat.id == selectedChatID ? .isSelected : [])
+                    .accessibilityIdentifier("keyboard_chat_\(chat.title)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        // スクロールの端のぼかしを出さない。上の端のチャットのアイコンと名前がぼけて見分けられなくなるため
+        // (simulator で、いちばん上のチャットがぼけるのを確かめた)
+        .scrollEdgeEffectHidden()
+        .frame(width: keyboardChatListWidth)
+        .accessibilityIdentifier("keyboard_chat_list")
+    }
+
+    /// チャットの並びの右の中身。上に「翻訳」のボタンと読み取り結果の古さを、その下に翻訳と返信案か、案内の文を出す
+    private var readingContent: some View {
         VStack(spacing: 8) {
             HStack {
                 if needsInputModeSwitchKey {
@@ -299,8 +406,6 @@ struct KeyboardContentView: View {
                 Spacer()
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, keyboardContentVerticalPadding)
     }
 }
 

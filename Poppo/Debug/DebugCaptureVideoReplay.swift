@@ -179,6 +179,7 @@ func replayCaptureVideo(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
@@ -241,7 +242,7 @@ func replayCaptureVideo(
         {
             recorder.deliveredTranslationRequestCount += 1
             clock.advance(date: startedAt.addingTimeInterval(seconds))
-            controller.handleTranslationRequest(requestNumber: UInt64(recorder.deliveredTranslationRequestCount))
+            controller.handleTranslationRequest(requestNumber: UInt64(recorder.deliveredTranslationRequestCount), chatSelectionState: chatSelectionState(chatID: nil))
             while let readingTask = controller.readingTask {
                 await readingTask.value
             }
