@@ -49,8 +49,7 @@ struct KeyboardView: View {
             )
             KeyboardPanelView(
                 chats: chats,
-                // 選んだ後に一覧から消えたチャットは、選ばれていないものとして扱う
-                selectedChatID: chats.first { $0.id.uuidString == selectedChatIDText }?.id,
+                selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
                 screens: screens,
@@ -79,7 +78,7 @@ struct KeyboardView: View {
                     pendingTranslationRequest =
                         onRequestTranslation(
                             requestedAt,
-                            chats.first { $0.id.uuidString == selectedChatIDText }?.id,
+                            keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                             keyboardScreenSelectionState(screens: screens, selectedNumbers: selectedScreenNumbers)
                         ) ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
                 }
@@ -90,6 +89,18 @@ struct KeyboardView: View {
 
 /// 選んだチャットの識別子を、キーボード拡張の UserDefaults に置く時の key
 let keyboardSelectedChatIDUserDefaultsKey = "keyboardSelectedChatID"
+
+/// キーボードで選ばれているチャットの識別子を返す。selectedChatIDText は、キーボードが覚えておいた識別子 (UUID の文字列。選んでいない時は空文字)。
+/// 選んでいない時と、選んだ後に一覧 (chats) から消えたチャットを覚えている時は、選ばれていないものとして nil を返す
+nonisolated func keyboardSelectedChatID(chats: [KeyboardChat], selectedChatIDText: String) -> UUID? {
+    chats.first { $0.id.uuidString == selectedChatIDText }?.id
+}
+
+/// 左の並びのチャット (tappedChatID) を押した後に選ばれているチャットの識別子を返す。selectedChatID は押す前に選ばれていたチャット (選ばれていない時は nil)。
+/// 選ばれているチャットをもう一度押した時は、選ばれていない状態 (nil) に戻す
+nonisolated func keyboardChatIDSelectedByTap(tappedChatID: UUID, selectedChatID: UUID?) -> UUID? {
+    tappedChatID == selectedChatID ? nil : tappedChatID
+}
 
 /// キーボードの板。中身 (KeyboardContentView) を、キーボードの高さと地の形にして出す。
 /// キーボード拡張 (KeyboardView) と、本体アプリの開発用の通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift。キーボードが映った画面を作る) が同じ見た目を使うため、
@@ -257,6 +268,7 @@ struct KeyboardContentView: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
+        // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
         HStack(spacing: 8) {
             if !chats.isEmpty {
                 chatList
@@ -271,11 +283,13 @@ struct KeyboardContentView: View {
     /// (外すと、画面から読んだ名前でチャットを決める)
     private var chatList: some View {
         ScrollView {
+            // 8: 隣のチャットの名前とアイコンが、別のチャットのものに見える間隔 (アイコンと名前の間の 2 より広げる)
             VStack(spacing: 8) {
                 ForEach(chats) { chat in
                     Button {
-                        onSelectChat(chat.id == selectedChatID ? nil : chat.id)
+                        onSelectChat(keyboardChatIDSelectedByTap(tappedChatID: chat.id, selectedChatID: selectedChatID))
                     } label: {
+                        // 2: アイコンとその下の名前が 1 つのチャットに見えるよう詰める
                         VStack(spacing: 2) {
                             // 36: 並びの幅 (48) の中に、選んだ印の枠 (2) と枠までの空き (2) を左右に取って収まる大きさ
                             ChatIconView(title: chat.title, icon: chat.icon, diameter: 36)

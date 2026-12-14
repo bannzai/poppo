@@ -784,6 +784,24 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(readingMomentsWithoutChat(readingMoments: readingMoments) == [withoutChatNewer, withoutChatOlder])
 }
 
+/// 最初の画面に一覧を出すか: 発言のある時点が 1 つでもある時と、時点が無くても利用者が自分で足したチャットがある時は出すこと。
+/// 何も無い時と、発言の無い時点・画面から自動で作ったチャットしか無い時は出さず、まだ読み取りが無い案内を出すこと
+/// (自分で足したチャットを数えないと、チャットを足しても最初の画面が空の案内のままになる)
+@Test func hasChatsShownInReadingHistoryCountsShownMomentsAndUserMadeChats() {
+    let autoChat = Chat(id: UUID(), title: "A", titleReadFromScreen: "A", sectionID: nil)
+    let userMadeChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil)
+    let emptyReadingMoment = readingMoment(chatTitle: "A", texts: [], readAt: testReadAt, chatID: autoChat.id)
+    let shownReadingMoment = readingMoment(chatTitle: "A", texts: ["1"], readAt: testReadAt, chatID: autoChat.id)
+
+    #expect(!hasChatsShownInReadingHistory(chats: [], readingMoments: []))
+    #expect(!hasChatsShownInReadingHistory(chats: [autoChat], readingMoments: [emptyReadingMoment]))
+    #expect(hasChatsShownInReadingHistory(chats: [autoChat], readingMoments: [emptyReadingMoment, shownReadingMoment]))
+    #expect(hasChatsShownInReadingHistory(chats: [autoChat, userMadeChat], readingMoments: [emptyReadingMoment]))
+    #expect(hasChatsShownInReadingHistory(chats: [userMadeChat], readingMoments: []))
+    // チャットに入っていない時点 (名前を読めなかった画面) だけでも出す
+    #expect(hasChatsShownInReadingHistory(chats: [], readingMoments: [readingMoment(chatTitle: nil, texts: ["1"], readAt: testReadAt)]))
+}
+
 /// 会話の画面で読み直した後: 見せていた時点が残っていればそのまま、無くなった時は最も新しい時点 (古い順の最後)、時点が無い時は nil を見せること
 @Test func retainedReadingMomentIDKeepsSelectionOrFallsBackToLatest() {
     let older = readingMoment(chatTitle: "A", texts: ["1"], readAt: testReadAt)

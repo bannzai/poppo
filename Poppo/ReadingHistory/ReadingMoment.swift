@@ -85,11 +85,11 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     /// 一覧のどのセクションに置くか (ChatSection の id)。置いていない時は nil で、一覧の先頭に並べる
     var sectionID: UUID?
     /// このチャットの発言を訳す先の言語 (Locale.Language の maximalIdentifier)。このチャットで選んでいない時は nil で、
-    /// アプリ全体で選んでいる言語で訳す (readingTargetLanguage(chatTitleReadFromScreen:chats:appTargetLanguage:))。
+    /// アプリ全体で選んでいる言語で訳す (readingTargetLanguage(selectedChatID:chatTitleReadFromScreen:chats:appTargetLanguage:))。
     // nil: 足す前に保存したチャットと、新しく足したチャットの既定。Codable が作る読み込みはキーの無い Optional を nil にし、memberwise initializer で省けるよう var にする
     var targetLanguageIdentifier: String? = nil
     /// このチャットの相手との関係。返信案の口調にだけ使う。未選択の時は nil
-    /// (アプリ全体で選んでいる関係は使わない。readingChatPartnerRelationship(chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。
+    /// (アプリ全体で選んでいる関係は使わない。readingChatPartnerRelationship(selectedChatID:chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。
     // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var chatPartnerRelationship: ChatPartnerRelationship? = nil
     /// 利用者が選んだアイコン。選んでいない時は nil で、名前の頭文字を出す (ChatIconView)。
@@ -370,6 +370,13 @@ nonisolated func chatsInReadingHistorySection(sectionID: UUID?, chats: [Chat], r
             $0.sectionID == sectionID && $0.titleReadFromScreen == nil
                 && latestShownReadingMoment(chatID: $0.id, readingMoments: readingMoments) == nil
         }
+}
+
+/// 最初の画面の一覧に出すものがあるか。一覧と会話の画面に出す時点 (isShownInReadingHistory) が 1 つでもある時と、
+/// 利用者が自分で足したチャット (titleReadFromScreen が nil。時点が無くても一覧に並べる) がある時に true を返す。
+/// false の時、最初の画面は一覧の代わりに、まだ読み取りが無い案内を出す
+nonisolated func hasChatsShownInReadingHistory(chats: [Chat], readingMoments: [ReadingMoment]) -> Bool {
+    readingMoments.contains { isShownInReadingHistory(readingMoment: $0) } || chats.contains { $0.titleReadFromScreen == nil }
 }
 
 /// チャット (chatID) の時点のうち、一覧と会話の画面に出すもの (isShownInReadingHistory) で最も新しいものを返す。無い時は nil

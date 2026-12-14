@@ -1,4 +1,5 @@
 import Foundation
+import notify
 
 /// キーボードの「翻訳」の頼みを本体アプリに知らせる Darwin notification の名前。
 /// 頼みの番号 (translationRequestNumber(date:)) を、この名前の Darwin notification の状態の値 (64 ビット) に載せてから知らせる。
@@ -11,6 +12,34 @@ let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-re
 /// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない
 func translationRequestNumber(date: Date) -> UInt64 {
     UInt64(max(0, date.timeIntervalSince1970 * 1000).rounded())
+}
+
+/// キーボードの「翻訳」の頼みを本体アプリに知らせ、知らせられた時に true を返す。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
+/// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
+/// (keyboardScreenSelectionState(screens:selectedNumbers:))。
+/// selectedChatNotifyToken・selectedScreensNotifyToken・translationRequestNotifyToken は、keyboardSelectedChatDarwinNotificationName・
+/// keyboardSelectedScreensDarwinNotificationName・translationRequestDarwinNotificationName の状態の値を置くための token
+/// (registerDarwinNotificationStateToken(notificationName:)。登録できなかった時は nil)。
+/// 選ばれているチャット (chatSelectionState(chatID:))・選ばれている画面・番号を、それぞれの状態の値に載せてから知らせる。
+/// token が無い時と、どれかの状態の値を置けなかった時は、知らせず false を返す
+/// (知らせると、本体アプリが番号を読めないか、前の頼みで選ばれていたチャットか画面で作ってしまうため)
+func postTranslationRequest(
+    requestedAt: Date,
+    selectedChatID: UUID?,
+    screenSelectionState: UInt64,
+    selectedChatNotifyToken: Int32?,
+    selectedScreensNotifyToken: Int32?,
+    translationRequestNotifyToken: Int32?
+) -> Bool {
+    // UInt32(...): notify_set_state は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+    guard let selectedChatNotifyToken, let selectedScreensNotifyToken, let translationRequestNotifyToken,
+        setDarwinNotificationState(notifyToken: selectedChatNotifyToken, state: chatSelectionState(chatID: selectedChatID)) == UInt32(NOTIFY_STATUS_OK),
+        setDarwinNotificationState(notifyToken: selectedScreensNotifyToken, state: screenSelectionState) == UInt32(NOTIFY_STATUS_OK),
+        setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
+    else {
+        return false
+    }
+    return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
 }
 
 /// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。

@@ -103,7 +103,7 @@ struct ReadingHistoryView: View {
         Group {
             if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 searchResults
-            } else if readingMoments.contains(where: { isShownInReadingHistory(readingMoment: $0) }) || chats.contains(where: { $0.titleReadFromScreen == nil }) {
+            } else if hasChatsShownInReadingHistory(chats: chats, readingMoments: readingMoments) {
                 historyList
             } else {
                 PoppoEmptyStateView(
@@ -265,6 +265,7 @@ struct ReadingHistoryView: View {
         NavigationLink {
             ReadingMomentPagesView(chatID: chat.id, firstReadingMomentID: latestShownReadingMoment(chatID: chat.id, readingMoments: readingMoments)?.id)
         } label: {
+            // 12: アイコンと、名前と訳文のかたまりが別の物に見えるよう、かたまりの中の行の間隔より広く空ける
             HStack(spacing: 12) {
                 // 36: 名前と訳文 2 行までの行の高さに収まる大きさ
                 ChatIconView(title: chat.title, icon: chat.icon, diameter: 36)

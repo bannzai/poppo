@@ -178,11 +178,11 @@ final class KeyboardViewController: UIInputViewController {
         )
     }
 
-    /// 本体アプリに、選ばれている画面の翻訳と返信案を頼む。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
-    /// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
+    /// 本体アプリに、選ばれている画面の翻訳と返信案を頼み、頼めた時に true を返す
+    /// (postTranslationRequest(requestedAt:selectedChatID:screenSelectionState:selectedChatNotifyToken:selectedScreensNotifyToken:translationRequestNotifyToken:))。
+    /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
     /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
-    /// 選ばれているチャット (chatSelectionState(chatID:))・選ばれている画面・番号を、それぞれの Darwin notification の状態の値に載せてから知らせる。知らせられた時に true を返す
-    /// (どれかの状態の値を置けなかった時は、本体アプリが番号を読めないか、前の頼みで選ばれていたチャットか画面で作ってしまうため、知らせず false を返す)
+    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
     private func requestTranslation(requestedAt: Date, selectedChatID: UUID?, screenSelectionState: UInt64) -> Bool {
         if selectedScreensNotifyToken == nil {
             selectedScreensNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedScreensDarwinNotificationName)
@@ -193,13 +193,13 @@ final class KeyboardViewController: UIInputViewController {
         if translationRequestNotifyToken == nil {
             translationRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName)
         }
-        guard let selectedChatNotifyToken, let selectedScreensNotifyToken, let translationRequestNotifyToken,
-            setDarwinNotificationState(notifyToken: selectedChatNotifyToken, state: chatSelectionState(chatID: selectedChatID)) == UInt32(NOTIFY_STATUS_OK),
-            setDarwinNotificationState(notifyToken: selectedScreensNotifyToken, state: screenSelectionState) == UInt32(NOTIFY_STATUS_OK),
-            setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
-        else {
-            return false
-        }
-        return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
+        return postTranslationRequest(
+            requestedAt: requestedAt,
+            selectedChatID: selectedChatID,
+            screenSelectionState: screenSelectionState,
+            selectedChatNotifyToken: selectedChatNotifyToken,
+            selectedScreensNotifyToken: selectedScreensNotifyToken,
+            translationRequestNotifyToken: translationRequestNotifyToken
+        )
     }
 }

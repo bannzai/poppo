@@ -848,8 +848,10 @@ final class ScreenCaptureController {
                         screenImage: .appContainerFile,
                         recordingPosition: nil,
                         // 選ばれているチャットが履歴にある時は、そのチャットに入れる。無い時 (選ばれていない・選んだ後に消えた) は nil で、
-                        // 保存する時に、画面から読んだ名前のチャットに入れる (upsertReadingMoment)
-                        chatID: chats.first { $0.id == selectedChatID }?.id,
+                        // 保存する時に、画面から読んだ名前のチャットに入れる (upsertReadingMoment)。
+                        // 履歴を読み直す: 翻訳と返信案を作っている間に、利用者が本体アプリでそのチャットを消すことがあり、
+                        // 消えたチャットの識別子を持つ時点は、一覧のどこにも出ないため
+                        chatID: readingHistoryDirectoryURL.flatMap { loadChats(directoryURL: $0).first { $0.id == selectedChatID }?.id },
                         memo: nil
                     ),
                     image: newestReadScreen.image

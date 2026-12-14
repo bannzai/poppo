@@ -2959,6 +2959,40 @@ private func saveChat(
     #expect(readingMoments.last?.chatID != frenchChatID)
 }
 
+/// キーボードで選んだチャットを、翻訳と返信案を作っている間に利用者が本体アプリで消した時は、消えたチャットに時点を入れず、
+/// 選ばれていない時と同じく、画面から読んだ名前のチャットに入れること (消えたチャットの識別子を持つ時点は、一覧のどこにも出ず見返せなくなるため)
+@Test func screenReadingPutsMomentInChatReadFromScreenWhenSelectedChatIsDeletedDuringReading() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let selectedChatID = UUID()
+    _ = try addChat(id: selectedChatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    var deletionErrors: [any Error] = []
+    reader.onTranslate = {
+        do {
+            try deleteChatWithoutReadingMoments(chatID: selectedChatID, now: clock.now, directoryURL: directoryURL)
+        } catch {
+            deletionErrors.append(error)
+        }
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: selectedChatID)
+
+    #expect(deletionErrors.isEmpty)
+    let chats = loadChats(directoryURL: directoryURL)
+    #expect(chats.map(\.title) == ["Harbor Books"])
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    #expect(readingMoments.count == 1)
+    #expect(readingMoments.first?.chatID == chats.first?.id)
+}
+
 /// キーボードでチャットを選んで頼んだ時は、画面から読んだ名前が選んだチャットと違っても、選んだチャットの言語と関係で作り、
 /// 画面から読んだ名前のチャットを新しく作らずに、時点を選んだチャットに入れること。同じチャットを選んだまま、画面から読んだ名前が替わっても同じこと。
 /// 同じチャットを選んだまま、発言が同じで画面から読んだ名前だけが替わった時は、別のチャットに移ったものとせず、前の時点を置き換えること
@@ -3166,6 +3200,46 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
         ) == [["Are you free today?", "Yes, after lunch", "Where should we meet?"], ["Yes, after lunch", "Where should we meet?", "At the station"]]
     )
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).count == 3)
+}
+
+/// 取り込みで、持っておいた画面 (前の時点の発言が少しだけ消えた画面) がある時に、キーボードで選ぶチャットを替えて頼まれたら、
+/// 持っておいた画面を前に選ばれていたチャットの時点として先に残し、新しい画面を替えた先のチャットに足すこと
+/// (持っておいた画面を捨てると、前のチャットで最後に見た発言の訳を見返せなくなるため)。
+/// 画面から読んだ名前は無く、持っておいた画面の発言はどれも前の時点か新しい画面にあり、選ぶチャットを替えたことだけで先に残すことを確かめる
+@Test func screenReadingKeepsHeldReadingWhenSelectedChatChanges() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let previousChatID = UUID()
+    let nextChatID = UUID()
+    for (chatID, title) in [(previousChatID, "Mika"), (nextChatID, "Design team")] {
+        _ = try addChat(id: chatID, title: title, icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    }
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: previousChatID)
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = alternatingChatLines(texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4), selectedChatID: previousChatID)
+    // 選ぶチャットを替えた画面に、持っておいた画面にしか無かった発言 (At the station) が映る
+    reader.lines = alternatingChatLines(texts: ["Where should we meet?", "At the station", "See you there"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.6), selectedChatID: nextChatID)
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    #expect(
+        Set(readingMoments.filter { $0.chatID == previousChatID }.map { $0.messages.map(\.originalText) })
+            == [["Are you free today?", "Yes, after lunch", "Where should we meet?"], ["Yes, after lunch", "Where should we meet?", "At the station"]]
+    )
+    #expect(
+        readingMoments.filter { $0.chatID == nextChatID }.map { $0.messages.map(\.originalText) }
+            == [["Where should we meet?", "At the station", "See you there"]]
+    )
+    #expect(readingMoments.count == 3)
 }
 
 /// 取り込みで、前の時点を置き換える保存に失敗した時は、比べる元を保存してある前の時点のまま残し、次の画面でその時点を置き換えること
