@@ -260,7 +260,7 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
 private nonisolated let screenMessageFragmentMinimumLength = 6
 
 /// 前の画面までをまとめた発言の olderIndex 番目と、次の画面の発言の newerIndex 番目が、同じ発言かを返す。
-/// 自分の発言か相手の発言かが違う時と、両方の名前を読めていて名前が違う時 (comparableClueText にして比べる。グループで別の相手が同じ文を送った時) は、
+/// 自分の発言か相手の発言かが違う時と、両方の名前を読めていて別の人の名前の時 (isDifferentSpeakerName。グループで別の相手が同じ文を送った時) は、
 /// 同じ発言ではない。文 (comparableClueText にして比べる。文字と数字が残らない絵文字だけの発言は、元の文で比べる) が
 /// 同じ時は同じ発言。文が違っても、片方が並びの端 (最初か最後。画面の端で発言の一部だけが映りうる) の発言で、
 /// もう片方の文の始まりか終わりと同じ、fragmentMinimumLength 以上の文字数の文の時は、同じ発言とする
@@ -284,13 +284,32 @@ private nonisolated func isSameScreenMessage(
 }
 
 /// 2 つの発言の名前 (speakerName と otherSpeakerName) が、別の人の名前かを返す。comparableClueText にして比べる (Vision が名前の間の空白を落とすことがあるため)。
-/// 片方でも名前を読めていない時 (nil・比べる文字が残らない名前) は、別の人とは決めずに false を返す (スクロールで名前の行だけが画面の外に出ることがあるため)
+/// 片方でも名前を読めていない時 (nil・比べる文字が残らない名前) は、別の人とは決めずに false を返す (スクロールで名前の行だけが画面の外に出ることがあるため)。
+/// どちらも speakerNameMisreadMinimumLength 以上の文字数で、1 文字だけ違う名前 (differsByAtMostOneCharacter) も、同じ人の名前の読み違いとして false を返す
+/// (同じ画面を少し送っただけで、Vision が名前の 1 文字を別の字に読むことがある。別の人とすると、2 枚の画面を重ねられず、同じ発言が 2 回並ぶ)
 private nonisolated func isDifferentSpeakerName(speakerName: String?, otherSpeakerName: String?) -> Bool {
     guard let speakerName, let otherSpeakerName else {
         return false
     }
     let comparableNames = [speakerName, otherSpeakerName].map { comparableClueText(text: $0) }
     return !comparableNames.contains("") && comparableNames[0] != comparableNames[1]
+        && !(comparableNames.allSatisfy { $0.count >= speakerNameMisreadMinimumLength }
+            && differsByAtMostOneCharacter(text: comparableNames[0], otherText: comparableNames[1]))
+}
+
+/// 1 文字だけ違う 2 つの名前を、同じ人の名前の読み違いとみなす、名前の最も短い文字数 (comparableClueText の文字数)。
+// 8: 実測ではなく見積もり。短い名前は「Mika」と「Mila」、「田中一郎」と「田中二郎」のように 1 文字の違いで別の人になりやすく、
+// 別の人を同じ人とすると発言が 1 つ消える (同じ人を別の人とした時は、同じ発言が 2 回並ぶだけで消えない) ため、姓と名がそろう長さの名前だけを読み違いとみなす。
+// 読み違いの実測は 15 文字の名前の 1 文字 (Devin の simulator で、描いた画面の「Tobias Lindqvist」を、画面を送った後に「Tobias Lindavist」と読んだ)
+private nonisolated let speakerNameMisreadMinimumLength = 8
+
+/// 2 つの文字の並び (text と otherText) が、同じか、1 文字だけの違い (1 文字が別の字・1 文字多い・1 文字少ない) かを返す
+private nonisolated func differsByAtMostOneCharacter(text: String, otherText: String) -> Bool {
+    let characters = Array(text)
+    let otherCharacters = Array(otherText)
+    return abs(characters.count - otherCharacters.count) <= 1
+        && zip(characters, otherCharacters).prefix { $0 == $1 }.count + zip(characters.reversed(), otherCharacters.reversed()).prefix { $0 == $1 }.count
+            >= max(characters.count, otherCharacters.count) - 1
 }
 
 /// 同じ発言である 2 つの発言 (message と sameMessage) から、文の長い方を返す (長さが同じ時は message)。名前は、残す方が読めていなければもう片方のものを使う

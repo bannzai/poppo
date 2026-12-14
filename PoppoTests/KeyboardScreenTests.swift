@@ -413,6 +413,74 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
+/// 後の画面で名前の 1 文字が別の字に読まれても (Devin の simulator で、描いた画面を送った後に「Tobias Lindqvist」を「Tobias Lindavist」と読んだ)、
+/// 2 枚の画面の同じ発言を同じ位置で重ねて、同じ発言を 2 回並べないこと。名前の行が文に入る形 (スレッドの形。文も 1 文字違う) では、
+/// ほかの発言で重ねる位置を決めて後の画面の発言を残し、名前が文に入らない形 (吹き出しの形) では、同じ発言としてまとめること
+@Test func mergedScreenMessagesOverlapsScreensWhenOneNameCharacterIsMisread() {
+    let mergedThreadMessages = mergedScreenMessages(
+        screenMessages: [
+            [
+                ExtractedMessage(text: "Tobias Lindqvist 10:45 AM\nSure, I will take a look after lunch.", isFromUser: false, speakerName: "Tobias Lindqvist"),
+                ExtractedMessage(text: "Mira Solberg 10:47 AM\nThanks. The second screen feels crowded\nto me.", isFromUser: false, speakerName: "Mira Solberg"),
+                ExtractedMessage(
+                    text: "Priya Nakamoto 11:02 AM\nWe could move the settings link to the\nlast step.", isFromUser: false, speakerName: "Priya Nakamoto"),
+            ],
+            [
+                ExtractedMessage(text: "Tobias Lindavist 10:45 AM\nSure, I will take a look after lunch.", isFromUser: false, speakerName: "Tobias Lindavist"),
+                ExtractedMessage(text: "Mira Solberg 10:47 AM\nThanks. The second screen feels crowded\nto me.", isFromUser: false, speakerName: "Mira Solberg"),
+                ExtractedMessage(text: "Priya Nakamoto 11:02 AM|\nWe could move the settings link to the\nlast step.", isFromUser: false),
+                ExtractedMessage(text: "Kenji Arai 11:06 AM\nThat sounds like a good plan to me.", isFromUser: false, speakerName: "Kenji Arai"),
+            ],
+        ]
+    )
+    #expect(
+        mergedThreadMessages.map(\.text) == [
+            "Tobias Lindavist 10:45 AM\nSure, I will take a look after lunch.",
+            "Mira Solberg 10:47 AM\nThanks. The second screen feels crowded\nto me.",
+            "Priya Nakamoto 11:02 AM|\nWe could move the settings link to the\nlast step.",
+            "Kenji Arai 11:06 AM\nThat sounds like a good plan to me.",
+        ]
+    )
+    #expect(mergedThreadMessages.map(\.speakerName) == ["Tobias Lindavist", "Mira Solberg", "Priya Nakamoto", "Kenji Arai"])
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [ExtractedMessage(text: "Sure, I will take a look after lunch.", isFromUser: false, speakerName: "Tobias Lindqvist")],
+                [
+                    ExtractedMessage(text: "Sure, I will take a look after lunch.", isFromUser: false, speakerName: "Tobias Lindavist"),
+                    ExtractedMessage(text: "Thanks.", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+            ]
+        ).map(\.speakerName) == ["Tobias Lindqvist", "Mira Solberg"]
+    )
+}
+
+/// 名前の読み違いとみなす範囲の境界。同じ文の 2 つの発言を、8 文字以上の名前が 1 文字だけ違う時 (1 文字が別の字・1 文字少ない) は同じ人の同じ発言としてまとめ、
+/// 2 文字違う時と、片方でも 7 文字以下の名前が 1 文字違う時 (「Mika」と「Mila」、「田中一郎」と「田中二郎」) は、別の人の発言として並べること
+@Test(
+    arguments: [
+        ("Tobias Lindqvist", "Tobias Lindavist", 1),
+        ("Tobias Lindqvist", "Tobias Lindqvis", 1),
+        ("Tobias Lindqvist", "Tobias Landavist", 2),
+        ("Tobias Lindqvist", "Tobias Lindqvi", 2),
+        ("Solbergs", "Solbargs", 1),
+        ("Solbergs", "Solberg", 2),
+        ("Solberg", "Solbarg", 2),
+        ("Mika", "Mila", 2),
+        ("田中一郎", "田中二郎", 2),
+    ]
+)
+func mergedScreenMessagesTreatsOneCharacterNameDifferenceAsSameSpeaker(speakerName: String, otherSpeakerName: String, mergedCount: Int) {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: speakerName)],
+                [ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: otherSpeakerName)],
+            ]
+        ).count == mergedCount
+    )
+}
+
 /// 画面が大きく変わったかの判定の値を測る、描いた画面の発言
 private let screenChangeTestMessages = [
     ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:42 AM", text: "Can you review the new onboarding flow today?", isFromUser: false),
