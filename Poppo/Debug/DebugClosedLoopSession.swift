@@ -521,7 +521,7 @@ func runClosedLoopSession(
         }
         source.emit(image: image, receivedAt: frameDate)
         if closedLoopRequestsTranslation(step: step, mode: translationRequestMode) {
-            controller.handleTranslationRequest(requestNumber: UInt64(index + 1), chatSelectionState: 0)
+            controller.handleTranslationRequest(requestNumber: UInt64(index + 1), chatSelectionState: chatSelectionState(chatID: nil))
             while let readingTask = controller.readingTask {
                 await readingTask.value
             }

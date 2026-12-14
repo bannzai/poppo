@@ -44,7 +44,8 @@ struct PoppoApp: App {
                     // 起動した時と、本体アプリの画面の状態が変わるたびに書き直す: 本体アプリでチャットを足す・名前やアイコンを変える・消す操作は、
                     // 前面にいる間に行われ、キーボードは本体アプリが前面を離れてから開かれるため、離れる時に書けば、キーボードが読む一覧は今のチャットに合う。
                     // 背面で画面を読んでチャットが足された時は、読んだ時に書き直す (ScreenCaptureController)
-                    saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL(), keyboardChatsFileURL: keyboardChatsFileURL())
+                    // 書けない時は前の一覧のままにする: 次に画面から離れた時・戻った時・時点を保存した時に書き直すため
+                    try? saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL(), keyboardChatsFileURL: keyboardChatsFileURL())
                 }
         }
     }
