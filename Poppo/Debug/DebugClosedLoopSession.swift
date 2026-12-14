@@ -100,21 +100,27 @@ struct ClosedLoopDeviceScreenView: View {
             .padding(.horizontal, 16)
             .frame(height: 44)
             Divider()
-            VStack(alignment: .leading, spacing: 14) {
-                ForEach(screen.messages.indices, id: \.self) { index in
-                    switch screen.layout {
-                    case .thread:
-                        ClosedLoopThreadMessageView(message: screen.messages[index])
-                    case .bubble:
-                        ClosedLoopBubbleMessageView(message: screen.messages[index])
+            // 発言を下に寄せ、収まらない分を上の端で切る。発言の並びは、残りの高さに収まらなくても元の高さのまま重ねて置く:
+            // 残りの高さの中に置くと、SwiftUI が発言の文を縮めて終わりを「…」にする (チャットアプリは、収まらない発言を上へ送るだけで文を省かない。
+            // Devin の simulator の実測で、キーボードを出した画面の吹き出しの文が「Can you review the new...」と読まれた)
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .overlay(alignment: .bottomLeading) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(screen.messages.indices, id: \.self) { index in
+                            switch screen.layout {
+                            case .thread:
+                                ClosedLoopThreadMessageView(message: screen.messages[index])
+                            case .bubble:
+                                ClosedLoopBubbleMessageView(message: screen.messages[index])
+                            }
+                        }
                     }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
-            // 発言を下に寄せ、収まらない分を上の端で切る
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-            .clipped()
+                .clipped()
             HStack(spacing: 10) {
                 Image(systemName: "plus.circle").font(.system(size: 22))
                 Text(verbatim: screen.draftText.isEmpty ? "Message \(screen.chatTitle)" : screen.draftText)
