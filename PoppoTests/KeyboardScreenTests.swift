@@ -1,0 +1,439 @@
+import CoreGraphics
+import Foundation
+import Testing
+import UIKit
+
+@testable import Poppo
+
+// キーボードに並べる、取り込み中に残した画面 (Shared/KeyboardScreen.swift と Poppo/ScreenCapture/KeyboardScreenStore.swift) の、
+// 画面の選び方・頼みへの載せ方・保存と消し方・画面が大きく変わったかの判定・複数の画面の発言のまとめ方を確かめる。
+// 取り込みの controller が画面を残す流れと、選んだ画面を読む流れは PoppoTests/KeyboardScreenKeepingTests.swift で確かめる
+
+/// 番号が number で、基準の時刻から capturedAt 秒に残した画面を返す
+private func keyboardScreen(number: UInt32, capturedAt: TimeInterval) -> KeyboardScreen {
+    KeyboardScreen(number: number, capturedAt: Date(timeIntervalSinceReferenceDate: capturedAt))
+}
+
+/// 全面を 1 つの明るさ (gray。0 が黒、1 が白) で塗り、上から splitRatio (画像の高さを 1 とした位置) より下を lowerGray で塗った、幅 240・高さ 520 の画像を返す
+private func splitGrayImage(gray: CGFloat, lowerGray: CGFloat, splitRatio: CGFloat) throws -> CGImage {
+    let context = try #require(
+        CGContext(
+            data: nil,
+            width: 240,
+            height: 520,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        )
+    )
+    context.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: 240, height: 520))
+    context.setFillColor(CGColor(red: lowerGray, green: lowerGray, blue: lowerGray, alpha: 1))
+    // CGContext は下の端が原点
+    context.fill(CGRect(x: 0, y: 0, width: 240, height: 520 * (1 - splitRatio)))
+    return try #require(context.makeImage())
+}
+
+/// 相手の発言として、texts の文の発言を並べて返す
+private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
+    texts.map { ExtractedMessage(text: $0, isFromUser: false) }
+}
+
+/// 画面の番号は、残した時刻 (2001 年からの秒) にすること。同じ秒に 2 枚残した時と時計が戻った時は、前の番号の次にすること
+/// (番号が重なると、キーボードが選んだ番号が別の画面を指すため)
+@Test func keyboardScreenNumberIsCapturedSecondAndNeverRepeats() {
+    #expect(keyboardScreenNumber(capturedAt: Date(timeIntervalSinceReferenceDate: 1000.4), previousNumber: nil) == 1000)
+    #expect(keyboardScreenNumber(capturedAt: Date(timeIntervalSinceReferenceDate: 1000.9), previousNumber: 1000) == 1001)
+    #expect(keyboardScreenNumber(capturedAt: Date(timeIntervalSinceReferenceDate: 900), previousNumber: 1001) == 1002)
+    #expect(keyboardScreenNumber(capturedAt: Date(timeIntervalSinceReferenceDate: 2000), previousNumber: 1002) == 2000)
+}
+
+/// 選び直していない時は、新しい方から 2 枚 (keyboardScreenInitiallySelectedCount) が選ばれていること。
+/// 利用者が外した画面は外れ、選んだ古い画面は選ばれること。新しい画面が足されると、選び直していない画面の選択は新しい方へ移ること
+@Test func selectedKeyboardScreenNumbersDefaultsToNewestTwoAndFollowsChanges() {
+    let screens = (1...4).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+
+    #expect(selectedKeyboardScreenNumbers(screens: screens, selectionChanges: [:]) == [3, 4])
+    #expect(selectedKeyboardScreenNumbers(screens: screens, selectionChanges: [4: false, 1: true]) == [1, 3])
+    #expect(selectedKeyboardScreenNumbers(screens: Array(screens.prefix(1)), selectionChanges: [:]) == [1])
+    #expect(selectedKeyboardScreenNumbers(screens: [], selectionChanges: [1: true]) == [])
+    // 4 を外した後に 5 が足された: 5 と、選び直していない中で新しい方に入る 4 (外したまま) → 5 だけ。3 は新しい方の 2 枚から外れる
+    #expect(
+        selectedKeyboardScreenNumbers(screens: screens + [keyboardScreen(number: 5, capturedAt: 5)], selectionChanges: [4: false]) == [5]
+    )
+}
+
+/// 利用者が選び直した画面を、キーボードが覚えておく文字にして読み戻せること。もう並んでいない画面の分は書かないこと
+/// (消えた画面の選び直しを覚え続けないため)。読めない部分は捨てること
+@Test func keyboardScreenSelectionChangesTextRoundTripsAndDropsScreensNoLongerListed() {
+    let text = keyboardScreenSelectionChangesText(
+        selectionChanges: [10: true, 20: false, 30: true],
+        screens: [keyboardScreen(number: 10, capturedAt: 10), keyboardScreen(number: 20, capturedAt: 20)]
+    )
+
+    #expect(text == "+10,-20")
+    #expect(keyboardScreenSelectionChanges(text: text) == [10: true, 20: false])
+    #expect(keyboardScreenSelectionChanges(text: "") == [:])
+    #expect(keyboardScreenSelectionChanges(text: "+10,x,20,-abc,-20") == [10: true, 20: false])
+}
+
+/// キーボードで選ばれている画面を、頼みに載せる値にして、本体アプリの側で同じ画面に読み戻せること (古い順で返す)。
+/// キーボードが一覧を読んだ後に、本体アプリが新しい画面を足しても、古い画面を消しても、同じ画面を指すこと。
+/// 画面が並んでいない時の値は 0 で、本体アプリの側は nil (最後に受け取った映像を読む) になること
+@Test func keyboardScreenSelectionStateResolvesToSameScreensAfterListChanges() {
+    let screens = [100, 200, 300, 400].map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+
+    let selectionState = keyboardScreenSelectionState(screens: screens, selectedNumbers: [200, 400])
+
+    #expect(selectionState == (400 << 32) | 0b101)
+    #expect(selectedKeyboardScreens(selectionState: selectionState, screens: screens)?.map(\.number) == [200, 400])
+    // 本体アプリが、キーボードの見ていない画面 (500) を足した
+    #expect(
+        selectedKeyboardScreens(selectionState: selectionState, screens: screens + [keyboardScreen(number: 500, capturedAt: 500)])?.map(\.number) == [200, 400]
+    )
+    // 本体アプリが、一番古い画面 (100) を消した
+    #expect(selectedKeyboardScreens(selectionState: selectionState, screens: Array(screens.dropFirst()))?.map(\.number) == [200, 400])
+    // 選ばれていた画面 (200) が消えた: 残っている画面だけを返す
+    #expect(selectedKeyboardScreens(selectionState: selectionState, screens: Array(screens.dropFirst(2)))?.map(\.number) == [400])
+    // 1 枚も選ばれていない: 読む画面が無い (nil ではなく空)
+    #expect(selectedKeyboardScreens(selectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: []), screens: screens) == [])
+    #expect(keyboardScreenSelectionState(screens: [], selectedNumbers: [200]) == 0)
+    #expect(selectedKeyboardScreens(selectionState: 0, screens: screens) == nil)
+}
+
+/// 残す秒数の上限 (keyboardScreenLifetime) を過ぎた画面は、並べる画面から外すこと。ちょうど上限の画面は残すこと
+@Test func keyboardScreensWithinLifetimeDropsExpiredScreens() {
+    let screens = [keyboardScreen(number: 1, capturedAt: 1000), keyboardScreen(number: 2, capturedAt: 1300)]
+
+    #expect(keyboardScreensWithinLifetime(screens: screens, now: Date(timeIntervalSinceReferenceDate: 1000 + keyboardScreenLifetime)) == screens)
+    #expect(keyboardScreensWithinLifetime(screens: screens, now: Date(timeIntervalSinceReferenceDate: 1001 + keyboardScreenLifetime)).map(\.number) == [2])
+    #expect(keyboardScreensWithinLifetime(screens: screens, now: Date(timeIntervalSinceReferenceDate: 1301 + keyboardScreenLifetime)) == [])
+}
+
+/// 残す画面を保存すると、小さい画像と一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
+/// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、残す秒数の上限を過ぎた画面は、一覧から外れ、2 つの場所の画像も消えること
+/// (ほかのアプリの画面を、上限を超えて残さないため)。消すと、2 つの場所がディレクトリごと無くなること
+@Test func saveKeyboardScreenWritesImagesAndPrunesByCountAndLifetime() throws {
+    let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
+    let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
+    let image = try splitGrayImage(gray: 0.8, lowerGray: 0.8, splitRatio: 1)
+    let thumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil))
+    var screens: [KeyboardScreen] = []
+    // 上限より 1 枚多く、1 秒おきに残す
+    for index in 0...keyboardScreenCountLimit {
+        screens = try saveKeyboardScreen(
+            keyboardScreen: keyboardScreen(number: UInt32(1000 + index), capturedAt: TimeInterval(1000 + index)),
+            image: image,
+            thumbnail: thumbnail,
+            screens: screens,
+            keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+            captureScreensDirectoryURL: captureScreensDirectoryURL
+        )
+    }
+
+    #expect(screens.map(\.number) == (1...keyboardScreenCountLimit).map { UInt32(1000 + $0) })
+    #expect(loadKeyboardScreens(directoryURL: keyboardScreensDirectoryURL) == screens)
+    for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+        #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1000).path))
+        #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1001).path))
+    }
+    #expect(loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: 1001)?.width == 240)
+    #expect(UIImage(contentsOfFile: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path)?.cgImage?.width == keyboardScreenThumbnailWidth)
+
+    // 残す秒数の上限を過ぎた後に 1 枚残す: 前の画面はすべて外れる
+    let lateNumber = UInt32(2000 + Int(keyboardScreenLifetime))
+    screens = try saveKeyboardScreen(
+        keyboardScreen: keyboardScreen(number: lateNumber, capturedAt: 2000 + keyboardScreenLifetime),
+        image: image,
+        thumbnail: thumbnail,
+        screens: screens,
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: captureScreensDirectoryURL
+    )
+
+    #expect(screens.map(\.number) == [lateNumber])
+    for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+        #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1001).path))
+        #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: lateNumber).path))
+    }
+
+    try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
+
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreensDirectoryURL.path))
+    #expect(!FileManager.default.fileExists(atPath: captureScreensDirectoryURL.path))
+    #expect(loadKeyboardScreens(directoryURL: keyboardScreensDirectoryURL) == [])
+    // 無い場所を消しても失敗しない (止めるたびに呼ぶため)
+    try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
+}
+
+/// 小さい画像は、幅を keyboardScreenThumbnailWidth にそろえ、縦横比を保つこと。Poppo のキーボードが映っている画面は、キーボードより上だけを切り出すこと
+/// (並べた画像の中に、キーボードとその中の画像が入れ子で映らないようにするため)
+@Test func makeKeyboardScreenThumbnailKeepsAspectRatioAndCropsAboveKeyboard() throws {
+    let image = try splitGrayImage(gray: 0.9, lowerGray: 0.1, splitRatio: 0.5)
+
+    let wholeThumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil))
+    let croppedThumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: 0.5))
+
+    #expect(wholeThumbnail.width == keyboardScreenThumbnailWidth)
+    #expect(wholeThumbnail.height == 260)
+    #expect(croppedThumbnail.width == keyboardScreenThumbnailWidth)
+    #expect(croppedThumbnail.height == 130)
+    // 切り出した画像には、下半分の暗い部分が入らない (どの升も明るい)
+    #expect(try #require(screenLuminanceGrid(image: croppedThumbnail)).allSatisfy { $0 > 200 })
+    #expect(try #require(screenLuminanceGrid(image: wholeThumbnail)).contains { $0 < 50 })
+}
+
+/// 画面が大きく変わったかは、Poppo のキーボードが映っている時、2 つの画面のどちらでもキーボードより上にある部分だけで決めること
+/// (キーボードに出した訳文や並べた画像が替わっただけの画面を、変わった画面として残し続けないため)。
+/// キーボードより上が変わった時と、キーボードが映っていない画面の下が変わった時は、大きく変わったとすること
+@Test func isScreenChangedLargelyComparesOnlyAboveKeyboard() throws {
+    let grid = try #require(screenLuminanceGrid(image: try splitGrayImage(gray: 0.9, lowerGray: 0.2, splitRatio: 0.6)))
+    let keyboardChangedGrid = try #require(screenLuminanceGrid(image: try splitGrayImage(gray: 0.9, lowerGray: 0.7, splitRatio: 0.6)))
+    let chatChangedGrid = try #require(screenLuminanceGrid(image: try splitGrayImage(gray: 0.3, lowerGray: 0.2, splitRatio: 0.6)))
+
+    #expect(screenChangeRatio(previousGrid: grid, grid: grid, comparedHeightRatio: 1) == 0)
+    #expect(!isScreenChangedLargely(previousGrid: grid, previousKeyboardTopEdge: 0.6, grid: keyboardChangedGrid, keyboardTopEdge: 0.6))
+    #expect(isScreenChangedLargely(previousGrid: grid, previousKeyboardTopEdge: 0.6, grid: chatChangedGrid, keyboardTopEdge: 0.6))
+    // キーボードが映っていない画面どうしは、下の端まで比べる
+    #expect(isScreenChangedLargely(previousGrid: grid, previousKeyboardTopEdge: nil, grid: keyboardChangedGrid, keyboardTopEdge: nil))
+    // 片方にだけキーボードが映っている時は、キーボードより上だけを比べる
+    #expect(!isScreenChangedLargely(previousGrid: grid, previousKeyboardTopEdge: nil, grid: keyboardChangedGrid, keyboardTopEdge: 0.6))
+    // 比べる段が無い (キーボードが画面の上の端まである) 時は、変わっていないとする
+    #expect(screenChangeRatio(previousGrid: grid, grid: chatChangedGrid, comparedHeightRatio: 0) == 0)
+}
+
+/// 複数の画面の発言をまとめる時の、画面ごとの発言 (古い順) と、まとめた後の発言
+nonisolated struct MergedScreenMessagesCase: CustomTestStringConvertible, Sendable {
+    /// 何を確かめる組か
+    let name: String
+    /// 画面ごとの発言の文 (画面の古い順)
+    let screenTexts: [[String]]
+    /// まとめた後の発言の文
+    let mergedTexts: [String]
+
+    var testDescription: String { name }
+}
+
+/// 複数の画面の発言をまとめる組。発言はどれも相手のもの
+private let mergedScreenMessagesCases = [
+    MergedScreenMessagesCase(
+        name: "同じ画面を 2 枚",
+        screenTexts: [["Are you free today?", "Yes, after lunch", "At the station"], ["Are you free today?", "Yes, after lunch", "At the station"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station"]
+    ),
+    MergedScreenMessagesCase(
+        name: "後の画面が前の画面の一部 (キーボードが出て上が隠れた)",
+        screenTexts: [["Are you free today?", "Yes, after lunch", "At the station", "See you there at noon"], ["At the station", "See you there at noon"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station", "See you there at noon"]
+    ),
+    MergedScreenMessagesCase(
+        name: "下へ送った画面 (新しい発言が続く)",
+        screenTexts: [["Are you free today?", "Yes, after lunch", "At the station"], ["Yes, after lunch", "At the station", "See you there at noon", "Thanks!"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station", "See you there at noon", "Thanks!"]
+    ),
+    MergedScreenMessagesCase(
+        name: "上へさかのぼった画面 (古い発言が前に付く)",
+        screenTexts: [["At the station", "See you there at noon", "Thanks!"], ["Are you free today?", "Yes, after lunch", "At the station"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station", "See you there at noon", "Thanks!"]
+    ),
+    MergedScreenMessagesCase(
+        name: "重なりが無い画面は、画面の古い順のまま並べる",
+        screenTexts: [["Are you free today?", "Yes, after lunch"], ["See you there at noon", "Thanks!"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "See you there at noon", "Thanks!"]
+    ),
+    MergedScreenMessagesCase(
+        name: "後の画面の上の端で、発言の終わりだけが映った",
+        screenTexts: [
+            ["Are you free today?", "Yes, after lunch.\nWhere should we meet?", "At the station", "See you there at noon"],
+            ["Where should we meet?", "At the station", "See you there at noon", "Thanks!"],
+        ],
+        mergedTexts: ["Are you free today?", "Yes, after lunch.\nWhere should we meet?", "At the station", "See you there at noon", "Thanks!"]
+    ),
+    MergedScreenMessagesCase(
+        name: "前の画面の下の端で、発言の始まりだけが映った",
+        screenTexts: [
+            ["Are you free today?", "Yes, after lunch", "See you there"],
+            ["Yes, after lunch", "See you there at noon", "Thanks!"],
+        ],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "See you there at noon", "Thanks!"]
+    ),
+    MergedScreenMessagesCase(
+        name: "重なりが、端で一部だけ映った発言 1 つだけ",
+        screenTexts: [["Are you free today?", "Yes, after lunch.\nWhere should we meet?"], ["Where should we meet?", "At the station"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch.\nWhere should we meet?", "At the station"]
+    ),
+    MergedScreenMessagesCase(
+        name: "端の短い文は、ほかに重なりが無ければ、別の発言の一部とみなさない",
+        screenTexts: [["Are you free today?", "It's ok"], ["ok", "At the station"]],
+        mergedTexts: ["Are you free today?", "It's ok", "ok", "At the station"]
+    ),
+    MergedScreenMessagesCase(
+        name: "ほかの発言で重なりが決まれば、端の短い切れ端も、全体が映った発言にまとめる",
+        screenTexts: [
+            ["Are you free today?", "Yes, after lunch.\nWhere should we meet?", "At the station", "See you there at noon"],
+            ["meet?", "At the station", "See you there at noon", "Thanks!"],
+        ],
+        mergedTexts: ["Are you free today?", "Yes, after lunch.\nWhere should we meet?", "At the station", "See you there at noon", "Thanks!"]
+    ),
+    MergedScreenMessagesCase(
+        name: "3 枚の画面を順にまとめる",
+        screenTexts: [["Are you free today?", "Yes, after lunch", "At the station"], ["At the station", "See you there at noon"], ["See you there at noon", "Thanks!", "No problem"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station", "See you there at noon", "Thanks!", "No problem"]
+    ),
+    MergedScreenMessagesCase(
+        name: "同じ位置の発言の文が違う時は、後の画面の発言を残す",
+        screenTexts: [["Are you free today?", "Yes, after lunch", "At the station", "Draft one"], ["Are you free today?", "Yes, after lunch", "At the station", "New"]],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station", "New"]
+    ),
+    MergedScreenMessagesCase(
+        name: "同じ文の発言が続く時も、数を変えない",
+        screenTexts: [["Are you free today?", "Thanks!", "Thanks!"], ["Thanks!", "No problem"]],
+        mergedTexts: ["Are you free today?", "Thanks!", "Thanks!", "No problem"]
+    ),
+    MergedScreenMessagesCase(
+        name: "日本語の発言の終わりだけが映った",
+        screenTexts: [["今日は空いていますか", "はい、昼の後なら大丈夫です。どこで会いましょうか"], ["どこで会いましょうか", "駅で"]],
+        mergedTexts: ["今日は空いていますか", "はい、昼の後なら大丈夫です。どこで会いましょうか", "駅で"]
+    ),
+    MergedScreenMessagesCase(
+        name: "絵文字だけの発言は、元の文が同じ時だけ同じ発言とする",
+        screenTexts: [["Are you free today?", "👍"], ["🎉", "At the station"]],
+        mergedTexts: ["Are you free today?", "👍", "🎉", "At the station"]
+    ),
+    MergedScreenMessagesCase(name: "前の画面に発言が無い", screenTexts: [[], ["Are you free today?"]], mergedTexts: ["Are you free today?"]),
+    MergedScreenMessagesCase(name: "後の画面に発言が無い", screenTexts: [["Are you free today?"], []], mergedTexts: ["Are you free today?"]),
+    MergedScreenMessagesCase(name: "画面が 1 枚も無い", screenTexts: [], mergedTexts: []),
+]
+
+/// 複数の画面の発言を、重なった発言を 1 つにまとめて、会話の順に並べること (mergedScreenMessagesCases の組ごと)。
+/// 同じ発言を 2 回並べると、翻訳と返信案を作るモデルに同じ発言が 2 回渡り、キーボードにも 2 回出る
+@Test(arguments: mergedScreenMessagesCases)
+func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessagesCase) {
+    #expect(
+        mergedScreenMessages(screenMessages: mergedCase.screenTexts.map { partnerMessages(texts: $0) }).map(\.text) == mergedCase.mergedTexts
+    )
+}
+
+/// 文が同じでも、自分の発言と相手の発言は別の発言として並べること。重ねた発言の名前は、読めた方の名前を残すこと
+@Test func mergedScreenMessagesKeepsSpeakerSideAndReadName() {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [ExtractedMessage(text: "Are you free today?", isFromUser: false), ExtractedMessage(text: "ok", isFromUser: false)],
+                [ExtractedMessage(text: "ok", isFromUser: true), ExtractedMessage(text: "At the station", isFromUser: false)],
+            ]
+        ).map(\.isFromUser) == [false, false, true, false]
+    )
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [ExtractedMessage(text: "Are you free today?", isFromUser: false)],
+                [ExtractedMessage(text: "Are you free today?", isFromUser: false, speakerName: "Mira Solberg")],
+            ]
+        ) == [ExtractedMessage(text: "Are you free today?", isFromUser: false, speakerName: "Mira Solberg")]
+    )
+}
+
+/// 画面が大きく変わったかの判定の値を測る、描いた画面の発言
+private let screenChangeTestMessages = [
+    ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:42 AM", text: "Can you review the new onboarding flow today?", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Kenji Arai", timeText: "10:45 AM", text: "Sure, I will take a look after lunch.", isFromUser: true),
+    ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:46 AM", text: "Thanks. The second screen feels crowded to me.", isFromUser: false),
+    ClosedLoopChatMessage(speakerName: "Kenji Arai", timeText: "10:51 AM", text: "We could move the settings link to the last step.", isFromUser: true),
+    ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:52 AM", text: "Good idea.", isFromUser: false),
+]
+
+/// 画面が大きく変わったかの判定の値を測る時に、キーボードに出す読み取り結果
+private let screenChangeTestReading = LatestReading(
+    capturedAt: Date(timeIntervalSinceReferenceDate: 1000),
+    messages: [
+        TranslatedMessage(originalText: "Can you review the new onboarding flow today?", translatedText: "今日、新しいオンボーディングの流れを見てもらえますか？")
+    ],
+    replySuggestions: [ReplySuggestion(text: "Sounds good, thanks!", meaning: "いいですね、ありがとう！")]
+)
+
+/// 描いた画面の変わり方ごとに、変わった升の割合 (screenChangeRatio) を測り、残すべき変わり方 (別のチャット・送った画面・新しい発言・キーボードが出た) は
+/// 大きく変わったとし、残すべきでない変わり方 (書きかけの文を打った・キーボードに訳文が出た・キーボードに画面の画像が並んだ) は大きく変わったとしないこと。
+/// 測った値は SCREEN_CHANGE_RATIO の行に出す (screenLuminanceCellChangeThreshold と screenLargeChangeRatio を選ぶ根拠)。
+/// キーボードに画面の画像が並んだだけで大きく変わったとすると、残した画面がキーボードに並ぶたびに次の画面を残し、止まらなくなる
+@MainActor @Test func drawnScreenChangeRatios() async throws {
+    let now = Date(timeIntervalSinceReferenceDate: 1060)
+    let keptScreens = [KeyboardScreen(number: 1, capturedAt: now), KeyboardScreen(number: 2, capturedAt: now)]
+    let keptScreenThumbnail = UIImage(cgImage: try #require(makeKeyboardScreenThumbnail(image: try splitGrayImage(gray: 0.9, lowerGray: 0.4, splitRatio: 0.3), keyboardTopEdge: nil)))
+    let renderer = ClosedLoopFrameRenderer(
+        screen: ClosedLoopScreen(
+            chatTitle: "#design-team", layout: .thread, messages: Array(screenChangeTestMessages.prefix(4)), draftText: "", keyboard: nil, isDarkMode: false
+        ),
+        keyboardReading: nil,
+        now: now
+    )
+    defer {
+        renderer.invalidate()
+    }
+    // 画面を描いて、明るさの格子と、Poppo のキーボードの板の上の端を返す
+    func drawnScreen(
+        messages: [ClosedLoopChatMessage], chatTitle: String, draftText: String, keyboard: ClosedLoopKeyboardKind?, reading: LatestReading?, screens: [KeyboardScreen]
+    ) async throws -> (grid: [UInt8], keyboardTopEdge: CGFloat?) {
+        let image = try #require(
+            await renderer.renderFrame(
+                screen: ClosedLoopScreen(chatTitle: chatTitle, layout: .thread, messages: messages, draftText: draftText, keyboard: keyboard, isDarkMode: false),
+                keyboardReading: reading,
+                keyboardScreens: screens,
+                keyboardScreenThumbnails: Dictionary(uniqueKeysWithValues: screens.map { ($0.number, keptScreenThumbnail) }),
+                now: now
+            )
+        )
+        return (try #require(screenLuminanceGrid(image: image)), poppoKeyboardTopEdge(image: image))
+    }
+    let fourMessages = Array(screenChangeTestMessages.prefix(4))
+    let chat = try await drawnScreen(messages: fourMessages, chatTitle: "#design-team", draftText: "", keyboard: nil, reading: nil, screens: [])
+    let scrolledChat = try await drawnScreen(
+        messages: Array(screenChangeTestMessages.dropFirst()), chatTitle: "#design-team", draftText: "", keyboard: nil, reading: nil, screens: []
+    )
+    let otherChat = try await drawnScreen(
+        messages: Array(screenChangeTestMessages.suffix(2)), chatTitle: "Harbor Books", draftText: "", keyboard: nil, reading: nil, screens: []
+    )
+    let keyboardShown = try await drawnScreen(messages: fourMessages, chatTitle: "#design-team", draftText: "", keyboard: .poppo, reading: nil, screens: [])
+    let readingShown = try await drawnScreen(
+        messages: fourMessages, chatTitle: "#design-team", draftText: "", keyboard: .poppo, reading: screenChangeTestReading, screens: []
+    )
+    let screensShown = try await drawnScreen(
+        messages: fourMessages, chatTitle: "#design-team", draftText: "", keyboard: .poppo, reading: screenChangeTestReading, screens: keptScreens
+    )
+    let draftTyped = try await drawnScreen(
+        messages: fourMessages, chatTitle: "#design-team", draftText: "Sounds good, thanks!", keyboard: .poppo, reading: screenChangeTestReading, screens: keptScreens
+    )
+    let newMessage = try await drawnScreen(
+        messages: screenChangeTestMessages, chatTitle: "#design-team", draftText: "", keyboard: .poppo, reading: screenChangeTestReading, screens: keptScreens
+    )
+    let systemKeyboardShown = try await drawnScreen(
+        messages: fourMessages, chatTitle: "#design-team", draftText: "", keyboard: .systemQwerty, reading: nil, screens: []
+    )
+    let systemKeyboardDraftTyped = try await drawnScreen(
+        messages: fourMessages, chatTitle: "#design-team", draftText: "Sounds good, thanks!", keyboard: .systemQwerty, reading: nil, screens: []
+    )
+
+    #expect(chat.keyboardTopEdge == nil)
+    #expect(keyboardShown.keyboardTopEdge != nil)
+    for (name, previous, next, isLargeChange) in [
+        ("別のチャットを開いた", chat, otherChat, true),
+        ("発言 1 つぶん送った", chat, scrolledChat, true),
+        ("Poppo のキーボードが出た", chat, keyboardShown, true),
+        ("新しい発言が届いた", screensShown, newMessage, true),
+        ("キーボードに訳文と返信案が出た", keyboardShown, readingShown, false),
+        ("キーボードに画面の画像が並んだ", readingShown, screensShown, false),
+        ("Poppo のキーボードで書きかけの文を入れた", screensShown, draftTyped, false),
+        ("システムのキーボードで書きかけの文を打った", systemKeyboardShown, systemKeyboardDraftTyped, false),
+    ] {
+        print(
+            "SCREEN_CHANGE_RATIO case=\(name) ratio=\(screenChangeRatio(previousGrid: previous.grid, grid: next.grid, comparedHeightRatio: min(previous.keyboardTopEdge ?? 1, next.keyboardTopEdge ?? 1)))"
+        )
+        #expect(
+            isScreenChangedLargely(
+                previousGrid: previous.grid, previousKeyboardTopEdge: previous.keyboardTopEdge, grid: next.grid, keyboardTopEdge: next.keyboardTopEdge
+            ) == isLargeChange,
+            "\(name)"
+        )
+    }
+}

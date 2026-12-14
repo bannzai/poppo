@@ -75,9 +75,9 @@ struct ClosedLoopDeviceScreenView: View {
     let screen: ClosedLoopScreen
     /// キーボードに出す読み取り結果。保存されていない時は nil
     let keyboardReading: LatestReading?
-    /// キーボードの右に並べる、取り込み中に残した画面 (古い順)
+    /// キーボードに並べる、取り込み中に残した画面 (古い順)
     let keyboardScreens: [KeyboardScreen]
-    /// キーボードの右に並べる画面の小さい画像 (画面の番号ごと)
+    /// キーボードに並べる画面の小さい画像 (画面の番号ごと)
     let keyboardScreenThumbnails: [UInt32: UIImage]
     /// キーボードが「何分前の内容か」を出すのに使う今の時刻
     let now: Date
@@ -185,9 +185,9 @@ private struct ClosedLoopKeyboardAreaView: View {
     let isDarkMode: Bool
     /// キーボードに出す読み取り結果。保存されていない時は nil
     let keyboardReading: LatestReading?
-    /// キーボードの右に並べる、取り込み中に残した画面 (古い順)
+    /// キーボードに並べる、取り込み中に残した画面 (古い順)
     let keyboardScreens: [KeyboardScreen]
-    /// キーボードの右に並べる画面の小さい画像 (画面の番号ごと)
+    /// キーボードに並べる画面の小さい画像 (画面の番号ごと)
     let keyboardScreenThumbnails: [UInt32: UIImage]
     /// キーボードが「何分前の内容か」を出すのに使う今の時刻
     let now: Date
@@ -377,7 +377,7 @@ final class ClosedLoopFrameRenderer {
         window.isHidden = false
     }
 
-    /// screen と keyboardReading の画面を描いて、画像にして返す。keyboardScreens と keyboardScreenThumbnails は、キーボードの右に並べる
+    /// screen と keyboardReading の画面を描いて、画像にして返す。keyboardScreens と keyboardScreenThumbnails は、キーボードに並べる
     /// 残した画面 (古い順) と、その小さい画像 (画面の番号ごと)。描けなかった時は nil を返す
     func renderFrame(
         screen: ClosedLoopScreen,
@@ -516,7 +516,7 @@ final class ClosedLoopScreenSampleGate {
 /// 文字の読み取りは本物の Vision を使う。翻訳と返信案は languageServices の決まった答えを返す。
 /// 正解に無い原文の翻訳は、日本語の文字を含む原文 (キーボードの訳文を読み直したもの) はそのまま、それ以外は「（訳）」を前に付けて返す
 /// (本物の翻訳も、読み直した文に何かの訳文を返すため。読み直しが起きた時に、次の画面のキーボードへその文が出るようにする)。
-/// 取り込みの controller は、大きく変わった画面をキーボードに並べるために残す (一時の場所に置き、流し終えた時に消す)。各段の画面のキーボードの右には、
+/// 取り込みの controller は、大きく変わった画面をキーボードに並べるために残す (一時の場所に置き、流し終えた時に消す)。各段の画面のキーボードには、
 /// その時点で残っている画面の小さい画像を並べる。キーボードが出てくる途中の段の画面は、落ち着いた画面として残させない
 /// (本物の出てくる動きは 0.25 秒で、画面が落ち着いたかを確かめる間隔 screenSampleInterval の間は続かないため)。
 /// キーボードの「翻訳」は、translationRequestMode が押すと決めた段で、その段の映像を渡した後に押し、読み取りが終わるまで待つ (押さない段の映像は読まれない)。

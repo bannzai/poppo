@@ -377,7 +377,11 @@ final class ScreenCaptureController {
                 selectionState: chatSelectionState,
                 chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
             ),
-            makeScreenImages: selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens).map {
+            // 残す秒数の上限を過ぎた画面は、キーボードにも並んでいない (keyboardScreensWithinLifetime)。同じ並びから数えて、同じ画面を指す
+            makeScreenImages: selectedKeyboardScreens(
+                selectionState: screenSelectionState,
+                screens: keyboardScreensWithinLifetime(screens: keyboardScreens, now: now())
+            ).map {
                 makeScreenImages(selectedScreens: $0, latestFrameImage: latestFrameImage)
             } ?? latestFrameImage.map { image in [{ image }] } ?? [],
             captureCount: captureCount,
