@@ -426,7 +426,7 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     #expect((result.latestReadings[try #require(steps.firstIndex { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) })]?.messages.count ?? 0) > 0)
     // 最後に押した段の画面の最後の発言が、その段の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
     // キーボードを引っ込めなくても読めている (印が映った画面は、キーボードの部分を除いて読む)。
-    // 始めの 12 文字で比べる: 吹き出しの画面は、長い発言を途中で切って出すため。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
+    // 始めの 12 文字で比べる: この比べ方を決めた時の吹き出しの画面は、収まらない長い発言の終わりを「…」に縮めて出していたため (今は縮めずに、並びの上の端で切る)。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
     let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[lastRequestedIndex].screen.messages.last?.text)).prefix(12))
     let lastReadingOriginalTexts = normalizedForComparison(
         text: (result.latestReadings[lastRequestedIndex]?.messages.map(\.originalText) ?? []).joined(separator: "\n")
