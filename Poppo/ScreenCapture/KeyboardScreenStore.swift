@@ -225,8 +225,9 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
 /// 次の画面の発言 (newerMessages) の先頭を、前の画面までをまとめた発言 (olderMessages) の何番目に重ねるかを返す
 /// (負の値は、次の画面が前の並びより前から始まる = 上へさかのぼった画面)。重ねた範囲で、同じ発言
 /// (isSameScreenMessage。端の発言の一部とみなすのは screenMessageFragmentMinimumLength 以上の文字数だけ) が最も多い位置を選ぶ。
-/// 同じ発言が重ねた範囲の半分以下の位置は選ばない (同じ発言が 1 つも無い位置を含む。重なっていない 2 枚の画面を、たまたま同じ短い発言が 1 つあるだけの位置で重ねると、
-/// 同じ位置の違う発言が後の画面の発言で置き換わって消えるため。ちょうど半分の時も、消すより 2 回並べる方を選ぶ)。
+/// 同じ発言が 1 つも無い位置と、重ねた範囲の半分より少ない位置は選ばない。同じ発言が 1 つだけの位置は、重ねた範囲がその 1 つだけの時にしか選ばない
+/// (重なっていない 2 枚の画面を、たまたま同じ短い発言が 1 つあるだけの位置で重ねると、同じ位置の違う発言が後の画面の発言で置き換わって消えるため。
+/// 同じ発言が 2 つ以上ある位置は、ちょうど半分でも選ぶ: 読み違いで文が違って見える発言が重なりの半分を占める画面を、重ねずに同じ発言を 2 回並べないため)。
 /// 両方の名前を読めていて名前が違う発言どうし (isDifferentSpeakerName) が重なる位置も選ばない (ほかの発言が同じでも、別の人の発言を後の画面の発言で置き換えないため)。
 /// 名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は、同じ発言の数に数えない: 重ねる位置は、名前が同じか読めていない発言だけで決める
 /// (名前が 1 文字だけ違う別の人が同じ文を送った時に、その 2 つの発言だけを根拠に重ねて、片方を消さないため)。
@@ -263,7 +264,7 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
                 min(olderMessages.count, newerMessages.count + offset) - max(0, offset) - misreadNameSameCount
             )
         }
-        .filter { $0.sameCount * 2 > $0.comparedCount }
+        .filter { $0.sameCount * 2 >= $0.comparedCount && ($0.sameCount > 1 || $0.comparedCount == 1) }
         .max { ($0.sameCount, $0.offset) < ($1.sameCount, $1.offset) }?
         .offset
 }

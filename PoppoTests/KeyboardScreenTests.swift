@@ -326,6 +326,14 @@ nonisolated private let mergedScreenMessagesCases = [
         screenTexts: [["Are you free today?", "ok", "At the station"], ["ok", "At the station", "Thanks!"]],
         mergedTexts: ["Are you free today?", "ok", "At the station", "Thanks!"]
     ),
+    MergedScreenMessagesCase(
+        name: "重なった 4 つの発言のうち 2 つが同じなら、文が違う残りは後の画面の発言を残してまとめる",
+        screenTexts: [
+            ["Are you free today?", "Yes, after lunch", "At the statlon", "See you there at noon", "Thanks a 1ot"],
+            ["Yes, after lunch", "At the station", "See you there at noon", "Thanks a lot", "No problem"],
+        ],
+        mergedTexts: ["Are you free today?", "Yes, after lunch", "At the station", "See you there at noon", "Thanks a lot", "No problem"]
+    ),
     MergedScreenMessagesCase(name: "前の画面に発言が無い", screenTexts: [[], ["Are you free today?"]], mergedTexts: ["Are you free today?"]),
     MergedScreenMessagesCase(name: "後の画面に発言が無い", screenTexts: [["Are you free today?"], []], mergedTexts: ["Are you free today?"]),
     MergedScreenMessagesCase(name: "画面が 1 枚も無い", screenTexts: [], mergedTexts: []),
