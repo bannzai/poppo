@@ -419,6 +419,38 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     #expect(readingMoment.recordingPosition?.secondsFromStart == secondsFromStart)
 }
 
+/// 残した画面は、前に動画に書いてから captureVideoFrameInterval 秒経たずに届いた画面 (1001 秒の画面を書いた後の、1002 秒の画面) でも、
+/// 残した時に動画に書くこと (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。書かないと、その位置に前の別の画面が映る)。
+/// 書かない時は、動画の映像の時刻は 1 秒と、取り込みを止める時に書く最後の 2.5 秒だけになる
+@Test(.timeLimit(.minutes(1))) func keptScreenIsWrittenToCaptureVideoWithinFrameInterval() async throws {
+    let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    for (receivedAt, luminance) in [(1001.0, 50), (1002.0, 130), (1002.5, 210)] {
+        await deliverSettledScreen(
+            source: keeping.source,
+            controller: keeping.controller,
+            clock: keeping.clock,
+            receivedAt: receivedAt,
+            image: try plainScreenImage(luminance: luminance)
+        )
+    }
+    #expect(
+        loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.capturedAt.timeIntervalSinceReferenceDate) == [1001, 1002, 1002.5]
+    )
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1030)
+    keeping.controller.stop()
+    await keeping.controller.captureVideoFinishTask?.value
+
+    #expect(
+        try await captureVideoFrameSeconds(
+            videoFileURL: captureRecordingFileURL(
+                captureRecordingID: try #require(loadCaptureRecordings(directoryURL: readingHistoryDirectoryURL, now: keeping.clock.now).first).id,
+                directoryURL: readingHistoryDirectoryURL
+            )
+        ) == [1, 2, 2.5]
+    )
+}
+
 /// 残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎた画面は、キーボードの古い一覧で選ばれていても読まないこと
 /// (キーボードは上限を過ぎた画面を並べない。本体アプリも同じ並びから数えて、同じ画面を指す)。上限ちょうどの画面は読むこと。
 /// 選ばれていた画面が 1 枚も残っていない時は、何も読まずに、前の読み取り結果を残すこと

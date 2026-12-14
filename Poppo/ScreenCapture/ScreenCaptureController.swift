@@ -443,16 +443,24 @@ final class ScreenCaptureController {
         }
         do {
             let image = try latestFrame.makeImage()
-            if !latestFrameAppendedToCaptureVideo {
-                lastImageMadeAt = latestFrame.receivedAt
-                latestFrameAppendedToCaptureVideo = appendToCaptureVideo(image: image, receivedAt: latestFrame.receivedAt)
-            }
+            appendLatestFrameImageToCaptureVideoIfNotAppended(image: image, receivedAt: latestFrame.receivedAt)
             return image
         } catch {
             diagnostics?.reading.recognition.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
             saveDiagnostics()
             return nil
         }
+    }
+
+    /// 最後に受け取った映像 (latestFrame。receivedAt に受け取った) を画像にしたもの (image) を、動画に書いていなければ、今の取り込みの動画に書く
+    /// (前に書いてから captureVideoFrameInterval 秒経っていなくても書く: 読む画面・残す画面が、その画面を受け取った時刻の動画に映っているようにするため)。
+    /// 前の画面を符号化している途中で書けなかった時は、書いていないままにする (次の映像が届いた時か、取り込みが終わる時に書き直す)
+    private func appendLatestFrameImageToCaptureVideoIfNotAppended(image: CGImage, receivedAt: Date) {
+        guard !latestFrameAppendedToCaptureVideo else {
+            return
+        }
+        lastImageMadeAt = receivedAt
+        latestFrameAppendedToCaptureVideo = appendToCaptureVideo(image: image, receivedAt: receivedAt)
     }
 
     /// 翻訳を頼まれた画面 (translationRequestScreen) の読み取りを始める。途中の読み取りが無い時にだけ呼ぶ。
@@ -552,7 +560,9 @@ final class ScreenCaptureController {
     /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため)。captureCount は、確かめるのを予約した時の取り込みの回。
     /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像もキーボードより上だけにする。
     /// 取り込みの回が変わった時・本体アプリの画面が見えている時・映像が無い時・画像にできない時は残さない。
-    /// 書けなかった時は残さず、次に落ち着いた画面で残し直す (前に残した画面と比べるため、大きく変わったままなら残る)
+    /// 書けなかった時は残さず、次に落ち着いた画面で残し直す (前に残した画面と比べるため、大きく変わったままなら残る)。
+    /// 残した画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
+    /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)
     private func sampleLatestFrame(captureCount: Int) {
         guard isCapturing(captureCount: captureCount), !isAppVisible, let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする
@@ -603,6 +613,7 @@ final class ScreenCaptureController {
                 captureScreensDirectoryURL: captureScreensDirectoryURL
             )
             lastKeptScreen = (grid, keyboardTopEdge)
+            appendLatestFrameImageToCaptureVideoIfNotAppended(image: image, receivedAt: latestFrame.receivedAt)
         } catch {
             // 一覧に足せなかった画面の画像は、取り込みが止まった時にディレクトリごと消す
         }
