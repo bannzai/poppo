@@ -351,7 +351,9 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
 }
 
 /// 文が同じでも、両方の名前を読めていて名前が違う発言 (グループで別の相手が同じ文を送った) は、別の発言として並べること
-/// (1 つにまとめると、翻訳と返信案を作る会話から発言が 1 つ消える)。名前の空白の読み違えだけが違う時は、同じ人の同じ発言としてまとめること
+/// (1 つにまとめると、翻訳と返信案を作る会話から発言が 1 つ消える)。名前の空白の読み違えだけが違う時は、同じ人の同じ発言としてまとめること。
+/// ほかの発言が同じでも、名前が違う発言どうしが重なる位置では重ねず、後ろへ足すこと (別の人の発言を、後の画面の発言で置き換えない)。
+/// 片方の名前を読めていない時は、同じ位置で重ねてまとめること
 @Test func mergedScreenMessagesKeepsSameTextMessagesOfDifferentSpeakers() {
     #expect(
         mergedScreenMessages(
@@ -380,6 +382,34 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
                 ],
             ]
         ).map(\.text) == ["Are you free today?", "Sounds good", "At the station"]
+    )
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+                [
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "Kenji Arai"),
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+            ]
+        ).map(\.speakerName) == ["Mira Solberg", "Mira Solberg", "Kenji Arai", "Mira Solberg"]
+    )
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+                [
+                    ExtractedMessage(text: "Sounds good", isFromUser: false),
+                    ExtractedMessage(text: "See you at two", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+            ]
+        ).map(\.speakerName) == ["Mira Solberg", "Mira Solberg"]
     )
 }
 

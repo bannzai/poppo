@@ -220,6 +220,7 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
 /// (負の値は、次の画面が前の並びより前から始まる = 上へさかのぼった画面)。重ねた範囲で、同じ発言
 /// (isSameScreenMessage。端の発言の一部とみなすのは screenMessageFragmentMinimumLength 以上の文字数だけ) が最も多い位置を選ぶ。
 /// 同じ発言が 1 つも無い位置と、重ねた範囲の半分より少ない位置は選ばない (たまたま同じ短い発言が 1 つあるだけの位置で、違う発言どうしを重ねないため)。
+/// 両方の名前を読めていて名前が違う発言どうし (isDifferentSpeakerName) が重なる位置も選ばない (ほかの発言が同じでも、別の人の発言を後の画面の発言で置き換えないため)。
 /// 同じ発言の数が同じ位置が複数ある時は、後ろの位置を選ぶ (新しい発言は下に増えるため、後に残した画面は続きである方が多い)。
 /// 選べる位置が無い時 (重なりが無い時と、どちらかが空の時) は nil
 private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage]) -> Int? {
@@ -227,6 +228,11 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
         return nil
     }
     return ((1 - newerMessages.count)...(olderMessages.count - 1))
+        .filter { offset in
+            !(max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)).contains {
+                isDifferentSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
+            }
+        }
         .map { offset -> (offset: Int, sameCount: Int, overlapCount: Int) in
             let overlappedIndices = max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)
             return (
