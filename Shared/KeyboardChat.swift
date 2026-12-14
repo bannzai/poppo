@@ -81,7 +81,7 @@ struct ChatIconView: View {
                     // 0.6: 絵文字は字面いっぱいに描かれるため、円からはみ出さず、周りに地が見える大きさにする
                     .font(.system(size: diameter * 0.6))
                     .frame(width: diameter, height: diameter)
-                    .background(.poppoSurface, in: .circle)
+                    .background(.poppoAccent.opacity(poppoTintedFillOpacity), in: .circle)
             case .coloredInitial(let color):
                 initialText
                     .foregroundStyle(.white)
@@ -91,18 +91,24 @@ struct ChatIconView: View {
                 initialText
                     .foregroundStyle(.poppoAccent)
                     .frame(width: diameter, height: diameter)
-                    .background(.poppoSurface, in: .circle)
+                    .background(.poppoAccent.opacity(poppoTintedFillOpacity), in: .circle)
             }
         }
         // 読み上げは、アイコンを置く側 (行・ボタン) がチャットの名前で行う
         .accessibilityHidden(true)
     }
 
-    /// 名前の頭文字
-    private var initialText: some View {
-        Text(verbatim: chatInitial(title: title))
-            // 0.45: 漢字や全角の頭文字でも円の中に収まる大きさ (全角の 1 文字は字の大きさとほぼ同じ幅になり、円の内側の正方形は直径の 0.7 倍)
-            .font(.system(size: diameter * 0.45, weight: .semibold, design: .rounded))
+    /// 名前の頭文字。名前がまだ無い時 (チャットを足す画面で名前を入れる前) は、人の形の印を出す
+    @ViewBuilder private var initialText: some View {
+        if chatInitial(title: title).isEmpty {
+            Image(systemName: "person.fill")
+                // 0.45: 頭文字と同じ大きさにする
+                .font(.system(size: diameter * 0.45))
+        } else {
+            Text(verbatim: chatInitial(title: title))
+                // 0.45: 漢字や全角の頭文字でも円の中に収まる大きさ (全角の 1 文字は字の大きさとほぼ同じ幅になり、円の内側の正方形は直径の 0.7 倍)
+                .font(.system(size: diameter * 0.45, weight: .semibold, design: .rounded))
+        }
     }
 }
 

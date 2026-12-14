@@ -223,7 +223,7 @@ struct KeyboardContentView: View {
                                 .padding(4)
                                 .overlay {
                                     if chat.id == selectedChatID {
-                                        Circle().stroke(.poppoAccent, lineWidth: 2)
+                                        Circle().strokeBorder(.poppoAccent, lineWidth: 2)
                                     }
                                 }
                             Text(verbatim: chat.title)
@@ -232,6 +232,8 @@ struct KeyboardContentView: View {
                                 .foregroundStyle(chat.id == selectedChatID ? Color.poppoAccent : Color.poppoSecondaryText)
                         }
                         .frame(width: keyboardChatListWidth)
+                        // 名前が短い時も、並びの幅いっぱいを押せる面にする (文字とアイコンの形だけだと、幅が 44pt に届かない)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(verbatim: chat.title))
@@ -241,6 +243,9 @@ struct KeyboardContentView: View {
             }
         }
         .scrollIndicators(.hidden)
+        // スクロールの端のぼかしを出さない。上の端のチャットのアイコンと名前がぼけて見分けられなくなるため
+        // (simulator で、いちばん上のチャットがぼけるのを確かめた)
+        .scrollEdgeEffectHidden()
         .frame(width: keyboardChatListWidth)
         .accessibilityIdentifier("keyboard_chat_list")
     }
