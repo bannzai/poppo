@@ -51,6 +51,16 @@
         }
       }
     },
+    "All" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "すべて"
+          }
+        }
+      }
+    },
     "Allow access to all photos in Settings to see new photos and videos" : {
       "localizations" : {
         "ja" : {

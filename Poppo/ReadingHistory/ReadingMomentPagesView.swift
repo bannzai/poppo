@@ -8,9 +8,11 @@ import SwiftUI
 /// 右上のメニューから、チャットの名前とアイコンの変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しができる
 /// (選び直した言語と関係は、次にこのチャットを読んだ時から使う。見返している時点の翻訳と返信案は作り直さない)。
 /// 時点がまだ無いチャット (利用者が自分で足したチャット) は、キーボードでの使い方の案内を出し、メニューからチャットを消せる。
-/// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す
+/// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す。
+/// 一覧の行から進んだ画面としても、最初の画面のタブの中身 (ReadingHistoryView) としても出す
 struct ReadingMomentPagesView: View {
-    /// 画面を閉じる操作。チャットを消した時に一覧へ戻る
+    /// 画面を閉じる操作。一覧の行から進んだ画面として出している時に、チャットを消したら一覧へ戻る
+    /// (タブの中身として出している時は、最初の画面が読み直して一覧のタブに戻す)
     @Environment(\.dismiss) private var dismiss
     /// 取り込みの controller。開いている間に取り込みが履歴を変えた時 (readingHistoryRevision) に読み直すために見る
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -18,6 +20,10 @@ struct ReadingMomentPagesView: View {
     let chatID: UUID?
     /// 最初に見せる時点の id。チャットの時点に無い時は、最も新しい時点を見せる
     let firstReadingMomentID: UUID?
+    /// 最初の画面のタブの中身として出している時に、この画面が履歴を変えたこと (名前とアイコンの変更・セクションへの移動・チャットを消す等) を
+    /// 最初の画面へ知らせる処理。最初の画面がタブと一覧を読み直す。
+    /// 一覧の行から進んだ画面として出している時は nil (一覧は戻った時に読み直し、ナビゲーションバーにはこのチャットの名前を出す)
+    let onChangeReadingHistory: (() -> Void)?
     /// 履歴を置くディレクトリの場所。作れない時は nil で、何も出さない
     @State private var directoryURL = readingHistoryDirectoryURL()
     /// 横に送って見返す時点。古い順
@@ -48,6 +54,21 @@ struct ReadingMomentPagesView: View {
     @AppStorage(selectedTargetLanguageUserDefaultsKey) private var savedTargetLanguageIdentifier = ""
 
     var body: some View {
+        if onChangeReadingHistory == nil {
+            pages
+                .navigationTitle(
+                    chat.map { Text(verbatim: $0.title) }
+                        // ja: 名前を読めなかったチャット
+                        ?? Text("Unnamed chat")
+                )
+                .navigationBarTitleDisplayMode(.inline)
+        } else {
+            pages
+        }
+    }
+
+    /// 画面の中身。時点の時刻のチップとページ (時点がまだ無いチャットは案内) と、右上のメニュー・名前とアイコンを変える表示・動画の表示
+    private var pages: some View {
         VStack(spacing: 0) {
             if chat != nil, readingMoments.isEmpty {
                 PoppoEmptyStateView(
@@ -87,12 +108,6 @@ struct ReadingMomentPagesView: View {
             }
         }
         .poppoScreenBackground()
-        .navigationTitle(
-            chat.map { Text(verbatim: $0.title) }
-                // ja: 名前を読めなかったチャット
-                ?? Text("Unnamed chat")
-        )
-        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let chat {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -288,7 +303,7 @@ struct ReadingMomentPagesView: View {
             if readingMoments.isEmpty {
                 Button(role: .destructive) {
                     changeReadingHistoryAndReload { try deleteChatWithoutReadingMoments(chatID: chat.id, now: Date(), directoryURL: $0) }
-                    if !failedToChangeReadingHistory {
+                    if !failedToChangeReadingHistory, onChangeReadingHistory == nil {
                         dismiss()
                     }
                 } label: {
@@ -366,10 +381,11 @@ struct ReadingMomentPagesView: View {
         }
     }
 
-    /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を画面の下に出す
+    /// 履歴に operation を行ってから読み直す。失敗した時は、その旨を画面の下に出す。最初の画面のタブの中身として出している時は、最初の画面にも読み直させる
     private func changeReadingHistoryAndReload(operation: (URL) throws -> Void) {
         failedToChangeReadingHistory = !changeReadingHistory(directoryURL: directoryURL, operation: operation)
         reloadReadingMoments()
+        onChangeReadingHistory?()
     }
 }
 
