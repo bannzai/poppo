@@ -564,8 +564,9 @@ final class ScreenCaptureController {
     /// 残した画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
     /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)。
     /// 前の画面を符号化している途中で書けなかった時は、受け取られるまで待って書く (appendToCaptureVideoWaitingForWriter(image:receivedAt:)。
-    /// 待つ時間を過ぎた時と、待っている間に後の画面が先に書かれた時は書かれず、その画面を読んだ時点には動画の中の位置を持たせない:
-    /// captureVideoRecordingPosition(captureRecording:recorder:shownAt:))
+    /// 待つ時間を過ぎた時と、待っている間に後の画面が先に書かれた時は書かれず、その画面を受け取った時刻で読んだ時点には動画の中の位置を持たせない:
+    /// captureVideoRecordingPosition(captureRecording:recorder:shownAt:)。待つ時間を過ぎた画面が最後の映像のままなら、
+    /// 翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直す)
     private func sampleLatestFrame(captureCount: Int) {
         guard isCapturing(captureCount: captureCount), !isAppVisible, let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする
@@ -1159,7 +1160,9 @@ final class ScreenCaptureController {
 
     /// 画像にした画面 (image。receivedAt に受け取った映像) を、今の取り込みの動画に、受け取られるまで (前の画面の符号化が終わるまで) 待って書く。
     /// 書く処理は captureVideoFinishTask につなぎ、先に頼んだ書き込みの後に書く (この後に頼む動画を閉じる処理は、この書き込みの後になる)。
-    /// 待っている間に後の画面が先に書かれた時と、待つ時間を過ぎた時は書かない。動画を残さない時は何もしない
+    /// 待っている間に後の画面が先に書かれた時と、待つ時間を過ぎた時は書かない。書けなかった時に、同じ取り込みの最後の映像がまだその画面なら、
+    /// 最後の映像を動画に書いていないものに戻す (latestFrameAppendedToCaptureVideo。翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直すため)。
+    /// 動画を残さない時は何もしない
     private func appendToCaptureVideoWaitingForWriter(image: CGImage, receivedAt: Date) {
         guard let captureRecording, let captureVideoRecorder else {
             return
@@ -1167,13 +1170,15 @@ final class ScreenCaptureController {
         let previousTask = captureVideoFinishTask
         captureVideoFinishTask = Task {
             await previousTask?.value
-            _ = await captureVideoRecorder.appendWaitingForWriter(
+            if await !captureVideoRecorder.appendWaitingForWriter(
                 image: image,
                 secondsFromStart: receivedAt.timeIntervalSince(captureRecording.startedAt),
                 // 1 秒: 前の画面 1 枚の符号化が終わるのを待つ時間として置いた見積もり (実機では測っていない)。
                 // 取り込みを止めた後の本体アプリは背面にいることがあり、長く待つと動画を閉じる前に止められるため、長くしない
                 timeout: .seconds(1)
-            )
+            ), self.captureVideoRecorder === captureVideoRecorder, latestFrame?.receivedAt == receivedAt {
+                latestFrameAppendedToCaptureVideo = false
+            }
         }
     }
 

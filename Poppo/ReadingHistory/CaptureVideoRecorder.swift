@@ -39,7 +39,8 @@ final class CaptureVideoRecorder {
     private(set) var lastSecondsFromStart: Double?
     /// 待っても書けなかった画面 (appendWaitingForWriter が false を返した画面) の、動画の先頭からの秒数。
     /// その秒数の動画には前に書いた別の画面が映るため、その画面を読んだ時点に動画の中の位置を持たせないために使う
-    /// (captureVideoRecordingPosition(captureRecording:recorder:shownAt:))。最後に書いた画面と同じ秒数は、その画面が動画にあるため入れない
+    /// (captureVideoRecordingPosition(captureRecording:recorder:shownAt:))。最後に書いた画面と同じ秒数は、その画面が動画にあるため入れない。
+    /// 待っても書けなかった後に、同じ秒数の画面を書けた時 (append) は除く
     private(set) var skippedSecondsFromStart: Set<Double> = []
     /// 動画の縦横 (画素)。最初の画面を受け取った時に決める (それまでは 0)
     private var writerSize = (width: 0, height: 0)
@@ -91,6 +92,7 @@ final class CaptureVideoRecorder {
             return false
         }
         lastSecondsFromStart = secondsFromStart
+        skippedSecondsFromStart.remove(secondsFromStart)
         if let fileSize = try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int, fileSize >= maxFileSize {
             stopReason = .reachedMaxFileSize
         }
@@ -99,7 +101,8 @@ final class CaptureVideoRecorder {
 
     /// image を、動画の先頭から secondsFromStart 秒の画面として、受け取られるまで (前の画面の符号化が終わるまで) 書き直し、書けたかを返す。
     /// 見本の動画とテストで決めた秒数の画面を確実に書くためと、取り込みが終わる時に最後の画面を書くためと、
-    /// 取り込みの途中でキーボードに残した画面を append で書けなかった時に書くために使う (取り込みの途中のほかの画面は、待たずに append で書く)。
+    /// 取り込みの途中で、キーボードに残した画面か、対象を選び直す時・本体アプリの画面が見えるようになった時の最後の画面を、
+    /// append で書けなかった時に書くために使う (取り込みの途中のほかの画面は、待たずに append で書く)。
     /// 書けなくなった時と、timeout だけ待っても受け取られない時 (待っている間に後の秒数の画面が先に書かれた時を含む) は false を返し、
     /// その秒数を skippedSecondsFromStart に入れる
     func appendWaitingForWriter(image: CGImage, secondsFromStart: Double, timeout: Duration) async -> Bool {

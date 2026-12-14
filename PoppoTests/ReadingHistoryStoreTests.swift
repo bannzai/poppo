@@ -984,6 +984,27 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
     )
 }
 
+/// 待っても書けなかった画面 (待つ時間が 0 の 1 秒の画面) を、後から同じ秒数で書けた時は、その時刻に動画の中の秒数を返すこと
+/// (待つ時間を過ぎた画面は、取り込みの controller が、翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直すため)
+@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionHasSecondsForScreenWrittenAfterWaitingFailed() async throws {
+    let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: captureVideoMaxFileSize
+    )
+    let image = try makeSolidImage(width: 1206, height: 2622, gray: 0.2)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 0, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 1, timeout: .zero) == false)
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(1)).secondsFromStart == nil
+    )
+
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 1, timeout: .seconds(5)))
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(1)).secondsFromStart == 1
+    )
+}
+
 /// 受け取られるまで書き直す書き方: 書けた画面には true を返すこと。前と同じ秒数の画面と、やめた後の画面には false を返すこと
 @Test(.timeLimit(.minutes(1))) func captureVideoRecorderAppendWaitingForWriterReportsWhetherWritten() async throws {
     let recorder = CaptureVideoRecorder(
