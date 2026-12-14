@@ -858,20 +858,20 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .seconds(5)))
 
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(3))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 3)
     )
     recorder.cancel()
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(2))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(2))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 2)
     )
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(3))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: nil)
     )
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: nil, readAt: testReadAt.addingTimeInterval(1))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: nil, shownAt: testReadAt.addingTimeInterval(1))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: nil)
     )
 }

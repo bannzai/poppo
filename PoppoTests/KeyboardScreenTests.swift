@@ -350,6 +350,39 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
+/// 文が同じでも、両方の名前を読めていて名前が違う発言 (グループで別の相手が同じ文を送った) は、別の発言として並べること
+/// (1 つにまとめると、翻訳と返信案を作る会話から発言が 1 つ消える)。名前の空白の読み違えだけが違う時は、同じ人の同じ発言としてまとめること
+@Test func mergedScreenMessagesKeepsSameTextMessagesOfDifferentSpeakers() {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Are you free today?", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+                [
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "Kenji Arai"),
+                    ExtractedMessage(text: "At the station", isFromUser: false, speakerName: "Kenji Arai"),
+                ],
+            ]
+        ).map(\.text) == ["Are you free today?", "Sounds good", "Sounds good", "At the station"]
+    )
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Are you free today?", isFromUser: false, speakerName: "Mira Solberg"),
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "Mira Solberg"),
+                ],
+                [
+                    ExtractedMessage(text: "Sounds good", isFromUser: false, speakerName: "MiraSolberg"),
+                    ExtractedMessage(text: "At the station", isFromUser: false, speakerName: "Kenji Arai"),
+                ],
+            ]
+        ).map(\.text) == ["Are you free today?", "Sounds good", "At the station"]
+    )
+}
+
 /// 画面が大きく変わったかの判定の値を測る、描いた画面の発言
 private let screenChangeTestMessages = [
     ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:42 AM", text: "Can you review the new onboarding flow today?", isFromUser: false),

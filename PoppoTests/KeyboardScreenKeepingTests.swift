@@ -387,6 +387,38 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Great, see you at two", "See you then"])
 }
 
+/// 前に残した画面 (1001 秒に受け取った) を選んで、後から (1100 秒に) 翻訳を頼んだ時は、読み取った時点の動画の中の位置を、頼んだ時刻ではなく、
+/// その画面を受け取った時刻 (取り込みを始めた 1000 秒から 1 秒) にすること (時点から動画を開いた時に、時点の画面ではなく、頼んだ時に映っていた別の画面が出ないようにするため)。
+/// 一番新しく残した画面を、頼まれた時の映像 (そこから大きく変わっていない) で読んだ時は、頼んだ時刻の位置 (100 秒) にすること。
+/// どちらも、時点の読み取った時刻は頼んだ時刻にすること
+@Test(arguments: [(UInt32(1001), TimeInterval(1)), (1009, 100)])
+func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, secondsFromStart: TimeInterval) async throws {
+    let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [
+        50: chatScreenLines(messages: [("Are you free today?", false)]),
+        130: chatScreenLines(messages: [("Yes, after lunch", true)]),
+        210: chatScreenLines(messages: [("Great, see you at two", false)]),
+    ]
+    let screens = try await deliverThreeSettledScreens(
+        source: keeping.source,
+        controller: keeping.controller,
+        clock: keeping.clock,
+        keyboardScreensDirectoryURL: keeping.keyboardScreensDirectoryURL
+    )
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1100)
+
+    await requestTranslation(
+        controller: keeping.controller,
+        clock: keeping.clock,
+        screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [selectedNumber])
+    )
+
+    let readingMoment = try #require(loadReadingMoments(directoryURL: readingHistoryDirectoryURL, now: keeping.clock.now).first)
+    #expect(readingMoment.readAt == Date(timeIntervalSinceReferenceDate: 1100))
+    #expect(readingMoment.recordingPosition?.secondsFromStart == secondsFromStart)
+}
+
 /// 残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎた画面は、キーボードの古い一覧で選ばれていても読まないこと
 /// (キーボードは上限を過ぎた画面を並べない。本体アプリも同じ並びから数えて、同じ画面を指す)。上限ちょうどの画面は読むこと。
 /// 選ばれていた画面が 1 枚も残っていない時は、何も読まずに、前の読み取り結果を残すこと

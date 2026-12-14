@@ -2,12 +2,13 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 
-/// 取り込み (captureRecording) で readAt に読んだ画面の、recorder が書いている動画の中の位置を返す
-/// (画面を受け取った時刻より後に読んだ時も、次の画面を書くまで動画にはその画面が映るため、読んだ時刻の位置を返す)。
-/// その画面が動画に無い見込みの時 (recorder が無い・大きさの上限に達した・書けなくなった・やめた後に読んだ画面) は、秒数 (secondsFromStart) を nil にする
+/// 取り込み (captureRecording) で読んだ画面の、recorder が書いている動画の中の位置を返す。shownAt は、その画面が動画に映っている時刻
+/// (頼まれた時の映像を読んだ時は読んだ時刻: 画面を受け取った時刻より後に読んだ時も、次の画面を書くまで動画にはその画面が映るため。
+/// 前に残した画面を読んだ時は、その画面を受け取った時刻)。
+/// その画面が動画に無い見込みの時 (recorder が無い・大きさの上限に達した・書けなくなった・やめた後の時刻の画面) は、秒数 (secondsFromStart) を nil にする
 /// (秒数を持たせると、動画を開いた時に、その時点の画面ではなく最後に書いた画面が出るため。取り込みの id は残し、どの取り込みで読んだ時点かは分かるようにする)
-func captureVideoRecordingPosition(captureRecording: CaptureRecording, recorder: CaptureVideoRecorder?, readAt: Date) -> RecordingPosition {
-    let secondsFromStart = readAt.timeIntervalSince(captureRecording.startedAt)
+func captureVideoRecordingPosition(captureRecording: CaptureRecording, recorder: CaptureVideoRecorder?, shownAt: Date) -> RecordingPosition {
+    let secondsFromStart = shownAt.timeIntervalSince(captureRecording.startedAt)
     return RecordingPosition(
         captureRecordingID: captureRecording.id,
         secondsFromStart: recorder.flatMap { recorder in
