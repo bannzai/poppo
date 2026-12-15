@@ -338,7 +338,7 @@ private func closedLoopViolations(result: ClosedLoopSessionResult, steps: [Close
                     originalTexts.filter {
                         minimumEditDistanceToSubstring(pattern: normalizedForComparison(text: messageText), text: $0) <= max(1, messageText.count / 10)
                     }.count > 1
-                }.sorted().map { "\(step.seconds) 秒の読み取り結果: 同じ発言が 2 回出ている「\($0)」" }
+                }.sorted().map { "\(step.seconds) 秒の読み取り結果: \(closedLoopDuplicatedMessageViolationMark)「\($0)」" }
         }
 }
 
@@ -391,7 +391,19 @@ private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) 
             }
 }
 
-/// どの場面・画面の形・「翻訳」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと。
+/// 読み取り結果に同じ発言が 2 回出た時の、守られなかったことの文に入れる印。同じ発言が 2 回出ることが分かっている組で、ほかの守られなかったことと分けるために使う
+private nonisolated let closedLoopDuplicatedMessageViolationMark = "同じ発言が 2 回出ている"
+
+/// 選ばれた 2 枚の画面を 1 つにまとめた読み取り結果に、同じ発言が 2 回出ることが分かっている組か。
+/// 暗い吹き出しの画面で、返信を送った後と、システムのキーボードから Poppo のキーボードへ切り替えた後の 2 枚は、重なった 2 つの発言のうち 1 つしか同じ発言と読めず、
+/// 重ねずに並べる (重なっていない 2 枚の画面を、同じ短い発言 1 つで重ねて別の発言を消さないことを選んだため。owner の決定: 2026-12-15。
+/// 実測: Devin の macOS セッションで、54 組のうちこの 4 組だけに同じ発言が 2 回出た)
+private nonisolated func closedLoopHasKnownDuplicatedMessages(sessionCase: ClosedLoopSessionCase) -> Bool {
+    sessionCase.layout == .bubble && sessionCase.isDarkMode && [.replyFlow, .systemKanaThenPoppo].contains(sessionCase.kind)
+}
+
+/// どの場面・画面の形・「翻訳」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと
+/// (同じ発言が 2 回出ることが分かっている組は、2 回出ることを分かっている不具合として扱う)。
 /// 「翻訳」を押していない段では、読み取り結果が前の段のまま入れ替わらないこと。
 /// 10 分で打ち切る: 1 つの場面は 30 枚前後の画面を描いて文字を読む (1 枚あたり数秒まで) ため
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: ClosedLoopSessionKind.allCases))
@@ -406,7 +418,16 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     for violation in violations.prefix(12) {
         print("CLOSED_LOOP_VIOLATION case=\(sessionCase.testDescription) \(violation)")
     }
-    #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
+    let duplicatedMessageViolations = violations.filter { $0.contains(closedLoopDuplicatedMessageViolationMark) }
+    #expect(
+        violations.count == duplicatedMessageViolations.count,
+        "\(violations.count) 件: \(violations.filter { !$0.contains(closedLoopDuplicatedMessageViolationMark) }.prefix(5).joined(separator: " / "))"
+    )
+    withKnownIssue("選ばれた 2 枚の画面の重なりを同じ発言 1 つでは決めないため、同じ発言が 2 回並ぶ") {
+        #expect(duplicatedMessageViolations.isEmpty, "\(duplicatedMessageViolations.count) 件: \(duplicatedMessageViolations.prefix(5).joined(separator: " / "))")
+    } when: {
+        closedLoopHasKnownDuplicatedMessages(sessionCase: sessionCase)
+    }
     for (index, step) in steps.enumerated() where !closedLoopRequestsTranslation(step: step, mode: sessionCase.translationRequestMode) {
         #expect(
             // 読み取り結果は読んだ時刻を持ち、段ごとに時刻が違うため、時刻が同じなら同じ読み取り結果
