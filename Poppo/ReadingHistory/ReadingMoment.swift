@@ -379,6 +379,21 @@ nonisolated func hasChatsShownInReadingHistory(chats: [Chat], readingMoments: [R
     readingMoments.contains { isShownInReadingHistory(readingMoment: $0) } || chats.contains { $0.titleReadFromScreen == nil }
 }
 
+/// 最初の画面の上のタブに並べるチャットを返す。一覧に並ぶチャット (chatsInReadingHistorySection) を、一覧の上からの順
+/// (セクションに置いていないチャット、作ったセクション (chatSections) の順) に左から並べる。
+/// 一覧に並ばないチャット (画面から自動で作ったチャットで時点が 1 つも無いもの) はタブにも並べない
+nonisolated func chatsInReadingHistoryTabs(chats: [Chat], chatSections: [ChatSection], readingMoments: [ReadingMoment]) -> [Chat] {
+    ([nil] + chatSections.map { Optional($0.id) })
+        .flatMap { chatsInReadingHistorySection(sectionID: $0, chats: chats, readingMoments: readingMoments) }
+}
+
+/// 最初の画面のタブで、履歴を読み直した後に見せるチャットの id を返す。nil は一覧のタブ。
+/// 選んでいたチャット (selectedChatID) がタブに並んでいれば (tabChats) そのまま、
+/// 並ばなくなった時 (チャットを消した・残す期間を過ぎた・全部消した) と選んでいなかった時は nil
+nonisolated func retainedReadingHistoryTabChatID(selectedChatID: UUID?, tabChats: [Chat]) -> UUID? {
+    tabChats.contains { $0.id == selectedChatID } ? selectedChatID : nil
+}
+
 /// チャット (chatID) の時点のうち、一覧と会話の画面に出すもの (isShownInReadingHistory) で最も新しいものを返す。無い時は nil
 nonisolated func latestShownReadingMoment(chatID: UUID, readingMoments: [ReadingMoment]) -> ReadingMoment? {
     readingMoments

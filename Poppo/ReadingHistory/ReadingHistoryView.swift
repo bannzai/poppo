@@ -2,8 +2,11 @@ import SwiftUI
 
 /// 読み取った時点の一覧。本体アプリの最初の画面の中身で、チャットを利用者が作ったセクションごとに分けて並べ、
 /// 名前を読めなかった時点はその後に時点ごとに並べる。行を開くと会話の画面 (ReadingMomentPagesView) に進む。
-/// 検索欄に文字を入れると、当たる時点を新しい順に並べる。
-/// 右上のメニューから、チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる。
+/// 一覧の上に、「すべて」と、一覧に並ぶチャットのアイコンと名前のタブを横に並べる。チャットのタブを選ぶと、
+/// 一覧の代わりにそのチャットの会話の画面を同じ場所に出し、「すべて」を選ぶと一覧に戻る (始めは「すべて」。選んだタブは保存しない)。
+/// 検索欄に文字を入れると、タブを出さずに、当たる時点を新しい順に並べる。
+/// 右上のメニューから、チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる
+/// (チャットのタブを見せている間は、代わりにそのチャットのメニューが出る)。
 /// 開いた時と前面に戻った時に、残す期間を過ぎた記録を消してから読み直す。開いている間に取り込みが時点を保存した時は、消さずに読み直す
 struct ReadingHistoryView: View {
     /// 本体アプリが前面にいるか。前面に戻った時に、期間を過ぎた記録を消して読み直すために見る
@@ -19,6 +22,9 @@ struct ReadingHistoryView: View {
     @State private var chats: [Chat] = []
     /// セクション。作った順
     @State private var chatSections: [ChatSection] = []
+    /// タブで選んだチャットの id。「すべて」を選んでいる時は nil。検索の間も持ち続け、検索をやめた時にそのタブへ戻す。
+    /// 選んだチャットがタブに並ばなくなった時は、履歴を読み直す時に nil に戻す (後でそのチャットがタブに戻っても、勝手にそのタブへ移さない)
+    @State private var selectedTabChatID: UUID?
     /// 検索欄の文字
     @State private var searchQuery = ""
     /// セクションの名前を入れる欄を出しているか
@@ -37,8 +43,10 @@ struct ReadingHistoryView: View {
             // ja: 発言・メモ・チャットの名前を検索
             .searchable(text: $searchQuery, prompt: Text("Search messages, memos, and chats"))
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    historyMenu
+                if shownTabChatID == nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        historyMenu
+                    }
                 }
             }
             // ja: セクションを作る
@@ -75,14 +83,19 @@ struct ReadingHistoryView: View {
                 // 元に戻せません
                 Text("Screen images, translations, replies, memos, capture videos, chats, and sections are all deleted\n\nThis can't be undone")
             }
-            .safeAreaInset(edge: .top) {
-                if failedToChangeReadingHistory {
-                    // ja: 履歴を変更できませんでした
-                    Text("Couldn't update your readings")
-                        .font(.footnote)
-                        .foregroundStyle(.poppoError)
-                        .padding(.horizontal)
-                        .accessibilityIdentifier("reading_history_change_failed")
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
+                    if !isSearching, !tabChats.isEmpty {
+                        chatTabs
+                    }
+                    if failedToChangeReadingHistory {
+                        // ja: 履歴を変更できませんでした
+                        Text("Couldn't update your readings")
+                            .font(.footnote)
+                            .foregroundStyle(.poppoError)
+                            .padding(.horizontal)
+                            .accessibilityIdentifier("reading_history_change_failed")
+                    }
                 }
             }
             .onAppear {
@@ -98,11 +111,31 @@ struct ReadingHistoryView: View {
             }
     }
 
-    /// 一覧の中身。検索欄に文字がある時は検索の結果、見返す時点か利用者が自分で足したチャットがある時は一覧、どちらも無い時は空の時の案内
+    /// 検索欄に、空白のほかの文字があるか。ある間は、タブと一覧の代わりに検索の結果を出す
+    private var isSearching: Bool {
+        !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// タブに並べるチャット。左からの順
+    private var tabChats: [Chat] {
+        chatsInReadingHistoryTabs(chats: chats, chatSections: chatSections, readingMoments: readingMoments)
+    }
+
+    /// 一覧の代わりに会話の画面を見せているチャットの id。「すべて」のタブ (一覧) を見せている時と、検索の結果を見せている時は nil
+    private var shownTabChatID: UUID? {
+        isSearching ? nil : selectedTabChatID
+    }
+
+    /// 一覧の中身。検索欄に文字がある時は検索の結果、チャットのタブを選んでいる時はそのチャットの会話の画面、
+    /// 見返す時点か利用者が自分で足したチャットがある時は一覧、どれも無い時は空の時の案内
     private var content: some View {
         Group {
-            if !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if isSearching {
                 searchResults
+            } else if let shownTabChatID {
+                ReadingMomentPagesView(chatID: shownTabChatID, firstReadingMomentID: nil, onChangeReadingHistory: { loadReadingHistory() })
+                    // タブを切り替えた時に、前のチャットの時点と選んでいたページを持ち越さず、選んだチャットを読み直させる
+                    .id(shownTabChatID)
             } else if hasChatsShownInReadingHistory(chats: chats, readingMoments: readingMoments) {
                 historyList
             } else {
@@ -117,6 +150,64 @@ struct ReadingHistoryView: View {
                 .accessibilityIdentifier("reading_history_empty")
             }
         }
+    }
+
+    /// 一覧の上のタブの並び。左から「すべて」(一覧) と、タブに並べるチャットのアイコンと名前を横に並べ、押すとそのタブを見せる。
+    /// 見せているタブには枠を付ける (キーボードの左のチャットの並びの、選んだ印と同じ)
+    private var chatTabs: some View {
+        ScrollView(.horizontal) {
+            // 8: 隣のタブと別の物に見える間隔 (会話の画面の時刻のチップの並びと同じ)
+            HStack(spacing: 8) {
+                chatTab(isSelected: shownTabChatID == nil, select: { selectedTabChatID = nil }) {
+                    // ja: すべて
+                    Text("All")
+                }
+                .accessibilityIdentifier("reading_history_tab_all")
+                ForEach(tabChats) { chat in
+                    chatTab(isSelected: shownTabChatID == chat.id, select: { selectedTabChatID = chat.id }) {
+                        // 28: 上下の余白 (8) と合わせて、タブの高さを押しやすい 44pt にする
+                        ChatIconView(title: chat.title, icon: chat.icon, diameter: 28)
+                        Text(verbatim: chat.title)
+                            // 140: 長い名前のタブが画面の幅 (最も狭い端末で 375pt) を占めず、隣のタブが見える幅。全角で 9 文字ほど入る
+                            .frame(maxWidth: 140)
+                    }
+                    .accessibilityIdentifier("reading_history_tab_\(chat.title)")
+                }
+            }
+            .padding(.horizontal)
+            // 8: 上の検索欄と下の一覧から、タブの並びを離す (会話の画面の時刻のチップの並びと同じ)
+            .padding(.vertical, 8)
+        }
+        .scrollIndicators(.hidden)
+        // 下を通る一覧の行が、タブの間から透けて見えないようにする
+        .background(.poppoBackground)
+    }
+
+    /// タブ 1 つ。label を横に並べて出し、押すと select を呼ぶ。isSelected (見せているタブ) の時は枠を付ける
+    private func chatTab(isSelected: Bool, select: @escaping () -> Void, @ViewBuilder label: () -> some View) -> some View {
+        Button(action: select) {
+            // 6: アイコンと名前が 1 つのタブに見える間隔
+            HStack(spacing: 6) {
+                label()
+            }
+            .font(.subheadline)
+            .lineLimit(1)
+            .foregroundStyle(isSelected ? Color.poppoAccent : Color.poppoPrimaryText)
+            // 12・8: タブの中身の周りに、押せる面として見える余白を取る (会話の画面の時刻のチップと同じ)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            // 44: アイコンの無い「すべて」のタブも、チャットのタブと同じ押しやすい高さにする
+            .frame(minHeight: 44)
+            .background(.poppoSurface, in: .capsule)
+            .overlay {
+                if isSelected {
+                    // 2: キーボードの左のチャットの並びの、選んだ印の枠と同じ太さ
+                    Capsule().strokeBorder(.poppoAccent, lineWidth: 2)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     /// 右上のメニュー。チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる
@@ -263,7 +354,11 @@ struct ReadingHistoryView: View {
     /// チャットの行。アイコン・名前と、最後に読んだ時点の最後の発言の訳文と時刻を出し、開くとそのチャットの最後の時点から見せる
     private func chatRow(chat: Chat) -> some View {
         NavigationLink {
-            ReadingMomentPagesView(chatID: chat.id, firstReadingMomentID: latestShownReadingMoment(chatID: chat.id, readingMoments: readingMoments)?.id)
+            ReadingMomentPagesView(
+                chatID: chat.id,
+                firstReadingMomentID: latestShownReadingMoment(chatID: chat.id, readingMoments: readingMoments)?.id,
+                onChangeReadingHistory: nil
+            )
         } label: {
             // 12: アイコンと、名前と訳文のかたまりが別の物に見えるよう、かたまりの中の行の間隔より広く空ける
             HStack(spacing: 12) {
@@ -282,7 +377,7 @@ struct ReadingHistoryView: View {
     /// 開くと、チャットがある時はそのチャットのこの時点から、無い時はこの時点だけを見せる
     private func readingMomentRow(readingMoment: ReadingMoment) -> some View {
         NavigationLink {
-            ReadingMomentPagesView(chatID: readingMoment.chatID, firstReadingMomentID: readingMoment.id)
+            ReadingMomentPagesView(chatID: readingMoment.chatID, firstReadingMomentID: readingMoment.id, onChangeReadingHistory: nil)
         } label: {
             readingHistoryRowLabel(
                 title: chats.first { $0.id == readingMoment.chatID }.map { Text(verbatim: $0.title) }
@@ -336,6 +431,7 @@ struct ReadingHistoryView: View {
         readingMoments = loadReadingMoments(directoryURL: directoryURL, now: Date())
         chats = loadChats(directoryURL: directoryURL)
         chatSections = loadChatSections(directoryURL: directoryURL)
+        selectedTabChatID = retainedReadingHistoryTabChatID(selectedChatID: selectedTabChatID, tabChats: tabChats)
     }
 
     /// 履歴に operation を行ってから読み直し、できたかを返す。失敗した時は、その旨を一覧の上に出す

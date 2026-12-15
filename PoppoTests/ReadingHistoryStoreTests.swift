@@ -833,6 +833,49 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(hasChatsShownInReadingHistory(chats: [], readingMoments: [readingMoment(chatTitle: nil, texts: ["1"], readAt: testReadAt)]))
 }
 
+/// 最初の画面の上のタブに並べるチャット: 一覧の上からの順 (セクションに置いていないチャットが先で、次に作った順のセクション。
+/// それぞれの中は一覧と同じで、最後に読んだ時点の新しい順の後に、時点の無い自分で足したチャット) に並べること。
+/// 画面から自動で作ったチャットで発言のある時点が無いものは、一覧と同じく並べないこと
+@Test func chatsInReadingHistoryTabsFollowListOrderAcrossSections() {
+    let firstSection = ChatSection(id: UUID(), name: "Work")
+    let secondSection = ChatSection(id: UUID(), name: "Friends")
+    let olderChat = Chat(id: UUID(), title: "A", titleReadFromScreen: "A", sectionID: nil)
+    let newerChat = Chat(id: UUID(), title: "B", titleReadFromScreen: "B", sectionID: nil)
+    let emptyAutoChat = Chat(id: UUID(), title: "C", titleReadFromScreen: "C", sectionID: nil)
+    let userMadeChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil)
+    let firstSectionChat = Chat(id: UUID(), title: "D", titleReadFromScreen: "D", sectionID: firstSection.id)
+    let secondSectionChat = Chat(id: UUID(), title: "E", titleReadFromScreen: nil, sectionID: secondSection.id)
+    let readingMoments = [
+        readingMoment(chatTitle: "A", texts: ["1"], readAt: testReadAt, chatID: olderChat.id),
+        readingMoment(chatTitle: "B", texts: ["2"], readAt: testReadAt.addingTimeInterval(10), chatID: newerChat.id),
+        readingMoment(chatTitle: "C", texts: [], readAt: testReadAt.addingTimeInterval(20), chatID: emptyAutoChat.id),
+        // セクションのチャットの時点が最も新しくても、セクションに置いていないチャットの後に並べる
+        readingMoment(chatTitle: "D", texts: ["3"], readAt: testReadAt.addingTimeInterval(30), chatID: firstSectionChat.id),
+    ]
+
+    #expect(
+        chatsInReadingHistoryTabs(
+            // 履歴の並び (足した順) がタブの順と違うようにしておく
+            chats: [secondSectionChat, firstSectionChat, userMadeChat, emptyAutoChat, olderChat, newerChat],
+            chatSections: [firstSection, secondSection],
+            readingMoments: readingMoments
+        ) == [newerChat, olderChat, userMadeChat, firstSectionChat, secondSectionChat]
+    )
+    #expect(chatsInReadingHistoryTabs(chats: [emptyAutoChat], chatSections: [firstSection], readingMoments: readingMoments).isEmpty)
+}
+
+/// 最初の画面のタブで読み直した後: 選んでいたチャットがタブに並んでいればそのまま見せ、並ばなくなった時 (消した・期間を過ぎた) と
+/// 選んでいなかった時は「すべて」(nil) を見せること (消えたチャットの会話の画面を出し続けない)
+@Test func retainedReadingHistoryTabChatIDKeepsListedChatOrFallsBackToAll() {
+    let listedChat = Chat(id: UUID(), title: "A", titleReadFromScreen: "A", sectionID: nil)
+    let otherChat = Chat(id: UUID(), title: "B", titleReadFromScreen: nil, sectionID: nil)
+
+    #expect(retainedReadingHistoryTabChatID(selectedChatID: listedChat.id, tabChats: [otherChat, listedChat]) == listedChat.id)
+    #expect(retainedReadingHistoryTabChatID(selectedChatID: listedChat.id, tabChats: [otherChat]) == nil)
+    #expect(retainedReadingHistoryTabChatID(selectedChatID: listedChat.id, tabChats: []) == nil)
+    #expect(retainedReadingHistoryTabChatID(selectedChatID: nil, tabChats: [otherChat, listedChat]) == nil)
+}
+
 /// 会話の画面で読み直した後: 見せていた時点が残っていればそのまま、無くなった時は最も新しい時点 (古い順の最後)、時点が無い時は nil を見せること
 @Test func retainedReadingMomentIDKeepsSelectionOrFallsBackToLatest() {
     let older = readingMoment(chatTitle: "A", texts: ["1"], readAt: testReadAt)
