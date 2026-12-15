@@ -1405,7 +1405,7 @@ private func debugMenuSendingDestinationText(replyModel: ReplyModel) -> String {
 }
 
 /// 診断の記録の時刻を、開発者メニューに出す文にして返す。date が nil の時は「なし」を返す
-private func debugDiagnosticsText(date: Date?) -> String {
+func debugDiagnosticsText(date: Date?) -> String {
     date.map { $0.formatted(date: .abbreviated, time: .standard) } ?? "なし"
 }
 
