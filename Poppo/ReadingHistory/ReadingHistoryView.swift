@@ -22,8 +22,8 @@ struct ReadingHistoryView: View {
     @State private var chats: [Chat] = []
     /// セクション。作った順
     @State private var chatSections: [ChatSection] = []
-    /// タブで選んだチャットの id。「すべて」を選んでいる時は nil。
-    /// 選んだチャットがタブに並ばなくなった時の扱いは shownTabChatID (この値は書き換えない)
+    /// タブで選んだチャットの id。「すべて」を選んでいる時は nil。検索の間も持ち続け、検索をやめた時にそのタブへ戻す。
+    /// 選んだチャットがタブに並ばなくなった時は、履歴を読み直す時に nil に戻す (後でそのチャットがタブに戻っても、勝手にそのタブへ移さない)
     @State private var selectedTabChatID: UUID?
     /// 検索欄の文字
     @State private var searchQuery = ""
@@ -123,7 +123,7 @@ struct ReadingHistoryView: View {
 
     /// 一覧の代わりに会話の画面を見せているチャットの id。「すべて」のタブ (一覧) を見せている時と、検索の結果を見せている時は nil
     private var shownTabChatID: UUID? {
-        isSearching ? nil : retainedReadingHistoryTabChatID(selectedChatID: selectedTabChatID, tabChats: tabChats)
+        isSearching ? nil : selectedTabChatID
     }
 
     /// 一覧の中身。検索欄に文字がある時は検索の結果、チャットのタブを選んでいる時はそのチャットの会話の画面、
@@ -431,6 +431,7 @@ struct ReadingHistoryView: View {
         readingMoments = loadReadingMoments(directoryURL: directoryURL, now: Date())
         chats = loadChats(directoryURL: directoryURL)
         chatSections = loadChatSections(directoryURL: directoryURL)
+        selectedTabChatID = retainedReadingHistoryTabChatID(selectedChatID: selectedTabChatID, tabChats: tabChats)
     }
 
     /// 履歴に operation を行ってから読み直し、できたかを返す。失敗した時は、その旨を一覧の上に出す
