@@ -25,20 +25,41 @@ struct PoppoApp: App {
     /// キーボードの「翻訳」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var translationRequestReceiver = TranslationRequestReceiver()
 
+    #if DEBUG
+    /// 開発用の通しの確認 (作り物のチャットの画面を流し、本物のキーボードの「翻訳」から結果が出るまでを確かめる)。
+    /// 動いている間だけキーボードの頼みの宛先にするため、アプリの入口で 1 つだけ持つ
+    @State private var debugKeyboardTranslationSession = DebugKeyboardTranslationSession()
+    #endif
+
     /// 本体アプリの画面の状態 (前面で操作できる・前面だが操作できない・背面)
     @Environment(\.scenePhase) private var scenePhase
+
+    /// キーボードの「翻訳」の頼みを扱わせる取り込みの controller。本体アプリの controller を返す。
+    /// DEBUG ビルドで開発用の通しの確認が動いている間だけ、その確認の controller を返す
+    /// (その間、本体アプリの controller は取り込み中でなく、頼みを渡すと「取り込み中でない」と書いて、確認の controller が書いた状態を消すため)
+    private var translationRequestController: ScreenCaptureController {
+        #if DEBUG
+        if let debugController = debugKeyboardTranslationSession.controller {
+            return debugController
+        }
+        #endif
+        return screenCaptureController
+    }
 
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environment(screenCaptureController)
                 .environment(keyboardVisibilityRecorder)
+                #if DEBUG
+            .environment(debugKeyboardTranslationSession)
+                #endif
                 .poppoThemed()
                 .task {
                     // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
-                    translationRequestReceiver.start { [screenCaptureController] in
-                        screenCaptureController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1, screenSelectionState: $2)
+                    translationRequestReceiver.start {
+                        translationRequestController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1, screenSelectionState: $2)
                     }
                 }
                 .onChange(of: scenePhase, initial: true) {

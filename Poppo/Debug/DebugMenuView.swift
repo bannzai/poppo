@@ -393,6 +393,16 @@ struct DebugMenuView: View {
             }
             Section {
                 NavigationLink {
+                    DebugKeyboardTranslationSessionView()
+                } label: {
+                    Text(verbatim: "キーボードの翻訳の通しを確かめる (作り物のチャットの画面を流す)")
+                }
+                .accessibilityIdentifier("debug_open_keyboard_translation_session")
+            } footer: {
+                Text(verbatim: "本物のキーボードの「翻訳」を押してから、翻訳と返信案がキーボードに出るまでを simulator で確かめる")
+            }
+            Section {
+                NavigationLink {
                     ChatReadingResultView(messages: debugSampleMessages, replySuggestions: debugSampleReplySuggestions)
                 } label: {
                     Text(verbatim: "見本の読み取り結果を開く")
