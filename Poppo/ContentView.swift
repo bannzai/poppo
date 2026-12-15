@@ -99,6 +99,8 @@ struct ContentView: View {
                 latestReadingFileURL: nil,
                 keyboardCaptureStatusFileURL: nil,
                 keyboardChatsFileURL: nil,
+                keyboardScreensDirectoryURL: nil,
+                captureScreensDirectoryURL: nil,
                 diagnosticsFileURL: nil,
                 readingHistoryDirectoryURL: nil
             )

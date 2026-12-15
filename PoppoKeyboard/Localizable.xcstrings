@@ -61,6 +61,16 @@
         }
       }
     },
+    "Screen %lld" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面 %lld"
+          }
+        }
+      }
+    },
     "Tap '%@' to see translations and reply suggestions for the chat on your screen" : {
       "localizations" : {
         "ja" : {

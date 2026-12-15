@@ -20,6 +20,8 @@ final class KeyboardViewController: UIInputViewController {
     private var translationRequestNotifyToken: Int32?
     /// 選ばれているチャットを状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
     private var selectedChatNotifyToken: Int32?
+    /// 選ばれている画面を状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
+    private var selectedScreensNotifyToken: Int32?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -55,7 +57,7 @@ final class KeyboardViewController: UIInputViewController {
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken・selectedChatNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken・selectedChatNotifyToken・selectedScreensNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
     // timer は run loop が持ち続けるため、止めないと解放された後も動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
@@ -66,6 +68,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let selectedChatNotifyToken {
             notify_cancel(selectedChatNotifyToken)
+        }
+        if let selectedScreensNotifyToken {
+            notify_cancel(selectedScreensNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -164,15 +169,24 @@ final class KeyboardViewController: UIInputViewController {
             latestReadingFileURL: latestReadingFileURL(),
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             keyboardChatsFileURL: keyboardChatsFileURL(),
+            keyboardScreensDirectoryURL: keyboardScreensDirectoryURL(),
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
-            onRequestTranslation: { [weak self] in self?.requestTranslation(requestedAt: $0, selectedChatID: $1) ?? false }
+            onRequestTranslation: { [weak self] in
+                // ?? false: この controller がもう無い時は、頼みを送れなかったものとして返す (キーボードが作っている表示のまま待ち続けないため)
+                self?.requestTranslation(requestedAt: $0, selectedChatID: $1, screenSelectionState: $2) ?? false
+            }
         )
     }
 
-    /// 本体アプリに、今の画面の翻訳と返信案を頼み、頼めた時に true を返す (postTranslationRequest(requestedAt:selectedChatID:selectedChatNotifyToken:translationRequestNotifyToken:))。
-    /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)。
+    /// 本体アプリに、選ばれている画面の翻訳と返信案を頼み、頼めた時に true を返す
+    /// (postTranslationRequest(requestedAt:selectedChatID:screenSelectionState:selectedChatNotifyToken:selectedScreensNotifyToken:translationRequestNotifyToken:))。
+    /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
+    /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
     /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
-    private func requestTranslation(requestedAt: Date, selectedChatID: UUID?) -> Bool {
+    private func requestTranslation(requestedAt: Date, selectedChatID: UUID?, screenSelectionState: UInt64) -> Bool {
+        if selectedScreensNotifyToken == nil {
+            selectedScreensNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedScreensDarwinNotificationName)
+        }
         if selectedChatNotifyToken == nil {
             selectedChatNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName)
         }
@@ -182,7 +196,9 @@ final class KeyboardViewController: UIInputViewController {
         return postTranslationRequest(
             requestedAt: requestedAt,
             selectedChatID: selectedChatID,
+            screenSelectionState: screenSelectionState,
             selectedChatNotifyToken: selectedChatNotifyToken,
+            selectedScreensNotifyToken: selectedScreensNotifyToken,
             translationRequestNotifyToken: translationRequestNotifyToken
         )
     }

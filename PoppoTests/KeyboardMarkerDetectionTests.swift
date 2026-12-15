@@ -49,7 +49,15 @@ private func keyboardMarkerTestFrame(
     defer {
         renderer.invalidate()
     }
-    return try #require(await renderer.renderFrame(screen: screen, keyboardReading: keyboardMarkerTestReading, now: Date(timeIntervalSinceReferenceDate: 1060)))
+    return try #require(
+        await renderer.renderFrame(
+            screen: screen,
+            keyboardReading: keyboardMarkerTestReading,
+            keyboardScreens: [],
+            keyboardScreenThumbnails: [:],
+            now: Date(timeIntervalSinceReferenceDate: 1060)
+        )
+    )
 }
 
 /// 取り込みの映像が届くまでに起きうる、画像の崩れ方

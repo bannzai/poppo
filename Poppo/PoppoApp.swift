@@ -8,6 +8,8 @@ struct PoppoApp: App {
         latestReadingFileURL: latestReadingFileURL(),
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
         keyboardChatsFileURL: keyboardChatsFileURL(),
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL(),
+        captureScreensDirectoryURL: captureScreensDirectoryURL(),
         diagnosticsFileURL: screenCaptureDiagnosticsFileURL(),
         readingHistoryDirectoryURL: readingHistoryDirectoryURL()
     )
@@ -36,7 +38,7 @@ struct PoppoApp: App {
                     // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
                     translationRequestReceiver.start { [screenCaptureController] in
-                        screenCaptureController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1)
+                        screenCaptureController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1, screenSelectionState: $2)
                     }
                 }
                 .onChange(of: scenePhase, initial: true) {
@@ -54,12 +56,16 @@ struct PoppoApp: App {
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
 /// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は、キーボードで選ばれているチャットか読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、
 /// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態を置く場所、
-/// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧を置く場所、diagnosticsFileURL は診断の記録を置く場所、
+/// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧を置く場所、
+/// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面の小さい画像と一覧、元の大きさの画面を置く場所 (どちらかが nil なら残さない)、
+/// diagnosticsFileURL は診断の記録を置く場所、
 /// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)
 func makeOnDeviceScreenCaptureController(
     latestReadingFileURL: URL?,
     keyboardCaptureStatusFileURL: URL?,
     keyboardChatsFileURL: URL?,
+    keyboardScreensDirectoryURL: URL?,
+    captureScreensDirectoryURL: URL?,
     diagnosticsFileURL: URL?,
     readingHistoryDirectoryURL: URL?
 ) -> ScreenCaptureController {
@@ -68,6 +74,10 @@ func makeOnDeviceScreenCaptureController(
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
         keyboardChatsFileURL: keyboardChatsFileURL,
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: captureScreensDirectoryURL,
+        // try?: 待つ間に予約が止められた時 (取り込みが終わった等) は、待ち終えたものとして返し、予約の側で止められたことを確かめる
+        waitForScreenSampleInterval: { try? await Task.sleep(for: .seconds(screenSampleInterval)) },
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { Date() },

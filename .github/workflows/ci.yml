@@ -74,8 +74,12 @@ jobs:
     # ビルドの遅い runner でも 10 分以上の余裕を残す値 (2026-12-08 の実測)。
     # https://github.com/bannzai/poppo/actions/runs/47976847410 はビルドが遅く (テストの実行の開始まで約 15 分。速い runner では約 7 分)、
     # 30 分で取り消された時点で、同じ head の https://github.com/bannzai/poppo/actions/runs/47981106769 が残り約 2 分で終えた所まで進んでいたため、job は約 32 分かかる。
-    # テスト 637 件の https://github.com/bannzai/poppo/actions/runs/47998152779 はテストの実行が 623 件の時より約 80 秒延びたため、約 34 分 + 10 分で 45 分にする
-    timeout-minutes: 45
+    # テスト 637 件の https://github.com/bannzai/poppo/actions/runs/47998152779 はテストの実行が 623 件の時より約 80 秒延びたため、約 34 分 + 10 分で 45 分にした。
+    # 2026-12-14 の実測で 60 分に上げた: テスト 741 件の https://github.com/bannzai/poppo/actions/runs/49368683846 は job が約 40 分かかり、
+    # 同じコードの https://github.com/bannzai/poppo/actions/runs/49348869712 は、ビルドが約 6 分で済んだのに、テストの段が約 39 分で終わらず 45 分で取り消された
+    # (取り消された job のログは残らず、どのテストが遅かったかは分からない。通った方の実行では、画面の文字を読むテストの時間が実行ごとに大きく変わった:
+    # devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation が、731 件の時の 15 秒に対して 147 秒)。約 40 分 + 20 分で 60 分にする
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 

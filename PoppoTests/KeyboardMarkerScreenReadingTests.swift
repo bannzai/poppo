@@ -9,7 +9,7 @@ import Testing
 
 /// 全面を 1 つの明るさ (gray) で塗り、上から topEdge (画像の高さを 1 とした位置) の所に Poppo のキーボードの印を描いた、幅 400・高さ 800 の画像を返す。
 /// topEdge が nil の時は印を描かない
-private func keyboardMarkerScreenImage(gray: CGFloat, topEdge: CGFloat?) throws -> CGImage {
+func keyboardMarkerScreenImage(gray: CGFloat, topEdge: CGFloat?) throws -> CGImage {
     let width = 400
     let height = 800
     let context = try #require(
@@ -62,6 +62,9 @@ private func makeKeyboardMarkerScreenReadingController(
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: nil,
         now: { clock.now },
@@ -88,7 +91,7 @@ private func makeKeyboardMarkerScreenReadingController(
 /// キーボードの「翻訳」を頼んだことにして (頼みの番号は clock の時刻のミリ秒)、始まった読み取りが終わるまで待つ。
 /// 取り込みは頼まれた時にだけ、最後に届いた映像を読むため、映像を渡した後に呼ぶ
 private func requestTranslationAndWaitUntilRead(controller: ScreenCaptureController, clock: TestClock) async {
-    controller.handleTranslationRequest(requestNumber: UInt64(clock.now.timeIntervalSinceReferenceDate * 1000), chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: UInt64(clock.now.timeIntervalSinceReferenceDate * 1000), chatSelectionState: 0, screenSelectionState: 0)
     while let readingTask = controller.readingTask {
         await readingTask.value
     }

@@ -2,16 +2,20 @@ import AVFoundation
 import CoreGraphics
 import CoreVideo
 
-/// 取り込み (captureRecording) で readAt に読んだ画面の、recorder が書いている動画の中の位置を返す
-/// (画面を受け取った時刻より後に読んだ時も、次の画面を書くまで動画にはその画面が映るため、読んだ時刻の位置を返す)。
-/// その画面が動画に無い見込みの時 (recorder が無い・大きさの上限に達した・書けなくなった・やめた後に読んだ画面) は、秒数 (secondsFromStart) を nil にする
+/// 取り込み (captureRecording) で読んだ画面の、recorder が書いている動画の中の位置を返す。shownAt は、その画面が動画に映っている時刻
+/// (頼まれた時の映像を読んだ時は読んだ時刻: 画面を受け取った時刻より後に読んだ時も、次の画面を書くまで動画にはその画面が映るため。
+/// 前に残した画面を読んだ時は、その画面を受け取った時刻)。
+/// その画面が動画に無い見込みの時 (recorder が無い・大きさの上限に達した・書けなくなった・やめた後の時刻の画面・
+/// 待っても書けなかった画面の時刻: recorder.skippedSecondsFromStart) は、秒数 (secondsFromStart) を nil にする
 /// (秒数を持たせると、動画を開いた時に、その時点の画面ではなく最後に書いた画面が出るため。取り込みの id は残し、どの取り込みで読んだ時点かは分かるようにする)
-func captureVideoRecordingPosition(captureRecording: CaptureRecording, recorder: CaptureVideoRecorder?, readAt: Date) -> RecordingPosition {
-    let secondsFromStart = readAt.timeIntervalSince(captureRecording.startedAt)
+func captureVideoRecordingPosition(captureRecording: CaptureRecording, recorder: CaptureVideoRecorder?, shownAt: Date) -> RecordingPosition {
+    let secondsFromStart = shownAt.timeIntervalSince(captureRecording.startedAt)
     return RecordingPosition(
         captureRecordingID: captureRecording.id,
         secondsFromStart: recorder.flatMap { recorder in
-            recorder.stopReason == nil || recorder.lastSecondsFromStart.map({ secondsFromStart <= $0 }) == true ? secondsFromStart : nil
+            !recorder.skippedSecondsFromStart.contains(secondsFromStart)
+                && (recorder.stopReason == nil || recorder.lastSecondsFromStart.map({ secondsFromStart <= $0 }) == true)
+                ? secondsFromStart : nil
         }
     )
 }
@@ -33,6 +37,11 @@ final class CaptureVideoRecorder {
     private var pixelBufferReceiver: AVAssetWriterInput.PixelBufferReceiver?
     /// 最後に書いた画面の、動画の先頭からの秒数。まだ書いていない時は nil
     private(set) var lastSecondsFromStart: Double?
+    /// 待っても書けなかった画面 (appendWaitingForWriter が false を返した画面) の、動画の先頭からの秒数。
+    /// その秒数の動画には前に書いた別の画面が映るため、その画面を読んだ時点に動画の中の位置を持たせないために使う
+    /// (captureVideoRecordingPosition(captureRecording:recorder:shownAt:))。最後に書いた画面と同じ秒数は、その画面が動画にあるため入れない。
+    /// 待っても書けなかった後に、同じ秒数の画面を書けた時 (append) は除く
+    private(set) var skippedSecondsFromStart: Set<Double> = []
     /// 動画の縦横 (画素)。最初の画面を受け取った時に決める (それまでは 0)
     private var writerSize = (width: 0, height: 0)
 
@@ -83,6 +92,7 @@ final class CaptureVideoRecorder {
             return false
         }
         lastSecondsFromStart = secondsFromStart
+        skippedSecondsFromStart.remove(secondsFromStart)
         if let fileSize = try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int, fileSize >= maxFileSize {
             stopReason = .reachedMaxFileSize
         }
@@ -90,9 +100,11 @@ final class CaptureVideoRecorder {
     }
 
     /// image を、動画の先頭から secondsFromStart 秒の画面として、受け取られるまで (前の画面の符号化が終わるまで) 書き直し、書けたかを返す。
-    /// 見本の動画とテストで決めた秒数の画面を確実に書くためと、取り込みが終わる時に最後の画面を書くために使う
-    /// (取り込みの途中では待たずに append で書く)。
-    /// 書けなくなった時と、timeout だけ待っても受け取られない時は false を返す
+    /// 見本の動画とテストで決めた秒数の画面を確実に書くためと、取り込みが終わる時に最後の画面を書くためと、
+    /// 取り込みの途中で、キーボードに残した画面か、対象を選び直す時・本体アプリの画面が見えるようになった時の最後の画面を、
+    /// append で書けなかった時に書くために使う (取り込みの途中のほかの画面は、待たずに append で書く)。
+    /// 書けなくなった時と、timeout だけ待っても受け取られない時 (待っている間に後の秒数の画面が先に書かれた時を含む) は false を返し、
+    /// その秒数を skippedSecondsFromStart に入れる
     func appendWaitingForWriter(image: CGImage, secondsFromStart: Double, timeout: Duration) async -> Bool {
         let deadline = ContinuousClock.now + timeout
         while stopReason == nil, ContinuousClock.now < deadline {
@@ -101,6 +113,9 @@ final class CaptureVideoRecorder {
             }
             // 10 ミリ秒: 符号化が終わるのを見直す間隔。短くしても受け取られるまでに見直す回数が増えるだけのため
             try? await Task.sleep(for: .milliseconds(10))
+        }
+        if secondsFromStart != lastSecondsFromStart {
+            skippedSecondsFromStart.insert(secondsFromStart)
         }
         return false
     }

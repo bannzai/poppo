@@ -177,6 +177,9 @@ private func makeScreenReadingController(
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
         keyboardChatsFileURL: keyboardChatsFileURL,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: diagnosticsFileURL,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
@@ -243,7 +246,7 @@ private func receiveFrame(
         clock.now = max(clock.now, Date(timeIntervalSinceReferenceDate: receivedAt))
     }
     // 頼みの番号は、受け取った時刻のミリ秒にする (キーボードが付ける番号と同じく、後の頼みほど大きくなるため)
-    controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: chatSelectionState(chatID: selectedChatID))
+    controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: chatSelectionState(chatID: selectedChatID), screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
 }
 
@@ -369,7 +372,7 @@ private let otherChatLines = [
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == savedLatestReading.capturedAt)
 
     clock.now = Date(timeIntervalSinceReferenceDate: 1008)
-    controller.handleTranslationRequest(requestNumber: 1_008_000, chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 1_008_000, chatSelectionState: 0, screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 2)
@@ -443,7 +446,7 @@ private let otherChatLines = [
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
     )
 
-    controller.handleTranslationRequest(requestNumber: 1, chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 1, chatSelectionState: 0, screenSelectionState: 0)
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
@@ -452,7 +455,7 @@ private let otherChatLines = [
 
     controller.start()
     source.onEvent?(.started)
-    controller.handleTranslationRequest(requestNumber: 2, chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 2, chatSelectionState: 0, screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 0)
@@ -485,7 +488,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
     let newCaptureImage = try makeScreenImage(gray: 0.6)
     reader.onRecognize = {
         reader.onRecognize = nil
-        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0)
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0, screenSelectionState: 0)
         if restartsCapture {
             controller.stop()
             controller.start()
@@ -535,7 +538,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
         controller.start()
         source.onEvent?(.started)
         deliverFrame(source: source, receivedAt: 1010, image: newCaptureImage)
-        controller.handleTranslationRequest(requestNumber: 1_010_000, chatSelectionState: 0)
+        controller.handleTranslationRequest(requestNumber: 1_010_000, chatSelectionState: 0, screenSelectionState: 0)
     }
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
@@ -677,7 +680,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
             return requestedImage
         }
         requestedImageCallCountBeforeRequest = requestedImageCallCount
-        controller.handleTranslationRequest(requestNumber: 1_001_500, chatSelectionState: 0)
+        controller.handleTranslationRequest(requestNumber: 1_001_500, chatSelectionState: 0, screenSelectionState: 0)
         clock.now = Date(timeIntervalSinceReferenceDate: 1002)
         source.onFrameImage?(clock.now) {
             laterImageCallCount += 1
@@ -717,7 +720,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
     reader.onRecognize = {
         reader.onRecognize = nil
         source.onEvent?(.started)
-        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0)
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0, screenSelectionState: 0)
         deliverFrame(source: source, receivedAt: 1003, image: laterImage)
     }
 
@@ -765,6 +768,9 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
         latestReadingFileURL: temporaryFileURL(),
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -1021,7 +1027,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
     #expect(makeImageCallCount == 0)
     #expect(reader.recognitionCallCount == 0)
 
-    controller.handleTranslationRequest(requestNumber: 1_003_000, chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 1_003_000, chatSelectionState: 0, screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
     #expect(makeImageCallCount == 1)
     #expect(reader.recognitionCallCount == 1)
@@ -2240,7 +2246,7 @@ private func alternatingChatLines(texts: [String]) -> [RecognizedTextLine] {
     clock.now = Date(timeIntervalSinceReferenceDate: 1005)
     try controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
 
-    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0, screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
     #expect(reader.recognitionCallCount == 1)
 
@@ -2376,7 +2382,7 @@ func captureVideoAppendsHeldFrameWhenNextFrameArrivesAfterInterval(nextFrameRece
     source.onEvent?(.started)
     reader.onRecognize = {
         reader.onRecognize = nil
-        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0)
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0, screenSelectionState: 0)
         try? controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: directoryURL)
     }
 
@@ -2413,6 +2419,9 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -2479,6 +2488,9 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -2530,6 +2542,9 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: nil,
         now: { Date(timeIntervalSinceReferenceDate: 1000) },
@@ -3070,7 +3085,7 @@ private func saveChat(
         reader.onRecognize = nil
         clock.now = Date(timeIntervalSinceReferenceDate: 1001.5)
         source.onFrameImage?(clock.now) { requestedImage }
-        controller.handleTranslationRequest(requestNumber: 1_001_500, chatSelectionState: chatSelectionState(chatID: selectedChatID))
+        controller.handleTranslationRequest(requestNumber: 1_001_500, chatSelectionState: chatSelectionState(chatID: selectedChatID), screenSelectionState: 0)
     }
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
@@ -3248,6 +3263,50 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     #expect(readingMoments.count == 3)
 }
 
+/// 取り込みで、持っておいた画面 (前の時点の発言が少しだけ消えた画面) を読んだ時に選ばれていたチャットを、利用者が本体アプリで消した後に取り込みを止めると、
+/// 持っておいた画面を、消したチャットに入れずに時点として残すこと (消したチャットの識別子を持つ時点は、一覧のどこにも出ないため)。
+/// チャットを消せるよう、前の時点を別のチャットへ移してから消す (時点のあるチャットは消せない)
+@Test func screenReadingSavesHeldReadingWithoutDeletedChat() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let deletedChatID = UUID()
+    let keptChatID = UUID()
+    for (chatID, title) in [(deletedChatID, "Mika"), (keptChatID, "Design team")] {
+        _ = try addChat(id: chatID, title: title, icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    }
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.lines = alternatingChatLines(texts: ["Are you free today?", "Yes, after lunch", "Where should we meet?"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: deletedChatID)
+    // 3 つのうち 1 つだけが消えた画面は、時点にせず持っておく
+    reader.lines = alternatingChatLines(texts: ["Yes, after lunch", "Where should we meet?", "At the station"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.4), selectedChatID: deletedChatID)
+    try updateReadingMoment(
+        id: try #require(loadReadingMoments(directoryURL: directoryURL, now: clock.now).first).id,
+        now: clock.now,
+        directoryURL: directoryURL
+    ) { readingMoment in
+        var movedReadingMoment = readingMoment
+        movedReadingMoment.chatID = keptChatID
+        return movedReadingMoment
+    }
+    try deleteChatWithoutReadingMoments(chatID: deletedChatID, now: clock.now, directoryURL: directoryURL)
+    controller.stop()
+
+    let readingMoments = loadReadingMoments(directoryURL: directoryURL, now: clock.now)
+    #expect(!loadChats(directoryURL: directoryURL).contains { $0.id == deletedChatID })
+    #expect(
+        Set(readingMoments.map { $0.messages.map(\.originalText) })
+            == [["Are you free today?", "Yes, after lunch", "Where should we meet?"], ["Yes, after lunch", "Where should we meet?", "At the station"]]
+    )
+    #expect(readingMoments.map(\.chatID).allSatisfy { $0 != deletedChatID })
+}
+
 /// 取り込みで、前の時点を置き換える保存に失敗した時は、比べる元を保存してある前の時点のまま残し、次の画面でその時点を置き換えること
 /// (比べる元を捨てると、次の画面を新しい時点として足し、古い時点と広がった時点が両方残るため)。失敗した保存では、履歴を変えた回数が増えないこと
 @Test func screenReadingKeepsLastMomentWhenSaveFails() async throws {
@@ -3381,7 +3440,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
             madeImageCount += 1
             return appImage
         }
-        controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: 0)
+        controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: 0, screenSelectionState: 0)
         await waitUntilIdle(controller: controller)
     }
     #expect(madeImageCount == 0)
@@ -3432,7 +3491,7 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     controller.handle(scenePhase: .active)
     deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
     controller.handle(scenePhase: .background)
-    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0, screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 0)

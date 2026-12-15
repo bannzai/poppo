@@ -679,6 +679,18 @@ struct DebugMenuView: View {
                     Text(verbatim: "キーボードに取り込み中でないと知らせる")
                 }
                 .accessibilityIdentifier("debug_save_keyboard_not_capturing_status")
+                Button {
+                    saveSampleKeyboardScreens()
+                } label: {
+                    Text(verbatim: "見本の画面をキーボードに並べる")
+                }
+                .accessibilityIdentifier("debug_save_sample_keyboard_screens")
+                Button(role: .destructive) {
+                    deleteSavedKeyboardScreens()
+                } label: {
+                    Text(verbatim: "キーボードに並べた画面を消す")
+                }
+                .accessibilityIdentifier("debug_delete_keyboard_screens")
                 #endif
                 LabeledContent {
                     Text(verbatim: savedLatestReading.map { "あり (\($0.capturedAt.formatted(date: .omitted, time: .standard)) に読んだ)" } ?? "なし")
@@ -696,7 +708,7 @@ struct DebugMenuView: View {
             } footer: {
                 Text(
                     verbatim:
-                        "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される。キーボードは取り込み中でない時に取り込みを始める案内を出すため、simulator で読み取り結果と「翻訳」のボタンを出すには「キーボードに取り込み中と知らせる」も押す (アプリを開き直すと取り込み中でない状態に戻る)"
+                        "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される。キーボードは取り込み中でない時に取り込みを始める案内を出すため、simulator で読み取り結果と「翻訳」のボタンを出すには「キーボードに取り込み中と知らせる」も押す (アプリを開き直すと取り込み中でない状態に戻る)。「見本の画面をキーボードに並べる」は、取り込み中に大きく変わった画面の代わりに、見本のチャットの画面を「翻訳」の下に並べる (アプリを開き直すと消える)"
                 )
             }
             Section {
@@ -771,7 +783,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "画面の取り込みの診断の記録")
             } footer: {
-                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。読み取りの各段は、キーボードで「翻訳」を頼まれるたびに 1 回進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
+                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。翻訳・返信案の生成・保存は、キーボードで「翻訳」を頼まれるたびに 1 回進む。文字の読み取りと、発言が無かった・キーボードが映っていた・直近の読み取り結果が映っていた回数は、頼みで読んだ画面ごとに進む (画面を 2 枚選んだ頼みでは 2 回)。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
             }
             Section {
                 DebugKeyboardVisibilityEventRow(
@@ -914,6 +926,54 @@ struct DebugMenuView: View {
             latestReadingOperationError = error.localizedDescription
         }
     }
+
+    #if targetEnvironment(simulator)
+    /// キーボードに並べる画面として、見本のチャットの画面 (DebugSampleChat の全部) を、今の 1 秒ずつ前の時刻に残した画面として置く。
+    /// 前に並べた画面は消してから置くため、何度実行しても見本の画面だけが並ぶ。
+    /// simulator では取り込みが始まらないため、キーボードに画面の画像が並んだ表示と、選ぶ・外す操作を確かめるのに使う
+    private func saveSampleKeyboardScreens() {
+        guard let keyboardScreensDirectoryURL = keyboardScreensDirectoryURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL())
+            _ = try DebugSampleChat.allCases.enumerated().reduce(into: [KeyboardScreen]()) { screens, sampleChat in
+                let image = try debugSampleChatScreenImage(sampleChat: sampleChat.element)
+                guard let thumbnail = makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                // 並べる順 (古い順) に 1 秒ずつ空ける: 最後の見本が 1 秒前
+                let capturedAt = Date().addingTimeInterval(TimeInterval(sampleChat.offset - DebugSampleChat.allCases.count))
+                screens = try saveKeyboardScreen(
+                    keyboardScreen: KeyboardScreen(number: keyboardScreenNumber(capturedAt: capturedAt, previousNumber: screens.last?.number), capturedAt: capturedAt),
+                    image: image,
+                    thumbnail: thumbnail,
+                    screens: screens,
+                    keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+                    captureScreensDirectoryURL: captureScreensDirectoryURL()
+                )
+            }
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
+    }
+
+    /// キーボードに並べた画面を消す。並べていない時に実行しても何も起きない
+    private func deleteSavedKeyboardScreens() {
+        guard let keyboardScreensDirectoryURL = keyboardScreensDirectoryURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL())
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
+    }
+    #endif
 
     /// 保存してある読み取り結果を削除する。保存していない時に実行しても何も起きない
     private func deleteSavedLatestReading() {
