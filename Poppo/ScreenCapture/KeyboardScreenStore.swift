@@ -252,33 +252,57 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
         return nil
     }
     return ((1 - newerMessages.count)...(olderMessages.count - 1))
-        .filter { offset in
-            !(max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)).contains {
+        .filter { (offset: Int) -> Bool in
+            !overlappedIndices(olderMessages: olderMessages, newerMessages: newerMessages, offset: offset).contains {
                 isDifferentSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
             }
         }
-        .map { offset -> (offset: Int, sameCount: Int, comparedCount: Int) in
-            let sameIndices = (max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)).filter {
-                isSameScreenMessage(
-                    olderMessages: olderMessages,
-                    olderIndex: $0,
-                    newerMessages: newerMessages,
-                    newerIndex: $0 - offset,
-                    fragmentMinimumLength: screenMessageFragmentMinimumLength
-                )
-            }
-            let misreadNameSameCount = sameIndices.count {
-                isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
-            }
-            return (
-                offset,
-                sameIndices.count - misreadNameSameCount,
-                min(olderMessages.count, newerMessages.count + offset) - max(0, offset) - misreadNameSameCount
-            )
+        .map { (offset: Int) -> MergedMessagesOverlap in
+            mergedMessagesOverlap(olderMessages: olderMessages, newerMessages: newerMessages, offset: offset)
         }
-        .filter { $0.sameCount * 2 >= $0.comparedCount && ($0.sameCount > 1 || $0.comparedCount == 1) }
-        .max { ($0.sameCount, $0.offset) < ($1.sameCount, $1.offset) }?
+        .filter { (overlap: MergedMessagesOverlap) -> Bool in
+            overlap.sameCount * 2 >= overlap.comparedCount && (overlap.sameCount > 1 || overlap.comparedCount == 1)
+        }
+        .max { (overlap: MergedMessagesOverlap, otherOverlap: MergedMessagesOverlap) -> Bool in
+            (overlap.sameCount, overlap.offset) < (otherOverlap.sameCount, otherOverlap.offset)
+        }?
         .offset
+}
+
+/// 次の画面の発言を、前の画面までをまとめた発言の offset 番目に重ねた時の、重なりの根拠の数
+private nonisolated struct MergedMessagesOverlap {
+    /// 次の画面の発言の先頭を重ねる、前の画面までをまとめた発言の位置 (負の値は、前の並びより前から始まる)
+    let offset: Int
+    /// 重ねた範囲のうち、同じ発言 (isSameScreenMessage) の数。名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は数えない
+    let sameCount: Int
+    /// 重ねた範囲の発言の数。名前が 1 文字だけ違い文が同じ発言どうしは数えない
+    let comparedCount: Int
+}
+
+/// 次の画面の発言を offset 番目に重ねた時に、2 つの並びが重なる範囲 (前の画面までをまとめた発言の位置)
+private nonisolated func overlappedIndices(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage], offset: Int) -> Range<Int> {
+    max(0, offset)..<min(olderMessages.count, newerMessages.count + offset)
+}
+
+/// 次の画面の発言を offset 番目に重ねた時の、重なりの根拠の数を返す (数え方は mergedMessagesOffset の説明のとおり)
+private nonisolated func mergedMessagesOverlap(olderMessages: [ExtractedMessage], newerMessages: [ExtractedMessage], offset: Int) -> MergedMessagesOverlap {
+    let sameIndices: [Int] = overlappedIndices(olderMessages: olderMessages, newerMessages: newerMessages, offset: offset).filter {
+        isSameScreenMessage(
+            olderMessages: olderMessages,
+            olderIndex: $0,
+            newerMessages: newerMessages,
+            newerIndex: $0 - offset,
+            fragmentMinimumLength: screenMessageFragmentMinimumLength
+        )
+    }
+    let misreadNameSameCount: Int = sameIndices.count {
+        isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
+    }
+    return MergedMessagesOverlap(
+        offset: offset,
+        sameCount: sameIndices.count - misreadNameSameCount,
+        comparedCount: overlappedIndices(olderMessages: olderMessages, newerMessages: newerMessages, offset: offset).count - misreadNameSameCount
+    )
 }
 
 /// 重ねる位置を選ぶ時に、画面の端 (並びの最初か最後) の発言を、途中から映った発言として、もう片方の発言の一部とみなせる最も短い文字数 (comparableClueText の文字数)。
