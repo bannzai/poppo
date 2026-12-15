@@ -14,17 +14,35 @@ func translationRequestNumber(date: Date) -> UInt64 {
     UInt64(max(0, date.timeIntervalSince1970 * 1000).rounded())
 }
 
+/// 頼みの番号の状態の値のうち、頼みを表さない値。キーボードが番号を載せる前と、キーボードが頼みの値の組 (選ばれているチャット・選ばれている画面・番号) を
+/// 書いている途中にこの値になり、本体アプリはこの値の時に頼みを扱わない。
+/// 0: キーボードが番号を載せる前に本体アプリが読む値と同じにして、頼みを表さない値を 1 つにするため (頼みの番号は 1970 年からのミリ秒で、0 にならない)
+nonisolated let translationRequestNumberNotRequested: UInt64 = 0
+
 /// キーボードの「翻訳」の頼みを本体アプリに知らせ、知らせられた時に true を返す。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
-/// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)。selectedChatNotifyToken と translationRequestNotifyToken は、
-/// keyboardSelectedChatDarwinNotificationName と translationRequestDarwinNotificationName の状態の値を置くための token
+/// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
+/// (keyboardScreenSelectionState(screens:selectedNumbers:))。
+/// selectedChatNotifyToken・selectedScreensNotifyToken・translationRequestNotifyToken は、keyboardSelectedChatDarwinNotificationName・
+/// keyboardSelectedScreensDarwinNotificationName・translationRequestDarwinNotificationName の状態の値を置くための token
 /// (registerDarwinNotificationStateToken(notificationName:)。登録できなかった時は nil)。
-/// 選ばれているチャット (chatSelectionState(chatID:)) と番号を、それぞれの状態の値に載せてから知らせる。
-/// token が無い時と、どちらかの状態の値を置けなかった時は、知らせず false を返す
-/// (知らせると、本体アプリが番号を読めないか、前の頼みで選ばれていたチャットで作ってしまうため)
-func postTranslationRequest(requestedAt: Date, selectedChatID: UUID?, selectedChatNotifyToken: Int32?, translationRequestNotifyToken: Int32?) -> Bool {
+/// 番号の状態の値を先に translationRequestNumberNotRequested にしてから、選ばれているチャット (chatSelectionState(chatID:))・選ばれている画面を
+/// それぞれの状態の値に載せ、最後に番号を載せてから知らせる (本体アプリが、まだ扱っていない前の頼みの番号と、この頼みで選んだチャット・画面を
+/// 組にして読まないため。本体アプリの読み方は readTranslationRequestStates)。
+/// token が無い時と、どれかの状態の値を置けなかった時は、知らせず false を返す
+/// (知らせると、本体アプリが番号を読めないか、前の頼みで選ばれていたチャットか画面で作ってしまうため)
+func postTranslationRequest(
+    requestedAt: Date,
+    selectedChatID: UUID?,
+    screenSelectionState: UInt64,
+    selectedChatNotifyToken: Int32?,
+    selectedScreensNotifyToken: Int32?,
+    translationRequestNotifyToken: Int32?
+) -> Bool {
     // UInt32(...): notify_set_state は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
-    guard let selectedChatNotifyToken, let translationRequestNotifyToken,
+    guard let selectedChatNotifyToken, let selectedScreensNotifyToken, let translationRequestNotifyToken,
+        setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumberNotRequested) == UInt32(NOTIFY_STATUS_OK),
         setDarwinNotificationState(notifyToken: selectedChatNotifyToken, state: chatSelectionState(chatID: selectedChatID)) == UInt32(NOTIFY_STATUS_OK),
+        setDarwinNotificationState(notifyToken: selectedScreensNotifyToken, state: screenSelectionState) == UInt32(NOTIFY_STATUS_OK),
         setDarwinNotificationState(notifyToken: translationRequestNotifyToken, state: translationRequestNumber(date: requestedAt)) == UInt32(NOTIFY_STATUS_OK)
     else {
         return false
@@ -73,6 +91,20 @@ enum KeyboardTranslationState: Equatable {
     case noReadingSaved
     /// 頼んでから keyboardTranslationRequestTimeout 秒経っても、本体アプリが扱い終えない
     case noResponse
+}
+
+/// キーボードの「翻訳」を押せるかを返す。作っている間 (translationState が translating) は押せない
+/// (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)。
+/// 画面が並んでいて (screens)、1 枚も選ばれていない (selectedScreenNumbers が空) 間も押せない (読む画面が無いため)。
+/// 画面が 1 枚も並んでいない時は押せる (本体アプリは、最後に受け取った映像を読む)
+func canRequestKeyboardTranslation(translationState: KeyboardTranslationState, screens: [KeyboardScreen], selectedScreenNumbers: Set<UInt32>) -> Bool {
+    translationState != .translating && (screens.isEmpty || !selectedScreenNumbers.isEmpty)
+}
+
+/// キーボードに画面の並びを出すかを返す。画面が 1 枚も無い時 (screens が空) は出さない。
+/// 取り込み中でない時 (translationState が notCapturing) も、本体アプリが画面を持っておらず訳せないため出さない
+func showsKeyboardScreenList(translationState: KeyboardTranslationState, screens: [KeyboardScreen]) -> Bool {
+    !screens.isEmpty && translationState != .notCapturing
 }
 
 /// キーボードが翻訳を頼んでから、本体アプリが扱い終えるのを待つ秒数。過ぎたら、本体アプリが応えないことを出す。

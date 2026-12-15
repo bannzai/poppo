@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// キーボードに表示する画面。「翻訳」で本体アプリに今の画面の翻訳を頼み、本体アプリが保存した読み取り結果 (発言ごとの翻訳と返信案) を出し、
-/// 返信案をタップで入力させる。左に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを翻訳の頼みに添える
+/// 返信案をタップで入力させる。左に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを翻訳の頼みに添える。
+/// 「翻訳」の下に、本体アプリが取り込み中に残した画面の小さい画像を新しい順に横に並べ、選んだ画面を翻訳の頼みに添える
 struct KeyboardView: View {
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
     let needsInputModeSwitchKey: Bool
@@ -13,17 +14,25 @@ struct KeyboardView: View {
     let keyboardCaptureStatusFileURL: URL?
     /// 本体アプリが置く、左に並べるチャットの一覧のファイルの場所。App Group を使えない時は nil
     let keyboardChatsFileURL: URL?
+    /// 本体アプリが置く、「翻訳」の下に並べる画面の小さい画像と一覧のディレクトリの場所。App Group を使えない時は nil
+    let keyboardScreensDirectoryURL: URL?
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「翻訳」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) を渡して呼ぶ処理。
-    /// 本体アプリに今の画面の翻訳を頼み、頼めた時に true を返す
-    let onRequestTranslation: (_ requestedAt: Date, _ selectedChatID: UUID?) -> Bool
+    /// 「翻訳」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) と、選ばれている画面を表す値
+    /// (keyboardScreenSelectionState(screens:selectedNumbers:)) を渡して呼ぶ処理。
+    /// 本体アプリに選ばれている画面の翻訳を頼み、頼めた時に true を返す
+    let onRequestTranslation: (_ requestedAt: Date, _ selectedChatID: UUID?, _ screenSelectionState: UInt64) -> Bool
     /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻。頼んでいない時と、頼めなかった時は nil
     @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date)?
     /// 選んだチャットの識別子 (UUID の文字列)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
     /// (本体アプリと共有する場所ではない。フルアクセス無しのキーボードは共有する場所へ書けないため)
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
     @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
+    /// タップで選び直した画面 (keyboardScreenSelectionChangesText)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
+    // 既定の空文字は、1 枚も選び直していないことを表す (新しい方から keyboardScreenInitiallySelectedCount 枚が選ばれている)
+    @AppStorage(keyboardScreenSelectionChangesUserDefaultsKey) private var screenSelectionChangesText = ""
+    /// 「翻訳」の下に並べる画面の小さい画像の控え
+    @State private var screenThumbnailCache = KeyboardScreenThumbnailCache()
 
     var body: some View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時に、開き直さなくても追従させるため。
@@ -31,11 +40,29 @@ struct KeyboardView: View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             // 一覧を読めない時は空: 左の並びを出さず、チャットを選ばせない
             let chats = keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? []
+            // 一覧を読めない時は空: 画面の並びを出さず、本体アプリは最後に受け取った映像を読む
+            let screens =
+                keyboardScreensDirectoryURL.map { keyboardScreensWithinLifetime(screens: loadKeyboardScreens(directoryURL: $0), now: timeline.date) } ?? []
+            let selectedScreenNumbers = selectedKeyboardScreenNumbers(
+                screens: screens,
+                selectionChanges: keyboardScreenSelectionChanges(text: screenSelectionChangesText)
+            )
             KeyboardPanelView(
                 chats: chats,
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
+                screens: screens,
+                // 場所が無い時は screens も空で、画像は使われない
+                screenThumbnails: keyboardScreensDirectoryURL.map { screenThumbnailCache.thumbnails(screens: screens, directoryURL: $0) } ?? [:],
+                selectedScreenNumbers: selectedScreenNumbers,
+                onToggleScreen: { screenNumber in
+                    screenSelectionChangesText = keyboardScreenSelectionChangesTextByTap(
+                        tappedScreenNumber: screenNumber,
+                        selectionChangesText: screenSelectionChangesText,
+                        screens: screens
+                    )
+                },
                 latestReading: latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) },
                 translationState: keyboardTranslationState(
                     captureStatus: keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) },
@@ -49,8 +76,11 @@ struct KeyboardView: View {
                 onRequestTranslation: {
                     let requestedAt = Date()
                     pendingTranslationRequest =
-                        onRequestTranslation(requestedAt, keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText))
-                        ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
+                        onRequestTranslation(
+                            requestedAt,
+                            keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
+                            keyboardScreenSelectionState(screens: screens, selectedNumbers: selectedScreenNumbers)
+                        ) ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
                 }
             )
         }
@@ -74,7 +104,7 @@ nonisolated func keyboardChatIDSelectedByTap(tappedChatID: UUID, selectedChatID:
 
 /// キーボードの板。中身 (KeyboardContentView) を、キーボードの高さと地の形にして出す。
 /// キーボード拡張 (KeyboardView) と、本体アプリの開発用の通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift。キーボードが映った画面を作る) が同じ見た目を使うため、
-/// チャットの一覧・読み取り結果・今の時刻を外から渡す形で分けてある
+/// チャットの一覧・残した画面・読み取り結果・今の時刻を外から渡す形で分けてある
 struct KeyboardPanelView: View {
     /// 左に並べるチャット。空の時は左の並びを出さない
     let chats: [KeyboardChat]
@@ -82,6 +112,14 @@ struct KeyboardPanelView: View {
     let selectedChatID: UUID?
     /// 左のチャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
+    /// 「翻訳」の下に並べる画面 (古い順)。空の時は並びを出さない
+    let screens: [KeyboardScreen]
+    /// 並べる画面の小さい画像 (画面の番号ごと)。画像を読めなかった画面は入っていない
+    let screenThumbnails: [UInt32: UIImage]
+    /// 翻訳する画面として選ばれている画面の番号
+    let selectedScreenNumbers: Set<UInt32>
+    /// 並んだ画面を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
+    let onToggleScreen: (UInt32) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
     /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
@@ -102,6 +140,10 @@ struct KeyboardPanelView: View {
             chats: chats,
             selectedChatID: selectedChatID,
             onSelectChat: onSelectChat,
+            screens: screens,
+            screenThumbnails: screenThumbnails,
+            selectedScreenNumbers: selectedScreenNumbers,
+            onToggleScreen: onToggleScreen,
             latestReading: latestReading,
             translationState: translationState,
             now: now,
@@ -182,8 +224,17 @@ let keyboardContentVerticalPadding: CGFloat = 8
 /// 48: アイコンを押せる面の最小の大きさ (Apple の Human Interface Guidelines の 44pt) に、選んだ印の枠のぶんを足した幅
 let keyboardChatListWidth: CGFloat = 48
 
+/// 画面の並びの、小さい画像の高さ (point)。
+/// 56: どの画面か (発言の吹き出しの並び方・キーボードが出ているか) を見分けられ、板の高さ (keyboardPanelHeight) から
+/// 「翻訳」の段とこの並びを引いた残りに、返信案 3 つ (約 200pt) が収まる高さ。実機での見え方は確かめていない
+let keyboardScreenThumbnailDisplayHeight: CGFloat = 56
+
+/// 画面の並びの、1 枚の画面を押せる面の最小の幅 (point)。
+/// 44: 押せる面の最小の大きさ (Apple の Human Interface Guidelines の 44pt)。画面の全体が映った縦長の画像は、高さ 56pt で幅が 26pt 前後になるため
+let keyboardScreenMinimumTapWidth: CGFloat = 44
+
 /// キーボードの中身。左にチャットのアイコンの並び (チャットがある時) を、その右に、読み取り結果がある時はその翻訳と返信案を、
-/// 無い時は本体アプリで読み取りを始めるよう促す文を出す
+/// 無い時は本体アプリで読み取りを始めるよう促す文を出す。取り込み中で、残した画面がある時は、「翻訳」の下に画面の小さい画像の並びを出す
 struct KeyboardContentView: View {
     /// 左に並べるチャット。空の時は左の並びを出さない
     let chats: [KeyboardChat]
@@ -191,6 +242,14 @@ struct KeyboardContentView: View {
     let selectedChatID: UUID?
     /// 左のチャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
+    /// 「翻訳」の下に並べる画面 (古い順)。空の時は並びを出さない
+    let screens: [KeyboardScreen]
+    /// 並べる画面の小さい画像 (画面の番号ごと)。画像を読めなかった画面は入っていない
+    let screenThumbnails: [UInt32: UIImage]
+    /// 翻訳する画面として選ばれている画面の番号
+    let selectedScreenNumbers: Set<UInt32>
+    /// 並んだ画面を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
+    let onToggleScreen: (UInt32) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
     /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
@@ -264,7 +323,66 @@ struct KeyboardContentView: View {
         .accessibilityIdentifier("keyboard_chat_list")
     }
 
-    /// チャットの並びの右の中身。上に「翻訳」のボタンと読み取り結果の古さを、その下に翻訳と返信案か、案内の文を出す
+    /// 画面の並び。本体アプリが取り込み中に残した画面の小さい画像を、新しい順に左から並べる。押すと、その画面を翻訳する画面から外し、
+    /// もう一度押すと選び直す。選ばれている画面には枠と印を付け、外した画面は薄くする
+    private var screenList: some View {
+        ScrollView(.horizontal) {
+            // 6: 隣の画面と枠がくっつかず、1 度に見える枚数を減らしすぎない間隔
+            HStack(spacing: 6) {
+                ForEach(Array(screens.reversed().enumerated()), id: \.element.number) { index, screen in
+                    Button {
+                        onToggleScreen(screen.number)
+                    } label: {
+                        Group {
+                            if let screenThumbnail = screenThumbnails[screen.number] {
+                                Image(uiImage: screenThumbnail)
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fit)
+                            } else {
+                                // 画像を読めなかった画面も、選ぶ・外すはできるようにする。
+                                // 0.6: 画面の全体 (縦横比 0.46 前後) とキーボードより上だけの画像 (0.8 前後) の間の形
+                                Rectangle().fill(.poppoSurface)
+                                    .aspectRatio(0.6, contentMode: .fit)
+                            }
+                        }
+                        .frame(height: keyboardScreenThumbnailDisplayHeight)
+                        .clipShape(.rect(cornerRadius: poppoSmallCornerRadius))
+                        // 0.4: 外した画面を、選ばれている画面より薄く見せ、どの画面かはまだ見分けられる濃さ
+                        .opacity(selectedScreenNumbers.contains(screen.number) ? 1 : 0.4)
+                        .overlay {
+                            if selectedScreenNumbers.contains(screen.number) {
+                                RoundedRectangle(cornerRadius: poppoSmallCornerRadius).strokeBorder(.poppoAccent, lineWidth: 2)
+                            }
+                        }
+                        // 色の濃さと枠だけに頼らず、選ばれていることを形でも示す
+                        .overlay(alignment: .topTrailing) {
+                            if selectedScreenNumbers.contains(screen.number) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.caption2)
+                                    .foregroundStyle(.poppoOnAccent, .poppoAccent)
+                                    .padding(2)
+                            }
+                        }
+                        .frame(minWidth: keyboardScreenMinimumTapWidth)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    // ja: 画面 %lld
+                    .accessibilityLabel("Screen \(index + 1)")
+                    .accessibilityAddTraits(selectedScreenNumbers.contains(screen.number) ? .isSelected : [])
+                    .accessibilityIdentifier("keyboard_screen_\(index)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        // スクロールの端のぼかしを出さない (左のチャットの並びと同じく、端の画像がぼけて見分けられなくなるため)
+        .scrollEdgeEffectHidden()
+        .frame(height: keyboardScreenThumbnailDisplayHeight)
+        .accessibilityIdentifier("keyboard_screen_list")
+    }
+
+    /// チャットの並びの右の中身。上に「翻訳」のボタンと読み取り結果の古さを、その下に、残した画面の並び (取り込み中で、残した画面がある時) と、
+    /// 翻訳と返信案か案内の文を出す
     private var readingContent: some View {
         VStack(spacing: 8) {
             HStack {
@@ -302,8 +420,9 @@ struct KeyboardContentView: View {
                         .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
                     }
                     .buttonStyle(.plain)
-                    // 作っている間は押させない (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)
-                    .disabled(translationState == .translating)
+                    .disabled(
+                        !canRequestKeyboardTranslation(translationState: translationState, screens: screens, selectedScreenNumbers: selectedScreenNumbers)
+                    )
                     .accessibilityIdentifier("keyboard_translate")
                 }
                 Spacer()
@@ -320,6 +439,9 @@ struct KeyboardContentView: View {
                     .foregroundStyle(isStale(capturedAt: latestReading.capturedAt, now: now) ? Color.poppoStale : Color.poppoSecondaryText)
                     .accessibilityIdentifier("keyboard_reading_age")
                 }
+            }
+            if showsKeyboardScreenList(translationState: translationState, screens: screens) {
+                screenList
             }
             if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
                 translationStatusText

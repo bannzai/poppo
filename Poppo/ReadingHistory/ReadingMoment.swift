@@ -68,7 +68,7 @@ nonisolated enum ScreenImage: Codable, Equatable, Sendable {
 nonisolated struct RecordingPosition: Codable, Equatable, Sendable {
     /// どの取り込みで読んだか (CaptureRecording の id。動画のファイル名にも使う)
     let captureRecordingID: UUID
-    /// 動画の先頭から何秒の所か。その画面が動画に無い時 (動画が大きさの上限に達した・書けなくなった後や、動画を書く用意ができなかった時に読んだ時点) は nil
+    /// 動画の先頭から何秒の所か。その画面が動画に無い時 (動画が大きさの上限に達した・書けなくなった後や、動画を書く用意ができなかった時に読んだ時点、待っても動画に書けなかった画面を読んだ時点) は nil
     let secondsFromStart: Double?
 }
 
@@ -390,6 +390,18 @@ nonisolated func latestShownReadingMoment(chatID: UUID, readingMoments: [Reading
 /// 「チャットを消す」を出すかと、消してよいか (deleteChatWithoutReadingMoments) を、同じ条件で決めるのに使う
 nonisolated func chatHasNoReadingMoments(chatID: UUID, readingMoments: [ReadingMoment]) -> Bool {
     !readingMoments.contains { $0.chatID == chatID }
+}
+
+/// readingMoment を入れるチャット (chatID) が chats に無い時 (キーボードで選んだ後に、利用者が本体アプリで消した) は、chatID を nil にした時点を返す。
+/// chats にある時と、もともと nil の時は readingMoment のまま返す。時点を新しく保存する直前に通す
+/// (消えたチャットの識別子を持つ時点は、一覧のどこにも出ないため。nil にした時点は、保存する時に画面から読んだ名前のチャットに入る: upsertReadingMoment)
+nonisolated func readingMomentInExistingChat(readingMoment: ReadingMoment, chats: [Chat]) -> ReadingMoment {
+    guard !chats.contains(where: { $0.id == readingMoment.chatID }) else {
+        return readingMoment
+    }
+    var readingMomentWithoutChat = readingMoment
+    readingMomentWithoutChat.chatID = nil
+    return readingMomentWithoutChat
 }
 
 /// 会話の画面で横に送って見返す、チャット (chatID) の時点を、古い順 (左から右へ時間が進む順) に返す。一覧と会話の画面に出さない時点は除く

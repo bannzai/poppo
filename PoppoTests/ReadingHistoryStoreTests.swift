@@ -468,6 +468,18 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(loadChats(directoryURL: directoryURL) == [chat])
 }
 
+/// 時点を入れるチャットがまだあるかの確かめ (readingMomentInExistingChat): 一覧にあるチャットの時点はそのまま返し、一覧に無いチャット (消された) の時点は
+/// チャットを決めていない時点にして返すこと (消えたチャットの識別子を持つ時点を残さないため)。もともとチャットを決めていない時点はそのまま返すこと
+@Test func readingMomentInExistingChatClearsOnlyMissingChat() {
+    let chat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil)
+    let momentInChat = readingMoment(chatTitle: "Mika", texts: ["Hello"], readAt: testReadAt, chatID: chat.id)
+    let momentWithoutChat = readingMoment(chatTitle: "Mika", texts: ["Hello"], readAt: testReadAt, chatID: nil)
+    #expect(readingMomentInExistingChat(readingMoment: momentInChat, chats: [chat]) == momentInChat)
+    #expect(readingMomentInExistingChat(readingMoment: momentInChat, chats: []).chatID == nil)
+    #expect(readingMomentInExistingChat(readingMoment: momentInChat, chats: []).messages == momentInChat.messages)
+    #expect(readingMomentInExistingChat(readingMoment: momentWithoutChat, chats: [chat]) == momentWithoutChat)
+}
+
 /// キーボードで選んだチャット (chatID を入れた時点) は、画面から読んだ名前が別でも、その名前のチャットを新しく作らず、選んだチャットに入れること
 @Test func upsertReadingMomentKeepsGivenChatWithoutAddingChatForScreenTitle() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
@@ -846,20 +858,20 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .seconds(5)))
 
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(3))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 3)
     )
     recorder.cancel()
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(2))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(2))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: 2)
     )
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, readAt: testReadAt.addingTimeInterval(3))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(3))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: nil)
     )
     #expect(
-        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: nil, readAt: testReadAt.addingTimeInterval(1))
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: nil, shownAt: testReadAt.addingTimeInterval(1))
             == RecordingPosition(captureRecordingID: captureRecording.id, secondsFromStart: nil)
     )
 }
@@ -949,6 +961,48 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
 
     #expect(recorder.stopReason == .cancelled)
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
+}
+
+/// 待っても書けなかった画面 (後の秒数の画面が先に書かれた 1 秒の画面) の時刻には、動画の中の秒数を返さないこと
+/// (その秒数の動画には、前に書いた 0 秒の別の画面が映るため)。書けた画面の時刻と、最後に書いた画面と同じ秒数で書き直そうとした時刻には、秒数を返すこと
+@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionHasNoSecondsForScreenNotWritten() async throws {
+    let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: captureVideoMaxFileSize
+    )
+    let image = try makeSolidImage(width: 1206, height: 2622, gray: 0.2)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 0, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 1, timeout: .milliseconds(100)) == false)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 2, timeout: .milliseconds(100)) == false)
+
+    #expect(
+        [0.0, 1.0, 2.0].map {
+            captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval($0)).secondsFromStart
+        } == [0, nil, 2]
+    )
+}
+
+/// 待っても書けなかった画面 (待つ時間が 0 の 1 秒の画面) を、後から同じ秒数で書けた時は、その時刻に動画の中の秒数を返すこと
+/// (待つ時間を過ぎた画面は、取り込みの controller が、翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直すため)
+@Test(.timeLimit(.minutes(1))) func captureVideoRecordingPositionHasSecondsForScreenWrittenAfterWaitingFailed() async throws {
+    let captureRecording = CaptureRecording(id: UUID(), startedAt: testReadAt)
+    let recorder = CaptureVideoRecorder(
+        fileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: try makeReadingHistoryDirectoryURL()),
+        maxFileSize: captureVideoMaxFileSize
+    )
+    let image = try makeSolidImage(width: 1206, height: 2622, gray: 0.2)
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 0, timeout: .seconds(5)))
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 1, timeout: .zero) == false)
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(1)).secondsFromStart == nil
+    )
+
+    #expect(await recorder.appendWaitingForWriter(image: image, secondsFromStart: 1, timeout: .seconds(5)))
+    #expect(
+        captureVideoRecordingPosition(captureRecording: captureRecording, recorder: recorder, shownAt: testReadAt.addingTimeInterval(1)).secondsFromStart == 1
+    )
 }
 
 /// 受け取られるまで書き直す書き方: 書けた画面には true を返すこと。前と同じ秒数の画面と、やめた後の画面には false を返すこと
