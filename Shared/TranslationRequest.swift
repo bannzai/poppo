@@ -14,6 +14,11 @@ func translationRequestNumber(date: Date) -> UInt64 {
     UInt64(max(0, date.timeIntervalSince1970 * 1000).rounded())
 }
 
+/// 頼みの番号 (requestNumber。translationRequestNumber(date:) が作った値) から、キーボードが頼んだ時刻を戻して返す (ミリ秒の単位)
+func translationRequestDate(requestNumber: UInt64) -> Date {
+    Date(timeIntervalSince1970: TimeInterval(requestNumber) / 1000)
+}
+
 /// 頼みの番号の状態の値のうち、頼みを表さない値。キーボードが番号を載せる前と、キーボードが頼みの値の組 (選ばれているチャット・選ばれている画面・番号) を
 /// 書いている途中にこの値になり、本体アプリはこの値の時に頼みを扱わない。
 /// 0: キーボードが番号を載せる前に本体アプリが読む値と同じにして、頼みを表さない値を 1 つにするため (頼みの番号は 1970 年からのミリ秒で、0 にならない)
@@ -50,17 +55,34 @@ func postTranslationRequest(
     return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
 }
 
+/// 本体アプリが、キーボードの「翻訳」の頼みを扱い終えたのに、読み取り結果 (LatestReading) を作れなかった理由。
+/// キーボードは、理由ごとに、利用者が次に何をすればよいかを出す (keyboardTranslationStatusText(translationState:))
+enum KeyboardTranslationFailure: String, Codable, Equatable, CaseIterable, Error {
+    /// 読む画面が無い (今の取り込みで映像をまだ 1 枚も受け取っていない・選ばれた画面がもう残っていない)
+    case noScreen
+    /// 読んだ画面に発言が見つからなかった
+    case noMessages
+    /// 訳す言語のデータが端末に入っていない
+    case languageNotInstalled
+    /// 発言の言語を、訳す先の言語へ翻訳できない (Translation が対応していない組)
+    case untranslatableLanguage
+    /// そのほかの失敗 (文字の読み取り・翻訳・返信案の生成・保存の失敗)
+    case failed
+}
+
 /// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。
 /// キーボードは共有の場所に書けない (フルアクセスを求めない) ため、本体アプリだけが書く
 struct KeyboardCaptureStatus: Codable, Equatable {
     /// 本体アプリが今の取り込みを始めた時刻。取り込み中でない時は nil で、キーボードは翻訳を頼めず、取り込みを始める案内を出す。
     /// キーボードは、この時刻より前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) を待たない
     let captureStartedAt: Date?
+    /// 本体アプリが最後に受け取った頼みの番号 (translationRequestNumber(date:))。今の取り込みでまだ受け取っていない時は nil。
+    /// キーボードは、頼んだ番号がここに出ない時に、頼みが本体アプリに届いていないことを出す
+    let receivedTranslationRequestNumber: UInt64?
     /// 本体アプリが最後に扱い終えた頼みの番号 (translationRequestNumber(date:))。まだ扱っていない時は nil
     let handledTranslationRequestNumber: UInt64?
-    /// 最後に扱い終えた頼みで、読み取り結果 (LatestReading) を保存したか。
-    /// 画面に発言が無かった時・読み取りか翻訳に失敗した時・取り込みの映像がまだ無い時は false
-    let savedLatestReadingForHandledRequest: Bool
+    /// 最後に扱い終えた頼みで、読み取り結果 (LatestReading) を作れなかった理由。作れた時と、まだ扱っていない時は nil
+    let handledTranslationRequestFailure: KeyboardTranslationFailure?
 }
 
 /// キーボードと共有する場所に置く、取り込みと翻訳の頼みの状態のファイル。App Group を使えない時は nil
@@ -87,9 +109,13 @@ enum KeyboardTranslationState: Equatable {
     case ready
     /// 頼んだ後、本体アプリがまだ扱い終えていない
     case translating
-    /// 本体アプリが頼みを扱い終えたが、読み取り結果を作れなかった
-    case noReadingSaved
-    /// 頼んでから keyboardTranslationRequestTimeout 秒経っても、本体アプリが扱い終えない
+    /// キーボードが頼みを本体アプリへ送れなかった (postTranslationRequest が false を返した)
+    case notSent
+    /// 頼んでから keyboardTranslationRequestReceiptTimeout 秒経っても、本体アプリが頼みを受け取っていない
+    case notReceived
+    /// 本体アプリが頼みを扱い終えたが、読み取り結果を作れなかった。値は作れなかった理由
+    case noReadingSaved(KeyboardTranslationFailure)
+    /// 本体アプリは頼みを受け取ったが、頼んでから keyboardTranslationRequestTimeout 秒経っても扱い終えない
     case noResponse
 }
 
@@ -113,14 +139,21 @@ func showsKeyboardScreenList(translationState: KeyboardTranslationState, screens
 /// 読み取りと翻訳も同じ頼みの中で行うため、その数倍を、生成が遅い時に途中で応えないと出さず、本体アプリが止まっている時に待たせ続けない上限として置いた見積もり
 let keyboardTranslationRequestTimeout: TimeInterval = 60
 
+/// キーボードが翻訳を頼んでから、本体アプリが頼みを受け取るのを待つ秒数。過ぎたら、頼みが本体アプリに届いていないことを出す。
+/// 5 秒: 頼みは Darwin notification で、本体アプリは届いた時に、前の頼みの読み取りの途中でも先に受け取ったことを書く (ScreenCaptureController.handleTranslationRequest)。
+/// キーボードは共有の場所のファイルを 1 秒ごとに読み直すため、届いていれば 1〜2 秒で受け取ったことが見える。
+/// その 2 倍強を、本体アプリが書くのが遅れた時に届いていないと出さない余裕として置いた見積もり。
+/// 頼んでから受け取るまでの時間は、simulator でも実機でも測っていない (開発者メニューの診断の記録の行に、最後の頼みの時間がミリ秒で出る)
+let keyboardTranslationRequestReceiptTimeout: TimeInterval = 5
+
 /// キーボードに出す翻訳の頼みの状態を返す。captureStatus は本体アプリが置いた状態 (無い時は nil)、
-/// pendingRequest はキーボードが最後に頼んだ頼みの番号と頼んだ時刻 (頼んでいない時は nil)、now は今の時刻。
-/// 頼みを本体アプリが扱い終えた後も、次に頼むまでは、扱い終えた結果 (作れたか) を出す。
+/// pendingRequest はキーボードが最後に頼んだ頼みの番号・頼んだ時刻・本体アプリへ送れたか (頼んでいない時は nil)、now は今の時刻。
+/// 頼みを本体アプリが扱い終えた後も、次に頼むまでは、扱い終えた結果 (作れたか・作れなかった理由) を出す。
 /// 今の取り込みを始める前に頼んだ頼みは、頼んでいないものとして扱う (取り込みが止まると本体アプリはその頼みをもう扱わないため、
 /// キーボードが止まったことを見ないまま次の取り込みが始まっても、応えの無い頼みを待ち続けない)
 func keyboardTranslationState(
     captureStatus: KeyboardCaptureStatus?,
-    pendingRequest: (number: UInt64, requestedAt: Date)?,
+    pendingRequest: (number: UInt64, requestedAt: Date, isSent: Bool)?,
     now: Date
 ) -> KeyboardTranslationState {
     guard let captureStartedAt = captureStatus?.captureStartedAt, let captureStatus else {
@@ -129,10 +162,20 @@ func keyboardTranslationState(
     guard let pendingRequest, pendingRequest.requestedAt >= captureStartedAt else {
         return .ready
     }
+    guard pendingRequest.isSent else {
+        return .notSent
+    }
     // ?? false: 本体アプリがこの取り込みでまだ 1 つも頼みを扱っていない時は、今の頼みも扱い終えていないため
     guard captureStatus.handledTranslationRequestNumber.map({ $0 >= pendingRequest.number }) ?? false else {
-        return now.timeIntervalSince(pendingRequest.requestedAt) >= keyboardTranslationRequestTimeout ? .noResponse : .translating
+        let elapsedTime = now.timeIntervalSince(pendingRequest.requestedAt)
+        // ?? false: 本体アプリがこの取り込みでまだ 1 つも頼みを受け取っていない時は、今の頼みも受け取っていないため
+        guard captureStatus.receivedTranslationRequestNumber.map({ $0 >= pendingRequest.number }) ?? false else {
+            return elapsedTime >= keyboardTranslationRequestReceiptTimeout ? .notReceived : .translating
+        }
+        return elapsedTime >= keyboardTranslationRequestTimeout ? .noResponse : .translating
     }
-    return captureStatus.handledTranslationRequestNumber == pendingRequest.number && !captureStatus.savedLatestReadingForHandledRequest
-        ? .noReadingSaved : .ready
+    guard captureStatus.handledTranslationRequestNumber == pendingRequest.number, let failure = captureStatus.handledTranslationRequestFailure else {
+        return .ready
+    }
+    return .noReadingSaved(failure)
 }

@@ -11,12 +11,22 @@
         }
       }
     },
-    "Couldn't translate the chat on your screen" : {
+    "Couldn't send the request to '%@'\nTap '%@' again" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画面のチャットを翻訳できませんでした"
+            "value" : "「%1$@」に翻訳を頼めませんでした\nもう一度「%2$@」を押してください"
+          }
+        }
+      }
+    },
+    "Couldn't translate the chat on your screen\nTap '%@' again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面のチャットを翻訳できませんでした\nもう一度「%@」を押してください"
           }
         }
       }
@@ -27,6 +37,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "次のキーボード"
+          }
+        }
+      }
+    },
+    "No chat text found on your screen\nShow the messages and tap '%@' again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面にチャットの文字が見つかりませんでした\n発言が見える画面にしてからもう一度「%@」を押してください"
+          }
+        }
+      }
+    },
+    "No screen to read yet\nScroll the chat a little and tap '%@' again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "読む画面がまだありません\nチャットを少し動かしてからもう一度「%@」を押してください"
           }
         }
       }
@@ -77,6 +107,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "「%@」を押すと画面のチャットの翻訳と返信案がここに出ます"
+          }
+        }
+      }
+    },
+    "The request didn't reach '%@'\nOpen '%@' and start screen capture again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳の頼みが「%1$@」に届いていません\n「%2$@」を開いて画面の取り込みを始め直してください"
+          }
+        }
+      }
+    },
+    "The translation language isn't downloaded\nOpen '%@' and read a screenshot of this chat to download it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訳す言語のデータが端末に入っていません\n「%@」を開いてこのチャットのスクリーンショットを読むとダウンロードできます"
+          }
+        }
+      }
+    },
+    "This chat's language can't be translated into your language\nChoose another language for this chat in '%@'" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このチャットの言語はあなたの言語に翻訳できません\n「%@」でこのチャットの訳す言語を選び直してください"
           }
         }
       }

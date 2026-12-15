@@ -22,8 +22,8 @@ struct KeyboardView: View {
     /// (keyboardScreenSelectionState(screens:selectedNumbers:)) を渡して呼ぶ処理。
     /// 本体アプリに選ばれている画面の翻訳を頼み、頼めた時に true を返す
     let onRequestTranslation: (_ requestedAt: Date, _ selectedChatID: UUID?, _ screenSelectionState: UInt64) -> Bool
-    /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻。頼んでいない時と、頼めなかった時は nil
-    @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date)?
+    /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻と、本体アプリへ送れたか。頼んでいない時は nil
+    @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date, isSent: Bool)?
     /// 選んだチャットの識別子 (UUID の文字列)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
     /// (本体アプリと共有する場所ではない。フルアクセス無しのキーボードは共有する場所へ書けないため)
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
@@ -75,12 +75,15 @@ struct KeyboardView: View {
                 onInsertText: onInsertText,
                 onRequestTranslation: {
                     let requestedAt = Date()
-                    pendingTranslationRequest =
+                    pendingTranslationRequest = (
+                        translationRequestNumber(date: requestedAt),
+                        requestedAt,
                         onRequestTranslation(
                             requestedAt,
                             keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                             keyboardScreenSelectionState(screens: screens, selectedNumbers: selectedScreenNumbers)
-                        ) ? (translationRequestNumber(date: requestedAt), requestedAt) : nil
+                        )
+                    )
                 }
             )
         }
@@ -444,7 +447,7 @@ struct KeyboardContentView: View {
                 screenList
             }
             if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
-                translationStatusText
+                Text(translationStatusText)
                     .font(.caption)
                     .foregroundStyle(.poppoStale)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -531,17 +534,50 @@ struct KeyboardContentView: View {
     }
 }
 
-/// 翻訳の頼みの状態 (translationState) のうち、作れなかった・応えがないことを知らせる文を返す。知らせることが無い状態では nil
-private func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -> Text? {
+/// 翻訳の頼みの状態 (translationState) のうち、頼めなかった・届いていない・応えがない・作れなかったことを知らせる文を返す。
+/// 文は 2 行で、1 行目に起きたこと、2 行目に利用者が次にすることを書く。知らせることが無い状態では nil
+func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -> LocalizedStringResource? {
     switch translationState {
-    case .noReadingSaved:
-        // ja: 画面のチャットを翻訳できませんでした
-        Text("Couldn't translate the chat on your screen")
+    case .notSent:
+        // ja: 「Poppo」に翻訳を頼めませんでした
+        //
+        // もう一度「翻訳」を押してください
+        "Couldn't send the request to '\(LocalizedStringResource("Poppo"))'\nTap '\(LocalizedStringResource("Translate"))' again"
+    case .notReceived:
+        // ja: 翻訳の頼みが「Poppo」に届いていません
+        //
+        // 「Poppo」を開いて画面の取り込みを始め直してください
+        "The request didn't reach '\(LocalizedStringResource("Poppo"))'\nOpen '\(LocalizedStringResource("Poppo"))' and start screen capture again"
     case .noResponse:
         // ja: 「Poppo」から応答がありません
         //
         // 画面の取り込みが続いているか確かめてください
-        Text("'\(Text("Poppo"))' didn't respond\nCheck that screen capture is still running")
+        "'\(LocalizedStringResource("Poppo"))' didn't respond\nCheck that screen capture is still running"
+    case .noReadingSaved(.noScreen):
+        // ja: 読む画面がまだありません
+        //
+        // チャットを少し動かしてからもう一度「翻訳」を押してください
+        "No screen to read yet\nScroll the chat a little and tap '\(LocalizedStringResource("Translate"))' again"
+    case .noReadingSaved(.noMessages):
+        // ja: 画面にチャットの文字が見つかりませんでした
+        //
+        // 発言が見える画面にしてからもう一度「翻訳」を押してください
+        "No chat text found on your screen\nShow the messages and tap '\(LocalizedStringResource("Translate"))' again"
+    case .noReadingSaved(.languageNotInstalled):
+        // ja: 訳す言語のデータが端末に入っていません
+        //
+        // 「Poppo」を開いてこのチャットのスクリーンショットを読むとダウンロードできます
+        "The translation language isn't downloaded\nOpen '\(LocalizedStringResource("Poppo"))' and read a screenshot of this chat to download it"
+    case .noReadingSaved(.untranslatableLanguage):
+        // ja: このチャットの言語はあなたの言語に翻訳できません
+        //
+        // 「Poppo」でこのチャットの訳す言語を選び直してください
+        "This chat's language can't be translated into your language\nChoose another language for this chat in '\(LocalizedStringResource("Poppo"))'"
+    case .noReadingSaved(.failed):
+        // ja: 画面のチャットを翻訳できませんでした
+        //
+        // もう一度「翻訳」を押してください
+        "Couldn't translate the chat on your screen\nTap '\(LocalizedStringResource("Translate"))' again"
     case .notCapturing, .ready, .translating:
         nil
     }

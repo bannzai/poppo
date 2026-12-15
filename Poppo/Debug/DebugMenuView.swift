@@ -918,7 +918,12 @@ struct DebugMenuView: View {
         }
         do {
             try save(
-                keyboardCaptureStatus: KeyboardCaptureStatus(captureStartedAt: isCapturing ? Date() : nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+                keyboardCaptureStatus: KeyboardCaptureStatus(
+                    captureStartedAt: isCapturing ? Date() : nil,
+                    receivedTranslationRequestNumber: nil,
+                    handledTranslationRequestNumber: nil,
+                    handledTranslationRequestFailure: nil
+                ),
                 fileURL: fileURL
             )
             latestReadingOperationError = nil
@@ -1190,6 +1195,41 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         }
         .accessibilityIdentifier("debug_reading_keyboard_area_excluded_count")
         LabeledContent {
+            Text(verbatim: String(diagnostics.translationRequests.receivedCount))
+        } label: {
+            Text(verbatim: "キーボードの「翻訳」の頼みを受け取った数")
+        }
+        .accessibilityIdentifier("debug_translation_request_received_count")
+        LabeledContent {
+            Text(
+                verbatim:
+                    "\(debugDiagnosticsText(date: diagnostics.translationRequests.lastRequestedAt)) → \(debugDiagnosticsText(date: diagnostics.translationRequests.lastReceivedAt))"
+                    // 頼んでから受け取るまでの時間をミリ秒で添える (頼みが届くのを待つ時間 keyboardTranslationRequestReceiptTimeout と比べるため)
+                    + (diagnostics.translationRequests.lastRequestedAt.flatMap { lastRequestedAt in
+                        diagnostics.translationRequests.lastReceivedAt.map {
+                            " (\(Int(($0.timeIntervalSince(lastRequestedAt) * 1000).rounded())) ミリ秒)"
+                        }
+                        // "": どちらかの時刻が無い時は、時間を添えない
+                    } ?? "")
+            )
+        } label: {
+            Text(verbatim: "最後の頼みをキーボードが頼んだ時刻 → 本体アプリが受け取った時刻")
+        }
+        .accessibilityIdentifier("debug_translation_request_last_received")
+        LabeledContent {
+            Text(verbatim: "\(diagnostics.translationRequests.handledCount) (うち作れなかった数 \(diagnostics.translationRequests.failedCount))")
+        } label: {
+            Text(verbatim: "頼みを扱い終えた数")
+        }
+        .accessibilityIdentifier("debug_translation_request_handled_count")
+        LabeledContent {
+            // 「なし」: 最後の頼みで読み取り結果を作れた時と、まだ扱い終えていない時
+            Text(verbatim: diagnostics.translationRequests.lastHandledFailure?.rawValue ?? "なし")
+        } label: {
+            Text(verbatim: "最後に扱い終えた頼みで作れなかった理由 (\(debugDiagnosticsText(date: diagnostics.translationRequests.lastHandledAt)))")
+        }
+        .accessibilityIdentifier("debug_translation_request_last_failure")
+        LabeledContent {
             Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
         } label: {
             Text(verbatim: "本体アプリの画面が見えていて捨てた映像の数")
@@ -1271,7 +1311,15 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_001), scenePhase: "active"),
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_003), scenePhase: "background"),
     ],
-    appVisibleSkippedFrameCount: 180
+    appVisibleSkippedFrameCount: 180,
+    translationRequests: TranslationRequestDiagnostics(
+        receivedCount: 4,
+        lastRequestedAt: Date(timeIntervalSinceReferenceDate: 800_000_086),
+        lastReceivedAt: Date(timeIntervalSinceReferenceDate: 800_000_086.2),
+        handledCount: 4,
+        lastHandledAt: Date(timeIntervalSinceReferenceDate: 800_000_089),
+        failedCount: 1
+    )
 )
 
 /// 読み取りの方法を、開発者メニューに出す名前にして返す

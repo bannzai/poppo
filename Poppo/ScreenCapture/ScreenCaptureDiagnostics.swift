@@ -95,6 +95,45 @@ extension ScreenReadingDiagnostics {
     }
 }
 
+/// キーボードの「翻訳」の頼みが、今の取り込みで本体アプリの中をどこまで進んだかの記録。
+/// 頼みは キーボードが送る → 本体アプリが受け取る → 画面を読む・翻訳する・返信案を作る・保存する (ScreenReadingDiagnostics の各段) →
+/// 扱い終える の順に進む。受け取った数が 0 のままなら、キーボードが送れていないか、送った頼みが本体アプリに届いていない
+/// (キーボードは共有の場所に書けないため、送ったことを本体アプリの記録には残せない。送れなかった時はキーボードの画面に出る)
+struct TranslationRequestDiagnostics: Codable, Equatable {
+    /// 本体アプリが受け取った頼みの数
+    var receivedCount = 0
+    /// 最後に受け取った頼みを、キーボードが頼んだ時刻 (頼みの番号から戻した時刻)。受け取っていない時は nil
+    var lastRequestedAt: Date?
+    /// 最後に頼みを受け取った時刻。受け取っていない時は nil。lastRequestedAt との差が、頼みが届くまでにかかった時間
+    var lastReceivedAt: Date?
+    /// 扱い終えた頼みの数 (読み取り結果を作れなかったものを含む)。前の読み取りが終わるのを待っている間に次の頼みが届いた頼みは、
+    /// 読まれないまま次の頼みに置き換わるため数えない (受け取った数より少なくなる)
+    var handledCount = 0
+    /// 最後に頼みを扱い終えた時刻。扱い終えていない時は nil
+    var lastHandledAt: Date?
+    /// 扱い終えた頼みのうち、読み取り結果を作れなかった数
+    var failedCount = 0
+    /// 最後に扱い終えた頼みで、読み取り結果を作れなかった理由。作れた時と、扱い終えていない時は nil
+    var lastHandledFailure: KeyboardTranslationFailure?
+
+    /// 頼み (requestNumber) を date に受け取ったことを記録する
+    mutating func recordReceived(requestNumber: UInt64, date: Date) {
+        receivedCount += 1
+        lastRequestedAt = translationRequestDate(requestNumber: requestNumber)
+        lastReceivedAt = date
+    }
+
+    /// 頼みを date に扱い終えたことを、作れなかった理由 (failure。読み取り結果を作れた時は nil) とともに記録する
+    mutating func recordHandled(failure: KeyboardTranslationFailure?, date: Date) {
+        handledCount += 1
+        lastHandledAt = date
+        lastHandledFailure = failure
+        if failure != nil {
+            failedCount += 1
+        }
+    }
+}
+
 /// 取り込みの診断の記録。直近の 1 回の取り込みについて、いつ始まり、いつ・なぜ止まり、映像をいくつ受け取り、
 /// 取り込んだ画面の読み取りがどう進んだかを残す。
 /// 実機で「他のアプリへ切り替えた後も取り込みと読み取りが続くか」を確かめるために使う。映像そのものは含まない
@@ -120,6 +159,8 @@ struct ScreenCaptureDiagnostics: Codable, Equatable {
     /// この記録の取り込みの動画の記録 (CaptureRecording) の id。動画の記録を残せなかった取り込み・始まる前にエラーになった記録・
     /// この項目を足す前の版の記録は nil。取り込みの記録の書き出しで、選んだ取り込みの診断の記録かを見分けるために使う
     var captureRecordingID: UUID?
+    /// キーボードの「翻訳」の頼みが、今の取り込みでどこまで進んだか
+    var translationRequests = TranslationRequestDiagnostics()
 }
 
 /// 本体アプリの画面の状態 (scenePhase) が変わった 1 回の記録
@@ -163,7 +204,10 @@ extension ScreenCaptureDiagnostics {
             // 空と 0: 見えているかの記録を足す前の版の記録は、見えている間も映像を扱っていた版の記録で、捨てた映像は無い
             scenePhaseChanges: try container.decodeIfPresent([ScenePhaseChange].self, forKey: .scenePhaseChanges) ?? [],
             appVisibleSkippedFrameCount: try container.decodeIfPresent(Int.self, forKey: .appVisibleSkippedFrameCount) ?? 0,
-            captureRecordingID: try container.decodeIfPresent(UUID.self, forKey: .captureRecordingID)
+            captureRecordingID: try container.decodeIfPresent(UUID.self, forKey: .captureRecordingID),
+            // 頼みの記録を足す前の版の記録は、頼みを数えていない版の記録のため、空 (すべて 0 回) として読む
+            translationRequests: try container.decodeIfPresent(TranslationRequestDiagnostics.self, forKey: .translationRequests)
+                ?? TranslationRequestDiagnostics()
         )
     }
 }
