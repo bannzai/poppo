@@ -348,6 +348,69 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
+/// 残す画面の一覧を書けなかった時は、その画面の 2 つの画像を消してエラーを投げること
+/// (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)。前に残した画面の画像は消さないこと
+@Test func saveKeyboardScreenRemovesImagesWhenListCannotBeSaved() throws {
+    let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
+    let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
+    let image = try splitGrayImage(gray: 0.8, lowerGray: 0.8, splitRatio: 1)
+    let thumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil))
+    let screens = try saveKeyboardScreen(
+        keyboardScreen: keyboardScreen(number: 1001, capturedAt: 1001),
+        image: image,
+        thumbnail: thumbnail,
+        screens: [],
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: captureScreensDirectoryURL
+    )
+    // 一覧のファイルの場所に、中身のあるディレクトリを置く: 一覧を書けなくなる
+    try FileManager.default.removeItem(at: keyboardScreensListFileURL(directoryURL: keyboardScreensDirectoryURL))
+    try FileManager.default.createDirectory(at: keyboardScreensListFileURL(directoryURL: keyboardScreensDirectoryURL), withIntermediateDirectories: true)
+    try Data().write(to: keyboardScreensListFileURL(directoryURL: keyboardScreensDirectoryURL).appendingPathComponent("blocker"))
+
+    #expect(throws: (any Error).self) {
+        try saveKeyboardScreen(
+            keyboardScreen: keyboardScreen(number: 1002, capturedAt: 1002),
+            image: image,
+            thumbnail: thumbnail,
+            screens: screens,
+            keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+            captureScreensDirectoryURL: captureScreensDirectoryURL
+        )
+    }
+
+    for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+        #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1002).path))
+        #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1001).path))
+    }
+}
+
+/// ほかの発言が同じで重なった位置の 2 つの発言が、自分の発言と相手の発言で違う時は、どちらも残すこと
+/// (後の画面の相手の発言で、前の画面の自分の発言を置き換えて消さない)
+@Test func mergedScreenMessagesKeepsBothMessagesWhenOverlappedPairDiffersInSide() {
+    #expect(
+        mergedScreenMessages(
+            screenMessages: [
+                [
+                    ExtractedMessage(text: "Are you free today?", isFromUser: false),
+                    ExtractedMessage(text: "ok", isFromUser: true),
+                    ExtractedMessage(text: "At the station", isFromUser: false),
+                ],
+                [
+                    ExtractedMessage(text: "Are you free today?", isFromUser: false),
+                    ExtractedMessage(text: "ok", isFromUser: false),
+                    ExtractedMessage(text: "At the station", isFromUser: false),
+                ],
+            ]
+        ) == [
+            ExtractedMessage(text: "Are you free today?", isFromUser: false),
+            ExtractedMessage(text: "ok", isFromUser: true),
+            ExtractedMessage(text: "ok", isFromUser: false),
+            ExtractedMessage(text: "At the station", isFromUser: false),
+        ]
+    )
+}
+
 /// 文が同じでも、自分の発言と相手の発言は別の発言として並べること。重ねた発言の名前は、読めた方の名前を残すこと
 @Test func mergedScreenMessagesKeepsSpeakerSideAndReadName() {
     #expect(

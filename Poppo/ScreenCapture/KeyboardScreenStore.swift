@@ -131,7 +131,8 @@ nonisolated func makeKeyboardScreenThumbnail(image: CGImage, keyboardTopEdge: CG
 /// keyboardScreensDirectoryURL に書き、keyboardScreensDirectoryURL の一覧 (screens。古い順) の末尾に足して保存し、足した後の一覧を返す。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、keyboardScreen の時刻から見て残す秒数の上限 (keyboardScreenLifetime) を過ぎた画面は、
 /// 一覧から外して 2 つの場所の画像も消す。どのファイルも端末のバックアップから外す。
-/// 画像を先に書いてから一覧を書く (キーボードが、画像の無い画面を一覧で見ないようにするため)。書けない時はエラーを投げる
+/// 画像を先に書いてから一覧を書く (キーボードが、画像の無い画面を一覧で見ないようにするため)。画像か一覧を書けない時は、
+/// この画面の 2 つの画像を消してからエラーを投げる (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)
 nonisolated func saveKeyboardScreen(
     keyboardScreen: KeyboardScreen,
     image: CGImage,
@@ -145,12 +146,21 @@ nonisolated func saveKeyboardScreen(
         // ディレクトリごとバックアップから外す (画面の画像を端末の外へ出さないため。prepareReadingHistoryDirectory と同じ)
         try (directoryURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
     }
-    try writeScreenImageFile(image: image, fileURL: keyboardScreenImageFileURL(directoryURL: captureScreensDirectoryURL, number: keyboardScreen.number))
-    try writeScreenImageFile(image: thumbnail, fileURL: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
     let keptScreens = Array(
         (keyboardScreensWithinLifetime(screens: screens, now: keyboardScreen.capturedAt) + [keyboardScreen]).suffix(keyboardScreenCountLimit)
     )
-    try saveReadingHistoryFile(value: keptScreens, fileURL: keyboardScreensListFileURL(directoryURL: keyboardScreensDirectoryURL))
+    do {
+        try writeScreenImageFile(image: image, fileURL: keyboardScreenImageFileURL(directoryURL: captureScreensDirectoryURL, number: keyboardScreen.number))
+        try writeScreenImageFile(
+            image: thumbnail, fileURL: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+        try saveReadingHistoryFile(value: keptScreens, fileURL: keyboardScreensListFileURL(directoryURL: keyboardScreensDirectoryURL))
+    } catch {
+        for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+            // 消せなかった画像は、取り込みが止まった時にディレクトリごと消す (一覧に無く、キーボードには並ばない)
+            try? FileManager.default.removeItem(at: keyboardScreenImageFileURL(directoryURL: directoryURL, number: keyboardScreen.number))
+        }
+        throw error
+    }
     for removedScreen in screens where !keptScreens.contains(removedScreen) {
         for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
             // 消せなかった画像は、取り込みが止まった時にディレクトリごと消す (一覧からは外れていて、キーボードには並ばない)
@@ -188,7 +198,8 @@ nonisolated func loadCaptureScreenImage(captureScreensDirectoryURL: URL, number:
 /// 重ねた位置の 2 つの発言が同じ発言の時 (文が同じか、片方が並びの端にあって、もう片方の文の始まりか終わりだけが映ったもの) は、文の長い方を残す
 /// (画面の端で途中から映った発言より、全体が映った発言を残すため。名前は読めた方を残す)。
 /// 同じ発言でない時 (読み違いか、後の画面で発言が替わった) は、後の画面の発言を残す。ただし、名前が 1 文字だけ違う 2 つの発言 (isMisreadSpeakerName) が
-/// 同じ発言でない時は、どちらも残す (前の画面の発言、後の画面の発言の順。名前が 1 文字だけ違う別の人の発言を、後の画面の発言で置き換えて消さないため)
+/// 同じ発言でない時と、自分の発言か相手の発言かが違う時は、どちらも残す (前の画面の発言、後の画面の発言の順。名前が 1 文字だけ違う別の人の発言と、
+/// 同じ位置に重なった自分の発言と相手の発言を、後の画面の発言で置き換えて消さないため)
 nonisolated func mergedScreenMessages(screenMessages: [[ExtractedMessage]]) -> [ExtractedMessage] {
     screenMessages.reduce([]) { mergedMessages(olderMessages: $0, newerMessages: $1) }
 }
@@ -209,7 +220,8 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
             else {
                 return [longerMessage(message: olderMessages[index], sameMessage: newerMessages[index - offset])]
             }
-            return isMisreadSpeakerName(speakerName: olderMessages[index].speakerName, otherSpeakerName: newerMessages[index - offset].speakerName)
+            return olderMessages[index].isFromUser != newerMessages[index - offset].isFromUser
+                || isMisreadSpeakerName(speakerName: olderMessages[index].speakerName, otherSpeakerName: newerMessages[index - offset].speakerName)
                 ? [olderMessages[index], newerMessages[index - offset]]
                 : [newerMessages[index - offset]]
         case (true, false):

@@ -761,6 +761,42 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
 }
 
+/// 利用者が履歴を全部消した時に、キーボードに並べるために残した画面を消せなかったら、エラーを投げること (消せたと表示しないため)。
+/// その時も、履歴の場所のファイルは消すこと
+@Test func deletingAllReadingHistoryThrowsWhenKeptScreensCannotBeDeleted() throws {
+    let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    try Data().write(to: readingHistoryDirectoryURL.appendingPathComponent("leftover"))
+    try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
+    try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
+    // 書き込めないディレクトリは、中のファイルを消せないため、ディレクトリごと消せない
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    }
+
+    #expect(throws: (any Error).self) {
+        try keeping.controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: readingHistoryDirectoryURL)
+    }
+
+    #expect(keeping.controller.failedToDeleteLatestReading)
+    #expect(!FileManager.default.fileExists(atPath: readingHistoryDirectoryURL.appendingPathComponent("leftover").path))
+}
+
+/// 門を閉じると、待っている処理が再開し、その後に門へ入る処理も待たずに返ること
+/// (流し終えた後に門へ入った処理が、待ったまま残らないようにする)
+@Test(.timeLimit(.minutes(1))) func closedScreenSampleGateDoesNotHoldWaiters() async {
+    let gate = ClosedLoopScreenSampleGate()
+    let waiting = Task { await gate.wait() }
+    // 待つ処理が門に入るまで進める
+    await Task.yield()
+
+    gate.close()
+
+    await waiting.value
+    await gate.wait()
+}
+
 /// 取り込みを始めた時に、前の取り込みで残した画面を消せなかったら、そのことが controller に残ること (始めた時に消せたことに戻さない)
 @Test func screenKeepingRemembersFailureToDeleteKeyboardScreensWhenCaptureStarts() throws {
     let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})

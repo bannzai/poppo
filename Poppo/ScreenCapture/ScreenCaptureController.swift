@@ -252,7 +252,8 @@ final class ScreenCaptureController {
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さず、読み取りを待っている頼みは読まずに扱い終える。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
     /// 診断の記録の取り込みの動画の記録の id をその動画のものにする。
     /// 消せた時は、キーボードの左に並べるチャットの一覧も書き直す (消したチャットの名前を、キーボードと共有する場所に残さないため)。
-    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時と、一覧を書き直せなかった時はエラーを投げる
+    /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時 (キーボードに並べるために残した画面を消せなかった時を含む。
+    /// その時も、記録とファイルを消すことと一覧を書き直すことは行う) と、一覧を書き直せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
     func discardCaptureStateAndDeleteAllReadingHistory(directoryURL: URL) throws {
         readingHistoryDeletionCount += 1
@@ -262,7 +263,7 @@ final class ScreenCaptureController {
         captureRecording = nil
         captureVideoRecorder = nil
         // 消した動画に書いた映像を、作り直す動画に書いたものとして扱わない。前の動画の位置を持つ時点を残さないよう、受け取った映像ごと忘れる
-        forgetReadScreens()
+        let keptScreensDeletionError = forgetReadScreens()
         defer {
             if status == .capturing {
                 startCaptureRecording()
@@ -279,6 +280,9 @@ final class ScreenCaptureController {
         }
         try deleteAllReadingHistory(directoryURL: directoryURL)
         try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+        if let keptScreensDeletionError {
+            throw keptScreensDeletionError
+        }
     }
 
     /// 取り込みの実体が知らせた出来事で、状態と診断の記録を移す
@@ -514,30 +518,34 @@ final class ScreenCaptureController {
 
     /// 今の取り込みで受け取った映像と、読んだ画面について覚えていること (動画に書いた時刻・最後の映像・訳文の控え) を捨て、
     /// キーボードに並べるために残した画面を消す。
-    /// 取り込みが始まった時・対象を選び直した時・終わった時・利用者が履歴を全部消した時に呼び、前の取り込みで受け取った画面を読まない
-    private func forgetReadScreens() {
+    /// 取り込みが始まった時・対象を選び直した時・終わった時・利用者が履歴を全部消した時に呼び、前の取り込みで受け取った画面を読まない。
+    /// 残した画面を消せなかった時は、そのエラーを返す (forgetKeyboardScreens())。消せた時は nil
+    @discardableResult private func forgetReadScreens() -> (any Error)? {
         lastImageMadeAt = nil
         latestFrame = nil
         latestFrameAppendedToCaptureVideo = false
         rememberedTranslations = nil
-        forgetKeyboardScreens()
+        return forgetKeyboardScreens()
     }
 
     /// キーボードに並べるために残した画面 (小さい画像と一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
-    /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にする。残す場所が無い時は、覚えていることだけを捨てる
-    private func forgetKeyboardScreens() {
+    /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にして、そのエラーを返す。消せた時は nil。
+    /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す
+    @discardableResult private func forgetKeyboardScreens() -> (any Error)? {
         screenKeepingTask?.cancel()
         screenKeepingTask = nil
         keyboardScreens = []
         lastKeptScreen = nil
         lastScreenSample = nil
         guard let keyboardScreensDirectoryURL, let captureScreensDirectoryURL else {
-            return
+            return nil
         }
         do {
             try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
+            return nil
         } catch {
             failedToDeleteLatestReading = true
+            return error
         }
     }
 
@@ -626,7 +634,7 @@ final class ScreenCaptureController {
                 latestFrameAppendedToCaptureVideo = true
             }
         } catch {
-            // 一覧に足せなかった画面の画像は、取り込みが止まった時にディレクトリごと消す
+            // 空: 書けなかった画面は残さない (書きかけの画像は saveKeyboardScreen が消している)
         }
     }
 

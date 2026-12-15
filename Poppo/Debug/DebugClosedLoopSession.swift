@@ -501,9 +501,14 @@ final class ManualScreenCaptureSource: ScreenCaptureSource {
 final class ClosedLoopScreenSampleGate {
     /// 門が開くのを待っている処理を再開する手がかり
     private var waitingContinuations: [CheckedContinuation<Void, Never>] = []
+    /// 門を閉じた (close()) 後か
+    private var isClosed = false
 
-    /// 門が開くまで待つ
+    /// 門が開くまで待つ。門を閉じた後は、待たずに返る
     func wait() async {
+        guard !isClosed else {
+            return
+        }
         await withCheckedContinuation { waitingContinuations.append($0) }
     }
 
@@ -514,6 +519,13 @@ final class ClosedLoopScreenSampleGate {
         for continuation in continuations {
             continuation.resume()
         }
+    }
+
+    /// 門を閉じる。待っている処理をすべて再開し、この後の wait() は待たずに返る
+    /// (流し終えた後に、取り消された予約の処理が門に入って、待ったまま残らないようにする)
+    func close() {
+        isClosed = true
+        open()
     }
 }
 
@@ -589,8 +601,8 @@ func runClosedLoopSession(
         renderer.invalidate()
         // 途中でエラーを投げて抜ける時も、取り込みを止める (2 度呼んでも、止まった後は何もしない)
         controller.stop()
-        // 門で待ったままの処理 (取り込みを止めた時に取り消されている) を再開して終わらせる
-        screenSampleGate.open()
+        // 門で待ったままの処理と、この後に門へ入る処理 (どちらも取り込みを止めた時に取り消されている) を待たせずに終わらせる
+        screenSampleGate.close()
     }
     controller.start()
     var latestReadings: [LatestReading?] = []
