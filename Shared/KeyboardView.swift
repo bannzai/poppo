@@ -93,8 +93,8 @@ struct KeyboardView: View {
                 of: pendingTranslationRequest.flatMap { pendingRequest in
                     keyboardTranslationOutcome(
                         translationState: translationState,
-                        pendingRequestNumber: pendingRequest.number,
-                        handledRequestNumber: captureStatus?.handledTranslationRequestNumber,
+                        pendingRequest: (pendingRequest.number, pendingRequest.requestedAt),
+                        captureStatus: captureStatus,
                         hasLatestReading: latestReading != nil
                     ).map { keyboardTranslationOutcomeState(requestNumber: pendingRequest.number, outcome: $0) }
                 }

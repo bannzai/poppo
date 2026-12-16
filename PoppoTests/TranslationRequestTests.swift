@@ -434,11 +434,27 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 
 /// キーボードが、最後に頼んだ頼みの結果として見たものの決まり方: 送れなかった・届いていない・応えが無い・作れなかった理由を読んだ は、キーボードに出している状態のとおり。
 /// 本体アプリが作って扱い終えた頼みは、読み取り結果のファイルを読めたかで分かれること (読めない時は、保存まで進んだのにキーボードに出ない)。
-/// 結果をまだ見ていない間 (取り込み中でない・作っている間・頼んでいない・最後に扱い終えたのが別の頼み) は、知らせるものが無いこと
+/// 結果をまだ見ていない間 (取り込み中でない・作っている間・頼んでいない・最後に扱い終えたのが別の頼み) は、知らせるものが無いこと。
+/// 今の取り込みを始める前に頼んだ頼みは、扱い終えた番号が同じでも、知らせるものが無いこと (始めた時刻ちょうどに頼んだ頼みは知らせる)
 @Test func keyboardTranslationOutcomeTellsWhatKeyboardSawForLastRequest() {
+    let pendingRequest = (number: UInt64(5), requestedAt: Date(timeIntervalSinceReferenceDate: 1000))
+    /// 取り込みを startedAt (基準の時刻からの秒) に始め、handledRequestNumber の頼みを扱い終えた、本体アプリの状態
+    func captureStatus(startedAt: TimeInterval, handledRequestNumber: UInt64?) -> KeyboardCaptureStatus {
+        KeyboardCaptureStatus(
+            captureStartedAt: Date(timeIntervalSinceReferenceDate: startedAt),
+            receivedTranslationRequestNumber: handledRequestNumber,
+            handledTranslationRequestNumber: handledRequestNumber,
+            handledTranslationRequestFailure: nil
+        )
+    }
     for translationState in [KeyboardTranslationState.notCapturing, .translating] {
         #expect(
-            keyboardTranslationOutcome(translationState: translationState, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: true) == nil
+            keyboardTranslationOutcome(
+                translationState: translationState,
+                pendingRequest: pendingRequest,
+                captureStatus: captureStatus(startedAt: 990, handledRequestNumber: 5),
+                hasLatestReading: true
+            ) == nil
         )
     }
     for (translationState, outcome) in [
@@ -448,16 +464,41 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
         (.noReadingSaved(.noMessages), .failureRead),
     ] as [(KeyboardTranslationState, KeyboardTranslationOutcome)] {
         #expect(
-            keyboardTranslationOutcome(translationState: translationState, pendingRequestNumber: 5, handledRequestNumber: nil, hasLatestReading: false)
-                == outcome
+            keyboardTranslationOutcome(
+                translationState: translationState,
+                pendingRequest: pendingRequest,
+                captureStatus: captureStatus(startedAt: 990, handledRequestNumber: nil),
+                hasLatestReading: false
+            ) == outcome
         )
     }
 
-    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: true) == .readingRead)
+    for (startedAt, handledRequestNumber, hasLatestReading, outcome) in [
+        (990, 5, true, .readingRead),
+        (990, 5, false, .readingNotRead),
+        (1000, 5, false, .readingNotRead),
+        (1001, 5, false, nil),
+        (1001, 5, true, nil),
+        (990, 4, true, nil),
+        (990, nil, true, nil),
+    ] as [(TimeInterval, UInt64?, Bool, KeyboardTranslationOutcome?)] {
+        #expect(
+            keyboardTranslationOutcome(
+                translationState: .ready,
+                pendingRequest: pendingRequest,
+                captureStatus: captureStatus(startedAt: startedAt, handledRequestNumber: handledRequestNumber),
+                hasLatestReading: hasLatestReading
+            ) == outcome,
+            "\(startedAt) \(String(describing: handledRequestNumber)) \(hasLatestReading)"
+        )
+    }
     #expect(
-        keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: false) == .readingNotRead
+        keyboardTranslationOutcome(
+            translationState: .ready,
+            pendingRequest: nil,
+            captureStatus: captureStatus(startedAt: 990, handledRequestNumber: 5),
+            hasLatestReading: true
+        ) == nil
     )
-    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: nil, handledRequestNumber: 5, hasLatestReading: true) == nil)
-    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 4, hasLatestReading: true) == nil)
-    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: nil, hasLatestReading: true) == nil)
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequest: pendingRequest, captureStatus: nil, hasLatestReading: true) == nil)
 }
