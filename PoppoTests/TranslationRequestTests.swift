@@ -236,21 +236,25 @@ private let keyboardTranslationFailureStates: [KeyboardTranslationState] =
 /// アプリの .task が走り直した時に二重に登録すると、1 回押しただけで画面を 2 回読み、2 回目が押した後の画面で読み取り結果を入れ替えるため。
 /// 状態の値を置くための token が無い時と、どれかの状態の値を置けない時 (取り消した token) は、頼みが false を返し、本体アプリに知らせないこと
 /// (知らせると、前の頼みで選ばれていたチャットか画面で作るか、前の頼みの番号を読むため)。
-/// Darwin notification は simulator の全体で共有されるため、翻訳の頼みを知らせるテストはこの 1 つだけにする (2 つあると、互いの頼みを受け取る)
+/// キーボードが頼みの結果として見たものの知らせも、2 回始めても 1 回だけ届き、状態の値に載せた頼みの番号と見たものが渡ること。
+/// 状態の値を置くための token が無い時と、状態の値を置けない時 (取り消した token) は、知らせないこと (本体アプリが前に置けた古い値を今回の値として読まないため)。
+/// Darwin notification は simulator の全体で共有されるため、翻訳の頼みと、見たものの知らせを送るテストはこの 1 つだけにする (2 つあると、互いの知らせを受け取る)
 @MainActor @Test func translationRequestReceiverHandlesOneRequestOnceAfterStartingTwice() async throws {
     let receiver = TranslationRequestReceiver()
     var receivedRequestNumbers: [UInt64] = []
     var receivedChatSelectionStates: [UInt64] = []
     var receivedScreenSelectionStates: [UInt64] = []
-    receiver.start {
-        receivedRequestNumbers.append($0)
-        receivedChatSelectionStates.append($1)
-        receivedScreenSelectionStates.append($2)
-    }
-    receiver.start {
-        receivedRequestNumbers.append($0)
-        receivedChatSelectionStates.append($1)
-        receivedScreenSelectionStates.append($2)
+    var receivedOutcomeStates: [UInt64] = []
+    // 2 回: 2 回目の start が受け取りの登録を足さないことを確かめるため
+    for _ in 0..<2 {
+        receiver.start(
+            onRequest: {
+                receivedRequestNumbers.append($0)
+                receivedChatSelectionStates.append($1)
+                receivedScreenSelectionStates.append($2)
+            },
+            onOutcome: { receivedOutcomeStates.append(keyboardTranslationOutcomeState(requestNumber: $0, outcome: $1)) }
+        )
     }
     let selectedChatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName))
     defer { notify_cancel(selectedChatNotifyToken) }
@@ -325,6 +329,23 @@ private let keyboardTranslationFailureStates: [KeyboardTranslationState] =
     var requestNumberState: UInt64 = 1
     #expect(notify_get_state(translationRequestNotifyToken, &requestNumberState) == UInt32(NOTIFY_STATUS_OK))
     #expect(requestNumberState == translationRequestNumberNotRequested)
+
+    let outcomeNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardTranslationOutcomeDarwinNotificationName))
+    defer { notify_cancel(outcomeNotifyToken) }
+    let outcomeState = keyboardTranslationOutcomeState(requestNumber: translationRequestNumber(date: requestedAt), outcome: .readingRead)
+    #expect(!postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: nil))
+    #expect(!postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: cancelledNotifyToken))
+    // 0.5 秒: 知らせていれば main queue に届く時間 (上の、頼みを知らせていないことを確かめる時間と同じ)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(receivedOutcomeStates.isEmpty)
+
+    #expect(postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: outcomeNotifyToken))
+    // 2 秒: main queue に届く通知を待つ上限。届いた後も 0.5 秒待ち、2 回目が届かないことを確かめる (上の頼みの待ち方と同じ)
+    for _ in 0..<20 where receivedOutcomeStates.isEmpty {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(receivedOutcomeStates == [outcomeState])
 }
 
 /// 頼みの値の組の読み方: 番号・選ばれているチャット・選ばれている画面を読んで返すこと。選ばれているチャットと画面を読めない時は、
@@ -392,4 +413,51 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(showsKeyboardScreenList(translationState: .noReadingSaved(.noMessages), screens: screens))
     #expect(!showsKeyboardScreenList(translationState: .notCapturing, screens: screens))
     #expect(!showsKeyboardScreenList(translationState: .ready, screens: []))
+}
+
+/// 頼みの番号と、キーボードが見たものを状態の値に載せて戻すと、同じ番号と見たものが戻ること (見たものの種類ごと)。
+/// 見たものが載っていない値 (キーボードが状態の値を置く前の 0・頼みの番号だけの値・どの見たものにも当たらない番号) からは、何も戻らないこと
+/// (本体アプリが、キーボードが知らせていないものを診断の記録に残さないため)
+@Test func keyboardTranslationOutcomeStateRestoresRequestNumberAndOutcome() {
+    let requestNumber = translationRequestNumber(date: requestedAt)
+
+    for outcome in KeyboardTranslationOutcome.allCases {
+        let restored = keyboardTranslationOutcome(state: keyboardTranslationOutcomeState(requestNumber: requestNumber, outcome: outcome))
+        #expect(restored?.requestNumber == requestNumber)
+        #expect(restored?.outcome == outcome)
+    }
+    #expect(keyboardTranslationOutcome(state: 0) == nil)
+    #expect(keyboardTranslationOutcome(state: requestNumber) == nil)
+    // 7: どの見たものの番号 (stateCode) にも当たらない番号
+    #expect(keyboardTranslationOutcome(state: (7 << keyboardTranslationOutcomeRequestNumberBitCount) | requestNumber) == nil)
+}
+
+/// キーボードが、最後に頼んだ頼みの結果として見たものの決まり方: 送れなかった・届いていない・応えが無い・作れなかった理由を読んだ は、キーボードに出している状態のとおり。
+/// 本体アプリが作って扱い終えた頼みは、読み取り結果のファイルを読めたかで分かれること (読めない時は、保存まで進んだのにキーボードに出ない)。
+/// 結果をまだ見ていない間 (取り込み中でない・作っている間・頼んでいない・最後に扱い終えたのが別の頼み) は、知らせるものが無いこと
+@Test func keyboardTranslationOutcomeTellsWhatKeyboardSawForLastRequest() {
+    for translationState in [KeyboardTranslationState.notCapturing, .translating] {
+        #expect(
+            keyboardTranslationOutcome(translationState: translationState, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: true) == nil
+        )
+    }
+    for (translationState, outcome) in [
+        (.notSent, .notSent),
+        (.notReceived, .notReceived),
+        (.noResponse, .noResponse),
+        (.noReadingSaved(.noMessages), .failureRead),
+    ] as [(KeyboardTranslationState, KeyboardTranslationOutcome)] {
+        #expect(
+            keyboardTranslationOutcome(translationState: translationState, pendingRequestNumber: 5, handledRequestNumber: nil, hasLatestReading: false)
+                == outcome
+        )
+    }
+
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: true) == .readingRead)
+    #expect(
+        keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: false) == .readingNotRead
+    )
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: nil, handledRequestNumber: 5, hasLatestReading: true) == nil)
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 4, hasLatestReading: true) == nil)
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: nil, hasLatestReading: true) == nil)
 }

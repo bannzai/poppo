@@ -1240,6 +1240,17 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         }
         .accessibilityIdentifier("debug_translation_request_last_failure")
         LabeledContent {
+            // 「なし」: キーボードからの知らせをまだ受け取っていない時
+            Text(verbatim: diagnostics.translationRequests.lastKeyboardOutcome?.rawValue ?? "なし")
+        } label: {
+            Text(
+                verbatim:
+                    "キーボードが最後に知らせた、頼みの結果として見たもの (頼んだ時刻 \(debugDiagnosticsText(date: diagnostics.translationRequests.lastKeyboardOutcomeRequestedAt)) → "
+                    + "知らせを受け取った時刻 \(debugDiagnosticsText(date: diagnostics.translationRequests.lastKeyboardOutcomeReceivedAt)))"
+            )
+        }
+        .accessibilityIdentifier("debug_translation_request_last_keyboard_outcome")
+        LabeledContent {
             Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
         } label: {
             Text(verbatim: "本体アプリの画面が見えていて捨てた映像の数")
@@ -1328,7 +1339,10 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         lastReceivedAt: Date(timeIntervalSinceReferenceDate: 800_000_086.2),
         handledCount: 4,
         lastHandledAt: Date(timeIntervalSinceReferenceDate: 800_000_089),
-        failedCount: 1
+        failedCount: 1,
+        lastKeyboardOutcome: .readingRead,
+        lastKeyboardOutcomeRequestedAt: Date(timeIntervalSinceReferenceDate: 800_000_086),
+        lastKeyboardOutcomeReceivedAt: Date(timeIntervalSinceReferenceDate: 800_000_090)
     )
 )
 

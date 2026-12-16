@@ -22,6 +22,8 @@ final class KeyboardViewController: UIInputViewController {
     private var selectedChatNotifyToken: Int32?
     /// 選ばれている画面を状態の値に載せるための、Darwin notification の状態の token。まだ頼んでいない間は nil
     private var selectedScreensNotifyToken: Int32?
+    /// 頼みの結果として見たものを状態の値に載せるための、Darwin notification の状態の token。まだ知らせていない間と、登録できなかった時は nil
+    private var translationOutcomeNotifyToken: Int32?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -57,7 +59,7 @@ final class KeyboardViewController: UIInputViewController {
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken・selectedChatNotifyToken・selectedScreensNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken・selectedChatNotifyToken・selectedScreensNotifyToken・translationOutcomeNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
     // timer は run loop が持ち続けるため、止めないと解放された後も動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
@@ -71,6 +73,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let selectedScreensNotifyToken {
             notify_cancel(selectedScreensNotifyToken)
+        }
+        if let translationOutcomeNotifyToken {
+            notify_cancel(translationOutcomeNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -174,8 +179,19 @@ final class KeyboardViewController: UIInputViewController {
             onRequestTranslation: { [weak self] in
                 // ?? false: この controller がもう無い時は、頼みを送れなかったものとして返す (キーボードが作っている表示のまま待ち続けないため)
                 self?.requestTranslation(requestedAt: $0, selectedChatID: $1, screenSelectionState: $2) ?? false
-            }
+            },
+            onTranslationOutcome: { [weak self] in self?.postTranslationOutcome(outcomeState: $0) }
         )
+    }
+
+    /// 頼みの結果として見たものを載せた状態の値 (outcomeState。keyboardTranslationOutcomeState(requestNumber:outcome:)) を本体アプリに知らせる
+    /// (postKeyboardTranslationOutcome(outcomeState:notifyToken:))。知らせられなかった時も何もしない (診断の記録に残らないだけで、キーボードの表示は変わらない)。
+    /// 状態の値を置くための token をまだ登録していない時は、知らせる前に登録して覚える
+    private func postTranslationOutcome(outcomeState: UInt64) {
+        if translationOutcomeNotifyToken == nil {
+            translationOutcomeNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardTranslationOutcomeDarwinNotificationName)
+        }
+        postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: translationOutcomeNotifyToken)
     }
 
     /// 本体アプリに、選ばれている画面の翻訳と返信案を頼み、頼めた時に true を返す

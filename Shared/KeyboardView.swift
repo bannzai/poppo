@@ -22,6 +22,10 @@ struct KeyboardView: View {
     /// (keyboardScreenSelectionState(screens:selectedNumbers:)) を渡して呼ぶ処理。
     /// 本体アプリに選ばれている画面の翻訳を頼み、頼めた時に true を返す
     let onRequestTranslation: (_ requestedAt: Date, _ selectedChatID: UUID?, _ screenSelectionState: UInt64) -> Bool
+    /// 最後に頼んだ頼みの結果として見たもの (keyboardTranslationOutcome(translationState:pendingRequestNumber:handledRequestNumber:hasLatestReading:)) が
+    /// 決まった時と変わった時に、頼みの番号と見たものを載せた状態の値 (keyboardTranslationOutcomeState(requestNumber:outcome:)) を渡して呼ぶ処理。
+    /// 本体アプリに知らせて、診断の記録に残させる
+    let onTranslationOutcome: (_ outcomeState: UInt64) -> Void
     /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻と、本体アプリへ送れたか。頼んでいない時は nil
     @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date, isSent: Bool)?
     /// 選んだチャットの識別子 (UUID の文字列)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
@@ -47,6 +51,9 @@ struct KeyboardView: View {
                 screens: screens,
                 selectionChanges: keyboardScreenSelectionChanges(text: screenSelectionChangesText)
             )
+            let captureStatus = keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) }
+            let latestReading = latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }
+            let translationState = keyboardTranslationState(captureStatus: captureStatus, pendingRequest: pendingTranslationRequest, now: timeline.date)
             KeyboardPanelView(
                 chats: chats,
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
@@ -63,12 +70,8 @@ struct KeyboardView: View {
                         screens: screens
                     )
                 },
-                latestReading: latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) },
-                translationState: keyboardTranslationState(
-                    captureStatus: keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) },
-                    pendingRequest: pendingTranslationRequest,
-                    now: timeline.date
-                ),
+                latestReading: latestReading,
+                translationState: translationState,
                 now: timeline.date,
                 needsInputModeSwitchKey: needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
@@ -86,6 +89,20 @@ struct KeyboardView: View {
                     )
                 }
             )
+            .onChange(
+                of: pendingTranslationRequest.flatMap { pendingRequest in
+                    keyboardTranslationOutcome(
+                        translationState: translationState,
+                        pendingRequestNumber: pendingRequest.number,
+                        handledRequestNumber: captureStatus?.handledTranslationRequestNumber,
+                        hasLatestReading: latestReading != nil
+                    ).map { keyboardTranslationOutcomeState(requestNumber: pendingRequest.number, outcome: $0) }
+                }
+            ) { _, outcomeState in
+                if let outcomeState {
+                    onTranslationOutcome(outcomeState)
+                }
+            }
         }
     }
 }

@@ -1,7 +1,8 @@
 import Foundation
 import notify
 
-/// キーボードの「翻訳」の頼み (translationRequestDarwinNotificationName) を受け取る登録。本体アプリで 1 つ持つ
+/// キーボードの「翻訳」の頼み (translationRequestDarwinNotificationName) と、キーボードが頼みの結果として見たものの知らせ
+/// (keyboardTranslationOutcomeDarwinNotificationName) を受け取る登録。本体アプリで 1 つ持つ
 @MainActor final class TranslationRequestReceiver {
     /// 受け取りの登録の token。まだ登録していない時と、登録できなかった時は nil
     private var notifyToken: Int32?
@@ -9,15 +10,42 @@ import notify
     private var selectedChatNotifyToken: Int32?
     /// キーボードで選ばれている画面の状態の値を読むための token。まだ登録していない時と、登録できなかった時は nil
     private var selectedScreensNotifyToken: Int32?
+    /// キーボードが頼みの結果として見たものの知らせの、受け取りの登録の token。まだ登録していない時と、登録できなかった時は nil
+    private var outcomeNotifyToken: Int32?
 
     /// 頼みの受け取りを始め、届くたびに、状態の値に載った頼みの番号と、キーボードで選ばれているチャットを表す値
     /// (keyboardSelectedChatDarwinNotificationName の状態。chatSelectionState(chatID:)) と、キーボードで選ばれている画面を表す値
     /// (keyboardSelectedScreensDarwinNotificationName の状態。keyboardScreenSelectionState(screens:selectedNumbers:)) を onRequest に渡す。受け取りは main queue で行う。
     /// 既に始めている時は何もしない (1 回押しただけで画面を 2 回読まないため)。登録できなかった時は受け取らず、エラーにもしない。
-    /// 状態の値の読み方と、onRequest を呼ばない時は readTranslationRequestStates のとおり
-    func start(onRequest: @escaping @MainActor (_ requestNumber: UInt64, _ chatSelectionState: UInt64, _ screenSelectionState: UInt64) -> Void) {
+    /// 状態の値の読み方と、onRequest を呼ばない時は readTranslationRequestStates のとおり。
+    /// キーボードが頼みの結果として見たものの知らせの受け取りも始め、届くたびに、状態の値に載った頼みの番号と見たもの
+    /// (keyboardTranslationOutcome(state:)) を onOutcome に渡す。状態の値を読めない時と、見たものが載っていない値の時は呼ばない。
+    /// こちらも登録できなかった時は受け取らず、エラーにもしない (診断の記録に残らないだけで、翻訳の頼みは受け取る)
+    func start(
+        onRequest: @escaping @MainActor (_ requestNumber: UInt64, _ chatSelectionState: UInt64, _ screenSelectionState: UInt64) -> Void,
+        onOutcome: @escaping @MainActor (_ requestNumber: UInt64, _ outcome: KeyboardTranslationOutcome) -> Void
+    ) {
         guard notifyToken == nil else {
             return
+        }
+        if outcomeNotifyToken == nil {
+            var registeredOutcomeNotifyToken: Int32 = 0
+            // UInt32(...): notify_register_dispatch は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+            if notify_register_dispatch(
+                keyboardTranslationOutcomeDarwinNotificationName,
+                &registeredOutcomeNotifyToken,
+                DispatchQueue.main,
+                { notifyToken in
+                    guard let outcome = darwinNotificationState(notifyToken: notifyToken).flatMap({ keyboardTranslationOutcome(state: $0) }) else {
+                        return
+                    }
+                    MainActor.assumeIsolated {
+                        onOutcome(outcome.requestNumber, outcome.outcome)
+                    }
+                }
+            ) == UInt32(NOTIFY_STATUS_OK) {
+                outcomeNotifyToken = registeredOutcomeNotifyToken
+            }
         }
         // 登録できなかった時は nil のまま: 選ばれているチャットを読めないだけで、翻訳の頼みは受け取る
         if selectedChatNotifyToken == nil {

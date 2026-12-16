@@ -95,10 +95,11 @@ extension ScreenReadingDiagnostics {
     }
 }
 
-/// キーボードの「翻訳」の頼みが、今の取り込みで本体アプリの中をどこまで進んだかの記録。
+/// キーボードの「翻訳」の頼みが、今の取り込みでどこまで進んだかの記録。
 /// 頼みは キーボードが送る → 本体アプリが受け取る → 画面を読む・翻訳する・返信案を作る・保存する (ScreenReadingDiagnostics の各段) →
-/// 扱い終える の順に進む。受け取った数が 0 のままなら、キーボードが送れていないか、送った頼みが本体アプリに届いていない
-/// (キーボードは共有の場所に書けないため、送ったことを本体アプリの記録には残せない。送れなかった時はキーボードの画面に出る)
+/// 扱い終える → キーボードが読む の順に進む。受け取った数が 0 のままなら、キーボードが送れていないか、送った頼みが本体アプリに届いていない。
+/// キーボードの側で起きたこと (送れたか・本体アプリの応えを読めたか) は、キーボードが共有の場所に書けないため、
+/// キーボードが Darwin notification で知らせたもの (KeyboardTranslationOutcome) を残す。知らせも本体アプリに届かなければ残らない
 struct TranslationRequestDiagnostics: Codable, Equatable {
     /// 本体アプリが受け取った頼みの数
     var receivedCount = 0
@@ -115,6 +116,13 @@ struct TranslationRequestDiagnostics: Codable, Equatable {
     var failedCount = 0
     /// 最後に扱い終えた頼みで、読み取り結果を作れなかった理由。作れた時と、扱い終えていない時は nil
     var lastHandledFailure: KeyboardTranslationFailure?
+    /// キーボードが最後に知らせた、頼みの結果として見たもの (頼みを送れたか・本体アプリの応えを読めたか)。知らせを受け取っていない時は nil。
+    /// 知らせはまとめられることがあるため、頼みごとには持たず、最後の 1 つだけを持つ
+    var lastKeyboardOutcome: KeyboardTranslationOutcome?
+    /// lastKeyboardOutcome の頼みを、キーボードが頼んだ時刻 (頼みの番号から戻した時刻)。知らせを受け取っていない時は nil
+    var lastKeyboardOutcomeRequestedAt: Date?
+    /// lastKeyboardOutcome の知らせを、本体アプリが受け取った時刻。知らせを受け取っていない時は nil
+    var lastKeyboardOutcomeReceivedAt: Date?
 
     /// 頼み (requestNumber) を date に受け取ったことを記録する
     mutating func recordReceived(requestNumber: UInt64, date: Date) {
@@ -131,6 +139,13 @@ struct TranslationRequestDiagnostics: Codable, Equatable {
         if failure != nil {
             failedCount += 1
         }
+    }
+
+    /// キーボードが頼み (requestNumber) の結果として見たもの (outcome) の知らせを date に受け取ったことを記録する。前の知らせの記録は置き換わる
+    mutating func recordKeyboardOutcome(requestNumber: UInt64, outcome: KeyboardTranslationOutcome, date: Date) {
+        lastKeyboardOutcome = outcome
+        lastKeyboardOutcomeRequestedAt = translationRequestDate(requestNumber: requestNumber)
+        lastKeyboardOutcomeReceivedAt = date
     }
 }
 

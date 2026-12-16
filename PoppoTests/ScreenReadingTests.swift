@@ -719,6 +719,40 @@ private let otherChatLines = [
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == TranslationRequestDiagnostics())
 }
 
+/// キーボードが知らせた、頼みの結果として見たものを、取り込み中は診断の記録に残して保存すること: 見たもの・キーボードが頼んだ時刻 (番号から戻す)・
+/// 知らせを受け取った時刻。後の知らせで置き換わること。取り込みを止めた後の知らせでは書き換えないこと
+/// (実機で「翻訳」を押しても結果が出ない時に、キーボードが頼みを送れたか・本体アプリの応えを読めたかを、書き出した記録で見分けるため)
+@Test func screenReadingRecordsKeyboardTranslationOutcomeInDiagnosticsWhileCapturing() async throws {
+    let source = FakeScreenCaptureSource()
+    let diagnosticsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: FakeScreenReader(),
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: diagnosticsFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    controller.recordKeyboardTranslationOutcome(requestNumber: 1_001_000, outcome: .notReceived)
+    controller.recordKeyboardTranslationOutcome(requestNumber: 1_002_000, outcome: .readingRead)
+
+    let expectedTranslationRequests = TranslationRequestDiagnostics(
+        lastKeyboardOutcome: .readingRead,
+        lastKeyboardOutcomeRequestedAt: Date(timeIntervalSince1970: 1002),
+        lastKeyboardOutcomeReceivedAt: Date(timeIntervalSinceReferenceDate: 1000)
+    )
+    #expect(controller.diagnostics?.translationRequests == expectedTranslationRequests)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == expectedTranslationRequests)
+
+    controller.stop()
+    controller.recordKeyboardTranslationOutcome(requestNumber: 1_003_000, outcome: .notSent)
+
+    #expect(controller.diagnostics?.translationRequests == expectedTranslationRequests)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == expectedTranslationRequests)
+}
+
 /// 頼みの記録 (translationRequests) を足す前に保存した診断の記録を、頼みを 1 つも数えていない記録として読めること。
 /// 足した後の記録は、保存した値のまま読めること
 @Test func screenCaptureDiagnosticsDecodesRecordsWithoutTranslationRequests() throws {

@@ -181,3 +181,103 @@ func keyboardTranslationState(
     }
     return .noReadingSaved(failure)
 }
+
+/// キーボードが、頼みの結果として見たもの。キーボードが本体アプリへ知らせ (postKeyboardTranslationOutcome(outcomeState:notifyToken:))、
+/// 本体アプリが診断の記録に残す (TranslationRequestDiagnostics)。
+/// キーボードは共有の場所に書けない (フルアクセスを求めない) ため、キーボードの側で起きたこと (頼みを送れたか・本体アプリの応えを読めたか) を、
+/// Darwin notification の状態の値で渡す
+nonisolated enum KeyboardTranslationOutcome: String, Codable, Equatable, CaseIterable {
+    /// 頼みを本体アプリへ送れなかった
+    case notSent
+    /// 頼みを送ったが、本体アプリが受け取ったことを読めないまま keyboardTranslationRequestReceiptTimeout 秒が過ぎた
+    case notReceived
+    /// 本体アプリが頼みを受け取ったことは読めたが、扱い終えたことを読めないまま keyboardTranslationRequestTimeout 秒が過ぎた
+    case noResponse
+    /// 本体アプリが頼みを扱い終えたことと、読み取り結果を作れなかった理由を読んだ
+    case failureRead
+    /// 本体アプリが頼みを扱い終えたことと、読み取り結果を読んだ
+    case readingRead
+    /// 本体アプリが読み取り結果を作って頼みを扱い終えたことは読んだが、読み取り結果のファイルを読めなかった
+    case readingNotRead
+
+    /// Darwin notification の状態の値に載せる時の番号 (keyboardTranslationOutcomeState(requestNumber:outcome:))。
+    /// 0 は使わない (キーボードが状態の値を置く前に本体アプリが読む値と分けるため)
+    var stateCode: UInt64 {
+        switch self {
+        case .notSent: 1
+        case .notReceived: 2
+        case .noResponse: 3
+        case .failureRead: 4
+        case .readingRead: 5
+        case .readingNotRead: 6
+        }
+    }
+}
+
+/// キーボードが、頼みの結果として見たもの (KeyboardTranslationOutcome) を本体アプリに知らせる Darwin notification の名前。
+/// 頼みの番号と見たものを、この名前の Darwin notification の状態の値 (keyboardTranslationOutcomeState(requestNumber:outcome:)) に載せてから知らせる。
+/// 知らせは取りこぼしやまとめられることがある (translationRequestDarwinNotificationName と同じ) ため、本体アプリは届いた時に状態の値を読み、最後の 1 つだけを残す
+let keyboardTranslationOutcomeDarwinNotificationName = "com.bannzai.poppo.keyboard-translation-outcome"
+
+/// keyboardTranslationOutcomeDarwinNotificationName の状態の値 (64 ビット) のうち、頼みの番号を置く下位のビットの数。残りの上位のビットに、見たものの番号 (stateCode) を置く。
+/// 48: 頼みの番号は 1970 年からのミリ秒 (translationRequestNumber(date:)) で、2 の 48 乗ミリ秒は約 8900 年のため、48 ビットに収まる
+nonisolated let keyboardTranslationOutcomeRequestNumberBitCount: UInt64 = 48
+
+/// 頼みの番号 (requestNumber) と、キーボードがその頼みの結果として見たもの (outcome) を載せた、keyboardTranslationOutcomeDarwinNotificationName の状態の値を返す
+nonisolated func keyboardTranslationOutcomeState(requestNumber: UInt64, outcome: KeyboardTranslationOutcome) -> UInt64 {
+    (outcome.stateCode << keyboardTranslationOutcomeRequestNumberBitCount) | (requestNumber & ((1 << keyboardTranslationOutcomeRequestNumberBitCount) - 1))
+}
+
+/// keyboardTranslationOutcomeDarwinNotificationName の状態の値 (state) から、頼みの番号と、キーボードがその頼みの結果として見たものを戻して返す。
+/// 見たものが載っていない値 (キーボードが状態の値を置く前の 0 を含む) の時は nil
+nonisolated func keyboardTranslationOutcome(state: UInt64) -> (requestNumber: UInt64, outcome: KeyboardTranslationOutcome)? {
+    KeyboardTranslationOutcome.allCases.first { $0.stateCode == state >> keyboardTranslationOutcomeRequestNumberBitCount }.map {
+        (state & ((1 << keyboardTranslationOutcomeRequestNumberBitCount) - 1), $0)
+    }
+}
+
+/// キーボードが、最後に頼んだ頼みの結果として見たものを返す。本体アプリへ知らせるものが無い時は nil。
+/// translationState はキーボードに出している頼みの状態 (keyboardTranslationState(captureStatus:pendingRequest:now:))、
+/// pendingRequestNumber はキーボードが最後に頼んだ頼みの番号 (頼んでいない時は nil)、
+/// handledRequestNumber は本体アプリが置いた、最後に扱い終えた頼みの番号 (KeyboardCaptureStatus。読めない時と、まだ扱っていない時は nil)、
+/// hasLatestReading はキーボードが読み取り結果のファイルを読めたか。
+/// 取り込み中でない時・作っている間・頼んでいない時は nil (結果をまだ見ていないため)。
+/// 本体アプリは、読み取り結果を作れなかった時にそのファイルを消し、作れた時に置き換えてから扱い終えたことを書くため、
+/// 作れて扱い終えた頼みで読めた読み取り結果は、その頼みの結果である
+func keyboardTranslationOutcome(
+    translationState: KeyboardTranslationState,
+    pendingRequestNumber: UInt64?,
+    handledRequestNumber: UInt64?,
+    hasLatestReading: Bool
+) -> KeyboardTranslationOutcome? {
+    switch translationState {
+    case .notCapturing, .translating:
+        return nil
+    case .notSent:
+        return .notSent
+    case .notReceived:
+        return .notReceived
+    case .noResponse:
+        return .noResponse
+    case .noReadingSaved:
+        return .failureRead
+    case .ready:
+        guard let pendingRequestNumber, handledRequestNumber == pendingRequestNumber else {
+            return nil
+        }
+        return hasLatestReading ? .readingRead : .readingNotRead
+    }
+}
+
+/// キーボードが頼みの結果として見たものを載せた状態の値 (outcomeState。keyboardTranslationOutcomeState(requestNumber:outcome:)) を本体アプリに知らせ、
+/// 知らせられた時に true を返す。notifyToken は keyboardTranslationOutcomeDarwinNotificationName の状態の値を置くための token
+/// (registerDarwinNotificationStateToken(notificationName:)。登録できなかった時は nil)。
+/// token が無い時と、状態の値を置けなかった時は、知らせず false を返す (知らせると、本体アプリが前に置けた古い値を今回の値として読むため)
+@discardableResult
+func postKeyboardTranslationOutcome(outcomeState: UInt64, notifyToken: Int32?) -> Bool {
+    // UInt32(...): notify_set_state は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+    guard let notifyToken, setDarwinNotificationState(notifyToken: notifyToken, state: outcomeState) == UInt32(NOTIFY_STATUS_OK) else {
+        return false
+    }
+    return postDarwinNotification(notificationName: keyboardTranslationOutcomeDarwinNotificationName)
+}

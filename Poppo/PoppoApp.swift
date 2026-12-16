@@ -34,7 +34,7 @@ struct PoppoApp: App {
     /// 本体アプリの画面の状態 (前面で操作できる・前面だが操作できない・背面)
     @Environment(\.scenePhase) private var scenePhase
 
-    /// キーボードの「翻訳」の頼みを扱わせる取り込みの controller。本体アプリの controller を返す。
+    /// キーボードの「翻訳」の頼みと、キーボードが頼みの結果として見たものの知らせを扱わせる取り込みの controller。本体アプリの controller を返す。
     /// DEBUG ビルドで開発用の通しの確認が動いている間だけ、その確認の controller を返す
     /// (確認は本体アプリの取り込み中には始まらず、確認の画面を離れると止まるため、その間、本体アプリの controller は取り込み中でない。
     /// 取り込み中でない controller に頼みを渡すと「取り込み中でない」と書いて、確認の controller が書いた状態を消す)
@@ -59,9 +59,12 @@ struct PoppoApp: App {
                 .task {
                     // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
-                    translationRequestReceiver.start {
-                        translationRequestController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1, screenSelectionState: $2)
-                    }
+                    translationRequestReceiver.start(
+                        onRequest: {
+                            translationRequestController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1, screenSelectionState: $2)
+                        },
+                        onOutcome: { translationRequestController.recordKeyboardTranslationOutcome(requestNumber: $0, outcome: $1) }
+                    )
                 }
                 .onChange(of: scenePhase, initial: true) {
                     screenCaptureController.handle(scenePhase: scenePhase)

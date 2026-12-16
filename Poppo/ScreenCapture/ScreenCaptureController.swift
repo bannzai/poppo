@@ -1377,6 +1377,17 @@ final class ScreenCaptureController {
         }
     }
 
+    /// キーボードが知らせた、頼み (requestNumber) の結果として見たもの (outcome) を、取り込み中なら診断の記録に残して保存する。
+    /// 取り込み中でない時は何もしない (止まった取り込みの記録を、止まった後の知らせで書き換えない)。
+    /// 前の取り込みの頼みについての知らせが今の取り込みの間に届いた時も残す (どの頼みの知らせかは、記録に残す頼んだ時刻で見分ける)
+    func recordKeyboardTranslationOutcome(requestNumber: UInt64, outcome: KeyboardTranslationOutcome) {
+        guard status == .capturing else {
+            return
+        }
+        diagnostics?.translationRequests.recordKeyboardOutcome(requestNumber: requestNumber, outcome: outcome, date: now())
+        saveDiagnostics()
+    }
+
     /// 今の取り込みの状態 (取り込み中か) と、受け取った翻訳の頼みの番号 (receivedTranslationRequestNumber) と、
     /// 扱い終えた頼みの番号と作れなかった理由 (handledTranslationRequest) を、keyboardCaptureStatusFileURL に置く。
     /// keyboardCaptureStatusFileURL が nil の時は何もしない
