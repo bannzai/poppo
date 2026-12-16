@@ -426,10 +426,10 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
         #expect(restored?.requestNumber == requestNumber)
         #expect(restored?.outcome == outcome)
     }
-    #expect(keyboardTranslationOutcome(state: 0) == nil)
-    #expect(keyboardTranslationOutcome(state: requestNumber) == nil)
+    #expect(keyboardTranslationOutcome(state: 0)?.outcome == nil)
+    #expect(keyboardTranslationOutcome(state: requestNumber)?.outcome == nil)
     // 7: どの見たものの番号 (stateCode) にも当たらない番号
-    #expect(keyboardTranslationOutcome(state: (7 << keyboardTranslationOutcomeRequestNumberBitCount) | requestNumber) == nil)
+    #expect(keyboardTranslationOutcome(state: (7 << keyboardTranslationOutcomeRequestNumberBitCount) | requestNumber)?.outcome == nil)
 }
 
 /// キーボードが、最後に頼んだ頼みの結果として見たものの決まり方: 送れなかった・届いていない・応えが無い・作れなかった理由を読んだ は、キーボードに出している状態のとおり。
