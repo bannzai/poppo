@@ -3774,14 +3774,12 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 }
 
-/// 本体アプリの画面が見えるようになる前に最後に受け取った映像を、見えるようになった時に捨てず、見えている間に「翻訳」を頼まれたら読むこと。
-/// 見える前に動画に書かずに持っていた映像 (2 秒)・見えている間に届いた映像 (4.5 秒)・背面へ移った後に届いた映像 (7 秒) を、どれも動画に書くこと
-@Test(.timeLimit(.minutes(1))) func screenReadingKeepsLatestFrameAndVideoWhenAppBecomesVisible() async throws {
+/// 本体アプリの画面が見えるようになる前に最後に受け取った映像を、見えるようになった時に捨てず、見えている間に「翻訳」を頼まれたら読むこと
+@Test func screenReadingKeepsLatestFrameWhenAppBecomesVisible() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    let directoryURL = try makeReadingHistoryDirectoryURL()
     let keyboardCaptureStatusFileURL = temporaryFileURL()
     let controller = makeScreenReadingController(
         source: source,
@@ -3789,14 +3787,11 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
         clock: clock,
         latestReadingFileURL: temporaryFileURL(),
         diagnosticsFileURL: nil,
-        readingHistoryDirectoryURL: directoryURL,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
     )
     controller.start()
     source.onEvent?(.started)
     deliverFrame(source: source, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
-    // 前に動画に書いてから 1 秒後 (動画に書く間隔の中) の映像は、書かずに持っておかれる
-    deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.6))
 
     clock.now = Date(timeIntervalSinceReferenceDate: 1003)
     controller.handle(scenePhase: .active)
@@ -3813,7 +3808,30 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
                 handledTranslationRequestFailure: nil
             )
     )
+}
 
+/// 見える前に動画に書かずに持っていた映像 (2 秒)・見えている間に届いた映像 (4.5 秒)・背面へ移った後に届いた映像 (7 秒) を、どれも動画に書くこと
+/// (見えるようになった時に、持っていた映像を捨てず、動画に書くかを本体アプリの画面の状態で変えない)
+@Test(.timeLimit(.minutes(1))) func captureVideoKeepsFramesReceivedWhileAppIsVisible() async throws {
+    let source = FakeScreenCaptureSource()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: FakeScreenReader(),
+        clock: clock,
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    deliverFrame(source: source, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    // 前に動画に書いてから 1 秒後 (動画に書く間隔の中) の映像は、書かずに持っておかれる
+    deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.6))
+
+    clock.now = Date(timeIntervalSinceReferenceDate: 1003)
+    controller.handle(scenePhase: .active)
     deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
     controller.handle(scenePhase: .background)
     deliverFrame(source: source, receivedAt: 1007, image: try makeScreenImage(gray: 0.8))
