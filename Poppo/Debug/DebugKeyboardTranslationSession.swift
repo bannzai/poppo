@@ -96,7 +96,9 @@ private let debugKeyboardTranslationFrameInterval = 2.0
 /// 文字の読み取り (Vision)・発言の抜き出し・画面を残す処理・頼みの受け取り (Darwin notification)・読み取り結果と状態の保存 (App Group) は本物で、
 /// キーボード拡張はその保存先を読む。背面にいる本体アプリへ頼みが届くかと、背面での読み取りは、この確認では確かめられない。
 /// 保存先は本物の取り込みと同じため、直近の取り込みの診断の記録はこの確認の記録に置き換わり、読み取った時点は履歴に残る
-/// (取り込みの記録の書き出しに、頼みがどこまで進んだかが入ることを同じ流れで確かめるため)
+/// (取り込みの記録の書き出しに、頼みがどこまで進んだかが入ることを同じ流れで確かめるため)。
+/// 同じ保存先に 2 つの controller が書かないよう、本体アプリの取り込みと同時には動かさない:
+/// 本体アプリが取り込み中の時は始めず (start)、確認の画面を離れた時に止める (DebugKeyboardTranslationSessionView)
 @Observable
 final class DebugKeyboardTranslationSession {
     /// 動いている間の、開発用の取り込みの controller。動いていない時は nil
@@ -114,9 +116,10 @@ final class DebugKeyboardTranslationSession {
     }
 
     /// 通しの確認を始める: 開発用の取り込みの controller を作って取り込み中にし、1 枚目の画面から映像を流し始める。
-    /// すでに動いている時は何もしない
-    func start() {
-        guard controller == nil else {
+    /// すでに動いている時と、本体アプリの取り込みの状態 (appScreenCaptureStatus) が取り込み中の時は何もしない
+    /// (取り込み中に始めると、本体アプリの取り込みの読み取り結果・残した画面・キーボードに読ませる状態を、この確認の controller が消して書き換える)
+    func start(appScreenCaptureStatus: ScreenCaptureStatus) {
+        guard controller == nil, appScreenCaptureStatus != .capturing else {
             return
         }
         let source = ManualScreenCaptureSource()
@@ -181,8 +184,12 @@ final class DebugKeyboardTranslationSession {
 }
 
 /// 開発用の通しの確認の画面。入力欄で本物のキーボード (Poppo) を出し、「翻訳」を押してから翻訳と返信案がキーボードに出るまでを確かめる。
-/// 下に、キーボードが読んでいる状態 (取り込みと頼みの状態・読み取り結果・残した画面) と、頼みがどこまで進んだかの診断の記録を出す
+/// 下に、キーボードが読んでいる状態 (取り込みと頼みの状態・読み取り結果・残した画面) と、頼みがどこまで進んだかの診断の記録を出す。
+/// この画面を離れた時に確認を止める: 本体アプリの取り込みを始める操作は最初の画面にあり、この画面を出している間は押せないため、
+/// 確認が動いている間に本体アプリの取り込みは始まらない
 struct DebugKeyboardTranslationSessionView: View {
+    /// 本体アプリの取り込みの状態。取り込み中は確認を始められないようにする
+    @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 開発用の通しの確認。アプリの入口で 1 つだけ持つ (キーボードの頼みの宛先を、動いている間だけこの確認にするため)
     @Environment(DebugKeyboardTranslationSession.self) private var session
     /// 入力欄に入っている文。キーボードの返信案をタップすると、その文が入る
@@ -205,11 +212,17 @@ struct DebugKeyboardTranslationSessionView: View {
             Section {
                 if session.controller == nil {
                     Button {
-                        session.start()
+                        session.start(appScreenCaptureStatus: screenCaptureController.status)
                     } label: {
                         Text(verbatim: "作り物のチャットの画面を流し始める")
                     }
+                    .disabled(screenCaptureController.status == .capturing)
                     .accessibilityIdentifier("debug_keyboard_translation_start")
+                    if screenCaptureController.status == .capturing {
+                        Text(verbatim: "画面の取り込み中は始められない。取り込みを止めてから始める")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("debug_keyboard_translation_start_blocked")
+                    }
                 } else {
                     Button {
                         session.showNextScreen()
@@ -236,6 +249,7 @@ struct DebugKeyboardTranslationSessionView: View {
                         "画面の取り込みの代わりに、作り物のチャットの画面を読み取りの流れへ流す。翻訳と返信案は決まった文を返す。"
                         + "本体アプリは背面にいることにして扱う (背面で頼みが届くかと、背面での読み取りは実機で確かめる)。"
                         + "本物の取り込みと同じ場所に書くため、直近の取り込みの診断の記録はこの確認の記録に置き換わり、読み取った時点は履歴に残る。"
+                        + "同じ場所に書くため、画面の取り込み中は始められず、この画面を離れると止まる。"
                         + "作り物の画面はチャットの名前を左に寄せて出すため名前を読めず、キーボードの左でチャットを選んでいない時は、名前を読めなかった時点として残る"
                 )
             }
@@ -261,6 +275,9 @@ struct DebugKeyboardTranslationSessionView: View {
         }
         .navigationTitle(Text(verbatim: "キーボードの翻訳の通し"))
         .navigationBarTitleDisplayMode(.inline)
+        .onDisappear {
+            session.stop()
+        }
     }
 }
 
