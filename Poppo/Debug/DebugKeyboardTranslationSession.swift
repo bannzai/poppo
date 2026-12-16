@@ -91,7 +91,6 @@ private let debugKeyboardTranslationFrameInterval = 2.0
 /// 動いている間は、本物のキーボードの「翻訳」の頼みがこの controller に届く (PoppoApp が宛先を差し替える)。
 /// simulator では画面の取り込み・翻訳・返信案の生成が動かないため、差し替えるのは次の入力だけで、ほかは本体アプリと同じ処理を通す:
 /// - 映像: ScreenCaptureKit の代わりに、描いたチャットの画面 (debugKeyboardTranslationScreens) を渡す
-/// - 本体アプリの画面の状態: 確認の画面を前面に出したまま確かめるため、背面にいることにする (本物は、見えている間の映像を捨てる)
 /// - 翻訳と返信案: Translation と Foundation Models の代わりに、決まった訳文と返信の文を返す
 /// 文字の読み取り (Vision)・発言の抜き出し・画面を残す処理・頼みの受け取り (Darwin notification)・読み取り結果と状態の保存 (App Group) は本物で、
 /// キーボード拡張はその保存先を読む。背面にいる本体アプリへ頼みが届くかと、背面での読み取りは、この確認では確かめられない。
@@ -151,7 +150,6 @@ final class DebugKeyboardTranslationSession {
             selectedChatReadingMethod: { .textRecognition },
             readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
         )
-        controller.handle(scenePhase: .background)
         controller.start()
         self.controller = controller
         screenIndex = 0

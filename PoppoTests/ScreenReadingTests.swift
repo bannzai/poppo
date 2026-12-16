@@ -875,7 +875,7 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
 /// 前に動画に書いてから captureVideoFrameInterval 秒経たずに届き、書かずに持っておいた最後の映像は、次の映像が届かないまま
 /// 取り込みが終わった時 (reselectsCapture が false) にも、取り込む対象を選び直した時 (reselectsCapture が true) にも、動画に書くこと
 /// (変わった後に動かなかった最後の画面を、動画から欠かさないため)。時間が経ってから本体アプリを開いて止めた時 (stopsInApp が true) も、
-/// 見えるようになった時に 1 回だけ書くこと
+/// 1 回だけ書くこと
 @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
 func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp: Bool) async throws {
     let source = FakeScreenCaptureSource()
@@ -3741,9 +3741,9 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     )
 }
 
-/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像は、画像にせず、「翻訳」を頼まれても読まないこと。
-/// 背面へ移った後に届いた映像は、頼まれたら読むこと。見えている間も、キーボードに渡した読み取り結果は消さないこと
-@Test(arguments: [ScenePhase.active, .inactive]) func screenReadingSkipsFramesWhileAppIsVisible(visibleScenePhase: ScenePhase) async throws {
+/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像も、「翻訳」を頼まれたら読んで、
+/// 読み取り結果を書き換えること (映像を扱うかを、本体アプリの画面の状態で変えない)。背面へ移った後に届いた映像も、同じように読むこと
+@Test(arguments: [ScenePhase.active, .inactive]) func screenReadingReadsFramesReceivedWhileAppIsVisible(visibleScenePhase: ScenePhase) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
@@ -3759,40 +3759,24 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
 
     controller.handle(scenePhase: visibleScenePhase)
     reader.lines = otherChatLines
-    var madeImageCount = 0
-    let appImage = try makeScreenImage(gray: 0.5)
-    for receivedAt in [1004.0, 1007.0] {
-        clock.now = Date(timeIntervalSinceReferenceDate: receivedAt)
-        source.onFrameImage?(Date(timeIntervalSinceReferenceDate: receivedAt)) {
-            madeImageCount += 1
-            return appImage
-        }
-        controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: 0, screenSelectionState: 0)
-        await waitUntilIdle(controller: controller)
-    }
-    #expect(madeImageCount == 0)
-    #expect(reader.recognitionCallCount == 1)
-    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.5))
+
+    #expect(reader.recognitionCallCount == 2)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["See you tomorrow"])
 
     controller.handle(scenePhase: .background)
+    reader.lines = chatLines
     clock.now = Date(timeIntervalSinceReferenceDate: 1010)
     await receiveFrame(source: source, controller: controller, receivedAt: 1010, image: try makeScreenImage(gray: 0.8))
-    #expect(reader.recognitionCallCount == 2)
+
+    #expect(reader.recognitionCallCount == 3)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 }
 
-/// 本体アプリの画面が見えるようになる前に最後に受け取った映像は、見えるようになった時に捨て、背面へ移った後に「翻訳」を頼まれても読まず、
-/// 頼みは、読み取り結果を作れなかったものとして扱い終えること。捨てる映像は、受け取ってから動画に書く間隔 (2 秒) が経っていない時は動画に書かず
-/// (本体アプリへ移る途中の画面が映っている見込みがあるため)、経っている時は移る前に見ていた画面として動画に書くこと。
-/// 見えている間に届いた映像は動画に書かず、背面へ移った後に届いた映像は書くこと。
-/// appBecomesVisibleAt は見えるようになった時刻、expectedFrameSeconds は動画に入る映像の、取り込みを始めてからの秒
-@Test(
-    .timeLimit(.minutes(1)),
-    arguments: [
-        (appBecomesVisibleAt: TimeInterval(1003), expectedFrameSeconds: [TimeInterval(1), 7]),
-        (appBecomesVisibleAt: TimeInterval(1004), expectedFrameSeconds: [TimeInterval(1), 2, 7]),
-    ]
-)
-func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: TimeInterval, expectedFrameSeconds: [TimeInterval]) async throws {
+/// 本体アプリの画面が見えるようになる前に最後に受け取った映像を、見えるようになった時に捨てず、見えている間に「翻訳」を頼まれたら読むこと。
+/// 見える前に動画に書かずに持っていた映像 (2 秒)・見えている間に届いた映像 (4.5 秒)・背面へ移った後に届いた映像 (7 秒) を、どれも動画に書くこと
+@Test(.timeLimit(.minutes(1))) func screenReadingKeepsLatestFrameAndVideoWhenAppBecomesVisible() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
@@ -3814,24 +3798,24 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     // 前に動画に書いてから 1 秒後 (動画に書く間隔の中) の映像は、書かずに持っておかれる
     deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.6))
 
-    clock.now = Date(timeIntervalSinceReferenceDate: appBecomesVisibleAt)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1003)
     controller.handle(scenePhase: .active)
-    deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
-    controller.handle(scenePhase: .background)
-    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0, screenSelectionState: 0)
+    controller.handleTranslationRequest(requestNumber: 1_003_000, chatSelectionState: 0, screenSelectionState: 0)
     await waitUntilIdle(controller: controller)
 
-    #expect(reader.recognitionCallCount == 0)
+    #expect(reader.recognitionCallCount == 1)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
             == KeyboardCaptureStatus(
                 captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
-                receivedTranslationRequestNumber: 1_005_000,
-                handledTranslationRequestNumber: 1_005_000,
-                handledTranslationRequestFailure: .noScreen
+                receivedTranslationRequestNumber: 1_003_000,
+                handledTranslationRequestNumber: 1_003_000,
+                handledTranslationRequestFailure: nil
             )
     )
 
+    deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
+    controller.handle(scenePhase: .background)
     deliverFrame(source: source, receivedAt: 1007, image: try makeScreenImage(gray: 0.8))
     clock.now = Date(timeIntervalSinceReferenceDate: 1030)
     controller.stop()
@@ -3839,21 +3823,18 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(
         try await captureVideoFrameSeconds(videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL))
-            == expectedFrameSeconds
+            == [1, 2, 4.5, 7]
     )
 }
 
-/// 取り込み中に本体アプリの画面の状態が変わるたびに、変わった時刻と状態を診断の記録に残して保存し、
-/// 見えている間 (.active・.inactive) に届いた映像の数を数えること。取り込みを始めた時の状態を最初に残し、
-/// 同じ状態がもう一度知らされた時と、取り込みを始める前に変わった時は残さないこと
-@Test func screenCaptureDiagnosticsRecordsScenePhaseChangesAndSkippedFrames() async throws {
+/// 取り込み中に本体アプリの画面の状態が変わるたびに、変わった時刻と状態を診断の記録に残して保存すること。
+/// 取り込みを始めた時の状態を最初に残し、同じ状態がもう一度知らされた時と、取り込みを始める前に変わった時は残さないこと
+@Test func screenCaptureDiagnosticsRecordsScenePhaseChanges() async throws {
     let source = FakeScreenCaptureSource()
-    let reader = FakeScreenReader()
-    reader.lines = chatLines
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let diagnosticsFileURL = temporaryFileURL()
     let controller = makeScreenReadingController(
-        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: diagnosticsFileURL
+        source: source, reader: FakeScreenReader(), clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: diagnosticsFileURL
     )
     // 取り込みを始める前の変化は残さない (取り込む対象を選ぶシステムの画面が出ている間に .inactive になる)
     controller.handle(scenePhase: .active)
@@ -3864,12 +3845,8 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     controller.handle(scenePhase: .active)
     controller.handle(scenePhase: .active)
-    for receivedAt in [1002.0, 1003.0, 1004.0] {
-        await receiveFrame(source: source, controller: controller, receivedAt: receivedAt, image: try makeScreenImage(gray: 0.5))
-    }
     clock.now = Date(timeIntervalSinceReferenceDate: 1005)
     controller.handle(scenePhase: .background)
-    await receiveFrame(source: source, controller: controller, receivedAt: 1006, image: try makeScreenImage(gray: 0.2))
 
     let expectedScenePhaseChanges = [
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "inactive"),
@@ -3877,17 +3854,15 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1005), scenePhase: "background"),
     ]
     #expect(controller.diagnostics?.scenePhaseChanges == expectedScenePhaseChanges)
-    #expect(controller.diagnostics?.appVisibleSkippedFrameCount == 3)
-    #expect(reader.recognitionCallCount == 1)
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.scenePhaseChanges == expectedScenePhaseChanges)
 }
 
-/// 本体アプリの画面の状態の記録 (scenePhaseChanges・appVisibleSkippedFrameCount) を足す前に保存した診断の記録を、空と 0 として読めること。
-/// 足した後の記録は、保存した値のまま読めること
+/// 本体アプリの画面の状態の記録 (scenePhaseChanges) を足す前に保存した診断の記録を、空として読めること。
+/// 見えている間に捨てた映像の数 (appVisibleSkippedFrameCount) を持つ前の版の記録も読めること。足した後の記録は、保存した値のまま読めること
 @Test func screenCaptureDiagnosticsDecodesRecordsWithoutScenePhaseChanges() throws {
-    let decoded = try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: Data(#"{"receivedFrameCount": 4, "startedAt": 1000}"#.utf8))
+    let decoded = try JSONDecoder().decode(
+        ScreenCaptureDiagnostics.self, from: Data(#"{"receivedFrameCount": 4, "startedAt": 1000, "appVisibleSkippedFrameCount": 3}"#.utf8))
     #expect(decoded.scenePhaseChanges == [])
-    #expect(decoded.appVisibleSkippedFrameCount == 0)
     #expect(decoded.receivedFrameCount == 4)
 
     let diagnostics = ScreenCaptureDiagnostics(
@@ -3896,8 +3871,7 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
         stopReason: nil,
         lastFrameReceivedAt: nil,
         receivedFrameCount: 4,
-        scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")],
-        appVisibleSkippedFrameCount: 2
+        scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
     )
     #expect(try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: try JSONEncoder().encode(diagnostics)) == diagnostics)
 }

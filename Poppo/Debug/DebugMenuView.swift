@@ -1250,14 +1250,8 @@ struct DebugScreenCaptureDiagnosticsRows: View {
             )
         }
         .accessibilityIdentifier("debug_translation_request_last_keyboard_outcome")
-        LabeledContent {
-            Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
-        } label: {
-            Text(verbatim: "本体アプリの画面が見えていて捨てた映像の数")
-        }
-        .accessibilityIdentifier("debug_capture_app_visible_skipped_frame_count")
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間に届いた映像だけを持ち、動画に書く")
+            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。映像は、どの状態の間に届いても持ち、動画に書く")
             if diagnostics.scenePhaseChanges.isEmpty {
                 // 「なし」: 画面の状態の記録を足す前の版の記録と、取り込みを始める前にエラーになった記録
                 Text(verbatim: "なし")
@@ -1332,7 +1326,6 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_001), scenePhase: "active"),
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_003), scenePhase: "background"),
     ],
-    appVisibleSkippedFrameCount: 180,
     translationRequests: TranslationRequestDiagnostics(
         receivedCount: 4,
         lastRequestedAt: Date(timeIntervalSinceReferenceDate: 800_000_086),
