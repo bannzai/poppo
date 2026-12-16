@@ -192,9 +192,20 @@ func captureVideoReplayReadsNothingWithoutTranslationRequest() async throws {
 /// 録画 (videoFileURL) のすべての映像の時刻 (録画の先頭からの秒)。映す順
 func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
     let asset = AVURLAsset(url: videoFileURL)
-    let reader = try AVAssetReader(asset: asset)
+    let reader: AVAssetReader
+    let videoTracks: [AVAssetTrack]
+    do {
+        reader = try AVAssetReader(asset: asset)
+        videoTracks = try await asset.loadTracks(withMediaType: .video)
+    } catch {
+        // 呼ぶ側は #expect の中で呼ぶため、投げたエラーの中身がテストの出力に出ない。録画を開けない理由とファイルの大きさを、ここで出力に残す
+        Issue.record(
+            "録画を開けない: \(error)。ファイルの大きさ: \(String(describing: try? FileManager.default.attributesOfItem(atPath: videoFileURL.path)[.size]))"
+        )
+        throw error
+    }
     let output = AVAssetReaderTrackOutput(
-        track: try #require(try await asset.loadTracks(withMediaType: .video).first),
+        track: try #require(videoTracks.first),
         // nil: 画像にせずに読み、録画に書いた映像だけを得るため。画像にして読む (BGRA を渡す) と、最初の映像より前の空白の分として、
         // 書いていない時刻 0 の映像が先頭に足された (Mac での実測、2026-12-13: 1・2・4 秒に書いた動画が 0・1・2・4 秒)
         outputSettings: nil
