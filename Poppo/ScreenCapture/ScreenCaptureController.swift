@@ -393,9 +393,10 @@ final class ScreenCaptureController {
             saveDiagnostics()
         }
         let latestFrameImage = makeLatestFrameImageForTranslationRequest()
+        let selectedScreens = selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens)
         let translationRequestScreen = TranslationRequestScreen(
             requestNumber: requestNumber,
-            failedToMakeLatestFrameImage: status == .capturing && latestFrame != nil && latestFrameImage == nil,
+            failedToMakeLatestFrameImage: selectedScreens == nil && status == .capturing && latestFrame != nil && latestFrameImage == nil,
             requestedAt: requestedAt,
             // 履歴を残せない時は、チャットが選ばれていないものとして扱う
             selectedChatID: selectedChatID(
@@ -404,7 +405,7 @@ final class ScreenCaptureController {
             ),
             // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
             // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
-            screens: selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens).map {
+            screens: selectedScreens.map {
                 makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
             }
                 ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
@@ -1405,8 +1406,9 @@ final class ScreenCaptureController {
 private struct TranslationRequestScreen {
     /// 頼みの番号
     let requestNumber: UInt64
-    /// 頼まれた時に、最後に受け取っていた映像を画像にできなかったか (映像が無い時と、取り込み中でない時は false)。
-    /// 読む画面が無い頼みを、画面がまだ無いのか、画像にできなかったのかで分けるために持つ
+    /// 最後に受け取っていた映像を読む頼み (キーボードに画面が並んでいなかった時の頼み) で、頼まれた時にその映像を画像にできなかったか
+    /// (映像が無い時・取り込み中でない時・キーボードで画面が選ばれていた時は false)。
+    /// 読む画面が無い頼みを、画面がまだ無い・選ばれた画面がもう残っていないのか、画像にできなかったのかで分けるために持つ
     let failedToMakeLatestFrameImage: Bool
     /// 頼まれた時刻。読み取り結果と読み取った時点の、画面を読んだ時刻にする
     let requestedAt: Date

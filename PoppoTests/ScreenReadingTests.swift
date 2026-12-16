@@ -534,6 +534,21 @@ private let otherChatLines = [
                 handledTranslationRequestFailure: .failed
             )
     )
+
+    // キーボードで選ばれていた画面がもう残っていない頼みは、最後の映像を読まないので、映像を画像にできなくても「読む画面が無い」のまま
+    controller.handleTranslationRequest(requestNumber: 3, chatSelectionState: 0, screenSelectionState: 5 << 32 | 1)
+    await waitUntilIdle(controller: controller)
+
+    #expect(reader.recognitionCallCount == 0)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 3,
+                handledTranslationRequestNumber: 3,
+                handledTranslationRequestFailure: .noScreen
+            )
+    )
 }
 
 /// 読み取りの途中に届いて待っていた頼みは、読み取りが終わる前に取り込みが止まったままの時は、扱い終えたと書かないこと
