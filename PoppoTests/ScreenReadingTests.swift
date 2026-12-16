@@ -381,8 +381,9 @@ private let otherChatLines = [
     #expect(latestReading.messages.map(\.originalText) == ["See you tomorrow"])
 }
 
-/// 翻訳の頼みを扱い終えるたびに、キーボードと共有する状態のファイルに、取り込み中であることと、扱い終えた頼みの番号と、
-/// 読み取り結果を保存したかを書くこと。発言の無い画面では保存しなかったと書き、取り込みを止めると取り込み中でないと書くこと
+/// 翻訳の頼みを扱い終えるたびに、キーボードと共有する状態のファイルに、取り込み中であることと、受け取った頼みの番号と、扱い終えた頼みの番号と、
+/// 読み取り結果を作れなかった理由 (作れた時は nil) を書くこと。発言の無い画面では、発言が無かったと書き、
+/// 取り込みを止めると、取り込み中でないと書いて、頼みを忘れること
 @Test func screenReadingWritesKeyboardCaptureStatusForEachTranslationRequest() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -398,20 +399,35 @@ private let otherChatLines = [
     )
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: nil,
+                receivedTranslationRequestNumber: nil,
+                handledTranslationRequestNumber: nil,
+                handledTranslationRequestFailure: nil
+            )
     )
     controller.start()
     source.onEvent?(.started)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: nil,
+                handledTranslationRequestNumber: nil,
+                handledTranslationRequestFailure: nil
+            )
     )
 
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_001_000, savedLatestReadingForHandledRequest: true)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_001_000,
+                handledTranslationRequestNumber: 1_001_000,
+                handledTranslationRequestFailure: nil
+            )
     )
 
     reader.lines = []
@@ -419,19 +435,30 @@ private let otherChatLines = [
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_004_000, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_004_000,
+                handledTranslationRequestNumber: 1_004_000,
+                handledTranslationRequestFailure: .noMessages
+            )
     )
 
     controller.stop()
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: nil,
+                receivedTranslationRequestNumber: nil,
+                handledTranslationRequestNumber: nil,
+                handledTranslationRequestFailure: nil
+            )
     )
 }
 
 /// 取り込み中でない時と、取り込み中でも映像をまだ 1 枚も受け取っていない時に翻訳を頼まれたら、何も読まずに、
-/// その頼みを読み取り結果を保存せずに扱い終えたと書くこと (キーボードを待たせ続けないため)
+/// その頼みを読み取り結果を作れずに扱い終えたと書くこと (キーボードを待たせ続けないため)。
+/// 取り込み中で映像が無い時は、理由を「読む画面が無い」にすること (キーボードが、チャットを動かすよう案内できるようにするため)
 @Test func screenReadingAnswersTranslationRequestWithoutFrameImmediately() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -450,7 +477,12 @@ private let otherChatLines = [
 
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: 1, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: nil,
+                receivedTranslationRequestNumber: 1,
+                handledTranslationRequestNumber: 1,
+                handledTranslationRequestFailure: .failed
+            )
     )
 
     controller.start()
@@ -461,8 +493,290 @@ private let otherChatLines = [
     #expect(reader.recognitionCallCount == 0)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 2, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 2,
+                handledTranslationRequestNumber: 2,
+                handledTranslationRequestFailure: .noScreen
+            )
     )
+}
+
+/// 翻訳の頼みを受け取った時に、扱い終えるのを待たずに、キーボードと共有する状態のファイルに受け取った頼みの番号を書くこと
+/// (キーボードが、頼みが本体アプリに届いたことを、読み取りが終わる前に見られるようにする)。
+/// 前の読み取りの途中に届いて待っている頼みも、届いた時に受け取ったと書くこと
+@Test func screenReadingWritesReceivedTranslationRequestBeforeReadingFinishes() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    var statusesDuringReading: [KeyboardCaptureStatus?] = []
+    reader.onRecognize = {
+        reader.onRecognize = nil
+        statusesDuringReading.append(loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL))
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0, screenSelectionState: 0)
+        statusesDuringReading.append(loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL))
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(
+        statusesDuringReading == [
+            KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_001_000,
+                handledTranslationRequestNumber: nil,
+                handledTranslationRequestFailure: nil
+            ),
+            KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_002_000,
+                handledTranslationRequestNumber: nil,
+                handledTranslationRequestFailure: nil
+            ),
+        ]
+    )
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_002_000,
+                handledTranslationRequestNumber: 1_002_000,
+                handledTranslationRequestFailure: nil
+            )
+    )
+}
+
+/// 読み取り結果を作れなかった頼みでは、キーボードと共有する状態のファイルに、作れなかった理由を書くこと:
+/// 発言の言語を訳す先の言語へ翻訳できない時・訳す言語のデータが端末に入っていない時は、それぞれの理由を、
+/// 文字の読み取りの失敗・そのほかの翻訳の失敗は、そのほかの失敗を書く (キーボードが、理由ごとに次にすることを出せるようにする)
+@Test func screenReadingWritesFailureReasonOfTranslationRequest() async throws {
+    for (recognitionError, translationError, expectedFailure): ((any Error)?, (any Error)?, KeyboardTranslationFailure) in [
+        (nil, ChatReadingError.untranslatableLanguage, .untranslatableLanguage),
+        (
+            nil,
+            ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja")),
+            .languageNotInstalled
+        ),
+        (nil, ChatReadingError.translationModelUnavailable, .failed),
+        (nil, ChatReadingError.incompleteTranslation, .failed),
+        (ChatReadingError.incompleteTranslation, nil, .failed),
+    ] {
+        let source = FakeScreenCaptureSource()
+        let reader = FakeScreenReader()
+        reader.lines = chatLines
+        reader.recognitionError = recognitionError
+        reader.translationError = translationError
+        let latestReadingFileURL = temporaryFileURL()
+        let keyboardCaptureStatusFileURL = temporaryFileURL()
+        let controller = makeScreenReadingController(
+            source: source,
+            reader: reader,
+            clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+            latestReadingFileURL: latestReadingFileURL,
+            diagnosticsFileURL: nil,
+            keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+        )
+        controller.start()
+        source.onEvent?(.started)
+
+        await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+        #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+        #expect(
+            loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+                == KeyboardCaptureStatus(
+                    captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                    receivedTranslationRequestNumber: 1_001_000,
+                    handledTranslationRequestNumber: 1_001_000,
+                    handledTranslationRequestFailure: expectedFailure
+                ),
+            "\(String(describing: recognitionError)) \(String(describing: translationError))"
+        )
+    }
+}
+
+/// 読み取り結果を作れなかった頼みの後に、次の頼みで作れた時は、作れなかった理由を消すこと (前の失敗を、次の頼みの結果として出さない)
+@Test func screenReadingClearsFailureReasonWhenNextTranslationRequestSucceeds() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = []
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)?.handledTranslationRequestFailure == .noMessages)
+
+    reader.lines = chatLines
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.5))
+
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_004_000,
+                handledTranslationRequestNumber: 1_004_000,
+                handledTranslationRequestFailure: nil
+            )
+    )
+}
+
+/// 取り込み中に受け取った頼みと扱い終えた頼みを、診断の記録に数えて保存すること: 受け取った数・キーボードが頼んだ時刻 (番号から戻す)・
+/// 受け取った時刻・扱い終えた数・作れなかった数・最後に作れなかった理由。次の取り込みを始めると、数え直すこと
+/// (実機で「翻訳」を押しても結果が出ない時に、頼みが本体アプリに届いたか・どこで止まったかを、書き出した記録で見分けるため)
+@Test func screenReadingRecordsTranslationRequestProgressInDiagnostics() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let diagnosticsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: diagnosticsFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    #expect(controller.diagnostics?.translationRequests == TranslationRequestDiagnostics())
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(
+        controller.diagnostics?.translationRequests
+            == TranslationRequestDiagnostics(
+                receivedCount: 1,
+                lastRequestedAt: Date(timeIntervalSince1970: 1001),
+                lastReceivedAt: Date(timeIntervalSinceReferenceDate: 1001),
+                handledCount: 1,
+                lastHandledAt: Date(timeIntervalSinceReferenceDate: 1001),
+                failedCount: 0,
+                lastHandledFailure: nil
+            )
+    )
+
+    reader.lines = []
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.5))
+
+    let expectedTranslationRequests = TranslationRequestDiagnostics(
+        receivedCount: 2,
+        lastRequestedAt: Date(timeIntervalSince1970: 1004),
+        lastReceivedAt: Date(timeIntervalSinceReferenceDate: 1004),
+        handledCount: 2,
+        lastHandledAt: Date(timeIntervalSinceReferenceDate: 1004),
+        failedCount: 1,
+        lastHandledFailure: .noMessages
+    )
+    #expect(controller.diagnostics?.translationRequests == expectedTranslationRequests)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == expectedTranslationRequests)
+
+    controller.stop()
+    controller.start()
+    source.onEvent?(.started)
+
+    #expect(controller.diagnostics?.translationRequests == TranslationRequestDiagnostics())
+}
+
+/// 取り込み中でない時に届いた頼みは、前の取り込みの診断の記録に数えないこと (止まった取り込みの記録を、止まった後の頼みで書き換えない)
+@Test func screenReadingDoesNotRecordTranslationRequestInDiagnosticsWhileNotCapturing() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let diagnosticsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: diagnosticsFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    controller.stop()
+
+    controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0, screenSelectionState: 0)
+    await waitUntilIdle(controller: controller)
+
+    #expect(controller.diagnostics?.translationRequests == TranslationRequestDiagnostics())
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == TranslationRequestDiagnostics())
+}
+
+/// キーボードが知らせた、頼みの結果として見たものを、取り込み中は診断の記録に残して保存すること: 見たもの・キーボードが頼んだ時刻 (番号から戻す)・
+/// 知らせを受け取った時刻。後の知らせで置き換わること。取り込みを止めた後の知らせでは書き換えないこと
+/// (実機で「翻訳」を押しても結果が出ない時に、キーボードが頼みを送れたか・本体アプリの応えを読めたかを、書き出した記録で見分けるため)
+@Test func screenReadingRecordsKeyboardTranslationOutcomeInDiagnosticsWhileCapturing() async throws {
+    let source = FakeScreenCaptureSource()
+    let diagnosticsFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: FakeScreenReader(),
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: diagnosticsFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    controller.recordKeyboardTranslationOutcome(requestNumber: 1_001_000, outcome: .notReceived)
+    controller.recordKeyboardTranslationOutcome(requestNumber: 1_002_000, outcome: .readingRead)
+
+    let expectedTranslationRequests = TranslationRequestDiagnostics(
+        lastKeyboardOutcome: .readingRead,
+        lastKeyboardOutcomeRequestedAt: Date(timeIntervalSince1970: 1002),
+        lastKeyboardOutcomeReceivedAt: Date(timeIntervalSinceReferenceDate: 1000)
+    )
+    #expect(controller.diagnostics?.translationRequests == expectedTranslationRequests)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == expectedTranslationRequests)
+
+    controller.stop()
+    controller.recordKeyboardTranslationOutcome(requestNumber: 1_003_000, outcome: .notSent)
+
+    #expect(controller.diagnostics?.translationRequests == expectedTranslationRequests)
+    #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == expectedTranslationRequests)
+}
+
+/// 頼みの記録 (translationRequests) を足す前に保存した診断の記録を、頼みを 1 つも数えていない記録として読めること。
+/// 足した後の記録は、保存した値のまま読めること
+@Test func screenCaptureDiagnosticsDecodesRecordsWithoutTranslationRequests() throws {
+    let decoded = try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: Data(#"{"receivedFrameCount": 4, "startedAt": 1000}"#.utf8))
+    #expect(decoded.translationRequests == TranslationRequestDiagnostics())
+    #expect(decoded.receivedFrameCount == 4)
+
+    let diagnostics = ScreenCaptureDiagnostics(
+        startedAt: Date(timeIntervalSinceReferenceDate: 1000),
+        stoppedAt: nil,
+        stopReason: nil,
+        lastFrameReceivedAt: nil,
+        receivedFrameCount: 4,
+        translationRequests: TranslationRequestDiagnostics(
+            receivedCount: 3,
+            lastRequestedAt: Date(timeIntervalSinceReferenceDate: 1001),
+            lastReceivedAt: Date(timeIntervalSinceReferenceDate: 1002),
+            handledCount: 2,
+            lastHandledAt: Date(timeIntervalSinceReferenceDate: 1003),
+            failedCount: 1,
+            lastHandledFailure: .languageNotInstalled
+        )
+    )
+    #expect(try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: try JSONEncoder().encode(diagnostics)) == diagnostics)
 }
 
 /// 読み取りの途中に届いて待っていた頼みは、読み取りが終わる前に取り込む対象が選び直された時 (restartsCapture が false) と、
@@ -506,8 +820,10 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
             == KeyboardCaptureStatus(
                 // 時計は最初の映像を受け取った時刻 (1001) に進んでいるため、始め直した時はその時刻になる
                 captureStartedAt: Date(timeIntervalSinceReferenceDate: restartsCapture ? 1001 : 1000),
+                // 始め直した時は、止めた時に受け取った頼みを忘れるが、扱い終えた頼みは受け取った頼みとしても書く
+                receivedTranslationRequestNumber: 1_002_000,
                 handledTranslationRequestNumber: 1_002_000,
-                savedLatestReadingForHandledRequest: false
+                handledTranslationRequestFailure: .failed
             )
     )
 }
@@ -547,14 +863,19 @@ func screenReadingDoesNotReadNewCaptureForRequestWaitingFromPreviousCapture(rest
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1010))
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1010), handledTranslationRequestNumber: 1_010_000, savedLatestReadingForHandledRequest: true)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1010),
+                receivedTranslationRequestNumber: 1_010_000,
+                handledTranslationRequestNumber: 1_010_000,
+                handledTranslationRequestFailure: nil
+            )
     )
 }
 
 /// 前に動画に書いてから captureVideoFrameInterval 秒経たずに届き、書かずに持っておいた最後の映像は、次の映像が届かないまま
 /// 取り込みが終わった時 (reselectsCapture が false) にも、取り込む対象を選び直した時 (reselectsCapture が true) にも、動画に書くこと
 /// (変わった後に動かなかった最後の画面を、動画から欠かさないため)。時間が経ってから本体アプリを開いて止めた時 (stopsInApp が true) も、
-/// 見えるようになった時に 1 回だけ書くこと
+/// 1 回だけ書くこと
 @Test(.timeLimit(.minutes(1)), arguments: [false, true], [false, true])
 func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp: Bool) async throws {
     let source = FakeScreenCaptureSource()
@@ -730,7 +1051,12 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
     #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
     #expect(
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_002_000, savedLatestReadingForHandledRequest: false)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_002_000,
+                handledTranslationRequestNumber: 1_002_000,
+                handledTranslationRequestFailure: .noScreen
+            )
     )
 }
 
@@ -2393,8 +2719,9 @@ func captureVideoAppendsHeldFrameWhenNextFrameArrivesAfterInterval(nextFrameRece
         loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
             == KeyboardCaptureStatus(
                 captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_002_000,
                 handledTranslationRequestNumber: 1_002_000,
-                savedLatestReadingForHandledRequest: false
+                handledTranslationRequestFailure: .failed
             )
     )
 }
@@ -3414,9 +3741,9 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     )
 }
 
-/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像は、画像にせず、「翻訳」を頼まれても読まないこと。
-/// 背面へ移った後に届いた映像は、頼まれたら読むこと。見えている間も、キーボードに渡した読み取り結果は消さないこと
-@Test(arguments: [ScenePhase.active, .inactive]) func screenReadingSkipsFramesWhileAppIsVisible(visibleScenePhase: ScenePhase) async throws {
+/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像も、「翻訳」を頼まれたら読んで、
+/// 読み取り結果を書き換えること (映像を扱うかを、本体アプリの画面の状態で変えない)。背面へ移った後に届いた映像も、同じように読むこと
+@Test(arguments: [ScenePhase.active, .inactive]) func screenReadingReadsFramesReceivedWhileAppIsVisible(visibleScenePhase: ScenePhase) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
@@ -3432,45 +3759,27 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
 
     controller.handle(scenePhase: visibleScenePhase)
     reader.lines = otherChatLines
-    var madeImageCount = 0
-    let appImage = try makeScreenImage(gray: 0.5)
-    for receivedAt in [1004.0, 1007.0] {
-        clock.now = Date(timeIntervalSinceReferenceDate: receivedAt)
-        source.onFrameImage?(Date(timeIntervalSinceReferenceDate: receivedAt)) {
-            madeImageCount += 1
-            return appImage
-        }
-        controller.handleTranslationRequest(requestNumber: UInt64(receivedAt * 1000), chatSelectionState: 0, screenSelectionState: 0)
-        await waitUntilIdle(controller: controller)
-    }
-    #expect(madeImageCount == 0)
-    #expect(reader.recognitionCallCount == 1)
-    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
+    clock.now = Date(timeIntervalSinceReferenceDate: 1004)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.5))
+
+    #expect(reader.recognitionCallCount == 2)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["See you tomorrow"])
 
     controller.handle(scenePhase: .background)
+    reader.lines = chatLines
     clock.now = Date(timeIntervalSinceReferenceDate: 1010)
     await receiveFrame(source: source, controller: controller, receivedAt: 1010, image: try makeScreenImage(gray: 0.8))
-    #expect(reader.recognitionCallCount == 2)
+
+    #expect(reader.recognitionCallCount == 3)
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 }
 
-/// 本体アプリの画面が見えるようになる前に最後に受け取った映像は、見えるようになった時に捨て、背面へ移った後に「翻訳」を頼まれても読まず、
-/// 頼みは、読み取り結果を作れなかったものとして扱い終えること。捨てる映像は、受け取ってから動画に書く間隔 (2 秒) が経っていない時は動画に書かず
-/// (本体アプリへ移る途中の画面が映っている見込みがあるため)、経っている時は移る前に見ていた画面として動画に書くこと。
-/// 見えている間に届いた映像は動画に書かず、背面へ移った後に届いた映像は書くこと。
-/// appBecomesVisibleAt は見えるようになった時刻、expectedFrameSeconds は動画に入る映像の、取り込みを始めてからの秒
-@Test(
-    .timeLimit(.minutes(1)),
-    arguments: [
-        (appBecomesVisibleAt: TimeInterval(1003), expectedFrameSeconds: [TimeInterval(1), 7]),
-        (appBecomesVisibleAt: TimeInterval(1004), expectedFrameSeconds: [TimeInterval(1), 2, 7]),
-    ]
-)
-func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: TimeInterval, expectedFrameSeconds: [TimeInterval]) async throws {
+/// 本体アプリの画面が見えるようになる前に最後に受け取った映像を、見えるようになった時に捨てず、見えている間に「翻訳」を頼まれたら読むこと
+@Test func screenReadingKeepsLatestFrameWhenAppBecomesVisible() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
     reader.lines = chatLines
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    let directoryURL = try makeReadingHistoryDirectoryURL()
     let keyboardCaptureStatusFileURL = temporaryFileURL()
     let controller = makeScreenReadingController(
         source: source,
@@ -3478,8 +3787,42 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
         clock: clock,
         latestReadingFileURL: temporaryFileURL(),
         diagnosticsFileURL: nil,
-        readingHistoryDirectoryURL: directoryURL,
         keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    deliverFrame(source: source, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    clock.now = Date(timeIntervalSinceReferenceDate: 1003)
+    controller.handle(scenePhase: .active)
+    controller.handleTranslationRequest(requestNumber: 1_003_000, chatSelectionState: 0, screenSelectionState: 0)
+    await waitUntilIdle(controller: controller)
+
+    #expect(reader.recognitionCallCount == 1)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 1_003_000,
+                handledTranslationRequestNumber: 1_003_000,
+                handledTranslationRequestFailure: nil
+            )
+    )
+}
+
+/// 見える前に動画に書かずに持っていた映像 (2 秒)・見えている間に届いた映像 (4.5 秒)・背面へ移った後に届いた映像 (7 秒) を、どれも動画に書くこと
+/// (見えるようになった時に、持っていた映像を捨てず、動画に書くかを本体アプリの画面の状態で変えない)
+@Test(.timeLimit(.minutes(1))) func captureVideoKeepsFramesReceivedWhileAppIsVisible() async throws {
+    let source = FakeScreenCaptureSource()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: FakeScreenReader(),
+        clock: clock,
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL
     )
     controller.start()
     source.onEvent?(.started)
@@ -3487,19 +3830,10 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     // 前に動画に書いてから 1 秒後 (動画に書く間隔の中) の映像は、書かずに持っておかれる
     deliverFrame(source: source, receivedAt: 1002, image: try makeScreenImage(gray: 0.6))
 
-    clock.now = Date(timeIntervalSinceReferenceDate: appBecomesVisibleAt)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1003)
     controller.handle(scenePhase: .active)
     deliverFrame(source: source, receivedAt: 1004.5, image: try makeScreenImage(gray: 0.5))
     controller.handle(scenePhase: .background)
-    controller.handleTranslationRequest(requestNumber: 1_005_000, chatSelectionState: 0, screenSelectionState: 0)
-    await waitUntilIdle(controller: controller)
-
-    #expect(reader.recognitionCallCount == 0)
-    #expect(
-        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
-            == KeyboardCaptureStatus(captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000), handledTranslationRequestNumber: 1_005_000, savedLatestReadingForHandledRequest: false)
-    )
-
     deliverFrame(source: source, receivedAt: 1007, image: try makeScreenImage(gray: 0.8))
     clock.now = Date(timeIntervalSinceReferenceDate: 1030)
     controller.stop()
@@ -3507,21 +3841,18 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(
         try await captureVideoFrameSeconds(videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL))
-            == expectedFrameSeconds
+            == [1, 2, 4.5, 7]
     )
 }
 
-/// 取り込み中に本体アプリの画面の状態が変わるたびに、変わった時刻と状態を診断の記録に残して保存し、
-/// 見えている間 (.active・.inactive) に届いた映像の数を数えること。取り込みを始めた時の状態を最初に残し、
-/// 同じ状態がもう一度知らされた時と、取り込みを始める前に変わった時は残さないこと
-@Test func screenCaptureDiagnosticsRecordsScenePhaseChangesAndSkippedFrames() async throws {
+/// 取り込み中に本体アプリの画面の状態が変わるたびに、変わった時刻と状態を診断の記録に残して保存すること。
+/// 取り込みを始めた時の状態を最初に残し、同じ状態がもう一度知らされた時と、取り込みを始める前に変わった時は残さないこと
+@Test func screenCaptureDiagnosticsRecordsScenePhaseChanges() async throws {
     let source = FakeScreenCaptureSource()
-    let reader = FakeScreenReader()
-    reader.lines = chatLines
     let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
     let diagnosticsFileURL = temporaryFileURL()
     let controller = makeScreenReadingController(
-        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: diagnosticsFileURL
+        source: source, reader: FakeScreenReader(), clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: diagnosticsFileURL
     )
     // 取り込みを始める前の変化は残さない (取り込む対象を選ぶシステムの画面が出ている間に .inactive になる)
     controller.handle(scenePhase: .active)
@@ -3532,12 +3863,8 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
     clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     controller.handle(scenePhase: .active)
     controller.handle(scenePhase: .active)
-    for receivedAt in [1002.0, 1003.0, 1004.0] {
-        await receiveFrame(source: source, controller: controller, receivedAt: receivedAt, image: try makeScreenImage(gray: 0.5))
-    }
     clock.now = Date(timeIntervalSinceReferenceDate: 1005)
     controller.handle(scenePhase: .background)
-    await receiveFrame(source: source, controller: controller, receivedAt: 1006, image: try makeScreenImage(gray: 0.2))
 
     let expectedScenePhaseChanges = [
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "inactive"),
@@ -3545,17 +3872,15 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1005), scenePhase: "background"),
     ]
     #expect(controller.diagnostics?.scenePhaseChanges == expectedScenePhaseChanges)
-    #expect(controller.diagnostics?.appVisibleSkippedFrameCount == 3)
-    #expect(reader.recognitionCallCount == 1)
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.scenePhaseChanges == expectedScenePhaseChanges)
 }
 
-/// 本体アプリの画面の状態の記録 (scenePhaseChanges・appVisibleSkippedFrameCount) を足す前に保存した診断の記録を、空と 0 として読めること。
-/// 足した後の記録は、保存した値のまま読めること
+/// 本体アプリの画面の状態の記録 (scenePhaseChanges) を足す前に保存した診断の記録を、空として読めること。
+/// 見えている間に捨てた映像の数 (appVisibleSkippedFrameCount) を持つ前の版の記録も読めること。足した後の記録は、保存した値のまま読めること
 @Test func screenCaptureDiagnosticsDecodesRecordsWithoutScenePhaseChanges() throws {
-    let decoded = try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: Data(#"{"receivedFrameCount": 4, "startedAt": 1000}"#.utf8))
+    let decoded = try JSONDecoder().decode(
+        ScreenCaptureDiagnostics.self, from: Data(#"{"receivedFrameCount": 4, "startedAt": 1000, "appVisibleSkippedFrameCount": 3}"#.utf8))
     #expect(decoded.scenePhaseChanges == [])
-    #expect(decoded.appVisibleSkippedFrameCount == 0)
     #expect(decoded.receivedFrameCount == 4)
 
     let diagnostics = ScreenCaptureDiagnostics(
@@ -3564,8 +3889,7 @@ func screenReadingDropsLatestFrameWhenAppBecomesVisible(appBecomesVisibleAt: Tim
         stopReason: nil,
         lastFrameReceivedAt: nil,
         receivedFrameCount: 4,
-        scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")],
-        appVisibleSkippedFrameCount: 2
+        scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
     )
     #expect(try JSONDecoder().decode(ScreenCaptureDiagnostics.self, from: try JSONEncoder().encode(diagnostics)) == diagnostics)
 }

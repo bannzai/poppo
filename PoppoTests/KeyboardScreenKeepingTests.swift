@@ -454,10 +454,9 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     )
 }
 
-/// 残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎた画面は、キーボードの古い一覧で選ばれていても読まないこと
-/// (キーボードは上限を過ぎた画面を並べない。本体アプリも同じ並びから数えて、同じ画面を指す)。上限ちょうどの画面は読むこと。
-/// 選ばれていた画面が 1 枚も残っていない時は、何も読まずに、前の読み取り結果を残すこと
-@Test func translationRequestDoesNotReadExpiredScreens() async throws {
+/// キーボードに並んでいて選ばれた画面は、「翻訳」を押すまでに残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎても読むこと
+/// (上限は、キーボードに並べるかを決めるだけで、選ばれた画面を読むかには効かせない)
+@Test func translationRequestReadsSelectedScreensPastLifetime() async throws {
     let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
@@ -474,27 +473,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     }
     let screens = loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL)
 
-    // 1001 秒に残した画面は、1601 秒にちょうど 600 秒経つ
-    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1601)
-    await requestTranslation(
-        controller: keeping.controller,
-        clock: keeping.clock,
-        screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001, 1005])
-    )
-
-    #expect(keeping.recorder.recognizedLuminances == [50, 130])
-
-    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1602)
-    await requestTranslation(
-        controller: keeping.controller,
-        clock: keeping.clock,
-        screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001, 1005])
-    )
-
-    #expect(keeping.recorder.recognizedLuminances == [50, 130, 130])
-    #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1602))
-
-    // 1005 秒に残した画面も、1606 秒に上限を過ぎる
+    // 1001 秒と 1005 秒に残した画面は、1606 秒にはどちらも 600 秒を過ぎている
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1606)
     await requestTranslation(
         controller: keeping.controller,
@@ -502,8 +481,8 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
         screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001, 1005])
     )
 
-    #expect(keeping.recorder.recognizedLuminances == [50, 130, 130])
-    #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1602))
+    #expect(keeping.recorder.recognizedLuminances == [50, 130])
+    #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.capturedAt == Date(timeIntervalSinceReferenceDate: 1606))
 }
 
 /// 選ばれた画面のうち一番新しく残した画面は、最後に受け取った映像がそこから大きく変わっていなければ、その映像を読むこと (残した後の小さな変化を読むため)。
@@ -669,36 +648,33 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Great, see you at two", "See you then"])
 }
 
-/// 本体アプリの画面が見えている間は、画面を残さないこと: 見える前に予約してあった確かめも、見えている間に届いた映像も残さない
-/// (本体アプリの画面を、キーボードに並べないため)。背面へ戻った後に届いた画面は残すこと
-@Test(.timeLimit(.minutes(1))) func screenKeepingDoesNotKeepScreenWhileAppIsVisible() async throws {
+/// 本体アプリの画面が見えている間に落ち着いた画面も、キーボードに並べる画面として残すこと (画面を残すかを、本体アプリの画面の状態で変えない)。
+/// 見える前に届いた映像の、予約してあった確かめも続けること
+@Test(.timeLimit(.minutes(1))) func screenKeepingKeepsScreenWhileAppIsVisible() async throws {
     let gate = ClosedLoopScreenSampleGate()
     let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
-    let image = try plainScreenImage(luminance: 50)
 
-    keeping.source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { image }
+    let firstImage = try plainScreenImage(luminance: 50)
+    let secondImage = try plainScreenImage(luminance: 210)
+
+    keeping.source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { firstImage }
     await runNextScreenSample(controller: keeping.controller, gate: gate)
     keeping.controller.handle(scenePhase: .active)
-    await runNextScreenSample(controller: keeping.controller, gate: gate)
-
-    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
-    #expect(keeping.controller.screenKeepingTask == nil)
-
-    keeping.source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1003)) { image }
-
-    #expect(keeping.controller.screenKeepingTask == nil)
-    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
-
-    keeping.controller.handle(scenePhase: .background)
-    keeping.source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1005)) { image }
     while keeping.controller.screenKeepingTask != nil {
         await runNextScreenSample(controller: keeping.controller, gate: gate)
     }
 
     #expect(
         loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL)
-            == [KeyboardScreen(number: 1005, capturedAt: Date(timeIntervalSinceReferenceDate: 1005))]
+            == [KeyboardScreen(number: 1001, capturedAt: Date(timeIntervalSinceReferenceDate: 1001))]
     )
+
+    keeping.source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1005)) { secondImage }
+    while keeping.controller.screenKeepingTask != nil {
+        await runNextScreenSample(controller: keeping.controller, gate: gate)
+    }
+
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001, 1005])
 }
 
 /// 画面を置けなかった時は、その画面を残さないこと。置けるようになった後に、同じ画面がもう 1 度落ち着いたら、残し直すこと

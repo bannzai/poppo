@@ -9,60 +9,126 @@ import notify
 /// 頼んだ時刻として使う時刻
 private let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
 
-/// 頼んだ時刻 (requestedAt) より前に始めた取り込みの最中で、番号 handled の頼みを扱い終えた状態 (saved は読み取り結果を保存したか)
-private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureStatus {
-    KeyboardCaptureStatus(captureStartedAt: requestedAt.addingTimeInterval(-10), handledTranslationRequestNumber: handled, savedLatestReadingForHandledRequest: saved)
+/// 頼んだ時刻 (requestedAt) より前に始めた取り込みの最中で、番号 received までの頼みを受け取り、番号 handled の頼みを扱い終えた状態
+/// (failure は、扱い終えた頼みで読み取り結果を作れなかった理由。作れた時は nil)
+private func capturingStatus(received: UInt64?, handled: UInt64?, failure: KeyboardTranslationFailure?) -> KeyboardCaptureStatus {
+    KeyboardCaptureStatus(
+        captureStartedAt: requestedAt.addingTimeInterval(-10),
+        receivedTranslationRequestNumber: received,
+        handledTranslationRequestNumber: handled,
+        handledTranslationRequestFailure: failure
+    )
 }
+
+/// 番号 5 の頼みを requestedAt に頼んで、本体アプリへ送れた状態
+private let sentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: true)
 
 /// 状態のファイルが無い時と、本体アプリが取り込み中でない時は、頼んでいても頼んでいなくても「取り込み中でない」になること
 @Test func keyboardTranslationStateIsNotCapturingWithoutCapture() {
-    for captureStatus in [nil, KeyboardCaptureStatus(captureStartedAt: nil, handledTranslationRequestNumber: 5, savedLatestReadingForHandledRequest: true)] {
+    for captureStatus in [
+        nil,
+        KeyboardCaptureStatus(captureStartedAt: nil, receivedTranslationRequestNumber: 5, handledTranslationRequestNumber: 5, handledTranslationRequestFailure: nil),
+    ] {
         #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: nil, now: requestedAt) == .notCapturing)
-        #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: (number: 5, requestedAt: requestedAt), now: requestedAt) == .notCapturing)
+        #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt) == .notCapturing)
     }
 }
 
 /// 取り込み中で頼んでいない時は、本体アプリが前の頼みで読み取り結果を作れなかった状態を置いていても「翻訳」を押せること
 /// (キーボードを開き直した時に、前の結果を出さない)
 @Test func keyboardTranslationStateIsReadyWithoutPendingRequest() {
-    #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: nil, saved: false), pendingRequest: nil, now: requestedAt) == .ready)
-    #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: 5, saved: false), pendingRequest: nil, now: requestedAt) == .ready)
+    #expect(keyboardTranslationState(captureStatus: capturingStatus(received: nil, handled: nil, failure: nil), pendingRequest: nil, now: requestedAt) == .ready)
+    #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 5, handled: 5, failure: .failed), pendingRequest: nil, now: requestedAt) == .ready)
 }
 
-/// 頼みを本体アプリがまだ扱い終えていない間 (扱い終えた番号が無い・頼みの番号より小さい) は、
-/// 頼んでから 60 秒の直前までは「翻訳中」、60 秒ちょうどからは「応えない」になること
-@Test func keyboardTranslationStateWaitsForUnhandledRequestUntilTimeout() {
-    let pendingRequest = (number: UInt64(5), requestedAt: requestedAt)
-    for captureStatus in [capturingStatus(handled: nil, saved: false), capturingStatus(handled: 4, saved: true)] {
-        #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: pendingRequest, now: requestedAt) == .translating)
+/// キーボードが頼みを本体アプリへ送れなかった時は、時間を待たずに「送れなかった」になること (何も出さずに「翻訳」を押せる状態へ戻さない)。
+/// 本体アプリが同じ番号を扱い終えた状態を置いていても、送れていない頼みの結果としては出さないこと
+@Test func keyboardTranslationStateIsNotSentWhenRequestCouldNotBePosted() {
+    let unsentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: false)
+    for captureStatus in [
+        capturingStatus(received: nil, handled: nil, failure: nil),
+        capturingStatus(received: 5, handled: 5, failure: nil),
+    ] {
+        #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: unsentRequest, now: requestedAt) == .notSent)
         #expect(
-            keyboardTranslationState(captureStatus: captureStatus, pendingRequest: pendingRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout - 0.001))
-                == .translating
-        )
-        #expect(
-            keyboardTranslationState(captureStatus: captureStatus, pendingRequest: pendingRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout))
-                == .noResponse
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: unsentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout + 1)
+            ) == .notSent
         )
     }
 }
 
-/// 頼みを扱い終えた時は、読み取り結果を保存していれば「翻訳」を押せる状態に戻り、保存していなければ「作れなかった」になること。
+/// 頼みを本体アプリがまだ受け取っていない間 (受け取った番号が無い・頼みの番号より小さい) は、
+/// 頼んでから 5 秒の直前までは「翻訳中」、5 秒ちょうどからは「届いていない」になること。60 秒を過ぎても「応えない」ではなく「届いていない」のままであること
+@Test func keyboardTranslationStateIsNotReceivedWhenAppDoesNotReceiveRequest() {
+    for captureStatus in [
+        capturingStatus(received: nil, handled: nil, failure: nil),
+        capturingStatus(received: 4, handled: 4, failure: nil),
+    ] {
+        #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt) == .translating)
+        #expect(
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestReceiptTimeout - 0.001)
+            ) == .translating
+        )
+        #expect(
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestReceiptTimeout)
+            ) == .notReceived
+        )
+        #expect(
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout + 1)
+            ) == .notReceived
+        )
+    }
+}
+
+/// 本体アプリが頼みを受け取ったが扱い終えていない間 (受け取った番号が頼みの番号以上で、扱い終えた番号が無い・頼みの番号より小さい) は、
+/// 5 秒を過ぎても「届いていない」にせず、頼んでから 60 秒の直前までは「翻訳中」、60 秒ちょうどからは「応えない」になること
+@Test func keyboardTranslationStateWaitsForReceivedRequestUntilTimeout() {
+    for captureStatus in [
+        capturingStatus(received: 5, handled: nil, failure: nil),
+        capturingStatus(received: 6, handled: 4, failure: .failed),
+    ] {
+        #expect(keyboardTranslationState(captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt) == .translating)
+        #expect(
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestReceiptTimeout)
+            ) == .translating
+        )
+        #expect(
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout - 0.001)
+            ) == .translating
+        )
+        #expect(
+            keyboardTranslationState(
+                captureStatus: captureStatus, pendingRequest: sentRequest, now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout)
+            ) == .noResponse
+        )
+    }
+}
+
+/// 頼みを扱い終えた時は、読み取り結果を作れていれば「翻訳」を押せる状態に戻り、作れていなければ、その理由つきの「作れなかった」になること。
 /// 扱い終えた番号が頼みの番号より大きい (後の頼みを扱い終えた) 時は、作れたかが分からないため「翻訳」を押せる状態にすること
-@Test func keyboardTranslationStateShowsResultOfHandledRequest() {
-    let pendingRequest = (number: UInt64(5), requestedAt: requestedAt)
+@Test(arguments: KeyboardTranslationFailure.allCases)
+func keyboardTranslationStateShowsResultOfHandledRequest(failure: KeyboardTranslationFailure) {
     // 時間切れの後でも、扱い終えていれば結果を出す
     let now = requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout + 1)
 
-    #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: 5, saved: true), pendingRequest: pendingRequest, now: now) == .ready)
-    #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: 5, saved: false), pendingRequest: pendingRequest, now: now) == .noReadingSaved)
-    #expect(keyboardTranslationState(captureStatus: capturingStatus(handled: 6, saved: false), pendingRequest: pendingRequest, now: now) == .ready)
+    #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 5, handled: 5, failure: nil), pendingRequest: sentRequest, now: now) == .ready)
+    #expect(
+        keyboardTranslationState(captureStatus: capturingStatus(received: 5, handled: 5, failure: failure), pendingRequest: sentRequest, now: now)
+            == .noReadingSaved(failure)
+    )
+    #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 6, handled: 6, failure: failure), pendingRequest: sentRequest, now: now) == .ready)
 }
 
 /// 今の取り込みを始める前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) は、頼んでいないものとして「翻訳」を押せる状態にし、
 /// 始めた時刻ちょうどか後に頼んだ頼みは、扱い終えるまで「翻訳中」にすること。
 /// キーボードが取り込みの止まったことを見ないまま次の取り込みが始まっても、前の頼みを待ち続けないため
 @Test func keyboardTranslationStateIgnoresRequestFromBeforeCaptureStarted() {
-    let pendingRequest = (number: UInt64(5), requestedAt: requestedAt)
     for (captureStartedAt, expectedState) in [
         (requestedAt.addingTimeInterval(0.001), KeyboardTranslationState.ready),
         (requestedAt, .translating),
@@ -70,20 +136,78 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     ] {
         #expect(
             keyboardTranslationState(
-                captureStatus: KeyboardCaptureStatus(captureStartedAt: captureStartedAt, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
-                pendingRequest: pendingRequest,
+                captureStatus: KeyboardCaptureStatus(
+                    captureStartedAt: captureStartedAt, receivedTranslationRequestNumber: nil, handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil
+                ),
+                pendingRequest: sentRequest,
                 now: requestedAt.addingTimeInterval(1)
             ) == expectedState
         )
     }
-    // 時間切れの後も、前の取り込みの頼みについて「応えない」を出さない
-    #expect(
-        keyboardTranslationState(
-            captureStatus: KeyboardCaptureStatus(captureStartedAt: requestedAt.addingTimeInterval(1), handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
-            pendingRequest: pendingRequest,
-            now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout + 1)
-        ) == .ready
+    // 時間切れの後も、前の取り込みの頼みについて「届いていない」「応えない」を出さない。送れなかった頼みでも「送れなかった」を出さない
+    for isSent in [true, false] {
+        #expect(
+            keyboardTranslationState(
+                captureStatus: KeyboardCaptureStatus(
+                    captureStartedAt: requestedAt.addingTimeInterval(1),
+                    receivedTranslationRequestNumber: nil,
+                    handledTranslationRequestNumber: nil,
+                    handledTranslationRequestFailure: nil
+                ),
+                pendingRequest: (number: UInt64(5), requestedAt: requestedAt, isSent: isSent),
+                now: requestedAt.addingTimeInterval(keyboardTranslationRequestTimeout + 1)
+            ) == .ready
+        )
+    }
+}
+
+/// キーボードが文を出して知らせる状態のすべて (頼めなかった・届いていない・応えがない・作れなかった (理由ごと))
+private let keyboardTranslationFailureStates: [KeyboardTranslationState] =
+    [.notSent, .notReceived, .noResponse] + KeyboardTranslationFailure.allCases.map { .noReadingSaved($0) }
+
+/// 頼めなかった・届いていない・応えがない・作れなかった (理由ごと) のどの状態でも、キーボードに出す文 (String Catalog のキーになる英語の文) が 2 行で、
+/// 1 行目 (起きたこと) も 2 行目 (次にすること) も空でなく、状態ごとに違う文であること。
+/// 知らせることが無い状態 (取り込み中でない・押せる・作っている間) では文を出さないこと
+@Test func keyboardTranslationStatusTextTellsReasonAndNextActionForEachFailureState() throws {
+    var keys: Set<String> = []
+    for translationState in keyboardTranslationFailureStates {
+        let key = try #require(keyboardTranslationStatusText(translationState: translationState)).key
+        #expect(key.split(separator: "\n", omittingEmptySubsequences: false).count == 2, "\(translationState): \(key)")
+        #expect(
+            key.split(separator: "\n", omittingEmptySubsequences: false).allSatisfy { !$0.trimmingCharacters(in: .whitespaces).isEmpty },
+            "\(translationState): \(key)"
+        )
+        keys.insert(key)
+    }
+    #expect(keys.count == keyboardTranslationFailureStates.count)
+
+    for translationState in [KeyboardTranslationState.notCapturing, .ready, .translating] {
+        #expect(keyboardTranslationStatusText(translationState: translationState) == nil)
+    }
+}
+
+/// キーボードに出す失敗の文のすべてに、キーボード拡張の String Catalog の日本語訳があり、日本語訳も 2 行 (起きたことと、次にすること) であること。
+/// 訳が無い文は、日本語の端末で英語のまま出る
+@Test func keyboardTranslationStatusTextHasJapaneseTranslationForEachFailureState() throws {
+    let japaneseBundle = try #require(
+        Bundle.main.builtInPlugInsURL
+            .flatMap { Bundle(url: $0.appendingPathComponent("PoppoKeyboard.appex")) }
+            .flatMap { $0.url(forResource: "ja", withExtension: "lproj") }
+            .flatMap { Bundle(url: $0) }
     )
+    for translationState in keyboardTranslationFailureStates {
+        let key = try #require(keyboardTranslationStatusText(translationState: translationState)).key
+        let japaneseFormat = japaneseBundle.localizedString(forKey: key, value: nil, table: nil)
+        #expect(japaneseFormat != key, "\(translationState): 日本語訳が無い (\(key))")
+        #expect(japaneseFormat.split(separator: "\n", omittingEmptySubsequences: false).count == 2, "\(translationState): \(japaneseFormat)")
+    }
+}
+
+/// 頼みの番号から戻した時刻が、頼んだ時刻とミリ秒の単位で同じであること (診断の記録に、キーボードが頼んだ時刻として残す)
+@Test func translationRequestDateRestoresRequestedTimeInMilliseconds() {
+    let date = Date(timeIntervalSince1970: 1_796_624_008.402)
+    #expect(abs(translationRequestDate(requestNumber: translationRequestNumber(date: date)).timeIntervalSince(date)) < 0.001)
+    #expect(translationRequestDate(requestNumber: 1235) == Date(timeIntervalSince1970: 1.235))
 }
 
 /// 頼みの番号は、頼んだ時刻の 1970 年からのミリ秒 (四捨五入) で、後に頼んだものほど大きいこと。1970 年より前の時刻は 0 にすること
@@ -99,7 +223,7 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     let fileURL = temporaryFileURL()
     #expect(loadKeyboardCaptureStatus(fileURL: fileURL) == nil)
 
-    let captureStatus = capturingStatus(handled: 1_796_624_008_402, saved: true)
+    let captureStatus = capturingStatus(received: 1_796_624_008_403, handled: 1_796_624_008_402, failure: .untranslatableLanguage)
     try save(keyboardCaptureStatus: captureStatus, fileURL: fileURL)
     #expect(loadKeyboardCaptureStatus(fileURL: fileURL) == captureStatus)
 
@@ -112,21 +236,25 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
 /// アプリの .task が走り直した時に二重に登録すると、1 回押しただけで画面を 2 回読み、2 回目が押した後の画面で読み取り結果を入れ替えるため。
 /// 状態の値を置くための token が無い時と、どれかの状態の値を置けない時 (取り消した token) は、頼みが false を返し、本体アプリに知らせないこと
 /// (知らせると、前の頼みで選ばれていたチャットか画面で作るか、前の頼みの番号を読むため)。
-/// Darwin notification は simulator の全体で共有されるため、翻訳の頼みを知らせるテストはこの 1 つだけにする (2 つあると、互いの頼みを受け取る)
+/// キーボードが頼みの結果として見たものの知らせも、2 回始めても 1 回だけ届き、状態の値に載せた頼みの番号と見たものが渡ること。
+/// 状態の値を置くための token が無い時と、状態の値を置けない時 (取り消した token) は、知らせないこと (本体アプリが前に置けた古い値を今回の値として読まないため)。
+/// Darwin notification は simulator の全体で共有されるため、翻訳の頼みと、見たものの知らせを送るテストはこの 1 つだけにする (2 つあると、互いの知らせを受け取る)
 @MainActor @Test func translationRequestReceiverHandlesOneRequestOnceAfterStartingTwice() async throws {
     let receiver = TranslationRequestReceiver()
     var receivedRequestNumbers: [UInt64] = []
     var receivedChatSelectionStates: [UInt64] = []
     var receivedScreenSelectionStates: [UInt64] = []
-    receiver.start {
-        receivedRequestNumbers.append($0)
-        receivedChatSelectionStates.append($1)
-        receivedScreenSelectionStates.append($2)
-    }
-    receiver.start {
-        receivedRequestNumbers.append($0)
-        receivedChatSelectionStates.append($1)
-        receivedScreenSelectionStates.append($2)
+    var receivedOutcomeStates: [UInt64] = []
+    // 2 回: 2 回目の start が受け取りの登録を足さないことを確かめるため
+    for _ in 0..<2 {
+        receiver.start(
+            onRequest: {
+                receivedRequestNumbers.append($0)
+                receivedChatSelectionStates.append($1)
+                receivedScreenSelectionStates.append($2)
+            },
+            onOutcome: { receivedOutcomeStates.append(keyboardTranslationOutcomeState(requestNumber: $0, outcome: $1)) }
+        )
     }
     let selectedChatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardSelectedChatDarwinNotificationName))
     defer { notify_cancel(selectedChatNotifyToken) }
@@ -201,6 +329,23 @@ private func capturingStatus(handled: UInt64?, saved: Bool) -> KeyboardCaptureSt
     var requestNumberState: UInt64 = 1
     #expect(notify_get_state(translationRequestNotifyToken, &requestNumberState) == UInt32(NOTIFY_STATUS_OK))
     #expect(requestNumberState == translationRequestNumberNotRequested)
+
+    let outcomeNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: keyboardTranslationOutcomeDarwinNotificationName))
+    defer { notify_cancel(outcomeNotifyToken) }
+    let outcomeState = keyboardTranslationOutcomeState(requestNumber: translationRequestNumber(date: requestedAt), outcome: .readingRead)
+    #expect(!postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: nil))
+    #expect(!postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: cancelledNotifyToken))
+    // 0.5 秒: 知らせていれば main queue に届く時間 (上の、頼みを知らせていないことを確かめる時間と同じ)
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(receivedOutcomeStates.isEmpty)
+
+    #expect(postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: outcomeNotifyToken))
+    // 2 秒: main queue に届く通知を待つ上限。届いた後も 0.5 秒待ち、2 回目が届かないことを確かめる (上の頼みの待ち方と同じ)
+    for _ in 0..<20 where receivedOutcomeStates.isEmpty {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(receivedOutcomeStates == [outcomeState])
 }
 
 /// 頼みの値の組の読み方: 番号・選ばれているチャット・選ばれている画面を読んで返すこと。選ばれているチャットと画面を読めない時は、
@@ -253,9 +398,10 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: []))
     #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: screens, selectedScreenNumbers: [1]))
     #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: [], selectedScreenNumbers: []))
-    // 作れなかった・応えが無かった後は、頼み直せる
-    #expect(canRequestKeyboardTranslation(translationState: .noReadingSaved, screens: screens, selectedScreenNumbers: [1]))
-    #expect(canRequestKeyboardTranslation(translationState: .noResponse, screens: screens, selectedScreenNumbers: [1]))
+    // 送れなかった・届かなかった・作れなかった・応えが無かった後は、頼み直せる
+    for translationState in [KeyboardTranslationState.notSent, .notReceived, .noReadingSaved(.failed), .noResponse] {
+        #expect(canRequestKeyboardTranslation(translationState: translationState, screens: screens, selectedScreenNumbers: [1]))
+    }
 }
 
 /// 画面の並びを出すのは、画面が 1 枚以上あり、取り込み中の時だけであること (取り込み中でない時は、前の取り込みの一覧が残っていても出さない)
@@ -264,7 +410,54 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 
     #expect(showsKeyboardScreenList(translationState: .ready, screens: screens))
     #expect(showsKeyboardScreenList(translationState: .translating, screens: screens))
-    #expect(showsKeyboardScreenList(translationState: .noReadingSaved, screens: screens))
+    #expect(showsKeyboardScreenList(translationState: .noReadingSaved(.noMessages), screens: screens))
     #expect(!showsKeyboardScreenList(translationState: .notCapturing, screens: screens))
     #expect(!showsKeyboardScreenList(translationState: .ready, screens: []))
+}
+
+/// 頼みの番号と、キーボードが見たものを状態の値に載せて戻すと、同じ番号と見たものが戻ること (見たものの種類ごと)。
+/// 見たものが載っていない値 (キーボードが状態の値を置く前の 0・頼みの番号だけの値・どの見たものにも当たらない番号) からは、何も戻らないこと
+/// (本体アプリが、キーボードが知らせていないものを診断の記録に残さないため)
+@Test func keyboardTranslationOutcomeStateRestoresRequestNumberAndOutcome() {
+    let requestNumber = translationRequestNumber(date: requestedAt)
+
+    for outcome in KeyboardTranslationOutcome.allCases {
+        let restored = keyboardTranslationOutcome(state: keyboardTranslationOutcomeState(requestNumber: requestNumber, outcome: outcome))
+        #expect(restored?.requestNumber == requestNumber)
+        #expect(restored?.outcome == outcome)
+    }
+    #expect(keyboardTranslationOutcome(state: 0)?.outcome == nil)
+    #expect(keyboardTranslationOutcome(state: requestNumber)?.outcome == nil)
+    // 7: どの見たものの番号 (stateCode) にも当たらない番号
+    #expect(keyboardTranslationOutcome(state: (7 << keyboardTranslationOutcomeRequestNumberBitCount) | requestNumber)?.outcome == nil)
+}
+
+/// キーボードが、最後に頼んだ頼みの結果として見たものの決まり方: 送れなかった・届いていない・応えが無い・作れなかった理由を読んだ は、キーボードに出している状態のとおり。
+/// 本体アプリが作って扱い終えた頼みは、読み取り結果のファイルを読めたかで分かれること (読めない時は、保存まで進んだのにキーボードに出ない)。
+/// 結果をまだ見ていない間 (取り込み中でない・作っている間・頼んでいない・最後に扱い終えたのが別の頼み) は、知らせるものが無いこと
+@Test func keyboardTranslationOutcomeTellsWhatKeyboardSawForLastRequest() {
+    for translationState in [KeyboardTranslationState.notCapturing, .translating] {
+        #expect(
+            keyboardTranslationOutcome(translationState: translationState, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: true) == nil
+        )
+    }
+    for (translationState, outcome) in [
+        (.notSent, .notSent),
+        (.notReceived, .notReceived),
+        (.noResponse, .noResponse),
+        (.noReadingSaved(.noMessages), .failureRead),
+    ] as [(KeyboardTranslationState, KeyboardTranslationOutcome)] {
+        #expect(
+            keyboardTranslationOutcome(translationState: translationState, pendingRequestNumber: 5, handledRequestNumber: nil, hasLatestReading: false)
+                == outcome
+        )
+    }
+
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: true) == .readingRead)
+    #expect(
+        keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 5, hasLatestReading: false) == .readingNotRead
+    )
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: nil, handledRequestNumber: 5, hasLatestReading: true) == nil)
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: 4, hasLatestReading: true) == nil)
+    #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequestNumber: 5, handledRequestNumber: nil, hasLatestReading: true) == nil)
 }

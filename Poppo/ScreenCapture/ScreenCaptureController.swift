@@ -120,6 +120,12 @@ final class ScreenCaptureController {
     private var latestFrameAppendedToCaptureVideo = false
     /// 読み取りが途中の間に届いた、キーボードの「翻訳」の頼みのうち最後のもの。途中の読み取りが終わった後に、頼まれた時の画面を読む。待っている頼みが無い時は nil
     private var translationRequestWaitingForReading: TranslationRequestScreen?
+    /// 今の取り込みで最後に受け取った、キーボードの「翻訳」の頼みの番号。まだ受け取っていない時は nil。
+    /// キーボードと共有する状態のファイルに書く (KeyboardCaptureStatus.receivedTranslationRequestNumber)
+    private var receivedTranslationRequestNumber: UInt64?
+    /// 最後に扱い終えた頼みの番号 (number) と、読み取り結果を作れなかった理由 (failure。作れた時は nil)。まだ扱い終えていない時は nil。
+    /// キーボードと共有する状態のファイルに書く (KeyboardCaptureStatus の handledTranslationRequestNumber・handledTranslationRequestFailure)
+    private var handledTranslationRequest: (number: UInt64, failure: KeyboardTranslationFailure?)?
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
     private var rememberedTranslations: RememberedTranslations?
@@ -142,8 +148,8 @@ final class ScreenCaptureController {
     /// 画面が落ち着いたかを確かめ、落ち着いた画面が大きく変わっていれば残す処理の予約。予約していない時と、画面を残す場所が無い時は nil。
     /// テストは、この値が nil になるまで待って、画面を残し終えたことを知る
     @ObservationIgnored private(set) var screenKeepingTask: Task<Void, Never>?
-    /// 本体アプリの画面の状態 (handle(scenePhase:))。.background 以外の間は本体アプリの画面が利用者に見えていて、届いた映像は読まず、動画にも書かない。
-    /// 始めは .background: 画面の状態を知らせない使い方 (開発者メニューで動画や描いた画面を流す時とテスト) では、届いた映像をすべて扱う
+    /// 本体アプリの画面の状態 (handle(scenePhase:))。診断の記録に移り変わりを残すためだけに覚える (映像を扱うかは、この値で変えない)。
+    /// 始めは .background: 画面の状態を知らせない使い方 (開発者メニューで動画や描いた画面を流す時とテスト) の記録を、背面として残す
     @ObservationIgnored private var scenePhase = ScenePhase.background
 
     /// makeSource は取り込みの実体を作る処理、latestReadingFileURL は読み取り結果を保存し、取り込みが終わった時に削除する場所、
@@ -214,7 +220,7 @@ final class ScreenCaptureController {
         diagnostics = diagnosticsFileURL.flatMap { loadScreenCaptureDiagnostics(fileURL: $0) }
         deleteLatestReadingWhileNotCapturing()
         forgetKeyboardScreens()
-        saveKeyboardCaptureStatus(handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+        forgetTranslationRequests()
     }
 
     /// 利用者が同意した後に呼ぶ。取り込む対象を選ぶシステムの画面を出す。取り込み中の時は何もしない
@@ -302,7 +308,7 @@ final class ScreenCaptureController {
             }
             status = .capturing
             captureStartedAt = now()
-            saveKeyboardCaptureStatus(handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+            forgetTranslationRequests()
             startCaptureRecording()
             diagnostics = ScreenCaptureDiagnostics(
                 startedAt: now(),
@@ -368,16 +374,24 @@ final class ScreenCaptureController {
     /// 重なった発言を 1 つにまとめて (mergedScreenMessages(screenMessages:))、翻訳と返信案を 1 回作る。選ばれていた画面が 1 枚も残っていない時は、読まずに扱い終える。
     /// 選ばれた画面のうち一番新しく残した画面は、最後に受け取った映像がそこから大きく変わっていなければ、その映像を読む
     /// (残した後の小さな変化を読むため。大きく変わっている時は、利用者がまだキーボードで見ていない画面なので読まない)。
-    /// 扱い終えたら (読み取り結果を作れなかった時を含む)、キーボードと共有する状態のファイルに requestNumber と、保存したかを書く。
-    /// 取り込み中でない時と、読める画面が無い時 (screenSelectionState が 0 で、映像をまだ 1 枚も受け取っていないか、本体アプリの画面が見えた時に捨てた) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
+    /// 受け取った時に、キーボードと共有する状態のファイルに requestNumber を受け取った頼みとして書き (キーボードが、頼みが届いたことを見られるようにする)、
+    /// 取り込み中なら診断の記録にも残す。
+    /// 扱い終えたら (読み取り結果を作れなかった時を含む)、キーボードと共有する状態のファイルに requestNumber と、作れなかった時はその理由を書く。
+    /// 取り込み中でない時と、読める画面が無い時 (screenSelectionState が 0 で、映像をまだ 1 枚も受け取っていない) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
     /// screenSelectionState が 0 でない時は、最後に受け取った映像が無くても、選ばれていた残した画面を読む。
     /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「翻訳」を押した時の画面を訳すため)。
     /// 待っている間に次の頼みが届いた時は、最後の頼みだけを扱う。
     /// 読み取りの途中か待っている間に、取り込みが止まった・始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
     /// 読み取り結果を作れなかったものとして扱い終える (頼まれていない画面の取り込みに、前の画面の読み取り結果を残さないため)
     func handleTranslationRequest(requestNumber: UInt64, chatSelectionState: UInt64, screenSelectionState: UInt64) {
-        let latestFrameImage = makeLatestFrameImageForTranslationRequest()
         let requestedAt = now()
+        receivedTranslationRequestNumber = requestNumber
+        saveKeyboardCaptureStatus()
+        if status == .capturing {
+            diagnostics?.translationRequests.recordReceived(requestNumber: requestNumber, date: requestedAt)
+            saveDiagnostics()
+        }
+        let latestFrameImage = makeLatestFrameImageForTranslationRequest()
         let translationRequestScreen = TranslationRequestScreen(
             requestNumber: requestNumber,
             requestedAt: requestedAt,
@@ -386,11 +400,9 @@ final class ScreenCaptureController {
                 selectionState: chatSelectionState,
                 chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
             ),
-            // 残す秒数の上限を過ぎた画面は、キーボードにも並んでいない (keyboardScreensWithinLifetime)。同じ並びから数えて、同じ画面を指す
-            screens: selectedKeyboardScreens(
-                selectionState: screenSelectionState,
-                screens: keyboardScreensWithinLifetime(screens: keyboardScreens, now: now())
-            ).map {
+            // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
+            // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
+            screens: selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens).map {
                 makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
             }
                 ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
@@ -478,7 +490,12 @@ final class ScreenCaptureController {
             isCapturing(captureCount: translationRequestScreen.captureCount),
             translationRequestScreen.readingHistoryDeletionCount == readingHistoryDeletionCount
         else {
-            saveKeyboardCaptureStatus(handledTranslationRequestNumber: translationRequestScreen.requestNumber, savedLatestReadingForHandledRequest: false)
+            finishTranslationRequest(
+                requestNumber: translationRequestScreen.requestNumber,
+                captureCount: translationRequestScreen.captureCount,
+                // 読む画面が無い時だけ、利用者に画面が無いことを知らせる。取り込みの回が変わった時・履歴を消された時は、そのほかの失敗にする
+                failure: translationRequestScreen.screens.isEmpty && isCapturing(captureCount: translationRequestScreen.captureCount) ? .noScreen : .failed
+            )
             return
         }
         // 使えるかの判定・生成・診断の記録が同じモデルと方法を指すよう、この読み取りで使うモデルと翻訳を作る方法をここで 1 回だけ決める
@@ -491,7 +508,7 @@ final class ScreenCaptureController {
             rememberedTranslations = nil
         }
         readingTask = Task {
-            let savedLatestReading = await self.readScreens(
+            let failure = await self.readScreens(
                 screens: translationRequestScreen.screens,
                 readAt: translationRequestScreen.requestedAt,
                 selectedChatID: translationRequestScreen.selectedChatID,
@@ -502,11 +519,12 @@ final class ScreenCaptureController {
             )
             self.readingTask = nil
             // 読み取りの途中で取り込みが終わった時は、終わった時に書いた「取り込み中でない」を上書きしない。
-            // 取り込みの回が変わった時の readScreens は保存せずに false を返すため、作れなかったものとして扱い終える
+            // 取り込みの回が変わった時の readScreens は保存せずに理由を返すため、作れなかったものとして扱い終える
             if self.status == .capturing {
-                self.saveKeyboardCaptureStatus(
-                    handledTranslationRequestNumber: translationRequestScreen.requestNumber,
-                    savedLatestReadingForHandledRequest: savedLatestReading
+                self.finishTranslationRequest(
+                    requestNumber: translationRequestScreen.requestNumber,
+                    captureCount: translationRequestScreen.captureCount,
+                    failure: failure
                 )
             }
             if let waitingRequestScreen = self.translationRequestWaitingForReading {
@@ -570,7 +588,7 @@ final class ScreenCaptureController {
     /// キーボードに並べる画面として残す。まだ落ち着いていない (前に見た画面が無い・大きく変わっている) 時は、次の映像が届かなくても確かめ直すよう予約する
     /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため)。captureCount は、確かめるのを予約した時の取り込みの回。
     /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像もキーボードより上だけにする。
-    /// 取り込みの回が変わった時・本体アプリの画面が見えている時・映像が無い時・画像にできない時は残さない。
+    /// 取り込みの回が変わった時・映像が無い時・画像にできない時は残さない。
     /// 書けなかった時は残さず、次に落ち着いた画面で残し直す (前に残した画面と比べるため、大きく変わったままなら残る)。
     /// 残した画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
     /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)。
@@ -579,7 +597,7 @@ final class ScreenCaptureController {
     /// captureVideoRecordingPosition(captureRecording:recorder:shownAt:)。待つ時間を過ぎた画面が最後の映像のままなら、
     /// 翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直す)
     private func sampleLatestFrame(captureCount: Int) {
-        guard isCapturing(captureCount: captureCount), !isAppVisible, let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
+        guard isCapturing(captureCount: captureCount), let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする
             let image = try? latestFrame.makeImage(),
             let grid = screenLuminanceGrid(image: image)
@@ -638,35 +656,18 @@ final class ScreenCaptureController {
         }
     }
 
-    /// 本体アプリの画面の状態 (scenePhase) が変わった時に呼ぶ。背面 (.background) の時だけ映像を扱い、ほかの状態は本体アプリの画面が見えている間とする。
-    /// 前面だが操作できない状態 (.inactive) も見えている側に入れる: 本体アプリから離れる途中と戻る途中、取り込む対象を選ぶシステムの画面が出ている間で、
-    /// どれも本体アプリの画面が映るため。
-    /// 見えている間に届いた映像は、最後の映像として持たず、動画にも書かない (画面全体の取り込みには本体アプリの画面も映る。本体アプリの一覧や設定の文字を
-    /// チャットの発言として読んで時点を残さないため、owner が 2026-12-13 に決めた。documents/DIRECTION.md「決めたこと」)。
-    /// 見えるようになった時は、最後に受け取った映像 (latestFrame) を捨てる (本体アプリへ移る途中の画面が映っている見込みがあるため)。
-    /// 動画に書いていない映像のうち、受け取ってから captureVideoFrameInterval 秒以上経ったものは、移る前に見ていた画面として、動画に書いてから捨てる
-    /// (画面が変わらない間は次の映像が届かず、何分前の画面でも書かれないまま残っているため)。
-    /// 見えている間と、背面へ移ってから次の映像が届くまでに頼まれた翻訳は、キーボードで選ばれていた残した画面があればそれを読み、無ければ読む映像が無いため、読み取り結果を作れなかったものとして扱い終える。
-    /// キーボードに渡した読み取り結果は消さない (本体アプリを開いて戻った後も、前の翻訳と返信案をキーボードに出すため)。取り込み中でない時も、画面の状態は覚える。
-    /// 取り込み中に画面の状態が変わった時は、診断の記録 (scenePhaseChanges) に足して保存する
+    /// 本体アプリの画面の状態 (scenePhase) が変わった時に呼ぶ。取り込み中に変わった時は、診断の記録 (scenePhaseChanges) に足して保存する。
+    /// 取り込み中でない時も、画面の状態は覚える (次に取り込みを始めた時の、記録の最初の状態にする)。
+    /// 映像を扱うかは、画面の状態で変えない: 本体アプリの画面が見えている間に届いた映像も、最後の映像として持ち、動画に書き、落ち着けばキーボードに並べる画面として残す
+    /// (owner が 2026-12-16 に決めた。背面の時だけ映像を扱う判定があると、実機で画面の状態が背面にならない時に映像が 1 枚も残らず、
+    /// キーボードの「翻訳」で読む画面が無くなるため。本体アプリの画面も画面全体の取り込みに映り、キーボードに並ぶ。読むのは利用者が選んだ画面だけ。
+    /// documents/DIRECTION.md「決めたこと」)
     func handle(scenePhase newScenePhase: ScenePhase) {
         if status == .capturing, newScenePhase != scenePhase {
             diagnostics?.scenePhaseChanges.append(ScenePhaseChange(changedAt: now(), scenePhase: scenePhaseName(scenePhase: newScenePhase)))
             saveDiagnostics()
         }
         scenePhase = newScenePhase
-        if isAppVisible {
-            if let latestFrame, now().timeIntervalSince(latestFrame.receivedAt) >= captureVideoFrameInterval {
-                appendLatestFrameToCaptureVideoIfNotAppended()
-            }
-            latestFrame = nil
-            latestFrameAppendedToCaptureVideo = false
-        }
-    }
-
-    /// 本体アプリの画面が利用者に見えている間か。背面 (.background) の時だけ false
-    private var isAppVisible: Bool {
-        scenePhase != .background
     }
 
     /// 取り込み中に、画面の絵が入った映像を 1 枚受け取るたびに呼ぶ。receivedAt は映像を受け取った時刻、makeImage はその映像を画像にする処理
@@ -674,14 +675,9 @@ final class ScreenCaptureController {
     /// 画面は読まない (翻訳と返信案は、キーボードで頼まれた時だけ作る: handleTranslationRequest(requestNumber:chatSelectionState:screenSelectionState:))。
     /// 落ち着いた画面は、前に残した画面から大きく変わっていれば、キーボードに並べる画面として残す (scheduleScreenSample())。
     /// 書く時に、前に持っていた映像を書いておらず、その映像から captureVideoFrameInterval 秒以上経っていれば、先にその映像を書く
-    /// (画面が変わらない間は映像が届かないため、変わる前の最後の画面を動画に残す)。取り込み中でない時は何もしない。
-    /// 本体アプリの画面が見えている間 (handle(scenePhase:)) は、診断の記録の数 (appVisibleSkippedFrameCount) だけを増やす
+    /// (画面が変わらない間は映像が届かないため、変わる前の最後の画面を動画に残す)。取り込み中でない時は何もしない
     private func receiveFrame(receivedAt: Date, makeImage: @escaping () throws -> CGImage) {
         guard status == .capturing else {
-            return
-        }
-        guard !isAppVisible else {
-            diagnostics?.appVisibleSkippedFrameCount += 1
             return
         }
         let previousFrame = latestFrameAppendedToCaptureVideo ? nil : latestFrame
@@ -700,7 +696,7 @@ final class ScreenCaptureController {
     }
 
     /// 最後に受け取った映像 (latestFrame) を動画に書いていなければ、画像にして今の取り込みの動画に書く。
-    /// 対象を選び直す時・本体アプリの画面が見えるようになった時に呼ぶ (取り込みが終わる時は finishCaptureRecording() が書く)。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
+    /// 対象を選び直す時に呼ぶ (取り込みが終わる時は finishCaptureRecording() が書く)。前に書いてから captureVideoFrameInterval 秒経たずに届いた映像は書かずに持っておき、
     /// 次の映像が届くまで画面が変わらないと書かれないため、最後の画面を動画に残す。
     /// 前の画面を符号化している途中で書けなかった時は、受け取られるまで待って書く (appendToCaptureVideoWaitingForWriter(image:receivedAt:))。
     /// 呼ぶ側はこの後に latestFrame を捨てるため、次の映像を書く時にも、取り込みが終わる時にも書き直されない
@@ -747,7 +743,7 @@ final class ScreenCaptureController {
     /// 読み飛ばさなかった画面が 1 枚も無い時は翻訳へ進まず、保存してある読み取り結果をそのまま残す。画像をモデルに直接渡す方法でも、この判定は
     /// Vision で読んだ文字で行う (キーボードを映した画面と、発言の無い画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
-    /// 読み取り結果を保存した時に true を返す
+    /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
         screens: [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)],
         readAt: Date,
@@ -756,8 +752,10 @@ final class ScreenCaptureController {
         readingHistoryDeletionCount: Int,
         readingSelection: ChatReadingSelection,
         chatReadingMethod: ChatReadingMethod
-    ) async -> Bool {
+    ) async -> KeyboardTranslationFailure? {
         let replyModel = readingSelection.replyModel
+        // 画像にできた画面が 1 枚でもあったか。1 枚も無い時 (残した画面のファイルが消えている) は、発言が無いのではなく、読む画面が無い
+        var didMakeScreenImage = false
         // 読み飛ばさなかった画面を、古い順に持つ。shownInVideoAt はその画面が取り込みの動画に映っている時刻、recognizedLines は画面の全部の行、
         // lines はキーボードとそのすぐ上の入力欄を除いた行、messages は lines から抜き出した発言
         var screensWithMessages:
@@ -769,6 +767,7 @@ final class ScreenCaptureController {
             guard let image = screen.makeImage() else {
                 continue
             }
+            didMakeScreenImage = true
             let recognizedLines: [RecognizedTextLine]
             do {
                 recognizedLines = try await recognizeTextLines(image)
@@ -776,10 +775,10 @@ final class ScreenCaptureController {
                 recordReading(captureCount: captureCount) {
                     $0.recognition.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
                 }
-                return false
+                return .failed
             }
             guard isCapturing(captureCount: captureCount) else {
-                return false
+                return .failed
             }
             // 画面に Poppo のキーボードが映っている時は、キーボードとそのすぐ上の入力欄を除いた行だけを読む
             // (キーボードに出した訳文と返信案を、発言として読み直さないため。キーボードの出入りの合図が届かない時も、映像だけで除く)
@@ -806,7 +805,7 @@ final class ScreenCaptureController {
             }
         }
         guard let newestReadScreen = screensWithMessages.last else {
-            return false
+            return didMakeScreenImage ? .noMessages : .noScreen
         }
         let extractedMessages = mergedScreenMessages(screenMessages: screensWithMessages.map(\.messages))
         // 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は読んだ画面のチャット) で選んであるものを、
@@ -837,48 +836,48 @@ final class ScreenCaptureController {
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])
         switch chatReadingMethod {
         case .textRecognition:
-            guard
-                let textRecognitionReading = await readScreenByTextRecognition(
-                    extractedMessages: extractedMessages,
-                    captureCount: captureCount,
-                    replyModel: replyModel,
-                    translationMethod: readingSelection.translationMethod,
-                    targetLanguage: targetLanguage,
-                    chatPartnerRelationship: chatPartnerRelationship
-                )
-            else {
-                return false
+            switch await readScreenByTextRecognition(
+                extractedMessages: extractedMessages,
+                captureCount: captureCount,
+                replyModel: replyModel,
+                translationMethod: readingSelection.translationMethod,
+                targetLanguage: targetLanguage,
+                chatPartnerRelationship: chatPartnerRelationship
+            ) {
+            case .success(let textRecognitionReading):
+                reading = textRecognitionReading
+            case .failure(let failure):
+                return failure
             }
-            reading = textRecognitionReading
         case .imageInput:
-            guard
-                let imageInputReading = await readScreenByImageInput(
-                    // キーボードが映っている時は、キーボードとそのすぐ上の入力欄より上だけを切り出してモデルに渡す (切り出せなかった時は元の画像を渡す)
-                    image: newestReadScreen.keyboardTopEdge.flatMap {
-                        newestReadScreen.image.cropping(
-                            to: CGRect(
-                                x: 0,
-                                y: 0,
-                                width: newestReadScreen.image.width,
-                                height: Int(
-                                    imageBottomEdgeAboveKeyboard(lines: newestReadScreen.recognizedLines, keyboardTopEdge: $0)
-                                        * CGFloat(newestReadScreen.image.height)
-                                )
+            switch await readScreenByImageInput(
+                // キーボードが映っている時は、キーボードとそのすぐ上の入力欄より上だけを切り出してモデルに渡す (切り出せなかった時は元の画像を渡す)
+                image: newestReadScreen.keyboardTopEdge.flatMap {
+                    newestReadScreen.image.cropping(
+                        to: CGRect(
+                            x: 0,
+                            y: 0,
+                            width: newestReadScreen.image.width,
+                            height: Int(
+                                imageBottomEdgeAboveKeyboard(lines: newestReadScreen.recognizedLines, keyboardTopEdge: $0)
+                                    * CGFloat(newestReadScreen.image.height)
                             )
                         )
-                    } ?? newestReadScreen.image,
-                    captureCount: captureCount,
-                    replyModel: replyModel,
-                    targetLanguage: targetLanguage,
-                    chatPartnerRelationship: chatPartnerRelationship
-                )
-            else {
-                return false
+                    )
+                } ?? newestReadScreen.image,
+                captureCount: captureCount,
+                replyModel: replyModel,
+                targetLanguage: targetLanguage,
+                chatPartnerRelationship: chatPartnerRelationship
+            ) {
+            case .success(let imageInputReading):
+                reading = imageInputReading
+            case .failure(let failure):
+                return failure
             }
-            reading = imageInputReading
         }
         guard isCapturing(captureCount: captureCount) else {
-            return false
+            return .failed
         }
         // 読み取りの途中で利用者が履歴を全部消した時は、消す前の画面を時点として残し直さない
         if readingHistoryDeletionCount == self.readingHistoryDeletionCount {
@@ -915,7 +914,7 @@ final class ScreenCaptureController {
             recordReading(captureCount: captureCount) {
                 $0.saving.recordFailure(date: now(), failureDescription: "App Group の共有コンテナを使えない")
             }
-            return false
+            return .failed
         }
         do {
             try save(
@@ -923,19 +922,19 @@ final class ScreenCaptureController {
                 fileURL: latestReadingFileURL
             )
             recordReading(captureCount: captureCount) { $0.saving.recordSuccess(date: now()) }
-            return true
+            return nil
         } catch {
             recordReading(captureCount: captureCount) {
                 $0.saving.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
             }
         }
-        return false
+        return .failed
     }
 
     /// 画面から抜き出した発言 (extractedMessages。会話の順) から、translationMethod の方法 (Translation か、返信案を作るモデルで 1 回) と
     /// 返信案を作るモデル (replyModel) で、発言ごとの targetLanguage への翻訳と、chatPartnerRelationship (nil は未選択) に合う口調の返信案を
     /// 作って返す (読み取りの方法が textRecognition の時)。captureCount は読み取りを始めた時の取り込みの回。
-    /// 翻訳と返信案の生成の段の成功と失敗と、翻訳を試した方法を診断の記録に残す。翻訳できなかった時は nil を返す
+    /// 翻訳と返信案の生成の段の成功と失敗と、翻訳を試した方法を診断の記録に残す。翻訳できなかった時は、その理由を返す
     private func readScreenByTextRecognition(
         extractedMessages: [ExtractedMessage],
         captureCount: Int,
@@ -943,7 +942,7 @@ final class ScreenCaptureController {
         translationMethod: TranslationMethod,
         targetLanguage: Locale.Language,
         chatPartnerRelationship: ChatPartnerRelationship?
-    ) async -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])? {
+    ) async -> Result<(messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]), KeyboardTranslationFailure> {
         recordReading(captureCount: captureCount) { $0.translationMethod = translationMethod }
         let readingSelection = ChatReadingSelection(translationMethod: translationMethod, replyModel: replyModel)
         // readChat は返信案を作れなかった理由を返さない (翻訳だけを返す) ため、渡す処理の中で理由を覚える
@@ -1027,7 +1026,7 @@ final class ScreenCaptureController {
             }
         } catch ChatReadingError.untranslatableLanguage {
             recordReading(captureCount: captureCount) { $0.untranslatableCount += 1 }
-            return nil
+            return .failure(.untranslatableLanguage)
         } catch ChatReadingError.translationModelUnavailable {
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
@@ -1035,12 +1034,15 @@ final class ScreenCaptureController {
                     failureDescription: screenReadingFailureDescription(error: ChatReadingError.translationModelUnavailable)
                 )
             }
-            return nil
+            return .failure(.failed)
         } catch {
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
             }
-            return nil
+            if case .languageNotInstalled = error as? ChatReadingError {
+                return .failure(.languageNotInstalled)
+            }
+            return .failure(.failed)
         }
         recordReading(captureCount: captureCount) {
             $0.replyGenerationModel = replyModel
@@ -1054,7 +1056,7 @@ final class ScreenCaptureController {
                 $0.replyGeneration.recordSuccess(date: now())
             }
         }
-        return reading
+        return .success(reading)
     }
 
     /// 画面の画像 (image) を返信案を作るモデル (replyModel) に直接渡して、発言ごとの原文と targetLanguage への訳文と、
@@ -1062,7 +1064,8 @@ final class ScreenCaptureController {
     /// モデルが発言と訳文を返した時は翻訳の段の成功を、返信案があれば返信案の生成の段の成功を (無ければ失敗を) 記録する。
     /// 返信案の生成の失敗の説明は、返信の文を訳せなかった時はその理由、モデルが返信の文を返さなかった時は「返信案が 1 つも作られなかった」。
     /// モデルが発言を 1 つも返さなかった時は、Vision で読む時と同じく発言の無い画面として数え、失敗にしない。
-    /// モデルが画像を受け付けない・使えない時と、モデルの値から発言を取り出せなかった時は、翻訳の段の失敗を記録して nil を返す。
+    /// モデルが画像を受け付けない・使えない時と、モデルの値から発言を取り出せなかった時は、翻訳の段の失敗を記録する。
+    /// 読み取り結果を作れなかった時は、その理由を返す。
     /// 失敗した画面も、次に頼まれた時は、その時の画像をモデルに渡し直す
     private func readScreenByImageInput(
         image: CGImage,
@@ -1070,13 +1073,13 @@ final class ScreenCaptureController {
         replyModel: ReplyModel,
         targetLanguage: Locale.Language,
         chatPartnerRelationship: ChatPartnerRelationship?
-    ) async -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion])? {
+    ) async -> Result<(messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]), KeyboardTranslationFailure> {
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
         do {
             reading = try await readChatFromImage(image, replyModel, targetLanguage, chatPartnerRelationship)
         } catch ChatReadingError.noMessages {
             recordReading(captureCount: captureCount) { $0.noMessagesCount += 1 }
-            return nil
+            return .failure(.noMessages)
         } catch ChatReadingError.modelCannotReadImage {
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(
@@ -1084,12 +1087,12 @@ final class ScreenCaptureController {
                     failureDescription: screenReadingFailureDescription(error: ChatReadingError.modelCannotReadImage)
                 )
             }
-            return nil
+            return .failure(.failed)
         } catch {
             recordReading(captureCount: captureCount) {
                 $0.translation.recordFailure(date: now(), failureDescription: screenReadingFailureDescription(error: error))
             }
-            return nil
+            return .failure(.failed)
         }
         recordReading(captureCount: captureCount) {
             $0.translation.recordSuccess(date: now())
@@ -1104,7 +1107,7 @@ final class ScreenCaptureController {
                 $0.replyGeneration.recordSuccess(date: now())
             }
         }
-        return (reading.messages, reading.replySuggestions)
+        return .success((reading.messages, reading.replySuggestions))
     }
 
     /// captureCount 回目の取り込みが、今も続いているか
@@ -1133,7 +1136,7 @@ final class ScreenCaptureController {
         diagnostics?.stopReason = stopReason
         saveDiagnostics()
         deleteLatestReadingWhileNotCapturing()
-        saveKeyboardCaptureStatus(handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false)
+        forgetTranslationRequests()
         finishCaptureRecording()
         forgetReadScreens()
     }
@@ -1329,19 +1332,52 @@ final class ScreenCaptureController {
         }
     }
 
-    /// 今の取り込みの状態 (取り込み中か) と、扱い終えた翻訳の頼みの番号 (handledTranslationRequestNumber。無い時は nil) と、
-    /// その頼みで読み取り結果を保存したか (savedLatestReadingForHandledRequest) を、keyboardCaptureStatusFileURL に置く。
+    /// 受け取った頼みと扱い終えた頼みを忘れて、今の取り込みの状態をキーボードと共有する状態のファイルに置く。
+    /// 作った時・取り込みを始めた時・終わった時に呼ぶ (前の取り込みの頼みを、次の取り込みの頼みとして出さないため)
+    private func forgetTranslationRequests() {
+        receivedTranslationRequestNumber = nil
+        handledTranslationRequest = nil
+        saveKeyboardCaptureStatus()
+    }
+
+    /// 頼み (requestNumber。captureCount 回目の取り込みの間に受け取ったもの) を扱い終えたことを、
+    /// 作れなかった理由 (failure。読み取り結果を作れた時は nil) とともに、キーボードと共有する状態のファイルに置く。
+    /// その取り込みが今も続いている時は、診断の記録にも残す (前の取り込みで受け取った頼みを、今の取り込みの記録に数えない)
+    private func finishTranslationRequest(requestNumber: UInt64, captureCount: Int, failure: KeyboardTranslationFailure?) {
+        handledTranslationRequest = (requestNumber, failure)
+        receivedTranslationRequestNumber = max(receivedTranslationRequestNumber ?? requestNumber, requestNumber)
+        saveKeyboardCaptureStatus()
+        if isCapturing(captureCount: captureCount) {
+            diagnostics?.translationRequests.recordHandled(failure: failure, date: now())
+            saveDiagnostics()
+        }
+    }
+
+    /// キーボードが知らせた、頼み (requestNumber) の結果として見たもの (outcome) を、取り込み中なら診断の記録に残して保存する。
+    /// 取り込み中でない時は何もしない (止まった取り込みの記録を、止まった後の知らせで書き換えない)。
+    /// 前の取り込みの頼みについての知らせが今の取り込みの間に届いた時も残す (どの頼みの知らせかは、記録に残す頼んだ時刻で見分ける)
+    func recordKeyboardTranslationOutcome(requestNumber: UInt64, outcome: KeyboardTranslationOutcome) {
+        guard status == .capturing else {
+            return
+        }
+        diagnostics?.translationRequests.recordKeyboardOutcome(requestNumber: requestNumber, outcome: outcome, date: now())
+        saveDiagnostics()
+    }
+
+    /// 今の取り込みの状態 (取り込み中か) と、受け取った翻訳の頼みの番号 (receivedTranslationRequestNumber) と、
+    /// 扱い終えた頼みの番号と作れなかった理由 (handledTranslationRequest) を、keyboardCaptureStatusFileURL に置く。
     /// keyboardCaptureStatusFileURL が nil の時は何もしない
-    private func saveKeyboardCaptureStatus(handledTranslationRequestNumber: UInt64?, savedLatestReadingForHandledRequest: Bool) {
+    private func saveKeyboardCaptureStatus() {
         guard let keyboardCaptureStatusFileURL else {
             return
         }
-        // 置けない時も取り込みは続ける。キーボードは本体アプリが応えないことを出す (keyboardTranslationRequestTimeout)
+        // 置けない時も取り込みは続ける。キーボードは頼みが届いていないことを出す (keyboardTranslationRequestReceiptTimeout)
         try? save(
             keyboardCaptureStatus: KeyboardCaptureStatus(
                 captureStartedAt: status == .capturing ? captureStartedAt : nil,
-                handledTranslationRequestNumber: handledTranslationRequestNumber,
-                savedLatestReadingForHandledRequest: savedLatestReadingForHandledRequest
+                receivedTranslationRequestNumber: receivedTranslationRequestNumber,
+                handledTranslationRequestNumber: handledTranslationRequest?.number,
+                handledTranslationRequestFailure: handledTranslationRequest?.failure
             ),
             fileURL: keyboardCaptureStatusFileURL
         )

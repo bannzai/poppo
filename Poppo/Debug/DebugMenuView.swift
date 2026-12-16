@@ -393,6 +393,16 @@ struct DebugMenuView: View {
             }
             Section {
                 NavigationLink {
+                    DebugKeyboardTranslationSessionView()
+                } label: {
+                    Text(verbatim: "キーボードの翻訳の通しを確かめる (作り物のチャットの画面を流す)")
+                }
+                .accessibilityIdentifier("debug_open_keyboard_translation_session")
+            } footer: {
+                Text(verbatim: "本物のキーボードの「翻訳」を押してから、翻訳と返信案がキーボードに出るまでを simulator で確かめる")
+            }
+            Section {
+                NavigationLink {
                     ChatReadingResultView(messages: debugSampleMessages, replySuggestions: debugSampleReplySuggestions)
                 } label: {
                     Text(verbatim: "見本の読み取り結果を開く")
@@ -918,7 +928,12 @@ struct DebugMenuView: View {
         }
         do {
             try save(
-                keyboardCaptureStatus: KeyboardCaptureStatus(captureStartedAt: isCapturing ? Date() : nil, handledTranslationRequestNumber: nil, savedLatestReadingForHandledRequest: false),
+                keyboardCaptureStatus: KeyboardCaptureStatus(
+                    captureStartedAt: isCapturing ? Date() : nil,
+                    receivedTranslationRequestNumber: nil,
+                    handledTranslationRequestNumber: nil,
+                    handledTranslationRequestFailure: nil
+                ),
                 fileURL: fileURL
             )
             latestReadingOperationError = nil
@@ -1190,13 +1205,53 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         }
         .accessibilityIdentifier("debug_reading_keyboard_area_excluded_count")
         LabeledContent {
-            Text(verbatim: String(diagnostics.appVisibleSkippedFrameCount))
+            Text(verbatim: String(diagnostics.translationRequests.receivedCount))
         } label: {
-            Text(verbatim: "本体アプリの画面が見えていて捨てた映像の数")
+            Text(verbatim: "キーボードの「翻訳」の頼みを受け取った数")
         }
-        .accessibilityIdentifier("debug_capture_app_visible_skipped_frame_count")
+        .accessibilityIdentifier("debug_translation_request_received_count")
+        LabeledContent {
+            Text(
+                verbatim:
+                    "\(debugDiagnosticsText(date: diagnostics.translationRequests.lastRequestedAt)) → \(debugDiagnosticsText(date: diagnostics.translationRequests.lastReceivedAt))"
+                    // 頼んでから受け取るまでの時間をミリ秒で添える (頼みが届くのを待つ時間 keyboardTranslationRequestReceiptTimeout と比べるため)
+                    + (diagnostics.translationRequests.lastRequestedAt.flatMap { lastRequestedAt in
+                        diagnostics.translationRequests.lastReceivedAt.map {
+                            " (\(Int(($0.timeIntervalSince(lastRequestedAt) * 1000).rounded())) ミリ秒)"
+                        }
+                        // "": どちらかの時刻が無い時は、時間を添えない
+                    } ?? "")
+            )
+        } label: {
+            Text(verbatim: "最後の頼みをキーボードが頼んだ時刻 → 本体アプリが受け取った時刻")
+        }
+        .accessibilityIdentifier("debug_translation_request_last_received")
+        LabeledContent {
+            Text(verbatim: "\(diagnostics.translationRequests.handledCount) (うち作れなかった数 \(diagnostics.translationRequests.failedCount))")
+        } label: {
+            Text(verbatim: "頼みを扱い終えた数")
+        }
+        .accessibilityIdentifier("debug_translation_request_handled_count")
+        LabeledContent {
+            // 「なし」: 最後の頼みで読み取り結果を作れた時と、まだ扱い終えていない時
+            Text(verbatim: diagnostics.translationRequests.lastHandledFailure?.rawValue ?? "なし")
+        } label: {
+            Text(verbatim: "最後に扱い終えた頼みで作れなかった理由 (\(debugDiagnosticsText(date: diagnostics.translationRequests.lastHandledAt)))")
+        }
+        .accessibilityIdentifier("debug_translation_request_last_failure")
+        LabeledContent {
+            // 「なし」: キーボードからの知らせをまだ受け取っていない時
+            Text(verbatim: diagnostics.translationRequests.lastKeyboardOutcome?.rawValue ?? "なし")
+        } label: {
+            Text(
+                verbatim:
+                    "キーボードが最後に知らせた、頼みの結果として見たもの (頼んだ時刻 \(debugDiagnosticsText(date: diagnostics.translationRequests.lastKeyboardOutcomeRequestedAt)) → "
+                    + "知らせを受け取った時刻 \(debugDiagnosticsText(date: diagnostics.translationRequests.lastKeyboardOutcomeReceivedAt)))"
+            )
+        }
+        .accessibilityIdentifier("debug_translation_request_last_keyboard_outcome")
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。background の間に届いた映像だけを持ち、動画に書く")
+            Text(verbatim: "本体アプリの画面の状態 (scenePhase) の移り変わり。映像は、どの状態の間に届いても持ち、動画に書く")
             if diagnostics.scenePhaseChanges.isEmpty {
                 // 「なし」: 画面の状態の記録を足す前の版の記録と、取り込みを始める前にエラーになった記録
                 Text(verbatim: "なし")
@@ -1271,7 +1326,17 @@ private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_001), scenePhase: "active"),
         ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 800_000_003), scenePhase: "background"),
     ],
-    appVisibleSkippedFrameCount: 180
+    translationRequests: TranslationRequestDiagnostics(
+        receivedCount: 4,
+        lastRequestedAt: Date(timeIntervalSinceReferenceDate: 800_000_086),
+        lastReceivedAt: Date(timeIntervalSinceReferenceDate: 800_000_086.2),
+        handledCount: 4,
+        lastHandledAt: Date(timeIntervalSinceReferenceDate: 800_000_089),
+        failedCount: 1,
+        lastKeyboardOutcome: .readingRead,
+        lastKeyboardOutcomeRequestedAt: Date(timeIntervalSinceReferenceDate: 800_000_086),
+        lastKeyboardOutcomeReceivedAt: Date(timeIntervalSinceReferenceDate: 800_000_090)
+    )
 )
 
 /// 読み取りの方法を、開発者メニューに出す名前にして返す
