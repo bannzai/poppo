@@ -143,7 +143,9 @@ let keyboardTranslationRequestTimeout: TimeInterval = 60
 /// 5 秒: 頼みは Darwin notification で、本体アプリは届いた時に、前の頼みの読み取りの途中でも先に受け取ったことを書く (ScreenCaptureController.handleTranslationRequest)。
 /// キーボードは共有の場所のファイルを 1 秒ごとに読み直すため、届いていれば 1〜2 秒で受け取ったことが見える。
 /// その 2 倍強を、本体アプリが書くのが遅れた時に届いていないと出さない余裕として置いた見積もり。
-/// 頼んでから受け取るまでの時間は、simulator でも実機でも測っていない (開発者メニューの診断の記録の行に、最後の頼みの時間がミリ秒で出る)
+/// 頼んでから受け取るまでの時間の実測 (2026-12-16、GitHub Actions の runner の iPhone 17 の simulator、run 49673958153。開発者メニューの診断の記録の行で読んだ値):
+/// 本体アプリが前面にいる時は 13 ミリ秒。本体アプリを背面にして別のアプリから頼んだ時は、本体アプリを前面に戻すまで届かなかった (32 秒後に戻して 32017 ミリ秒)。
+/// simulator では取り込みが始まらず、本体アプリが背面で動き続けないため。取り込み中の実機で背面にいる時の時間は測っていない
 let keyboardTranslationRequestReceiptTimeout: TimeInterval = 5
 
 /// キーボードに出す翻訳の頼みの状態を返す。captureStatus は本体アプリが置いた状態 (無い時は nil)、

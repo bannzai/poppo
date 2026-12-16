@@ -20,8 +20,17 @@ private let debugKeyboardTranslationMessages: [(message: ClosedLoopChatMessage, 
         "設定のリンクを最後の手順に移せるかもしれません。"
     ),
     (
-        ClosedLoopChatMessage(speakerName: "Mia", timeText: "10:08", text: "Good idea. I will update the draft tonight.", isFromUser: false),
-        "いい考えですね。今夜、下書きを更新します。"
+        ClosedLoopChatMessage(speakerName: "Mia", timeText: "10:08", text: "Good idea.", isFromUser: false),
+        "いい考えですね。"
+    ),
+    (
+        ClosedLoopChatMessage(
+            speakerName: "Leo",
+            timeText: "10:09",
+            text: "I will update the draft tonight and share it with the team tomorrow morning so we can review it together.",
+            isFromUser: false
+        ),
+        "今夜、下書きを更新して、明日の朝にチームへ共有します。一緒に見直しましょう。"
     ),
 ]
 
@@ -32,8 +41,11 @@ private let debugKeyboardTranslationReplySuggestions = [
 ]
 
 /// 開発用の通しの確認で流す画面。古い順で、2 枚目は 1 枚目から下へスクロールした画面
-/// (3 つ目の発言が両方に映る。2 枚を選んで読ませた時に、同じ発言を 1 つにまとめるかを見るため)
-private let debugKeyboardTranslationScreens = [debugKeyboardTranslationMessages.prefix(3), debugKeyboardTranslationMessages.suffix(3)].map {
+/// (3 つ目と 4 つ目の発言が両方に映る。2 枚を選んで読ませた時に、同じ発言を 1 つにまとめるかを見るため)。
+/// 2 枚目を、1 枚目から大きく変わった画面として残させるため (isScreenChangedLargely)、発言の長さをばらつかせ、2 枚目の最後を何行にもなる発言にしている:
+/// 長さの近い 1 行の発言を 3 つずつ並べた時は、発言の行が 2 枚で同じ位置に重なり、2 枚目が残らなかった
+/// (simtunnel の実測: 2026-12-16、GitHub Actions の run 49673958153。2 枚目を流して 30 秒待っても、残した画面は 1 枚のままだった)
+private let debugKeyboardTranslationScreens = [debugKeyboardTranslationMessages.prefix(4), debugKeyboardTranslationMessages.suffix(4)].map {
     ClosedLoopScreen(chatTitle: "Design team", layout: .thread, messages: $0.map(\.message), draftText: "", keyboard: nil, isDarkMode: false)
 }
 
@@ -45,6 +57,31 @@ private let debugKeyboardTranslationLanguageServices = ClosedLoopFakeLanguageSer
     ),
     replyTexts: debugKeyboardTranslationReplySuggestions.map(\.text)
 )
+
+/// 通しの確認で流す画面 (debugKeyboardTranslationScreens) を描き、流す順の画像にして返す。描けない画面があった時は nil
+func renderDebugKeyboardTranslationFrameImages() async -> [CGImage]? {
+    // Date(): 描く時の時刻は、キーボードの板に出す「何分前」の文にだけ使われる。流す画面はキーボードを描かないため、画像は時刻で変わらない
+    let renderer = ClosedLoopFrameRenderer(screen: debugKeyboardTranslationScreens[0], keyboardReading: nil, now: Date())
+    defer {
+        renderer.invalidate()
+    }
+    var frameImages: [CGImage] = []
+    for screen in debugKeyboardTranslationScreens {
+        guard
+            let frameImage = await renderer.renderFrame(
+                screen: screen,
+                keyboardReading: nil,
+                keyboardScreens: [],
+                keyboardScreenThumbnails: [:],
+                now: Date()
+            )
+        else {
+            return nil
+        }
+        frameImages.append(frameImage)
+    }
+    return frameImages
+}
 
 /// 映像を渡す間隔 (秒)。取り込みが動画に書く間隔 (2 秒に 1 枚) と同じにする。
 /// 画面が変わらない間も渡し続けるのは、頼まれた時に読む「最後に受け取った映像」を、流している画面に保つため
@@ -117,24 +154,7 @@ final class DebugKeyboardTranslationSession {
         screenIndex = 0
         failedToRenderScreens = false
         emittingTask = Task { [weak self] in
-            let renderer = ClosedLoopFrameRenderer(screen: debugKeyboardTranslationScreens[0], keyboardReading: nil, now: Date())
-            var frameImages: [CGImage] = []
-            for screen in debugKeyboardTranslationScreens {
-                guard
-                    let frameImage = await renderer.renderFrame(
-                        screen: screen,
-                        keyboardReading: nil,
-                        keyboardScreens: [],
-                        keyboardScreenThumbnails: [:],
-                        now: Date()
-                    )
-                else {
-                    break
-                }
-                frameImages.append(frameImage)
-            }
-            renderer.invalidate()
-            guard frameImages.count == debugKeyboardTranslationScreens.count else {
+            guard let frameImages = await renderDebugKeyboardTranslationFrameImages() else {
                 self?.failedToRenderScreens = true
                 return
             }
@@ -215,7 +235,8 @@ struct DebugKeyboardTranslationSessionView: View {
                     verbatim:
                         "画面の取り込みの代わりに、作り物のチャットの画面を読み取りの流れへ流す。翻訳と返信案は決まった文を返す。"
                         + "本体アプリは背面にいることにして扱う (背面で頼みが届くかと、背面での読み取りは実機で確かめる)。"
-                        + "本物の取り込みと同じ場所に書くため、直近の取り込みの診断の記録はこの確認の記録に置き換わり、読み取った時点はチャット「Design team」として履歴に残る"
+                        + "本物の取り込みと同じ場所に書くため、直近の取り込みの診断の記録はこの確認の記録に置き換わり、読み取った時点は履歴に残る。"
+                        + "作り物の画面はチャットの名前を左に寄せて出すため名前を読めず、キーボードの左でチャットを選んでいない時は、名前を読めなかった時点として残る"
                 )
             }
             Section {
@@ -306,8 +327,9 @@ private struct DebugKeyboardSharedStateRows: View {
     }
 }
 
-/// 頼みの番号 (頼んだ時刻のミリ秒) を、頼んだ時刻の文にして返す。頼みが無い時 (nil) は「なし」
+/// 頼みの番号 (頼んだ時刻のミリ秒) を、頼んだ時刻の文にして返す。頼みが無い時 (nil) は「なし」。
+/// 日付を省いて時刻だけにする: 日付まで出すと行の幅に収まらず、見出しと値が縦に並んで読みにくかった (この確認は数分で終わり、日付で見分ける場面が無い)
 private func debugKeyboardTranslationRequestNumberText(requestNumber: UInt64?) -> String {
-    requestNumber.map { debugDiagnosticsText(date: translationRequestDate(requestNumber: $0)) } ?? "なし"
+    requestNumber.map { translationRequestDate(requestNumber: $0).formatted(date: .omitted, time: .standard) } ?? "なし"
 }
 #endif
