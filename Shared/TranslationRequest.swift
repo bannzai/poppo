@@ -242,8 +242,8 @@ nonisolated func keyboardTranslationOutcome(state: UInt64) -> (requestNumber: UI
 /// handledRequestNumber は本体アプリが置いた、最後に扱い終えた頼みの番号 (KeyboardCaptureStatus。読めない時と、まだ扱っていない時は nil)、
 /// hasLatestReading はキーボードが読み取り結果のファイルを読めたか。
 /// 取り込み中でない時・作っている間・頼んでいない時は nil (結果をまだ見ていないため)。
-/// 本体アプリは、読み取り結果を作れなかった時にそのファイルを消し、作れた時に置き換えてから扱い終えたことを書くため、
-/// 作れて扱い終えた頼みで読めた読み取り結果は、その頼みの結果である
+/// 本体アプリは、読み取り結果を保存した後に、扱い終えたことを書く。そのため、作れて扱い終えた頼みで読み取り結果のファイルを読めない時は、
+/// 本体アプリが保存まで進んだのに、キーボードがそのファイルを読めていない
 func keyboardTranslationOutcome(
     translationState: KeyboardTranslationState,
     pendingRequestNumber: UInt64?,
