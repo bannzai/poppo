@@ -19,7 +19,9 @@ let translationRequestPostProbeDarwinNotificationName = "com.bannzai.poppo.trans
 /// hasFullAccess はキーボードがフルアクセスを持つか。selectedChatID と screenSelectionState は、送れなかった頼みで置こうとした値。
 /// 3 つの token は、キーボードが頼みを送るのに使った状態の token (postTranslationRequest に渡したもの)。
 /// 番号の状態の値には頼みを表さない値 (translationRequestNumberNotRequested) を置き、知らせは誰も受け取らない名前 (translationRequestPostProbeDarwinNotificationName) で送るため、
-/// 本体アプリは頼みとして扱わない
+/// 本体アプリは頼みとして扱わない。
+/// チャットと画面の状態の値は、番号を頼みを表さない値に置けた時だけ置き、置けなかった時 (番号の token が無い時を含む) は試さずに `skipped` にする
+/// (前の頼みの番号と、今回のチャット・画面が組になって残り、本体アプリが前の頼みを今回のチャット・画面で作るのを避けるため。postTranslationRequest と同じ順)
 func translationRequestFailureDiagnosisText(
     hasFullAccess: Bool,
     selectedChatID: UUID?,
@@ -28,12 +30,14 @@ func translationRequestFailureDiagnosisText(
     selectedScreensNotifyToken: Int32?,
     translationRequestNotifyToken: Int32?
 ) -> String {
+    let numberStatus = translationRequestNotifyToken.map { setDarwinNotificationState(notifyToken: $0, state: translationRequestNumberNotRequested) }
+    let isNumberCleared = numberStatus == NOTIFY_STATUS_OK
     var readState: UInt64 = 0
     return [
         "fullAccess=\(hasFullAccess)",
-        "setNumber=\(translationRequestNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: translationRequestNumberNotRequested)) } ?? "noToken")",
-        "setChat=\(selectedChatNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: chatSelectionState(chatID: selectedChatID))) } ?? "noToken")",
-        "setScreens=\(selectedScreensNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: screenSelectionState)) } ?? "noToken")",
+        "setNumber=\(numberStatus.map { String($0) } ?? "noToken")",
+        "setChat=\(!isNumberCleared ? "skipped" : selectedChatNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: chatSelectionState(chatID: selectedChatID))) } ?? "noToken")",
+        "setScreens=\(!isNumberCleared ? "skipped" : selectedScreensNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: screenSelectionState)) } ?? "noToken")",
         "getNumber=\(translationRequestNotifyToken.map { String(notify_get_state($0, &readState)) } ?? "noToken")",
         "post=\(notify_post(translationRequestPostProbeDarwinNotificationName))",
     ].joined(separator: " ")
