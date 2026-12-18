@@ -7,6 +7,75 @@ import notify
 /// 本体アプリは届いた時に状態の値を読み、最後の頼みだけを扱う
 let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-request"
 
+#if DEBUG
+/// キーボードが頼みを本体アプリへ送れなかった後に、状態の値を置く・読む・知らせるの各手順を 1 つずつ試し、それぞれの結果を空白で区切った 1 つの文にして返す。
+/// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書けず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
+/// 文は `fullAccess=<hasFullAccess> setNumber=<結果> setChat=<結果> setScreens=<結果> getNumber=<結果> post=<結果>` の形。
+/// 結果は notify.h の NOTIFY_STATUS_* の数 (0 が成功、7 が NOTIFY_STATUS_NOT_AUTHORIZED)。
+/// 状態の値を置く手順は、token が nil の時 (登録できなかった時) は置かずに、その名前の登録 (notify_register_check) を試し直した結果を
+/// `noToken(register=<結果>)` の形で出す。番号を読む手順は、token が nil の時は `noToken`。
+/// hasFullAccess はキーボードがフルアクセスを持つか。selectedChatID と screenSelectionState は、送れなかった頼みで置こうとした値。
+/// 3 つの token は、キーボードが頼みを送るのに使った状態の token (postTranslationRequest に渡したもの)。
+/// 状態の値を置く手順は、前の頼みを壊さない条件でだけ試し、条件に合わない手順は試さずに `skipped` にする。
+/// 番号は 3 つの token がそろっている時だけ、頼みを表さない値 (translationRequestNumberNotRequested) を置く
+/// (そろっていない時は postTranslationRequest も何も置かないため。置くと、本体アプリがまだ読んでいない前の頼みの番号を消す)。
+/// チャットと画面は、番号を頼みを表さない値に置けた時だけ置く
+/// (置けていないのに置くと、前の頼みの番号と今回のチャット・画面が組になって残り、本体アプリが前の頼みを今回のチャット・画面で作る)。
+/// postNotificationName は知らせる手順で送る Darwin notification の名前で、キーボードは頼みの名前 (translationRequestDarwinNotificationName) を渡す
+/// (テストは、頼みを受け取るテストに届かないよう、テストだけの名前を渡す)。
+/// 知らせる手順は、番号を頼みを表さない値に置けた時は postNotificationName で送り、結果を `post=<結果>` で出す
+/// (チャットか画面を置けなかった時も送る。本体アプリは番号を読んで頼みとして扱わない: readTranslationRequestStates)。
+/// 置けなかった時は、postNotificationName で送ると本体アプリが前の頼みの番号を読み直すため、末尾に `-probe` を付けた誰も受け取らない名前で送り、
+/// 結果を `post=probe:<結果>` で出す (状態の値を置けない時にも、知らせることはできるかを読むため)
+func translationRequestFailureDiagnosisText(
+    hasFullAccess: Bool,
+    selectedChatID: UUID?,
+    screenSelectionState: UInt64,
+    selectedChatNotifyToken: Int32?,
+    selectedScreensNotifyToken: Int32?,
+    translationRequestNotifyToken: Int32?,
+    postNotificationName: String
+) -> String {
+    let numberStepText = translationRequestFailureDiagnosisStepText(
+        notifyToken: translationRequestNotifyToken,
+        notificationName: translationRequestDarwinNotificationName,
+        isAttempted: selectedChatNotifyToken != nil && selectedScreensNotifyToken != nil,
+        state: translationRequestNumberNotRequested
+    )
+    let isNumberCleared = numberStepText == String(NOTIFY_STATUS_OK)
+    var readState: UInt64 = 0
+    return [
+        "fullAccess=\(hasFullAccess)",
+        "setNumber=\(numberStepText)",
+        "setChat=\(translationRequestFailureDiagnosisStepText(notifyToken: selectedChatNotifyToken, notificationName: keyboardSelectedChatDarwinNotificationName, isAttempted: isNumberCleared, state: chatSelectionState(chatID: selectedChatID)))",
+        "setScreens=\(translationRequestFailureDiagnosisStepText(notifyToken: selectedScreensNotifyToken, notificationName: keyboardSelectedScreensDarwinNotificationName, isAttempted: isNumberCleared, state: screenSelectionState))",
+        "getNumber=\(translationRequestNotifyToken.map { String(notify_get_state($0, &readState)) } ?? "noToken")",
+        "post=\(isNumberCleared ? String(notify_post(postNotificationName)) : "probe:\(notify_post("\(postNotificationName)-probe"))")",
+    ].joined(separator: " ")
+}
+
+/// translationRequestFailureDiagnosisText の、状態の値を置く 1 つの手順の結果の文を返す。
+/// notifyToken が nil の時は、状態の値を置かずに、notificationName (その token の Darwin notification の名前) の登録を試し直し、
+/// notify_register_check の結果を `noToken(register=<結果>)` の形で返す (試し直しで登録できた token は取り消す)。
+/// isAttempted が false の時 (この手順を試す条件に合わない時) は、状態の値を置かずに `skipped` を返す。
+/// それ以外の時は notifyToken の状態の値に state を置き、notify_set_state の結果 (NOTIFY_STATUS_* の数) を返す
+private func translationRequestFailureDiagnosisStepText(notifyToken: Int32?, notificationName: String, isAttempted: Bool, state: UInt64) -> String {
+    guard let notifyToken else {
+        var registeredNotifyToken: Int32 = 0
+        let registerStatus = notify_register_check(notificationName, &registeredNotifyToken)
+        // UInt32(...): notify_register_check は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+        if registerStatus == UInt32(NOTIFY_STATUS_OK) {
+            notify_cancel(registeredNotifyToken)
+        }
+        return "noToken(register=\(registerStatus))"
+    }
+    guard isAttempted else {
+        return "skipped"
+    }
+    return String(setDarwinNotificationState(notifyToken: notifyToken, state: state))
+}
+#endif
+
 /// キーボードの「翻訳」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
 /// キーボードの拡張は開くたびに作り直されることがあり、番号を覚えておけないため、時刻 (1970 年からのミリ秒) を番号にする。
 /// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない

@@ -502,3 +502,182 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     )
     #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequest: pendingRequest, captureStatus: nil, hasLatestReading: true) == nil)
 }
+
+#if DEBUG
+/// 3 つの token がどれも無い時、診断の文は状態の値を置く手順に、登録を試し直した結果を付けた noToken を、番号を読む手順に noToken を出し、
+/// 番号を置けていないため、知らせる手順は誰も受け取らない名前で試す
+@Test func translationRequestFailureDiagnosisTextTellsNoTokenForEachMissingToken() {
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: nil,
+            screenSelectionState: 0,
+            selectedChatNotifyToken: nil,
+            selectedScreensNotifyToken: nil,
+            translationRequestNotifyToken: nil,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
+        ) == "fullAccess=false setNumber=noToken(register=\(NOTIFY_STATUS_OK)) setChat=noToken(register=\(NOTIFY_STATUS_OK)) setScreens=noToken(register=\(NOTIFY_STATUS_OK)) getNumber=noToken post=probe:\(NOTIFY_STATUS_OK)"
+    )
+}
+
+/// 3 つの token がどれも使える時、診断の文はどの手順も成功 (0) と伝え、番号の状態の値は頼みを表さない値に、チャットと画面の状態の値は渡した値になる
+@Test func translationRequestFailureDiagnosisTextTellsStatusOfEachStepAndDoesNotLeaveRequestNumber() throws {
+    // 頼みの名前の状態の値を書き換えないよう、このテストだけの名前で token を登録する。読む方の token は、置く方と別に登録して、置いた値が名前に残ったことを確かめる
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-chat"))
+    defer { notify_cancel(chatNotifyToken) }
+    let chatReadingNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-chat"))
+    defer { notify_cancel(chatReadingNotifyToken) }
+    let screensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-screens"))
+    defer { notify_cancel(screensNotifyToken) }
+    let screensReadingNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-screens"))
+    defer { notify_cancel(screensReadingNotifyToken) }
+    // 送れなかった頼みの番号が残っている状態から始める
+    setDarwinNotificationState(notifyToken: numberNotifyToken, state: 5)
+    let selectedChatID = UUID()
+    // 一番新しい画面の番号が 9 で、新しい方から 1 枚目と 3 枚目が選ばれている時の値。選ばれているチャットの値と取り違えていないことも分かる値にする
+    let screenSelectionState: UInt64 = (9 << 32) | 0b101
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: true,
+            selectedChatID: selectedChatID,
+            screenSelectionState: screenSelectionState,
+            selectedChatNotifyToken: chatNotifyToken,
+            selectedScreensNotifyToken: screensNotifyToken,
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
+        ) == "fullAccess=true setNumber=\(NOTIFY_STATUS_OK) setChat=\(NOTIFY_STATUS_OK) setScreens=\(NOTIFY_STATUS_OK) getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+    )
+    var numberState: UInt64 = 5
+    notify_get_state(numberNotifyToken, &numberState)
+    #expect(numberState == translationRequestNumberNotRequested)
+    var chatState: UInt64 = 0
+    notify_get_state(chatReadingNotifyToken, &chatState)
+    #expect(chatState == chatSelectionState(chatID: selectedChatID))
+    var screensState: UInt64 = 0
+    notify_get_state(screensReadingNotifyToken, &screensState)
+    #expect(screensState == screenSelectionState)
+}
+
+/// 番号の状態の値を置けない時 (取り消した token)、診断の文は番号の手順に成功でない status を出し、チャットと画面の状態の値を書き換えずに skipped と伝え、知らせる手順は誰も受け取らない名前で試す
+@Test func translationRequestFailureDiagnosisTextSkipsSelectionWhenRequestNumberCannotBeCleared() throws {
+    let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-skipped-chat"))
+    defer { notify_cancel(chatNotifyToken) }
+    let screensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-skipped-screens"))
+    defer { notify_cancel(screensNotifyToken) }
+    // 取り消した token では、状態の値を置けない (notify_set_state が NOTIFY_STATUS_OK のほかを返す)
+    let cancelledNumberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-skipped-number"))
+    notify_cancel(cancelledNumberNotifyToken)
+    let cancelledStatus = setDarwinNotificationState(notifyToken: cancelledNumberNotifyToken, state: 0)
+    try #require(cancelledStatus != NOTIFY_STATUS_OK)
+    // 前の頼みのチャットと画面の値が残っている状態から始める
+    setDarwinNotificationState(notifyToken: chatNotifyToken, state: 11)
+    setDarwinNotificationState(notifyToken: screensNotifyToken, state: 12)
+    var readState: UInt64 = 0
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: UUID(),
+            screenSelectionState: 3,
+            selectedChatNotifyToken: chatNotifyToken,
+            selectedScreensNotifyToken: screensNotifyToken,
+            translationRequestNotifyToken: cancelledNumberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
+        ) == "fullAccess=false setNumber=\(cancelledStatus) setChat=skipped setScreens=skipped getNumber=\(notify_get_state(cancelledNumberNotifyToken, &readState)) post=probe:\(NOTIFY_STATUS_OK)"
+    )
+    var chatState: UInt64 = 0
+    notify_get_state(chatNotifyToken, &chatState)
+    #expect(chatState == 11)
+    var screensState: UInt64 = 0
+    notify_get_state(screensNotifyToken, &screensState)
+    #expect(screensState == 12)
+}
+
+/// 番号を頼みを表さない値に置けて、画面の状態の値だけを置けない時 (取り消した token)、診断の文は画面の手順にだけ成功でない status を出す
+@Test func translationRequestFailureDiagnosisTextTellsFailedStatusOnlyForStepThatFailed() throws {
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-failed-step-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-failed-step-chat"))
+    defer { notify_cancel(chatNotifyToken) }
+    // 取り消した token では、状態の値を置けない (notify_set_state が NOTIFY_STATUS_OK のほかを返す)
+    let cancelledScreensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-failed-step-screens"))
+    notify_cancel(cancelledScreensNotifyToken)
+    let cancelledStatus = setDarwinNotificationState(notifyToken: cancelledScreensNotifyToken, state: 0)
+    try #require(cancelledStatus != NOTIFY_STATUS_OK)
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: true,
+            selectedChatID: nil,
+            screenSelectionState: 3,
+            selectedChatNotifyToken: chatNotifyToken,
+            selectedScreensNotifyToken: cancelledScreensNotifyToken,
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
+        ) == "fullAccess=true setNumber=\(NOTIFY_STATUS_OK) setChat=\(NOTIFY_STATUS_OK) setScreens=\(cancelledStatus) getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+    )
+}
+
+/// チャットの token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文はチャットの手順を noToken (登録を試し直した結果つき)、番号と画面を置く手順を skipped にし、知らせる手順は誰も受け取らない名前で試し、
+/// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
+@Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenChatTokenIsMissing() throws {
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let screensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-screens"))
+    defer { notify_cancel(screensNotifyToken) }
+    // 前の頼みの番号と画面の値が残っている状態から始める
+    setDarwinNotificationState(notifyToken: numberNotifyToken, state: 5)
+    setDarwinNotificationState(notifyToken: screensNotifyToken, state: 12)
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: UUID(),
+            screenSelectionState: 3,
+            selectedChatNotifyToken: nil,
+            selectedScreensNotifyToken: screensNotifyToken,
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
+        ) == "fullAccess=false setNumber=skipped setChat=noToken(register=\(NOTIFY_STATUS_OK)) setScreens=skipped getNumber=\(NOTIFY_STATUS_OK) post=probe:\(NOTIFY_STATUS_OK)"
+    )
+    var numberState: UInt64 = 0
+    notify_get_state(numberNotifyToken, &numberState)
+    #expect(numberState == 5)
+    var screensState: UInt64 = 0
+    notify_get_state(screensNotifyToken, &screensState)
+    #expect(screensState == 12)
+}
+
+/// 画面の token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文は画面の手順を noToken (登録を試し直した結果つき)、番号とチャットを置く手順を skipped にし、知らせる手順は誰も受け取らない名前で試し、
+/// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
+@Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenScreensTokenIsMissing() throws {
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-screens-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-screens-chat"))
+    defer { notify_cancel(chatNotifyToken) }
+    // 前の頼みの番号とチャットの値が残っている状態から始める
+    setDarwinNotificationState(notifyToken: numberNotifyToken, state: 5)
+    setDarwinNotificationState(notifyToken: chatNotifyToken, state: 11)
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: UUID(),
+            screenSelectionState: 3,
+            selectedChatNotifyToken: chatNotifyToken,
+            selectedScreensNotifyToken: nil,
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
+        ) == "fullAccess=false setNumber=skipped setChat=skipped setScreens=noToken(register=\(NOTIFY_STATUS_OK)) getNumber=\(NOTIFY_STATUS_OK) post=probe:\(NOTIFY_STATUS_OK)"
+    )
+    var numberState: UInt64 = 0
+    notify_get_state(numberNotifyToken, &numberState)
+    #expect(numberState == 5)
+    var chatState: UInt64 = 0
+    notify_get_state(chatNotifyToken, &chatState)
+    #expect(chatState == 11)
+}
+#endif

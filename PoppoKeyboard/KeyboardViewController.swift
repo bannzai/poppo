@@ -24,6 +24,11 @@ final class KeyboardViewController: UIInputViewController {
     private var selectedScreensNotifyToken: Int32?
     /// 頼みの結果として見たものを状態の値に載せるための、Darwin notification の状態の token。まだ知らせていない間と、登録できなかった時は nil
     private var translationOutcomeNotifyToken: Int32?
+    #if DEBUG
+    /// 頼みを本体アプリへ送れなかった時に、送る手順のどれが失敗したかの文 (translationRequestFailureDiagnosisText) を出す label。
+    /// 開発者メニューのあるビルドのキーボードの下端に重ねる。送れなかった頼みがまだ無い間は nil
+    private var translationRequestDiagnosisLabel: UILabel?
+    #endif
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -198,7 +203,9 @@ final class KeyboardViewController: UIInputViewController {
     /// (postTranslationRequest(requestedAt:selectedChatID:screenSelectionState:selectedChatNotifyToken:selectedScreensNotifyToken:translationRequestNotifyToken:))。
     /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
     /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
-    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
+    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える。
+    /// 開発者メニューのあるビルドでは、頼めなかった時に、手順ごとの結果の文 (translationRequestFailureDiagnosisText。番号の状態の値を頼みを表さない値に置き直し、置けた時だけ頼みの名前で知らせる)
+    /// をキーボードの下端の label に出し、頼めた時はその label を隠す
     private func requestTranslation(requestedAt: Date, selectedChatID: UUID?, screenSelectionState: UInt64) -> Bool {
         if selectedScreensNotifyToken == nil {
             selectedScreensNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedScreensDarwinNotificationName)
@@ -209,7 +216,7 @@ final class KeyboardViewController: UIInputViewController {
         if translationRequestNotifyToken == nil {
             translationRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: translationRequestDarwinNotificationName)
         }
-        return postTranslationRequest(
+        let isSent = postTranslationRequest(
             requestedAt: requestedAt,
             selectedChatID: selectedChatID,
             screenSelectionState: screenSelectionState,
@@ -217,5 +224,45 @@ final class KeyboardViewController: UIInputViewController {
             selectedScreensNotifyToken: selectedScreensNotifyToken,
             translationRequestNotifyToken: translationRequestNotifyToken
         )
+        #if DEBUG
+        showTranslationRequestDiagnosis(
+            text: isSent
+                ? nil
+                : translationRequestFailureDiagnosisText(
+                    hasFullAccess: hasFullAccess,
+                    selectedChatID: selectedChatID,
+                    screenSelectionState: screenSelectionState,
+                    selectedChatNotifyToken: selectedChatNotifyToken,
+                    selectedScreensNotifyToken: selectedScreensNotifyToken,
+                    translationRequestNotifyToken: translationRequestNotifyToken,
+                    postNotificationName: translationRequestDarwinNotificationName
+                )
+        )
+        #endif
+        return isSent
     }
+
+    #if DEBUG
+    /// 頼みを送れなかった時の診断の文 (text) を、キーボードの下端の label に出す。text が nil の時 (送れた時) は label を隠す
+    private func showTranslationRequestDiagnosis(text: String?) {
+        if translationRequestDiagnosisLabel == nil, text != nil {
+            let label = UILabel()
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.numberOfLines = 0
+            label.font = .monospacedSystemFont(ofSize: UIFont.smallSystemFontSize, weight: .regular)
+            label.textColor = .systemOrange
+            label.isUserInteractionEnabled = false
+            label.accessibilityIdentifier = "debug_keyboard_translation_request_diagnosis"
+            view.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+                label.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor),
+            ])
+            translationRequestDiagnosisLabel = label
+        }
+        translationRequestDiagnosisLabel?.text = text
+        translationRequestDiagnosisLabel?.isHidden = text == nil
+    }
+    #endif
 }
