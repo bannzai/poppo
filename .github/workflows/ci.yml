@@ -2,7 +2,7 @@ name: ci
 
 # build-and-test は macOS の runner を 5 分以上使うため、PR の push では動かさない (ubuntu の job は PR の push で動く)。
 # 次の行の印がある workflow は、auto-merge-pr.sh がマージの前に PR の head で起動して成功を確かめる。手で起動する時: gh workflow run ci.yml --ref <ブランチ>
-# dispatch-before-merge: paths-ignore=\.md$|^docs/|^documents/|^server/
+# dispatch-before-merge: paths-ignore=\.md$|^docs/|^documents/|^server/|^\.claude/|^scripts/
 on:
   pull_request:
   push:
