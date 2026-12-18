@@ -618,7 +618,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 
 /// チャットの token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文はチャットの手順を noToken、番号と画面の手順を skipped にし、
 /// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
-@Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenSelectionTokenIsMissing() throws {
+@Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenChatTokenIsMissing() throws {
     let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-number"))
     defer { notify_cancel(numberNotifyToken) }
     let screensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-screens"))
@@ -643,5 +643,34 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     var screensState: UInt64 = 0
     notify_get_state(screensNotifyToken, &screensState)
     #expect(screensState == 12)
+}
+
+/// 画面の token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文は画面の手順を noToken、番号とチャットの手順を skipped にし、
+/// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
+@Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenScreensTokenIsMissing() throws {
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-screens-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-screens-chat"))
+    defer { notify_cancel(chatNotifyToken) }
+    // 前の頼みの番号とチャットの値が残っている状態から始める
+    setDarwinNotificationState(notifyToken: numberNotifyToken, state: 5)
+    setDarwinNotificationState(notifyToken: chatNotifyToken, state: 11)
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: UUID(),
+            screenSelectionState: 3,
+            selectedChatNotifyToken: chatNotifyToken,
+            selectedScreensNotifyToken: nil,
+            translationRequestNotifyToken: numberNotifyToken
+        ) == "fullAccess=false setNumber=skipped setChat=skipped setScreens=noToken getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+    )
+    var numberState: UInt64 = 0
+    notify_get_state(numberNotifyToken, &numberState)
+    #expect(numberState == 5)
+    var chatState: UInt64 = 0
+    notify_get_state(chatNotifyToken, &chatState)
+    #expect(chatState == 11)
 }
 #endif
