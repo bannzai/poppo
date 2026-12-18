@@ -7,6 +7,10 @@ import notify
 /// 本体アプリは届いた時に状態の値を読み、最後の頼みだけを扱う
 let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-request"
 
+/// キーボードが頼みを送れなかった時に、知らせる手順 (notify_post) だけを試すための Darwin notification の名前。受け取る登録をするプロセスは無い。
+/// 頼みの名前 (translationRequestDarwinNotificationName) で試すと、本体アプリが頼みが来たものとして状態の値を読むため、別の名前にする
+let translationRequestPostProbeDarwinNotificationName = "com.bannzai.poppo.translation-request-post-probe"
+
 /// キーボードの「翻訳」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
 /// キーボードの拡張は開くたびに作り直されることがあり、番号を覚えておけないため、時刻 (1970 年からのミリ秒) を番号にする。
 /// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない
