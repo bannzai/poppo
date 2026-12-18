@@ -514,7 +514,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             screenSelectionState: 0,
             selectedChatNotifyToken: nil,
             selectedScreensNotifyToken: nil,
-            translationRequestNotifyToken: nil
+            translationRequestNotifyToken: nil,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
         ) == "fullAccess=false setNumber=noToken(register=\(NOTIFY_STATUS_OK)) setChat=noToken(register=\(NOTIFY_STATUS_OK)) setScreens=noToken(register=\(NOTIFY_STATUS_OK)) getNumber=noToken post=skipped"
     )
 }
@@ -545,7 +546,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             screenSelectionState: screenSelectionState,
             selectedChatNotifyToken: chatNotifyToken,
             selectedScreensNotifyToken: screensNotifyToken,
-            translationRequestNotifyToken: numberNotifyToken
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
         ) == "fullAccess=true setNumber=\(NOTIFY_STATUS_OK) setChat=\(NOTIFY_STATUS_OK) setScreens=\(NOTIFY_STATUS_OK) getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
     )
     var numberState: UInt64 = 5
@@ -582,7 +584,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             screenSelectionState: 3,
             selectedChatNotifyToken: chatNotifyToken,
             selectedScreensNotifyToken: screensNotifyToken,
-            translationRequestNotifyToken: cancelledNumberNotifyToken
+            translationRequestNotifyToken: cancelledNumberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
         ) == "fullAccess=false setNumber=\(cancelledStatus) setChat=skipped setScreens=skipped getNumber=\(notify_get_state(cancelledNumberNotifyToken, &readState)) post=skipped"
     )
     var chatState: UInt64 = 0
@@ -612,7 +615,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             screenSelectionState: 3,
             selectedChatNotifyToken: chatNotifyToken,
             selectedScreensNotifyToken: cancelledScreensNotifyToken,
-            translationRequestNotifyToken: numberNotifyToken
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
         ) == "fullAccess=true setNumber=\(NOTIFY_STATUS_OK) setChat=\(NOTIFY_STATUS_OK) setScreens=\(cancelledStatus) getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
     )
 }
@@ -635,7 +639,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             screenSelectionState: 3,
             selectedChatNotifyToken: nil,
             selectedScreensNotifyToken: screensNotifyToken,
-            translationRequestNotifyToken: numberNotifyToken
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
         ) == "fullAccess=false setNumber=skipped setChat=noToken(register=\(NOTIFY_STATUS_OK)) setScreens=skipped getNumber=\(NOTIFY_STATUS_OK) post=skipped"
     )
     var numberState: UInt64 = 0
@@ -664,7 +669,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             screenSelectionState: 3,
             selectedChatNotifyToken: chatNotifyToken,
             selectedScreensNotifyToken: nil,
-            translationRequestNotifyToken: numberNotifyToken
+            translationRequestNotifyToken: numberNotifyToken,
+            postNotificationName: "com.bannzai.poppo.tests.failure-diagnosis-post"
         ) == "fullAccess=false setNumber=skipped setChat=skipped setScreens=noToken(register=\(NOTIFY_STATUS_OK)) getNumber=\(NOTIFY_STATUS_OK) post=skipped"
     )
     var numberState: UInt64 = 0

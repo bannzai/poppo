@@ -19,7 +19,9 @@ let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-re
 /// 状態の値を置く手順と知らせる手順は、postTranslationRequest が行う時と同じ条件でだけ試し、条件に合わない手順は試さずに `skipped` にする。
 /// 番号は 3 つの token がそろっている時だけ、頼みを表さない値 (translationRequestNumberNotRequested) を置く
 /// (そろっていない時は postTranslationRequest も何も置かないため。置くと、本体アプリがまだ読んでいない前の頼みの番号を消す)。
-/// チャットと画面を置くのと、頼みの名前 (translationRequestDarwinNotificationName) で知らせるのは、番号を頼みを表さない値に置けた時だけにする
+/// postNotificationName は知らせる手順で送る Darwin notification の名前で、キーボードは頼みの名前 (translationRequestDarwinNotificationName) を渡す
+/// (別の名前で試すと、名前ごとに結果が変わる時に頼みの名前の結果を読めないため。テストは、頼みを受け取るテストに届かないよう、テストだけの名前を渡す)。
+/// チャットと画面を置くのと、postNotificationName で知らせるのは、番号を頼みを表さない値に置けた時だけにする
 /// (置けていないのに行うと、前の頼みの番号と今回のチャット・画面が組になって残り、本体アプリが前の頼みを今回のチャット・画面で作る。
 /// 置けた後の知らせは、本体アプリが番号を読んで頼みとして扱わない: readTranslationRequestStates)
 func translationRequestFailureDiagnosisText(
@@ -28,7 +30,8 @@ func translationRequestFailureDiagnosisText(
     screenSelectionState: UInt64,
     selectedChatNotifyToken: Int32?,
     selectedScreensNotifyToken: Int32?,
-    translationRequestNotifyToken: Int32?
+    translationRequestNotifyToken: Int32?,
+    postNotificationName: String
 ) -> String {
     let numberStepText = translationRequestFailureDiagnosisStepText(
         notifyToken: translationRequestNotifyToken,
@@ -44,7 +47,7 @@ func translationRequestFailureDiagnosisText(
         "setChat=\(translationRequestFailureDiagnosisStepText(notifyToken: selectedChatNotifyToken, notificationName: keyboardSelectedChatDarwinNotificationName, isAttempted: isNumberCleared, state: chatSelectionState(chatID: selectedChatID)))",
         "setScreens=\(translationRequestFailureDiagnosisStepText(notifyToken: selectedScreensNotifyToken, notificationName: keyboardSelectedScreensDarwinNotificationName, isAttempted: isNumberCleared, state: screenSelectionState))",
         "getNumber=\(translationRequestNotifyToken.map { String(notify_get_state($0, &readState)) } ?? "noToken")",
-        "post=\(isNumberCleared ? String(notify_post(translationRequestDarwinNotificationName)) : "skipped")",
+        "post=\(isNumberCleared ? String(notify_post(postNotificationName)) : "skipped")",
     ].joined(separator: " ")
 }
 

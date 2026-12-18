@@ -204,7 +204,7 @@ final class KeyboardViewController: UIInputViewController {
     /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
     /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
     /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える。
-    /// 開発者メニューのあるビルドでは、頼めなかった時に、手順ごとの結果の文 (translationRequestFailureDiagnosisText。状態の値を置き直し、誰も受け取らない名前で知らせる)
+    /// 開発者メニューのあるビルドでは、頼めなかった時に、手順ごとの結果の文 (translationRequestFailureDiagnosisText。番号の状態の値を頼みを表さない値に置き直し、置けた時だけ頼みの名前で知らせる)
     /// をキーボードの下端の label に出し、頼めた時はその label を隠す
     private func requestTranslation(requestedAt: Date, selectedChatID: UUID?, screenSelectionState: UInt64) -> Bool {
         if selectedScreensNotifyToken == nil {
@@ -234,7 +234,8 @@ final class KeyboardViewController: UIInputViewController {
                     screenSelectionState: screenSelectionState,
                     selectedChatNotifyToken: selectedChatNotifyToken,
                     selectedScreensNotifyToken: selectedScreensNotifyToken,
-                    translationRequestNotifyToken: translationRequestNotifyToken
+                    translationRequestNotifyToken: translationRequestNotifyToken,
+                    postNotificationName: translationRequestDarwinNotificationName
                 )
         )
         #endif
