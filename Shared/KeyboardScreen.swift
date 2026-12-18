@@ -56,9 +56,12 @@ nonisolated func loadKeyboardScreens(directoryURL: URL) -> [KeyboardScreen] {
         .flatMap { try? JSONDecoder().decode([KeyboardScreen].self, from: $0) } ?? []
 }
 
-/// screens のうち、now の時点で残す秒数の上限 (keyboardScreenLifetime) を過ぎていない画面を、並びのまま返す
+/// screens (古い順) から、now の時点で残す秒数の上限 (keyboardScreenLifetime) を過ぎた画面を、古い方から続く分だけ外して返す。
+/// 上限を過ぎていない画面より新しい側にある画面は、上限を過ぎていても外さない (端末の時計が戻されて、受け取った時刻が並びの順と逆になった時)。
+/// 返す画面を必ず並びの末尾の続きにするのは、キーボードが選んだ画面を新しい方から数えた位置で本体アプリへ渡し
+/// (keyboardScreenSelectionState(screens:selectedNumbers:))、本体アプリは外す前の並びで数えるため。途中の画面を外すと、位置が別の画面を指す
 nonisolated func keyboardScreensWithinLifetime(screens: [KeyboardScreen], now: Date) -> [KeyboardScreen] {
-    screens.filter { now.timeIntervalSince($0.capturedAt) <= keyboardScreenLifetime }
+    Array(screens.drop { now.timeIntervalSince($0.capturedAt) > keyboardScreenLifetime })
 }
 
 /// キーボードに並んでいる画面 (screens。古い順) のうち、翻訳する画面として選ばれているものの番号を返す。

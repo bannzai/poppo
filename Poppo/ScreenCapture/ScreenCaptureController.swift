@@ -381,8 +381,9 @@ final class ScreenCaptureController {
     /// screenSelectionState が 0 でない時は、最後に受け取った映像が無くても、選ばれていた残した画面を読む。
     /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「翻訳」を押した時の画面を訳すため)。
     /// 待っている間に次の頼みが届いた時は、最後の頼みだけを扱う。
-    /// 読み取りの途中か待っている間に、取り込みが止まった・始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
-    /// 読み取り結果を作れなかったものとして扱い終える (頼まれていない画面の取り込みに、前の画面の読み取り結果を残さないため)
+    /// 読み取りの途中か待っている間に、取り込みが始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
+    /// 読み取り結果を作れなかったものとして扱い終える (頼まれていない画面の取り込みに、前の画面の読み取り結果を残さないため)。
+    /// 取り込みが止まったままの時は、その頼みを扱い終えたと書かない (止まった時に書いた「取り込み中でない」を上書きしないため)
     func handleTranslationRequest(requestNumber: UInt64, chatSelectionState: UInt64, screenSelectionState: UInt64) {
         let requestedAt = now()
         receivedTranslationRequestNumber = requestNumber
@@ -392,8 +393,10 @@ final class ScreenCaptureController {
             saveDiagnostics()
         }
         let latestFrameImage = makeLatestFrameImageForTranslationRequest()
+        let selectedScreens = selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens)
         let translationRequestScreen = TranslationRequestScreen(
             requestNumber: requestNumber,
+            failedToMakeLatestFrameImage: selectedScreens == nil && status == .capturing && latestFrame != nil && latestFrameImage == nil,
             requestedAt: requestedAt,
             // 履歴を残せない時は、チャットが選ばれていないものとして扱う
             selectedChatID: selectedChatID(
@@ -402,7 +405,7 @@ final class ScreenCaptureController {
             ),
             // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
             // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
-            screens: selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens).map {
+            screens: selectedScreens.map {
                 makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
             }
                 ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
@@ -493,8 +496,10 @@ final class ScreenCaptureController {
             finishTranslationRequest(
                 requestNumber: translationRequestScreen.requestNumber,
                 captureCount: translationRequestScreen.captureCount,
-                // 読む画面が無い時だけ、利用者に画面が無いことを知らせる。取り込みの回が変わった時・履歴を消された時は、そのほかの失敗にする
-                failure: translationRequestScreen.screens.isEmpty && isCapturing(captureCount: translationRequestScreen.captureCount) ? .noScreen : .failed
+                // 読む画面が無い時だけ、利用者に画面が無いことを知らせる。取り込みの回が変わった時・履歴を消された時・
+                // 最後に受け取った映像を画像にできなかった時は、そのほかの失敗にする
+                failure: translationRequestScreen.screens.isEmpty && !translationRequestScreen.failedToMakeLatestFrameImage
+                    && isCapturing(captureCount: translationRequestScreen.captureCount) ? .noScreen : .failed
             )
             return
         }
@@ -529,7 +534,10 @@ final class ScreenCaptureController {
             }
             if let waitingRequestScreen = self.translationRequestWaitingForReading {
                 self.translationRequestWaitingForReading = nil
-                self.startReading(translationRequestScreen: waitingRequestScreen)
+                // 取り込みが終わっている時は、待っていた頼みを扱わずに捨てる (扱い終えたと書くと、終わった時に書いた「取り込み中でない」を上書きする)
+                if self.status == .capturing {
+                    self.startReading(translationRequestScreen: waitingRequestScreen)
+                }
             }
         }
     }
@@ -1398,6 +1406,10 @@ final class ScreenCaptureController {
 private struct TranslationRequestScreen {
     /// 頼みの番号
     let requestNumber: UInt64
+    /// 最後に受け取っていた映像を読む頼み (キーボードに画面が並んでいなかった時の頼み) で、頼まれた時にその映像を画像にできなかったか
+    /// (映像が無い時・取り込み中でない時・キーボードで画面が選ばれていた時は false)。
+    /// 読む画面が無い頼みを、画面がまだ無い・選ばれた画面がもう残っていないのか、画像にできなかったのかで分けるために持つ
+    let failedToMakeLatestFrameImage: Bool
     /// 頼まれた時刻。読み取り結果と読み取った時点の、画面を読んだ時刻にする
     let requestedAt: Date
     /// 頼まれた時にキーボードで選ばれていたチャットの識別子。選ばれていない時と、選ばれていたチャットが履歴に無い時は nil

@@ -238,16 +238,18 @@ nonisolated func keyboardTranslationOutcome(state: UInt64) -> (requestNumber: UI
 
 /// キーボードが、最後に頼んだ頼みの結果として見たものを返す。本体アプリへ知らせるものが無い時は nil。
 /// translationState はキーボードに出している頼みの状態 (keyboardTranslationState(captureStatus:pendingRequest:now:))、
-/// pendingRequestNumber はキーボードが最後に頼んだ頼みの番号 (頼んでいない時は nil)、
-/// handledRequestNumber は本体アプリが置いた、最後に扱い終えた頼みの番号 (KeyboardCaptureStatus。読めない時と、まだ扱っていない時は nil)、
+/// pendingRequest はキーボードが最後に頼んだ頼みの番号と頼んだ時刻 (頼んでいない時は nil)、
+/// captureStatus は本体アプリが置いた状態 (読めない時は nil)、
 /// hasLatestReading はキーボードが読み取り結果のファイルを読めたか。
 /// 取り込み中でない時・作っている間・頼んでいない時は nil (結果をまだ見ていないため)。
+/// 今の取り込みを始める前に頼んだ頼みも nil (本体アプリは、始め直す前の頼みを、読み取り結果を保存せずに扱い終えたと書くことがあり、
+/// その頼みの番号が扱い終えた番号と同じでも、読み取り結果を作れたことを表さないため)。
 /// 本体アプリは、読み取り結果を保存した後に、扱い終えたことを書く。そのため、作れて扱い終えた頼みで読み取り結果のファイルを読めない時は、
 /// 本体アプリが保存まで進んだのに、キーボードがそのファイルを読めていない
 func keyboardTranslationOutcome(
     translationState: KeyboardTranslationState,
-    pendingRequestNumber: UInt64?,
-    handledRequestNumber: UInt64?,
+    pendingRequest: (number: UInt64, requestedAt: Date)?,
+    captureStatus: KeyboardCaptureStatus?,
     hasLatestReading: Bool
 ) -> KeyboardTranslationOutcome? {
     switch translationState {
@@ -262,7 +264,9 @@ func keyboardTranslationOutcome(
     case .noReadingSaved:
         return .failureRead
     case .ready:
-        guard let pendingRequestNumber, handledRequestNumber == pendingRequestNumber else {
+        guard let pendingRequest, let captureStartedAt = captureStatus?.captureStartedAt, pendingRequest.requestedAt >= captureStartedAt,
+            captureStatus?.handledTranslationRequestNumber == pendingRequest.number
+        else {
             return nil
         }
         return hasLatestReading ? .readingRead : .readingNotRead

@@ -126,6 +126,26 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(keyboardScreensWithinLifetime(screens: screens, now: Date(timeIntervalSinceReferenceDate: 1301 + keyboardScreenLifetime)) == [])
 }
 
+/// 端末の時計が戻されて、受け取った時刻が並びの順と逆になった時も、外す画面は古い方から続く分だけにすること:
+/// 上限を過ぎていない画面より新しい側にある画面は、上限を過ぎていても外さない。
+/// キーボードで選んだ画面を新しい方から数えた位置が、本体アプリが外す前の並びで数えた時に、同じ画面を指すこと
+@Test func keyboardScreensWithinLifetimeDropsOnlyOldestExpiredScreensWhenClockMovedBack() throws {
+    let screens = [
+        keyboardScreen(number: 1250, capturedAt: 1250), keyboardScreen(number: 1251, capturedAt: 1210), keyboardScreen(number: 1300, capturedAt: 1300),
+    ]
+    let now = Date(timeIntervalSinceReferenceDate: 1220 + keyboardScreenLifetime)
+
+    let shownScreens = keyboardScreensWithinLifetime(screens: screens, now: now)
+
+    #expect(shownScreens == screens)
+    #expect(
+        selectedKeyboardScreens(selectionState: keyboardScreenSelectionState(screens: shownScreens, selectedNumbers: [1250]), screens: screens)?.map(\.number)
+            == [1250]
+    )
+    // 上限を過ぎた画面が古い方から続く時は、その分を外す
+    #expect(keyboardScreensWithinLifetime(screens: Array(screens.dropFirst()), now: now).map(\.number) == [1300])
+}
+
 /// 残す画面を保存すると、小さい画像と一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、残す秒数の上限を過ぎた画面は、一覧から外れ、2 つの場所の画像も消えること
 /// (ほかのアプリの画面を、上限を超えて残さないため)。消すと、2 つの場所がディレクトリごと無くなること

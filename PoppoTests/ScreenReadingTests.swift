@@ -502,6 +502,93 @@ private let otherChatLines = [
     )
 }
 
+/// 取り込み中に受け取った最後の映像を画像にできない時に翻訳を頼まれたら、理由を「読む画面が無い」ではなく、そのほかの失敗にすること
+/// (画面はあるのに、キーボードがチャットを動かすよう案内しないため)
+@Test func screenReadingAnswersTranslationRequestWithFailureWhenLatestFrameImageCannotBeMade() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    source.onFrameImage?(Date(timeIntervalSinceReferenceDate: 1001)) { throw ChatReadingError.incompleteTranslation }
+
+    controller.handleTranslationRequest(requestNumber: 2, chatSelectionState: 0, screenSelectionState: 0)
+    await waitUntilIdle(controller: controller)
+
+    #expect(reader.recognitionCallCount == 0)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 2,
+                handledTranslationRequestNumber: 2,
+                handledTranslationRequestFailure: .failed
+            )
+    )
+
+    // キーボードで選ばれていた画面がもう残っていない頼みは、最後の映像を読まないので、映像を画像にできなくても「読む画面が無い」のまま
+    controller.handleTranslationRequest(requestNumber: 3, chatSelectionState: 0, screenSelectionState: 5 << 32 | 1)
+    await waitUntilIdle(controller: controller)
+
+    #expect(reader.recognitionCallCount == 0)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                receivedTranslationRequestNumber: 3,
+                handledTranslationRequestNumber: 3,
+                handledTranslationRequestFailure: .noScreen
+            )
+    )
+}
+
+/// 読み取りの途中に届いて待っていた頼みは、読み取りが終わる前に取り込みが止まったままの時は、扱い終えたと書かないこと
+/// (止まった時に書いた「取り込み中でない」と、その後に同じファイルへ書かれた別の取り込みの状態を、止まった取り込みの頼みで上書きしないため)
+@Test func screenReadingDoesNotAnswerRequestWaitingWhenCaptureStopped() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let keyboardCaptureStatusFileURL = temporaryFileURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.onRecognize = {
+        reader.onRecognize = nil
+        controller.handleTranslationRequest(requestNumber: 1_002_000, chatSelectionState: 0, screenSelectionState: 0)
+        controller.stop()
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(controller.status == .stopped)
+    #expect(reader.recognitionCallCount == 1)
+    #expect(
+        loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
+            == KeyboardCaptureStatus(
+                captureStartedAt: nil,
+                receivedTranslationRequestNumber: nil,
+                handledTranslationRequestNumber: nil,
+                handledTranslationRequestFailure: nil
+            )
+    )
+}
+
 /// 翻訳の頼みを受け取った時に、扱い終えるのを待たずに、キーボードと共有する状態のファイルに受け取った頼みの番号を書くこと
 /// (キーボードが、頼みが本体アプリに届いたことを、読み取りが終わる前に見られるようにする)。
 /// 前の読み取りの途中に届いて待っている頼みも、届いた時に受け取ったと書くこと
