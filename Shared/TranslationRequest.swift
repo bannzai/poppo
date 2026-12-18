@@ -31,7 +31,8 @@ func translationRequestFailureDiagnosisText(
     translationRequestNotifyToken: Int32?
 ) -> String {
     let numberStatus = translationRequestNotifyToken.map { setDarwinNotificationState(notifyToken: $0, state: translationRequestNumberNotRequested) }
-    let isNumberCleared = numberStatus == NOTIFY_STATUS_OK
+    // UInt32(...): notify_set_state は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+    let isNumberCleared = numberStatus == UInt32(NOTIFY_STATUS_OK)
     var readState: UInt64 = 0
     return [
         "fullAccess=\(hasFullAccess)",
