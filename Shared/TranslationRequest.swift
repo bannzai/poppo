@@ -20,8 +20,10 @@ let translationRequestPostProbeDarwinNotificationName = "com.bannzai.poppo.trans
 /// 3 つの token は、キーボードが頼みを送るのに使った状態の token (postTranslationRequest に渡したもの)。
 /// 番号の状態の値には頼みを表さない値 (translationRequestNumberNotRequested) を置き、知らせは誰も受け取らない名前 (translationRequestPostProbeDarwinNotificationName) で送るため、
 /// 本体アプリは頼みとして扱わない。
-/// チャットと画面の状態の値は、番号を頼みを表さない値に置けた時だけ置き、置けなかった時 (番号の token が無い時を含む) は試さずに `skipped` にする
-/// (前の頼みの番号と、今回のチャット・画面が組になって残り、本体アプリが前の頼みを今回のチャット・画面で作るのを避けるため。postTranslationRequest と同じ順)
+/// 状態の値を置く手順は、postTranslationRequest が置く時と同じ条件でだけ試し、条件に合わない手順は試さずに `skipped` にする (token が無い手順は `noToken` のまま)。
+/// 番号は 3 つの token がそろっている時だけ置く (そろっていない時は postTranslationRequest も何も置かないため。置くと、本体アプリがまだ読んでいない前の頼みの番号を消す)。
+/// チャットと画面は、番号を頼みを表さない値に置けた時だけ置く
+/// (置けていないのに置くと、前の頼みの番号と今回のチャット・画面が組になって残り、本体アプリが前の頼みを今回のチャット・画面で作る)
 func translationRequestFailureDiagnosisText(
     hasFullAccess: Bool,
     selectedChatID: UUID?,
@@ -30,18 +32,34 @@ func translationRequestFailureDiagnosisText(
     selectedScreensNotifyToken: Int32?,
     translationRequestNotifyToken: Int32?
 ) -> String {
-    let numberStatus = translationRequestNotifyToken.map { setDarwinNotificationState(notifyToken: $0, state: translationRequestNumberNotRequested) }
-    // UInt32(...): notify_set_state は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
-    let isNumberCleared = numberStatus == UInt32(NOTIFY_STATUS_OK)
+    let numberStepText = translationRequestFailureDiagnosisStepText(
+        notifyToken: translationRequestNotifyToken,
+        isAttempted: selectedChatNotifyToken != nil && selectedScreensNotifyToken != nil,
+        state: translationRequestNumberNotRequested
+    )
+    let isNumberCleared = numberStepText == String(NOTIFY_STATUS_OK)
     var readState: UInt64 = 0
     return [
         "fullAccess=\(hasFullAccess)",
-        "setNumber=\(numberStatus.map { String($0) } ?? "noToken")",
-        "setChat=\(!isNumberCleared ? "skipped" : selectedChatNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: chatSelectionState(chatID: selectedChatID))) } ?? "noToken")",
-        "setScreens=\(!isNumberCleared ? "skipped" : selectedScreensNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: screenSelectionState)) } ?? "noToken")",
+        "setNumber=\(numberStepText)",
+        "setChat=\(translationRequestFailureDiagnosisStepText(notifyToken: selectedChatNotifyToken, isAttempted: isNumberCleared, state: chatSelectionState(chatID: selectedChatID)))",
+        "setScreens=\(translationRequestFailureDiagnosisStepText(notifyToken: selectedScreensNotifyToken, isAttempted: isNumberCleared, state: screenSelectionState))",
         "getNumber=\(translationRequestNotifyToken.map { String(notify_get_state($0, &readState)) } ?? "noToken")",
         "post=\(notify_post(translationRequestPostProbeDarwinNotificationName))",
     ].joined(separator: " ")
+}
+
+/// translationRequestFailureDiagnosisText の、状態の値を置く 1 つの手順の結果の文を返す。
+/// notifyToken が nil の時は `noToken`、isAttempted が false の時 (この手順を試す条件に合わない時) は `skipped` を返し、どちらも状態の値を置かない。
+/// それ以外の時は notifyToken の状態の値に state を置き、notify_set_state の結果 (NOTIFY_STATUS_* の数) を返す
+private func translationRequestFailureDiagnosisStepText(notifyToken: Int32?, isAttempted: Bool, state: UInt64) -> String {
+    guard let notifyToken else {
+        return "noToken"
+    }
+    guard isAttempted else {
+        return "skipped"
+    }
+    return String(setDarwinNotificationState(notifyToken: notifyToken, state: state))
 }
 #endif
 

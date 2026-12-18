@@ -226,14 +226,16 @@ final class KeyboardViewController: UIInputViewController {
         )
         #if DEBUG
         showTranslationRequestDiagnosis(
-            text: isSent ? nil : translationRequestFailureDiagnosisText(
-                hasFullAccess: hasFullAccess,
-                selectedChatID: selectedChatID,
-                screenSelectionState: screenSelectionState,
-                selectedChatNotifyToken: selectedChatNotifyToken,
-                selectedScreensNotifyToken: selectedScreensNotifyToken,
-                translationRequestNotifyToken: translationRequestNotifyToken
-            )
+            text: isSent
+                ? nil
+                : translationRequestFailureDiagnosisText(
+                    hasFullAccess: hasFullAccess,
+                    selectedChatID: selectedChatID,
+                    screenSelectionState: screenSelectionState,
+                    selectedChatNotifyToken: selectedChatNotifyToken,
+                    selectedScreensNotifyToken: selectedScreensNotifyToken,
+                    translationRequestNotifyToken: translationRequestNotifyToken
+                )
         )
         #endif
         return isSent

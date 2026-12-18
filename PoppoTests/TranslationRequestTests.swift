@@ -504,8 +504,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 }
 
 #if DEBUG
-/// 3 つの token がどれも無い時、診断の文は番号を置く・読む手順を noToken にし、番号を置けていないためチャットと画面を置く手順を skipped にする
-@Test func translationRequestFailureDiagnosisTextTellsNoTokenAndSkipsSelectionWithoutNumberToken() {
+/// 3 つの token がどれも無い時、診断の文は状態の値を置く・読む手順をどれも noToken にする
+@Test func translationRequestFailureDiagnosisTextTellsNoTokenForEachMissingToken() {
     #expect(
         translationRequestFailureDiagnosisText(
             hasFullAccess: false,
@@ -514,7 +514,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             selectedChatNotifyToken: nil,
             selectedScreensNotifyToken: nil,
             translationRequestNotifyToken: nil
-        ) == "fullAccess=false setNumber=noToken setChat=skipped setScreens=skipped getNumber=noToken post=\(NOTIFY_STATUS_OK)"
+        ) == "fullAccess=false setNumber=noToken setChat=noToken setScreens=noToken getNumber=noToken post=\(NOTIFY_STATUS_OK)"
     )
 }
 
@@ -614,5 +614,34 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             translationRequestNotifyToken: numberNotifyToken
         ) == "fullAccess=true setNumber=\(NOTIFY_STATUS_OK) setChat=\(NOTIFY_STATUS_OK) setScreens=\(cancelledStatus) getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
     )
+}
+
+/// チャットの token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文はチャットの手順を noToken、番号と画面の手順を skipped にし、
+/// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
+@Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenSelectionTokenIsMissing() throws {
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let screensNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-screens"))
+    defer { notify_cancel(screensNotifyToken) }
+    // 前の頼みの番号と画面の値が残っている状態から始める
+    setDarwinNotificationState(notifyToken: numberNotifyToken, state: 5)
+    setDarwinNotificationState(notifyToken: screensNotifyToken, state: 12)
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: UUID(),
+            screenSelectionState: 3,
+            selectedChatNotifyToken: nil,
+            selectedScreensNotifyToken: screensNotifyToken,
+            translationRequestNotifyToken: numberNotifyToken
+        ) == "fullAccess=false setNumber=skipped setChat=noToken setScreens=skipped getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+    )
+    var numberState: UInt64 = 0
+    notify_get_state(numberNotifyToken, &numberState)
+    #expect(numberState == 5)
+    var screensState: UInt64 = 0
+    notify_get_state(screensNotifyToken, &screensState)
+    #expect(screensState == 12)
 }
 #endif
