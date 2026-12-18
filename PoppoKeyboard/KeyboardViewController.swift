@@ -203,7 +203,9 @@ final class KeyboardViewController: UIInputViewController {
     /// (postTranslationRequest(requestedAt:selectedChatID:screenSelectionState:selectedChatNotifyToken:selectedScreensNotifyToken:translationRequestNotifyToken:))。
     /// requestedAt は頼んだ時刻、selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
     /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
-    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
+    /// 状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える。
+    /// 開発者メニューのあるビルドでは、頼めなかった時に、手順ごとの結果の文 (translationRequestFailureDiagnosisText。状態の値を置き直し、誰も受け取らない名前で知らせる)
+    /// をキーボードの下端の label に出し、頼めた時はその label を隠す
     private func requestTranslation(requestedAt: Date, selectedChatID: UUID?, screenSelectionState: UInt64) -> Bool {
         if selectedScreensNotifyToken == nil {
             selectedScreensNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardSelectedScreensDarwinNotificationName)
@@ -224,30 +226,20 @@ final class KeyboardViewController: UIInputViewController {
         )
         #if DEBUG
         showTranslationRequestDiagnosis(
-            text: isSent ? nil : translationRequestFailureDiagnosisText(selectedChatID: selectedChatID, screenSelectionState: screenSelectionState)
+            text: isSent ? nil : translationRequestFailureDiagnosisText(
+                hasFullAccess: hasFullAccess,
+                selectedChatID: selectedChatID,
+                screenSelectionState: screenSelectionState,
+                selectedChatNotifyToken: selectedChatNotifyToken,
+                selectedScreensNotifyToken: selectedScreensNotifyToken,
+                translationRequestNotifyToken: translationRequestNotifyToken
+            )
         )
         #endif
         return isSent
     }
 
     #if DEBUG
-    /// 頼みを本体アプリへ送れなかった後に、送る手順 (token の登録・状態の値を置く・知らせる) を 1 つずつ試し直し、それぞれの結果を 1 つの文にして返す。
-    /// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書けず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
-    /// selectedChatID と screenSelectionState は、送れなかった頼みで置こうとした値。
-    /// 番号の状態の値には頼みを表さない値 (translationRequestNumberNotRequested) を置き、知らせは誰も受け取らない名前 (translationRequestPostProbeDarwinNotificationName) で送るため、
-    /// 本体アプリは頼みとして扱わない。status は notify.h の NOTIFY_STATUS_* の数 (0 が成功、7 が NOTIFY_STATUS_NOT_AUTHORIZED)
-    private func translationRequestFailureDiagnosisText(selectedChatID: UUID?, screenSelectionState: UInt64) -> String {
-        var readState: UInt64 = 0
-        return [
-            "fullAccess=\(hasFullAccess)",
-            "setNumber=\(translationRequestNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: translationRequestNumberNotRequested)) } ?? "noToken")",
-            "setChat=\(selectedChatNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: chatSelectionState(chatID: selectedChatID))) } ?? "noToken")",
-            "setScreens=\(selectedScreensNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: screenSelectionState)) } ?? "noToken")",
-            "getNumber=\(translationRequestNotifyToken.map { String(notify_get_state($0, &readState)) } ?? "noToken")",
-            "post=\(notify_post(translationRequestPostProbeDarwinNotificationName))",
-        ].joined(separator: " ")
-    }
-
     /// 頼みを送れなかった時の診断の文 (text) を、キーボードの下端の label に出す。text が nil の時 (送れた時) は label を隠す
     private func showTranslationRequestDiagnosis(text: String?) {
         if translationRequestDiagnosisLabel == nil, text != nil {

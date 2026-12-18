@@ -502,3 +502,53 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     )
     #expect(keyboardTranslationOutcome(translationState: .ready, pendingRequest: pendingRequest, captureStatus: nil, hasLatestReading: true) == nil)
 }
+
+#if DEBUG
+@Test func translationRequestFailureDiagnosisTextTellsNoTokenForEachMissingToken() {
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: false,
+            selectedChatID: nil,
+            screenSelectionState: 0,
+            selectedChatNotifyToken: nil,
+            selectedScreensNotifyToken: nil,
+            translationRequestNotifyToken: nil
+        ) == "fullAccess=false setNumber=noToken setChat=noToken setScreens=noToken getNumber=noToken post=\(NOTIFY_STATUS_OK)"
+    )
+}
+
+@Test func translationRequestFailureDiagnosisTextTellsStatusOfEachStepAndDoesNotLeaveRequestNumber() throws {
+    // 頼みの名前の状態の値を書き換えないよう、このテストだけの名前で token を登録する
+    let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-number"))
+    defer { notify_cancel(numberNotifyToken) }
+    let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-chat"))
+    defer { notify_cancel(chatNotifyToken) }
+    let chatReadingNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-chat"))
+    defer { notify_cancel(chatReadingNotifyToken) }
+    // 取り消した token では、状態の値を置けない (notify_set_state が NOTIFY_STATUS_OK のほかを返す)
+    let cancelledNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-screens"))
+    notify_cancel(cancelledNotifyToken)
+    let cancelledStatus = setDarwinNotificationState(notifyToken: cancelledNotifyToken, state: 0)
+    try #require(cancelledStatus != NOTIFY_STATUS_OK)
+    // 送れなかった頼みの番号が残っている状態から始める
+    setDarwinNotificationState(notifyToken: numberNotifyToken, state: 5)
+    let selectedChatID = UUID()
+
+    #expect(
+        translationRequestFailureDiagnosisText(
+            hasFullAccess: true,
+            selectedChatID: selectedChatID,
+            screenSelectionState: 3,
+            selectedChatNotifyToken: chatNotifyToken,
+            selectedScreensNotifyToken: cancelledNotifyToken,
+            translationRequestNotifyToken: numberNotifyToken
+        ) == "fullAccess=true setNumber=\(NOTIFY_STATUS_OK) setChat=\(NOTIFY_STATUS_OK) setScreens=\(cancelledStatus) getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+    )
+    var numberState: UInt64 = 5
+    notify_get_state(numberNotifyToken, &numberState)
+    #expect(numberState == translationRequestNumberNotRequested)
+    var chatState: UInt64 = 0
+    notify_get_state(chatReadingNotifyToken, &chatState)
+    #expect(chatState == chatSelectionState(chatID: selectedChatID))
+}
+#endif

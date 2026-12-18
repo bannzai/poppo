@@ -11,6 +11,35 @@ let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-re
 /// 頼みの名前 (translationRequestDarwinNotificationName) で試すと、本体アプリが頼みが来たものとして状態の値を読むため、別の名前にする
 let translationRequestPostProbeDarwinNotificationName = "com.bannzai.poppo.translation-request-post-probe"
 
+#if DEBUG
+/// キーボードが頼みを本体アプリへ送れなかった後に、状態の値を置く・読む・知らせるの各手順を 1 つずつ試し、それぞれの結果を空白で区切った 1 つの文にして返す。
+/// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書けず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
+/// 文は `fullAccess=<hasFullAccess> setNumber=<結果> setChat=<結果> setScreens=<結果> getNumber=<結果> post=<結果>` の形。
+/// 結果は notify.h の NOTIFY_STATUS_* の数 (0 が成功、7 が NOTIFY_STATUS_NOT_AUTHORIZED) で、試すのに要る token が nil の時 (登録できなかった時) は試さずに `noToken`。
+/// hasFullAccess はキーボードがフルアクセスを持つか。selectedChatID と screenSelectionState は、送れなかった頼みで置こうとした値。
+/// 3 つの token は、キーボードが頼みを送るのに使った状態の token (postTranslationRequest に渡したもの)。
+/// 番号の状態の値には頼みを表さない値 (translationRequestNumberNotRequested) を置き、知らせは誰も受け取らない名前 (translationRequestPostProbeDarwinNotificationName) で送るため、
+/// 本体アプリは頼みとして扱わない
+func translationRequestFailureDiagnosisText(
+    hasFullAccess: Bool,
+    selectedChatID: UUID?,
+    screenSelectionState: UInt64,
+    selectedChatNotifyToken: Int32?,
+    selectedScreensNotifyToken: Int32?,
+    translationRequestNotifyToken: Int32?
+) -> String {
+    var readState: UInt64 = 0
+    return [
+        "fullAccess=\(hasFullAccess)",
+        "setNumber=\(translationRequestNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: translationRequestNumberNotRequested)) } ?? "noToken")",
+        "setChat=\(selectedChatNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: chatSelectionState(chatID: selectedChatID))) } ?? "noToken")",
+        "setScreens=\(selectedScreensNotifyToken.map { String(setDarwinNotificationState(notifyToken: $0, state: screenSelectionState)) } ?? "noToken")",
+        "getNumber=\(translationRequestNotifyToken.map { String(notify_get_state($0, &readState)) } ?? "noToken")",
+        "post=\(notify_post(translationRequestPostProbeDarwinNotificationName))",
+    ].joined(separator: " ")
+}
+#endif
+
 /// キーボードの「翻訳」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
 /// キーボードの拡張は開くたびに作り直されることがあり、番号を覚えておけないため、時刻 (1970 年からのミリ秒) を番号にする。
 /// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない
