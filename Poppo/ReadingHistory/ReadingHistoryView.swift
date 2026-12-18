@@ -49,6 +49,10 @@ struct ReadingHistoryView: View {
                     }
                 }
             }
+            // チャットのタブの中身 (会話の画面と、時点の無いチャットの案内) は縦に送る一覧を持たず、iOS 27.0 の simulator では大きい題が描かれずに
+            // 題の高さの空白だけが残った (タブの並びを横に送らない並びにすると題が出たため、横に送るタブの並びの ScrollView が関わっている。仕組みは確かめていない)。
+            // 空白を残さず題を出すため、チャットのタブを見せている間は題を小さく右上のボタンの並びに出す (一覧から開く会話の画面と同じ大きさ)
+            .navigationBarTitleDisplayMode(shownTabChatID == nil ? .automatic : .inline)
             // ja: セクションを作る
             .alert(Text("New section"), isPresented: $isAddingChatSection) {
                 newChatSectionAlertActions
@@ -179,8 +183,9 @@ struct ReadingHistoryView: View {
             .padding(.vertical, 8)
         }
         .scrollIndicators(.hidden)
-        // 下を通る一覧の行が、タブの間から透けて見えないようにする
-        .background(.poppoBackground)
+        // 下を通る一覧の行が、タブの間から透けて見えないようにする。
+        // ShapeStyle の background は既定で safe area の外まで広がり、上の大きい題「Poppo」を塗りつぶすため、タブの並びの枠の中だけに塗る
+        .background(.poppoBackground, ignoresSafeAreaEdges: [])
     }
 
     /// タブ 1 つ。label を横に並べて出し、押すと select を呼ぶ。isSelected (見せているタブ) の時は枠を付ける
