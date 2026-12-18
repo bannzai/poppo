@@ -504,7 +504,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 }
 
 #if DEBUG
-/// 3 つの token がどれも無い時、診断の文は状態の値を置く・読む手順をどれも noToken にする
+/// 3 つの token がどれも無い時、診断の文は状態の値を置く手順に、登録を試し直した結果を付けた noToken を、番号を読む手順に noToken を出し、
+/// 番号を置けていないため知らせる手順を skipped にする
 @Test func translationRequestFailureDiagnosisTextTellsNoTokenForEachMissingToken() {
     #expect(
         translationRequestFailureDiagnosisText(
@@ -514,7 +515,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             selectedChatNotifyToken: nil,
             selectedScreensNotifyToken: nil,
             translationRequestNotifyToken: nil
-        ) == "fullAccess=false setNumber=noToken setChat=noToken setScreens=noToken getNumber=noToken post=\(NOTIFY_STATUS_OK)"
+        ) == "fullAccess=false setNumber=noToken(register=\(NOTIFY_STATUS_OK)) setChat=noToken(register=\(NOTIFY_STATUS_OK)) setScreens=noToken(register=\(NOTIFY_STATUS_OK)) getNumber=noToken post=skipped"
     )
 }
 
@@ -558,7 +559,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(screensState == screenSelectionState)
 }
 
-/// 番号の状態の値を置けない時 (取り消した token)、診断の文は番号の手順に成功でない status を出し、チャットと画面の状態の値を書き換えずに skipped と伝える
+/// 番号の状態の値を置けない時 (取り消した token)、診断の文は番号の手順に成功でない status を出し、チャットと画面の状態の値を書き換えずに skipped と伝え、知らせる手順も skipped にする
 @Test func translationRequestFailureDiagnosisTextSkipsSelectionWhenRequestNumberCannotBeCleared() throws {
     let chatNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-skipped-chat"))
     defer { notify_cancel(chatNotifyToken) }
@@ -582,7 +583,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             selectedChatNotifyToken: chatNotifyToken,
             selectedScreensNotifyToken: screensNotifyToken,
             translationRequestNotifyToken: cancelledNumberNotifyToken
-        ) == "fullAccess=false setNumber=\(cancelledStatus) setChat=skipped setScreens=skipped getNumber=\(notify_get_state(cancelledNumberNotifyToken, &readState)) post=\(NOTIFY_STATUS_OK)"
+        ) == "fullAccess=false setNumber=\(cancelledStatus) setChat=skipped setScreens=skipped getNumber=\(notify_get_state(cancelledNumberNotifyToken, &readState)) post=skipped"
     )
     var chatState: UInt64 = 0
     notify_get_state(chatNotifyToken, &chatState)
@@ -616,7 +617,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     )
 }
 
-/// チャットの token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文はチャットの手順を noToken、番号と画面の手順を skipped にし、
+/// チャットの token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文はチャットの手順を noToken (登録を試し直した結果つき)、番号と画面を置く手順と知らせる手順を skipped にし、
 /// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
 @Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenChatTokenIsMissing() throws {
     let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-selection-number"))
@@ -635,7 +636,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             selectedChatNotifyToken: nil,
             selectedScreensNotifyToken: screensNotifyToken,
             translationRequestNotifyToken: numberNotifyToken
-        ) == "fullAccess=false setNumber=skipped setChat=noToken setScreens=skipped getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+        ) == "fullAccess=false setNumber=skipped setChat=noToken(register=\(NOTIFY_STATUS_OK)) setScreens=skipped getNumber=\(NOTIFY_STATUS_OK) post=skipped"
     )
     var numberState: UInt64 = 0
     notify_get_state(numberNotifyToken, &numberState)
@@ -645,7 +646,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(screensState == 12)
 }
 
-/// 画面の token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文は画面の手順を noToken、番号とチャットの手順を skipped にし、
+/// 画面の token が無い時 (postTranslationRequest が何も置かずに終わる時)、診断の文は画面の手順を noToken (登録を試し直した結果つき)、番号とチャットを置く手順と知らせる手順を skipped にし、
 /// 本体アプリがまだ読んでいない前の頼みの番号を書き換えない
 @Test func translationRequestFailureDiagnosisTextLeavesRequestNumberWhenScreensTokenIsMissing() throws {
     let numberNotifyToken = try #require(registerDarwinNotificationStateToken(notificationName: "com.bannzai.poppo.tests.failure-diagnosis-missing-screens-number"))
@@ -664,7 +665,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             selectedChatNotifyToken: chatNotifyToken,
             selectedScreensNotifyToken: nil,
             translationRequestNotifyToken: numberNotifyToken
-        ) == "fullAccess=false setNumber=skipped setChat=skipped setScreens=noToken getNumber=\(NOTIFY_STATUS_OK) post=\(NOTIFY_STATUS_OK)"
+        ) == "fullAccess=false setNumber=skipped setChat=skipped setScreens=noToken(register=\(NOTIFY_STATUS_OK)) getNumber=\(NOTIFY_STATUS_OK) post=skipped"
     )
     var numberState: UInt64 = 0
     notify_get_state(numberNotifyToken, &numberState)
