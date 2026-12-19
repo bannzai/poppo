@@ -1,13 +1,12 @@
-# managed-by: setup-ci (bannzai/castle)
-# 再生成: /setup-ci (このファイルを手で編集する場合はこのヘッダーを外して手動管理に切り替える)
+# 手動管理: dispatch-before-merge の印の paths-ignore をこのリポジトリのビルドの入力に合わせて広げるため、setup-ci の雛形から手で変えた
 # CodeQL の default setup と併存できない (default setup が有効な間は結果が受け付けられない)。
 # default setup を無効にしてから使い、default setup が見ていた GitHub Actions の workflow の解析もここで行う
 name: CodeQL
 
 # Swift の解析の job は macOS の runner を 5 分以上使うため、PR の push では動かさない (references/ci-design.md の 12)。
-# 次の行の印がある workflow は、auto-merge-pr.sh がマージの前に PR の head で起動して成功を確かめる (文書だけの PR を除く)。
+# 次の行の印がある workflow は、auto-merge-pr.sh がマージの前に PR の head で起動して成功を確かめる (ビルドとテストの入力にならないファイルだけの PR を除く。決め方は bannzai/castle の setup-ci skill の references/ci-design.md の 12)。
 # 手で起動する時: gh workflow run <このファイル名> --ref <ブランチ>
-# dispatch-before-merge: paths-ignore=\.md$
+# dispatch-before-merge: paths-ignore=\.md$|^docs/|^documents/|^server/|^\.claude/|^Makefile$|^scripts/
 on:
   pull_request:
   push:
