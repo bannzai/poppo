@@ -61,10 +61,10 @@ test:
 clean:
 	rm -rf $(DERIVED_DATA)
 
-# CI (.github/workflows/ci.yml) と同じ検査をローカルでまとめて行う。通常は CI に任せ、CI では原因を調べられない時だけ使う
+# CI (.github/workflows/ci.yml) の build-and-test と同じ検査をまとめて行う
 verify: build-ios build-ios-device test
 
-# 引数なしの make で ios を実行する (人が手で動作確認するための入口。検査・テストは CI が行う)
+# 引数なしの make で ios を実行する (人が手で動作確認するための入口)
 .DEFAULT_GOAL := ios
 
 # build-ios・build-ios-device・test は同じ DerivedData を使うため、-j 指定でも並列に起動させない (各 target は xcodebuild 1 本で、make 側の並列化で速くなるものは無い)
