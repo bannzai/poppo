@@ -61,7 +61,7 @@ test:
 clean:
 	rm -rf $(DERIVED_DATA)
 
-# CI (.github/workflows/ci.yml) の build-and-test と同じ検査をまとめて行う
+# CI (.github/workflows/ci.yml) の build-and-test が流す検査のうち、Release 構成のビルドを除いたものをまとめて行う
 verify: build-ios build-ios-device test
 
 # 引数なしの make で ios を実行する (人が手で動作確認するための入口)
