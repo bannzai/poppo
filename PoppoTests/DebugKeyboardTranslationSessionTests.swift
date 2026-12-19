@@ -4,7 +4,7 @@ import Testing
 @testable import Poppo
 
 // 開発者メニューの「キーボードの翻訳の通しを確かめる」(Poppo/Debug/DebugKeyboardTranslationSession.swift) が流す作り物の画面を確かめる。
-// 本物のキーボードの「翻訳」を押してから結果が出るまでは、simtunnel の simulator で動かして確かめる (AGENTS.md「検証方法」)
+// 本物のキーボードの「翻訳」を押してから結果が出るまでは、simulator で動かして確かめる (AGENTS.md「検証方法」)
 
 /// 本体アプリが取り込み中の時は、通しの確認が始まらない (開発用の取り込みの controller を作らない) こと。
 /// 始まると、確認の controller が本物の取り込みと同じ保存先の読み取り結果・残した画面・キーボードに読ませる状態を消して書き換え、
