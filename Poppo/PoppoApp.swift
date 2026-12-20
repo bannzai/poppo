@@ -59,6 +59,9 @@ struct PoppoApp: App {
                 .task {
                     // 開いた画面に関わらず起動した時から受け取る (取り込み中は、本体アプリは背面にいるため)
                     keyboardVisibilityRecorder.startReceivingSignals()
+                    #if DEBUG
+                    debugScreenshotDetectionLogger.start()
+                    #endif
                     translationRequestReceiver.start(
                         onRequest: {
                             translationRequestController.handleTranslationRequest(requestNumber: $0, chatSelectionState: $1, screenSelectionState: $2)

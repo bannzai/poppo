@@ -842,6 +842,18 @@ struct DebugMenuView: View {
             }
             Section {
                 NavigationLink {
+                    DebugScreenshotDetectionLogView()
+                } label: {
+                    Text(verbatim: "スクリーンショットの検知の控えを開く")
+                }
+                .accessibilityIdentifier("debug_open_screenshot_detection_log")
+            } header: {
+                Text(verbatim: "スクリーンショットの検知")
+            } footer: {
+                Text(verbatim: "キーボードを出している状態で撮ったスクリーンショットを、本体アプリとキーボードが検知できるかを実機で確かめる。画面の取り込みを始め、ほかのアプリで Poppo のキーボードを出してスクリーンショットを撮った後に、ここで控えを見る")
+            }
+            Section {
+                NavigationLink {
                     List {
                         DebugScreenCaptureDiagnosticsRows(diagnostics: debugSampleDiagnostics)
                     }
