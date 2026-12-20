@@ -16,6 +16,8 @@ struct KeyboardView: View {
     let keyboardChatsFileURL: URL?
     /// 本体アプリが置く、「翻訳」の下に並べる画面の小さい画像と一覧のディレクトリの場所。App Group を使えない時は nil
     let keyboardScreensDirectoryURL: URL?
+    /// キーボードがフルアクセスを許可されているか。許可されていない間は、「翻訳」を押せず、設定で許可する案内を出す
+    let hasFullAccess: Bool
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
     /// 「翻訳」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) と、選ばれている画面を表す値
@@ -53,7 +55,12 @@ struct KeyboardView: View {
             )
             let captureStatus = keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) }
             let latestReading = latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }
-            let translationState = keyboardTranslationState(captureStatus: captureStatus, pendingRequest: pendingTranslationRequest, now: timeline.date)
+            let translationState = keyboardTranslationState(
+                captureStatus: captureStatus,
+                hasFullAccess: hasFullAccess,
+                pendingRequest: pendingTranslationRequest,
+                now: timeline.date
+            )
             KeyboardPanelView(
                 chats: chats,
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
@@ -551,10 +558,15 @@ struct KeyboardContentView: View {
     }
 }
 
-/// 翻訳の頼みの状態 (translationState) のうち、頼めなかった・届いていない・応えがない・作れなかったことを知らせる文を返す。
+/// 翻訳の頼みの状態 (translationState) のうち、フルアクセスが要る・頼めなかった・届いていない・応えがない・作れなかったことを知らせる文を返す。
 /// 文は 2 行で、1 行目に起きたこと、2 行目に利用者が次にすることを書く。知らせることが無い状態では nil
 func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -> LocalizedStringResource? {
     switch translationState {
+    case .fullAccessRequired:
+        // ja: 翻訳を頼むにはフルアクセスが必要です
+        //
+        // 「設定」>「一般」>「キーボード」>「キーボード」>「Poppo」で「フルアクセスを許可」をオンにしてください
+        "Full Access is needed to request a translation\nTurn on 'Allow Full Access' in Settings > General > Keyboard > Keyboards > '\(LocalizedStringResource("Poppo"))'"
     case .notSent:
         // ja: 「Poppo」に翻訳を頼めませんでした
         //

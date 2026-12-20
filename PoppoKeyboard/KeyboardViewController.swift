@@ -180,6 +180,7 @@ final class KeyboardViewController: UIInputViewController {
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             keyboardChatsFileURL: keyboardChatsFileURL(),
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL(),
+            hasFullAccess: isFullAccessGrantedOrNotNeeded,
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
             onRequestTranslation: { [weak self] in
                 // ?? false: この controller がもう無い時は、頼みを送れなかったものとして返す (キーボードが作っている表示のまま待ち続けないため)
@@ -197,6 +198,18 @@ final class KeyboardViewController: UIInputViewController {
             translationOutcomeNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardTranslationOutcomeDarwinNotificationName)
         }
         postKeyboardTranslationOutcome(outcomeState: outcomeState, notifyToken: translationOutcomeNotifyToken)
+    }
+
+    /// キーボードの画面 (KeyboardView) に、フルアクセスを許可されているものとして渡す値。実機では hasFullAccess。
+    /// simulator では、許可されていなくても true (simulator は sandbox を掛けず、フルアクセスの無いキーボードも本体アプリへ頼みを知らせられる。
+    /// RequestsOpenAccess が false だった時に、simulator の本物のキーボードの「翻訳」で頼みが届いた: https://github.com/bannzai/poppo/pull/166 。
+    /// 設定で許可していない simulator の通しの確認で「翻訳」を押せなくしないため)
+    private var isFullAccessGrantedOrNotNeeded: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        hasFullAccess
+        #endif
     }
 
     /// 本体アプリに、選ばれている画面の翻訳と返信案を頼み、頼めた時に true を返す

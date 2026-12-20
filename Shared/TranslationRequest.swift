@@ -9,7 +9,7 @@ let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-re
 
 #if DEBUG
 /// キーボードが頼みを本体アプリへ送れなかった後に、状態の値を置く・読む・知らせるの各手順を 1 つずつ試し、それぞれの結果を空白で区切った 1 つの文にして返す。
-/// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書けず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
+/// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書いておらず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
 /// 文は `fullAccess=<hasFullAccess> setNumber=<結果> setChat=<結果> setScreens=<結果> getNumber=<結果> post=<結果>` の形。
 /// 結果は notify.h の NOTIFY_STATUS_* の数 (0 が成功、7 が NOTIFY_STATUS_NOT_AUTHORIZED)。
 /// 状態の値を置く手順は、token が nil の時 (登録できなかった時) は置かずに、その名前の登録 (notify_register_check) を試し直した結果を
@@ -174,6 +174,10 @@ func loadKeyboardCaptureStatus(fileURL: URL) -> KeyboardCaptureStatus? {
 enum KeyboardTranslationState: Equatable {
     /// 本体アプリが取り込み中でない (状態のファイルが無い時を含む)。取り込みを始める案内を出す
     case notCapturing
+    /// 取り込み中だが、キーボードがフルアクセスを許可されていない。フルアクセスの無いキーボードは、本体アプリへ翻訳の頼みを知らせられない
+    /// (実機で、Darwin notification の登録と送信が NOTIFY_STATUS_SERVER_NOT_FOUND で失敗する。2026-12-20 の測定:
+    /// https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。「翻訳」は押せず、設定でフルアクセスを許可する案内を出す
+    case fullAccessRequired
     /// 取り込み中で、頼んでいない。「翻訳」を押せる
     case ready
     /// 頼んだ後、本体アプリがまだ扱い終えていない
@@ -190,10 +194,11 @@ enum KeyboardTranslationState: Equatable {
 
 /// キーボードの「翻訳」を押せるかを返す。作っている間 (translationState が translating) は押せない
 /// (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)。
+/// フルアクセスを許可されていない間 (fullAccessRequired) も押せない (押しても本体アプリへ知らせられないため)。
 /// 画面が並んでいて (screens)、1 枚も選ばれていない (selectedScreenNumbers が空) 間も押せない (読む画面が無いため)。
 /// 画面が 1 枚も並んでいない時は押せる (本体アプリは、最後に受け取った映像を読む)
 func canRequestKeyboardTranslation(translationState: KeyboardTranslationState, screens: [KeyboardScreen], selectedScreenNumbers: Set<UInt32>) -> Bool {
-    translationState != .translating && (screens.isEmpty || !selectedScreenNumbers.isEmpty)
+    translationState != .translating && translationState != .fullAccessRequired && (screens.isEmpty || !selectedScreenNumbers.isEmpty)
 }
 
 /// キーボードに画面の並びを出すかを返す。画面が 1 枚も無い時 (screens が空) は出さない。
@@ -218,17 +223,22 @@ let keyboardTranslationRequestTimeout: TimeInterval = 60
 let keyboardTranslationRequestReceiptTimeout: TimeInterval = 5
 
 /// キーボードに出す翻訳の頼みの状態を返す。captureStatus は本体アプリが置いた状態 (無い時は nil)、
+/// hasFullAccess はキーボードがフルアクセスを許可されているか (取り込み中で、許可されていない時は fullAccessRequired を返す)、
 /// pendingRequest はキーボードが最後に頼んだ頼みの番号・頼んだ時刻・本体アプリへ送れたか (頼んでいない時は nil)、now は今の時刻。
 /// 頼みを本体アプリが扱い終えた後も、次に頼むまでは、扱い終えた結果 (作れたか・作れなかった理由) を出す。
 /// 今の取り込みを始める前に頼んだ頼みは、頼んでいないものとして扱う (取り込みが止まると本体アプリはその頼みをもう扱わないため、
 /// キーボードが止まったことを見ないまま次の取り込みが始まっても、応えの無い頼みを待ち続けない)
 func keyboardTranslationState(
     captureStatus: KeyboardCaptureStatus?,
+    hasFullAccess: Bool,
     pendingRequest: (number: UInt64, requestedAt: Date, isSent: Bool)?,
     now: Date
 ) -> KeyboardTranslationState {
     guard let captureStartedAt = captureStatus?.captureStartedAt, let captureStatus else {
         return .notCapturing
+    }
+    guard hasFullAccess else {
+        return .fullAccessRequired
     }
     guard let pendingRequest, pendingRequest.requestedAt >= captureStartedAt else {
         return .ready
@@ -306,11 +316,11 @@ nonisolated func keyboardTranslationOutcome(state: UInt64) -> (requestNumber: UI
 }
 
 /// キーボードが、最後に頼んだ頼みの結果として見たものを返す。本体アプリへ知らせるものが無い時は nil。
-/// translationState はキーボードに出している頼みの状態 (keyboardTranslationState(captureStatus:pendingRequest:now:))、
+/// translationState はキーボードに出している頼みの状態 (keyboardTranslationState(captureStatus:hasFullAccess:pendingRequest:now:))、
 /// pendingRequest はキーボードが最後に頼んだ頼みの番号と頼んだ時刻 (頼んでいない時は nil)、
 /// captureStatus は本体アプリが置いた状態 (読めない時は nil)、
 /// hasLatestReading はキーボードが読み取り結果のファイルを読めたか。
-/// 取り込み中でない時・作っている間・頼んでいない時は nil (結果をまだ見ていないため)。
+/// 取り込み中でない時・フルアクセスを許可されていない時・作っている間・頼んでいない時は nil (結果をまだ見ていないため)。
 /// 今の取り込みを始める前に頼んだ頼みも nil (本体アプリは、始め直す前の頼みを、読み取り結果を保存せずに扱い終えたと書くことがあり、
 /// その頼みの番号が扱い終えた番号と同じでも、読み取り結果を作れたことを表さないため)。
 /// 本体アプリは、読み取り結果を保存した後に、扱い終えたことを書く。そのため、作れて扱い終えた頼みで読み取り結果のファイルを読めない時は、
@@ -322,7 +332,7 @@ func keyboardTranslationOutcome(
     hasLatestReading: Bool
 ) -> KeyboardTranslationOutcome? {
     switch translationState {
-    case .notCapturing, .translating:
+    case .notCapturing, .fullAccessRequired, .translating:
         return nil
     case .notSent:
         return .notSent
