@@ -636,7 +636,9 @@ final class ScreenCaptureController {
         {
             return
         }
-        guard let thumbnail = makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: keyboardTopEdge) else {
+        guard let thumbnail = makeKeyboardScreenImage(image: image, keyboardTopEdge: keyboardTopEdge, width: keyboardScreenThumbnailWidth),
+            let largeImage = makeKeyboardScreenImage(image: image, keyboardTopEdge: keyboardTopEdge, width: keyboardScreenLargeImageWidth)
+        else {
             return
         }
         let keyboardScreen = KeyboardScreen(
@@ -649,6 +651,7 @@ final class ScreenCaptureController {
                 keyboardScreen: keyboardScreen,
                 image: image,
                 thumbnail: thumbnail,
+                largeImage: largeImage,
                 screens: keyboardScreens,
                 keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
                 captureScreensDirectoryURL: captureScreensDirectoryURL

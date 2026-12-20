@@ -50,6 +50,11 @@ nonisolated func keyboardScreenImageFileURL(directoryURL: URL, number: UInt32) -
     directoryURL.appendingPathComponent("\(number).jpg")
 }
 
+/// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、拡大して見る画像 (JPEG) のファイル
+nonisolated func keyboardScreenLargeImageFileURL(directoryURL: URL, number: UInt32) -> URL {
+    directoryURL.appendingPathComponent("\(number)-large.jpg")
+}
+
 /// directoryURL から、残した画面の一覧を古い順で読み込む。ファイルが無い・壊れている時は空を返す
 nonisolated func loadKeyboardScreens(directoryURL: URL) -> [KeyboardScreen] {
     (try? Data(contentsOf: keyboardScreensListFileURL(directoryURL: directoryURL)))

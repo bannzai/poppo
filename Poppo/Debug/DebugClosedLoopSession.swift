@@ -211,6 +211,8 @@ private struct ClosedLoopKeyboardAreaView: View {
                     screenThumbnails: keyboardScreenThumbnails,
                     // 利用者が選び直していない時の板 (新しい方から keyboardScreenInitiallySelectedCount 枚が選ばれている) を描く
                     selectedScreenNumbers: selectedKeyboardScreenNumbers(screens: keyboardScreens, selectionChanges: [:]),
+                    // 描くだけの板で、画面を押して拡大することは無い
+                    loadLargeScreenImage: { _ in nil },
                     onToggleScreen: { _ in },
                     latestReading: keyboardReading,
                     // 取り込み中で、翻訳を頼んでいない時の板 (利用者が読み取り結果を見ている時の板) を描く

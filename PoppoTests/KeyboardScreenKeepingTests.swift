@@ -239,6 +239,10 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     // 小さい画像は幅 120 画素 (keyboardScreenThumbnailWidth) で、縦横比 (240:520) を保つ
     #expect(
         imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 260))
+    // 拡大して見る画像は幅 804 画素 (keyboardScreenLargeImageWidth) で、縦横比 (240:520) を保つ
+    #expect(
+        imageFileSize(fileURL: keyboardScreenLargeImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
+            == CGSize(width: 804, height: 1742))
     #expect(
         imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.captureScreensDirectoryURL, number: 1001)) == CGSize(width: 240, height: 520))
 
