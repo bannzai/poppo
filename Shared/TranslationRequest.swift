@@ -140,7 +140,7 @@ enum KeyboardTranslationFailure: String, Codable, Equatable, CaseIterable, Error
 }
 
 /// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。
-/// キーボードは共有の場所に書けない (フルアクセスを求めない) ため、本体アプリだけが書く
+/// フルアクセスを許可されていないキーボードは共有の場所に書けないため、本体アプリだけが書く
 struct KeyboardCaptureStatus: Codable, Equatable {
     /// 本体アプリが今の取り込みを始めた時刻。取り込み中でない時は nil で、キーボードは翻訳を頼めず、取り込みを始める案内を出す。
     /// キーボードは、この時刻より前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) を待たない
@@ -253,7 +253,7 @@ func keyboardTranslationState(
 
 /// キーボードが、頼みの結果として見たもの。キーボードが本体アプリへ知らせ (postKeyboardTranslationOutcome(outcomeState:notifyToken:))、
 /// 本体アプリが診断の記録に残す (TranslationRequestDiagnostics)。
-/// キーボードは共有の場所に書けない (フルアクセスを求めない) ため、キーボードの側で起きたこと (頼みを送れたか・本体アプリの応えを読めたか) を、
+/// フルアクセスを許可されていないキーボードは共有の場所に書けないため、キーボードの側で起きたこと (頼みを送れたか・本体アプリの応えを読めたか) を、
 /// Darwin notification の状態の値で渡す
 nonisolated enum KeyboardTranslationOutcome: String, Codable, Equatable, CaseIterable {
     /// 頼みを本体アプリへ送れなかった

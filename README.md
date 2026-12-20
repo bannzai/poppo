@@ -36,7 +36,7 @@
 | 文字の読み取り | Vision | 背面で実行できるかは Apple の文書に記述が無く、実機で確かめる |
 | 翻訳 | Translation | view 無しで訳せる (`TranslationSession` の `init(installedSource:target:)`)。simulator では訳せない: 「It doesn't translate text in iOS or iPadOS simulators.」( https://developer.apple.com/documentation/translation/translating-text-within-your-app ) |
 | 返信案の生成 | Foundation Models (`SystemLanguageModel`) | 背面で実行できるかは実機で確かめる。iOS 27 は背面での Neural Engine の利用に entitlement を求める ( https://developer.apple.com/documentation/ios-ipados-release-notes/ios-ipados-27-release-notes ) |
-| 結果の受け渡し | App Group の共有コンテナ | キーボードは Full Access 無しでも読める: 「prevents writing to the containing app's shared group containers (reading is permitted)」( https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard )。実機での動きは未確認 |
+| 結果の受け渡し | App Group の共有コンテナ | キーボードは Full Access 無しでも読める: 「prevents writing to the containing app's shared group containers (reading is permitted)」( https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard )。キーボードから本体アプリへ翻訳の頼みを知らせるには Full Access が要るため、キーボードは Full Access を求める (Full Access 無しの実機では、Darwin notification の登録と送信が失敗した。2026-12-20 の測定: https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。Full Access を許可した実機で頼みが届くかは未確認 |
 
 ## 文書
 
