@@ -226,7 +226,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         .map { CGSize(width: $0.width, height: $0.height) }
 }
 
-/// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、元の大きさの画面)。
+/// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、拡大して見る画像と、元の大きさの画面)。
 /// 前に残した画面から変わっていない画面は残さず、大きく変わった画面は一覧の末尾に足すこと
 @Test func screenKeepingKeepsSettledScreenAndSkipsUnchangedScreen() async throws {
     let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -535,7 +535,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     gate.open()
 }
 
-/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像と一覧、元の大きさの画面) をディレクトリごと消すこと。
+/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像・拡大して見る画像・一覧、元の大きさの画面) をディレクトリごと消すこと。
 /// 消した後は、前に残した画面と同じ画面でも、最初の画面として残し直すこと (前の取り込みの画面と比べない)
 @Test func screenKeepingDeletesKeptScreensWhenCaptureStopsOrHistoryIsDeleted() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()

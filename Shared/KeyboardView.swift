@@ -304,7 +304,9 @@ struct KeyboardContentView: View {
     let onRequestTranslation: () -> Void
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
-    /// 拡大して見ている画面の番号と、その画像 (拡大して見る画像を読めなかった時は小さい画像。どちらも無い時は nil)。拡大していない時は nil
+    /// 拡大して見ている画面の番号と、その画像 (拡大して見る画像を読めなかった時は nil)。拡大していない時は nil。
+    /// 「翻訳」を押した時と、頼みの状態 (translationState) が変わった時に nil に戻す
+    /// (拡大した表示は、頼みの状態を知らせる文と、翻訳と返信案の場所に出るため。出したままだと、頼みの失敗の理由や新しい結果が隠れる)
     @State private var enlargedScreen: (number: UInt32, image: UIImage?)?
 
     var body: some View {
@@ -371,8 +373,7 @@ struct KeyboardContentView: View {
             HStack(spacing: 6) {
                 ForEach(Array(screens.reversed().enumerated()), id: \.element.number) { index, screen in
                     Button {
-                        // ?? screenThumbnails[...]: 拡大して見る画像を読めない時 (この画像を残すようにする前の版が残した画面) は、小さい画像を広げて出す
-                        enlargedScreen = (screen.number, loadLargeScreenImage(screen.number) ?? screenThumbnails[screen.number])
+                        enlargedScreen = (screen.number, loadLargeScreenImage(screen.number))
                     } label: {
                         Group {
                             if let screenThumbnail = screenThumbnails[screen.number] {
@@ -440,7 +441,10 @@ struct KeyboardContentView: View {
                 }
                 // 取り込み中の時だけ出す。取り込み中でない時は、本体アプリが画面を持っておらず訳せないため、代わりに案内を出す
                 if translationState != .notCapturing {
-                    Button(action: onRequestTranslation) {
+                    Button {
+                        enlargedScreen = nil
+                        onRequestTranslation()
+                    } label: {
                         Group {
                             if translationState == .translating {
                                 HStack(spacing: 6) {
@@ -484,11 +488,16 @@ struct KeyboardContentView: View {
             if showsKeyboardScreenList(translationState: translationState, screens: screens) {
                 screenList
             }
-            if let enlargedScreen, isEnlargedScreenShown(enlargedScreenNumber: enlargedScreen.number) {
+            if let enlargedScreen,
+                showsEnlargedKeyboardScreen(enlargedScreenNumber: enlargedScreen.number, translationState: translationState, screens: screens)
+            {
                 enlargedScreenContent(number: enlargedScreen.number, image: enlargedScreen.image)
             } else {
                 translationContent
             }
+        }
+        .onChange(of: translationState) {
+            enlargedScreen = nil
         }
     }
 
@@ -583,12 +592,6 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 番号 enlargedScreenNumber の画面を、拡大して出すかを返す。画面の並びを出していて、その画面がまだ並んでいる時だけ出す
-    /// (並びから外れた画面 (残す数・秒数の上限を過ぎた・取り込みが止まった) は、選ぶ・外すの対象でなくなるため)
-    private func isEnlargedScreenShown(enlargedScreenNumber: UInt32) -> Bool {
-        showsKeyboardScreenList(translationState: translationState, screens: screens) && screens.contains { $0.number == enlargedScreenNumber }
-    }
-
     /// 拡大した画面の表示。上に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) と「閉じる」を、その下に、
     /// 画面の画像 (image。無い時は地の色の面) を幅いっぱいに出し、上下に送って見られるようにする。number は拡大している画面の番号
     private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
@@ -611,6 +614,7 @@ struct KeyboardContentView: View {
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.poppoAccent)
+                    // 32: 上の段の「翻訳」のボタンの高さと同じ
                     .frame(minHeight: 32)
                     .contentShape(.rect)
                 }
@@ -625,6 +629,7 @@ struct KeyboardContentView: View {
                     Text("Close")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.poppoSecondaryText)
+                        // 44: 短い文 (「閉じる」) でも指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 上の段の「翻訳」のボタンの高さと同じ
                         .frame(minWidth: 44, minHeight: 32)
                         .contentShape(.rect)
                 }
@@ -638,9 +643,10 @@ struct KeyboardContentView: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                     } else {
-                        // 画像を読めなかった画面も、選ぶ・外すはできるようにする (並びの画像を読めなかった時と同じ形)
+                        // 画像を読めなかった画面も、選ぶ・外すはできるようにする (並びの画像を読めなかった時と同じく、地の色の面を出す)。
+                        // 0.46: iPhone の画面の縦横比 (iPhone 17 で 402:874) に近い形
                         Rectangle().fill(.poppoSurface)
-                            .aspectRatio(0.6, contentMode: .fit)
+                            .aspectRatio(0.46, contentMode: .fit)
                     }
                 }
                 .frame(maxWidth: .infinity)

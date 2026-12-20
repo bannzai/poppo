@@ -146,7 +146,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(keyboardScreensWithinLifetime(screens: Array(screens.dropFirst()), now: now).map(\.number) == [1300])
 }
 
-/// 残す画面を保存すると、小さい画像と一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
+/// 残す画面を保存すると、小さい画像・拡大して見る画像・一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、残す秒数の上限を過ぎた画面は、一覧から外れ、2 つの場所の画像も消えること
 /// (ほかのアプリの画面を、上限を超えて残さないため)。消すと、2 つの場所がディレクトリごと無くなること
 @Test func saveKeyboardScreenWritesImagesAndPrunesByCountAndLifetime() throws {
@@ -380,7 +380,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
-/// 残す画面の一覧を書けなかった時は、その画面の 2 つの画像を消してエラーを投げること
+/// 残す画面の一覧を書けなかった時は、その画面の 3 つの画像 (小さい画像・拡大して見る画像・元の大きさの画面) を消してエラーを投げること
 /// (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)。前に残した画面の画像は消さないこと
 @Test func saveKeyboardScreenRemovesImagesWhenListCannotBeSaved() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
@@ -417,6 +417,8 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
         #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1002).path))
         #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1001).path))
     }
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1002).path))
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path))
 }
 
 /// ほかの発言が同じで重なった位置の 2 つの発言が、自分の発言と相手の発言で違う時は、どちらも残すこと

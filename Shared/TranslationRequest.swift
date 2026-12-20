@@ -207,6 +207,12 @@ func showsKeyboardScreenList(translationState: KeyboardTranslationState, screens
     !screens.isEmpty && translationState != .notCapturing
 }
 
+/// キーボードに、番号 enlargedScreenNumber の画面を拡大して出すかを返す。画面の並びを出していて (showsKeyboardScreenList)、その画面がまだ並んでいる時だけ出す
+/// (並びから外れた画面 (残す数・秒数の上限を過ぎた・取り込みが止まった) は、翻訳する画面に選ぶ・外すの対象でなくなるため)
+func showsEnlargedKeyboardScreen(enlargedScreenNumber: UInt32, translationState: KeyboardTranslationState, screens: [KeyboardScreen]) -> Bool {
+    showsKeyboardScreenList(translationState: translationState, screens: screens) && screens.contains { $0.number == enlargedScreenNumber }
+}
+
 /// キーボードが翻訳を頼んでから、本体アプリが扱い終えるのを待つ秒数。過ぎたら、本体アプリが応えないことを出す。
 /// 60 秒: 端末内の翻訳と返信案の生成が背面の実機でどれだけかかるかは測っていない。測ってあるのは端末の外のモデルの API だけで、
 /// 返るまでの最も遅かった値は 14.96 秒 (documents/evaluation/2026-11-22-reply-model-benchmark.md の gemini-3.8-flash)。
