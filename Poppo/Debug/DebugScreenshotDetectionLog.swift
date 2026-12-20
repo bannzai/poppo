@@ -170,11 +170,18 @@ nonisolated func debugScreenshotDetectionLogText(entries: [DebugScreenshotDetect
 
 /// 開発者メニューの、スクリーンショットを撮ったことを知った出来事の控えを見る画面。控えた出来事を文として出し、消す操作を置く
 struct DebugScreenshotDetectionLogView: View {
+    /// キーボード拡張が App Group の共有の設定に残した、知らせを受け取った時刻。画面を開いた時と「控えを消す」を押した時に読み直す
+    @State private var keyboardNotificationTimes: [Date] = []
+
     var body: some View {
         List {
             Section {
                 Button {
                     debugScreenshotDetectionLogger.clear()
+                    if let defaults = UserDefaults(suiteName: appGroupIdentifier) {
+                        removeDebugKeyboardScreenshotNotificationTimes(defaults: defaults)
+                    }
+                    keyboardNotificationTimes = []
                 } label: {
                     Text(verbatim: "控えを消す")
                 }
@@ -194,8 +201,27 @@ struct DebugScreenshotDetectionLogView: View {
                         "本体アプリを起動した時から、スクリーンショットを撮ったことを知った出来事を、受け取った順に「名前 本体アプリの状態 時刻 (1970-01-01 からの秒)」で並べる。\(DebugScreenshotDetectionEvent.appScreenshotNotification.rawValue) は本体アプリが受け取った知らせ、\(DebugScreenshotDetectionEvent.keyboardScreenshotNotification.rawValue) は Poppo のキーボードが受け取って本体アプリへ送った知らせ、\(DebugScreenshotDetectionEvent.photoLibraryChange.rawValue) は写真ライブラリが変わった知らせ (写真の追加・削除でも届く)。本体アプリの状態が \(debugApplicationStateName(applicationState: .background)) の行は、背面で受け取れたことを表す"
                 )
             }
+            Section {
+                LabeledContent {
+                    Text(verbatim: "\(keyboardNotificationTimes.count)")
+                } label: {
+                    Text(verbatim: "キーボードが受け取った知らせの数")
+                }
+                .accessibilityIdentifier("debug_screenshot_detection_keyboard_count")
+                Text(verbatim: keyboardNotificationTimes.map { String(format: "%.3f", $0.timeIntervalSince1970) }.joined(separator: "\n"))
+                    .font(.caption.monospaced())
+                    .accessibilityIdentifier("debug_screenshot_detection_keyboard_times")
+            } footer: {
+                Text(
+                    verbatim:
+                        "Poppo のキーボードがスクリーンショットの知らせを受け取った時刻 (1970-01-01 からの秒)。キーボードが共有の設定に残したもので、本体アプリへの知らせが届かなくても、本体アプリを終了しても残る (フルアクセスが無い時は残らない)。この画面を開いた時に読む"
+                )
+            }
         }
         .navigationTitle(Text(verbatim: "スクリーンショットの検知の控え"))
+        .onAppear {
+            keyboardNotificationTimes = UserDefaults(suiteName: appGroupIdentifier).map { debugKeyboardScreenshotNotificationTimes(defaults: $0) } ?? []
+        }
     }
 }
 #endif

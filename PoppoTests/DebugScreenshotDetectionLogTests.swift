@@ -23,6 +23,22 @@ func debugScreenshotDetectionLogTextListsEntriesInOrder(entries: [DebugScreensho
     #expect(debugScreenshotDetectionLogText(entries: entries) == text)
 }
 
+/// キーボードが知らせを受け取った時刻を共有の設定に残すと、受け取った順に読めること。1 つも残していない時は空であること。消すと空に戻ること
+@Test func debugKeyboardScreenshotNotificationTimesAreKeptInOrderUntilRemoved() throws {
+    let suiteName = "DebugScreenshotDetectionLogTests-\(UUID().uuidString)"
+    let defaults = try #require(UserDefaults(suiteName: suiteName))
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    #expect(debugKeyboardScreenshotNotificationTimes(defaults: defaults).isEmpty)
+
+    appendDebugKeyboardScreenshotNotificationTime(defaults: defaults, receivedAt: Date(timeIntervalSince1970: 10))
+    appendDebugKeyboardScreenshotNotificationTime(defaults: defaults, receivedAt: Date(timeIntervalSince1970: 20))
+    #expect(debugKeyboardScreenshotNotificationTimes(defaults: defaults) == [Date(timeIntervalSince1970: 10), Date(timeIntervalSince1970: 20)])
+
+    removeDebugKeyboardScreenshotNotificationTimes(defaults: defaults)
+    removeDebugKeyboardScreenshotNotificationTimes(defaults: defaults)
+    #expect(debugKeyboardScreenshotNotificationTimes(defaults: defaults).isEmpty)
+}
+
 /// 本体アプリの状態ごとに、記録に書く名前が違うこと
 @Test func debugApplicationStateNameTellsEachStateApart() {
     #expect(debugApplicationStateName(applicationState: .active) == "active")

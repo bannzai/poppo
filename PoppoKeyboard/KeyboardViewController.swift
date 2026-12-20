@@ -287,10 +287,14 @@ final class KeyboardViewController: UIInputViewController {
         translationRequestDiagnosisLabel?.isHidden = text == nil
     }
 
-    /// スクリーンショットを撮った知らせをキーボード拡張が受け取った時に呼ぶ。受け取った数を数えてキーボードの上端の label に出し、
+    /// スクリーンショットを撮った知らせをキーボード拡張が受け取った時に呼ぶ。受け取った時刻を App Group の共有の設定に残し
+    /// (本体アプリの開発者メニューで読む。場所が無い時は残さない)、受け取った数を数えてキーボードの上端の label に出し、
     /// 本体アプリへ Darwin notification (debugKeyboardScreenshotDarwinNotificationName) で知らせる。
     /// label に出すのは、フルアクセスが無く本体アプリへ知らせられない時にも、キーボードが受け取ったことを画面で読めるようにするため
     private func recordScreenshotNotification() {
+        if let defaults = UserDefaults(suiteName: appGroupIdentifier) {
+            appendDebugKeyboardScreenshotNotificationTime(defaults: defaults, receivedAt: Date())
+        }
         screenshotNotificationCount += 1
         if screenshotNotificationLabel == nil {
             let label = makeDebugDiagnosisLabel(accessibilityIdentifier: "debug_keyboard_screenshot_notification_count")
