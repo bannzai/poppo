@@ -138,8 +138,13 @@ final class DebugScreenshotDetectionLogger: NSObject, PHPhotoLibraryChangeObserv
     /// 写真ライブラリが変わった時に、写真ライブラリが決めた queue で呼ばれる (PHPhotoLibraryChangeObserver)。main へ移して控える
     nonisolated func photoLibraryDidChange(_ changeInstance: PHChange) {
         Task { @MainActor in
-            record(event: .photoLibraryChange)
+            recordPhotoLibraryChange()
         }
+    }
+
+    /// 写真ライブラリが変わった知らせを受け取ったことを控える。photoLibraryDidChange が main へ移してから呼ぶ
+    func recordPhotoLibraryChange() {
+        record(event: .photoLibraryChange)
     }
 
     /// event の出来事を、今の時刻と本体アプリの今の状態で受け取ったものとして控える
@@ -186,7 +191,7 @@ struct DebugScreenshotDetectionLogView: View {
             } footer: {
                 Text(
                     verbatim:
-                        "本体アプリを起動した時から、スクリーンショットを撮ったことを知った出来事を、受け取った順に「名前 本体アプリの状態 時刻 (1970-01-01 からの秒)」で並べる。app-screenshot-notification は本体アプリが受け取った知らせ、keyboard-screenshot-notification は Poppo のキーボードが受け取って本体アプリへ送った知らせ、photo-library-change は写真ライブラリが変わった知らせ (写真の追加・削除でも届く)。本体アプリの状態が background の行は、背面で受け取れたことを表す"
+                        "本体アプリを起動した時から、スクリーンショットを撮ったことを知った出来事を、受け取った順に「名前 本体アプリの状態 時刻 (1970-01-01 からの秒)」で並べる。\(DebugScreenshotDetectionEvent.appScreenshotNotification.rawValue) は本体アプリが受け取った知らせ、\(DebugScreenshotDetectionEvent.keyboardScreenshotNotification.rawValue) は Poppo のキーボードが受け取って本体アプリへ送った知らせ、\(DebugScreenshotDetectionEvent.photoLibraryChange.rawValue) は写真ライブラリが変わった知らせ (写真の追加・削除でも届く)。本体アプリの状態が \(debugApplicationStateName(applicationState: .background)) の行は、背面で受け取れたことを表す"
                 )
             }
         }

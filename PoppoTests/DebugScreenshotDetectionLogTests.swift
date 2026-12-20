@@ -77,6 +77,7 @@ private func waitUntilRecorded(logger: DebugScreenshotDetectionLogger, count: In
             registerPhotoLibraryChangeObserver: { _ in }
         )
         logger.start()
+        #expect(logger.entries.map(\.name) == ["photo-library-not-authorized"])
         logger.clear()
         #expect(logger.entries.isEmpty)
 
@@ -107,6 +108,26 @@ private func waitUntilRecorded(logger: DebugScreenshotDetectionLogger, count: In
         logger.start()
         #expect(registeredCount == 1)
         #expect(logger.entries.map(\.name) == ["photo-library-not-authorized"])
+    }
+
+    /// 写真へのアクセスが、すべての写真に許可されている時も、選んだ写真だけに許可されている時も、控え始めた時に写真ライブラリが変わった知らせを受け取る登録を
+    /// 1 回して、登録しなかったことは控えないこと。知らせを受け取ったことを、名前と本体アプリの状態で控えること
+    @Test(arguments: [PHAuthorizationStatus.authorized, .limited])
+    func debugScreenshotDetectionLoggerRegistersPhotoLibraryObserverWhenAuthorized(authorizationStatus: PHAuthorizationStatus) {
+        var registeredCount = 0
+        let logger = DebugScreenshotDetectionLogger(
+            applicationState: { .background },
+            photoLibraryAuthorizationStatus: { authorizationStatus },
+            registerPhotoLibraryChangeObserver: { _ in registeredCount += 1 }
+        )
+
+        logger.start()
+        #expect(registeredCount == 1)
+        #expect(logger.entries.isEmpty)
+
+        logger.recordPhotoLibraryChange()
+        #expect(logger.entries.map(\.name) == ["photo-library-change"])
+        #expect(logger.entries.map(\.applicationStateName) == ["background"])
     }
 }
 #endif
