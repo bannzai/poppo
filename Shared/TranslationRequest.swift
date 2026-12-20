@@ -9,7 +9,7 @@ let translationRequestDarwinNotificationName = "com.bannzai.poppo.translation-re
 
 #if DEBUG
 /// キーボードが頼みを本体アプリへ送れなかった後に、状態の値を置く・読む・知らせるの各手順を 1 つずつ試し、それぞれの結果を空白で区切った 1 つの文にして返す。
-/// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書けず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
+/// 実機のキーボードでどの手順が失敗するかを、キーボードの画面で読むための文 (キーボードは共有の場所に書いておらず、状態の値も置けない時は本体アプリの診断の記録に残せないため)。
 /// 文は `fullAccess=<hasFullAccess> setNumber=<結果> setChat=<結果> setScreens=<結果> getNumber=<結果> post=<結果>` の形。
 /// 結果は notify.h の NOTIFY_STATUS_* の数 (0 が成功、7 が NOTIFY_STATUS_NOT_AUTHORIZED)。
 /// 状態の値を置く手順は、token が nil の時 (登録できなかった時) は置かずに、その名前の登録 (notify_register_check) を試し直した結果を
