@@ -31,6 +31,16 @@
         }
       }
     },
+    "Full Access is needed to request a translation\nTurn on 'Allow Full Access' in Settings > General > Keyboard > Keyboards > '%@'" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳を頼むにはフルアクセスが必要です\n「設定」>「一般」>「キーボード」>「キーボード」>「%@」で「フルアクセスを許可」をオンにしてください"
+          }
+        }
+      }
+    },
     "Next keyboard" : {
       "localizations" : {
         "ja" : {
