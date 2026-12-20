@@ -68,6 +68,10 @@ struct PoppoApp: App {
                 }
                 .onChange(of: scenePhase, initial: true) {
                     screenCaptureController.handle(scenePhase: scenePhase)
+                    #if DEBUG
+                    // 起動した時に控え始め、画面の状態が変わるたびに呼び直す (起動した後に写真へのアクセスが許可された時に、写真ライブラリの変化を受け取り始めるため)
+                    debugScreenshotDetectionLogger.start()
+                    #endif
                     // 起動した時と、本体アプリの画面の状態が変わるたびに書き直す: 本体アプリでチャットを足す・名前やアイコンを変える・消す操作は、
                     // 前面にいる間に行われ、キーボードは本体アプリが前面を離れてから開かれるため、離れる時に書けば、キーボードが読む一覧は今のチャットに合う。
                     // 背面で画面を読んでチャットが足された時は、読んだ時に書き直す (ScreenCaptureController)

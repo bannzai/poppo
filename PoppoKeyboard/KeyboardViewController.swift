@@ -28,6 +28,14 @@ final class KeyboardViewController: UIInputViewController {
     /// 頼みを本体アプリへ送れなかった時に、送る手順のどれが失敗したかの文 (translationRequestFailureDiagnosisText) を出す label。
     /// 開発者メニューのあるビルドのキーボードの下端に重ねる。送れなかった頼みがまだ無い間は nil
     private var translationRequestDiagnosisLabel: UILabel?
+    /// スクリーンショットを撮った知らせ (UIApplication.userDidTakeScreenshotNotification) の受け取りの登録。
+    /// キーボードを出している状態で撮ったスクリーンショットをキーボード拡張が検知できるかを、実機で測るために登録する
+    /// ( https://github.com/bannzai/poppo/issues/159#issuecomment-7884434187 )。画面を読み込む前は nil
+    private var screenshotNotificationObserver: (any NSObjectProtocol)?
+    /// このキーボードが受け取った、スクリーンショットを撮った知らせの数
+    private var screenshotNotificationCount = 0
+    /// 受け取ったスクリーンショットの知らせの数を出す label。開発者メニューのあるビルドのキーボードの上端に重ねる。まだ 1 つも受け取っていない間は nil
+    private var screenshotNotificationLabel: UILabel?
     #endif
 
     override func viewDidLoad() {
@@ -46,6 +54,18 @@ final class KeyboardViewController: UIInputViewController {
         ])
         hosting.didMove(toParent: self)
         hostingController = hosting
+        #if DEBUG
+        // assumeIsolated: queue に main を渡すため、block は main thread で呼ばれる
+        screenshotNotificationObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.userDidTakeScreenshotNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.recordScreenshotNotification()
+            }
+        }
+        #endif
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -259,23 +279,44 @@ final class KeyboardViewController: UIInputViewController {
     /// 頼みを送れなかった時の診断の文 (text) を、キーボードの下端の label に出す。text が nil の時 (送れた時) は label を隠す
     private func showTranslationRequestDiagnosis(text: String?) {
         if translationRequestDiagnosisLabel == nil, text != nil {
-            let label = UILabel()
-            label.translatesAutoresizingMaskIntoConstraints = false
-            label.numberOfLines = 0
-            label.font = .monospacedSystemFont(ofSize: UIFont.smallSystemFontSize, weight: .regular)
-            label.textColor = .systemOrange
-            label.isUserInteractionEnabled = false
-            label.accessibilityIdentifier = "debug_keyboard_translation_request_diagnosis"
-            view.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
-                label.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-                label.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor),
-            ])
+            let label = makeDebugDiagnosisLabel(accessibilityIdentifier: "debug_keyboard_translation_request_diagnosis")
+            label.bottomAnchor.constraint(equalTo: view.layoutMarginsGuide.bottomAnchor).isActive = true
             translationRequestDiagnosisLabel = label
         }
         translationRequestDiagnosisLabel?.text = text
         translationRequestDiagnosisLabel?.isHidden = text == nil
+    }
+
+    /// スクリーンショットを撮った知らせをキーボード拡張が受け取った時に呼ぶ。受け取った数を数えてキーボードの上端の label に出し、
+    /// 本体アプリへ Darwin notification (debugKeyboardScreenshotDarwinNotificationName) で知らせる。
+    /// label に出すのは、フルアクセスが無く本体アプリへ知らせられない時にも、キーボードが受け取ったことを画面で読めるようにするため
+    private func recordScreenshotNotification() {
+        screenshotNotificationCount += 1
+        if screenshotNotificationLabel == nil {
+            let label = makeDebugDiagnosisLabel(accessibilityIdentifier: "debug_keyboard_screenshot_notification_count")
+            label.topAnchor.constraint(equalTo: view.layoutMarginsGuide.topAnchor).isActive = true
+            screenshotNotificationLabel = label
+        }
+        screenshotNotificationLabel?.text =
+            "screenshotNotification=\(screenshotNotificationCount) post=\(postDarwinNotification(notificationName: debugKeyboardScreenshotDarwinNotificationName))"
+    }
+
+    /// 開発者メニューのあるビルドのキーボードに重ねる、診断の文の label を作り、キーボードの左右の余白に合わせて置いて返す
+    /// (上下の位置は呼び出し側が決める)。accessibilityIdentifier は label に付ける識別子。タップは下のキーボードの画面へ通す
+    private func makeDebugDiagnosisLabel(accessibilityIdentifier: String) -> UILabel {
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.numberOfLines = 0
+        label.font = .monospacedSystemFont(ofSize: UIFont.smallSystemFontSize, weight: .regular)
+        label.textColor = .systemOrange
+        label.isUserInteractionEnabled = false
+        label.accessibilityIdentifier = accessibilityIdentifier
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
+            label.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
+        ])
+        return label
     }
     #endif
 }
