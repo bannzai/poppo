@@ -60,14 +60,17 @@ import Testing
     #expect(Bundle.main.infoDictionary?["UIBackgroundModes"] as? [String] == ["screen-capture"])
 }
 
-/// キーボード拡張が Full Access を求めていないこと (App Review Guidelines 4.4.1:
+/// キーボード拡張が Full Access を求めていること。Full Access の無いキーボードは、実機で本体アプリへ翻訳の頼みを知らせられない
+/// (2026-12-20 に実機で測った。Darwin notification の登録と送信がどれも NOTIFY_STATUS_SERVER_NOT_FOUND で失敗した:
+/// https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。
+/// 求めることと、Full Access が無いと動かないことは別で、審査は後者を禁じている (App Review Guidelines 4.4.1:
 /// 「Remain functional without full network access and without requiring full access」)
-@Test func keyboardExtensionDoesNotRequestOpenAccess() throws {
+@Test func keyboardExtensionRequestsOpenAccess() throws {
     #expect(
         ((try #require(
             Bundle.main.builtInPlugInsURL.flatMap { Bundle(url: $0.appendingPathComponent("PoppoKeyboard.appex")) }
         ).infoDictionary?["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any])?["RequestsOpenAccess"] as? Bool
-            == false
+            == true
     )
 }
 
