@@ -42,7 +42,9 @@ nonisolated func debugApplicationStateName(applicationState: UIApplication.State
     }
 }
 
-/// スクリーンショットを撮ったことを本体アプリが知った出来事を、受け取った順に時刻と本体アプリの状態を付けて控える。本体アプリを起動した時から控え始める
+/// スクリーンショットを撮ったことを本体アプリが知った出来事を、受け取った順に時刻と本体アプリの状態を付けて控える。
+/// 本体アプリを起動した時から控え始め、本体アプリの画面の状態が変わるたびに start() を呼び直す
+/// (起動した後に写真へのアクセスが許可された時に、写真ライブラリが変わった知らせを受け取り始めるため)
 /// (取り込み中は本体アプリが背面にいて、開発者メニューを開いてから控え始めるのでは、背面で受け取れるかを測れないため)。
 /// 受け取りの登録 (NotificationCenter の observer・notify_register_dispatch の token・写真ライブラリの observer) を持ち続けるため class にし、
 /// PHPhotoLibraryChangeObserver が NSObjectProtocol を求めるため NSObject を継ぐ
@@ -58,18 +60,32 @@ final class DebugScreenshotDetectionLogger: NSObject, PHPhotoLibraryChangeObserv
     private var keyboardScreenshotNotifyToken: Int32?
     /// 本体アプリの今の状態を返す処理。出来事に付けて控える
     private let applicationState: @MainActor () -> UIApplication.State
+    /// 写真ライブラリが変わった知らせを受け取る登録をしたか。許可された後の start() で 1 回だけ登録するために持つ
+    private var isPhotoLibraryChangeObserverRegistered = false
     /// 写真へのアクセスの今の許可の状態を返す処理。許可されている時だけ、写真ライブラリが変わった知らせを受け取る登録をする
     private let photoLibraryAuthorizationStatus: () -> PHAuthorizationStatus
+    /// 写真ライブラリが変わった知らせを受け取る登録をする処理。受け取る observer (この logger) を渡して呼ぶ
+    private let registerPhotoLibraryChangeObserver: (any PHPhotoLibraryChangeObserver) -> Void
 
-    /// applicationState は本体アプリの今の状態を返す処理、photoLibraryAuthorizationStatus は写真へのアクセスの今の許可の状態を返す処理
-    init(applicationState: @escaping @MainActor () -> UIApplication.State, photoLibraryAuthorizationStatus: @escaping () -> PHAuthorizationStatus) {
+    /// applicationState は本体アプリの今の状態を返す処理、photoLibraryAuthorizationStatus は写真へのアクセスの今の許可の状態を返す処理、
+    /// registerPhotoLibraryChangeObserver は写真ライブラリが変わった知らせを受け取る登録をする処理 (受け取る observer を渡して呼ぶ)
+    init(
+        applicationState: @escaping @MainActor () -> UIApplication.State,
+        photoLibraryAuthorizationStatus: @escaping () -> PHAuthorizationStatus,
+        registerPhotoLibraryChangeObserver: @escaping (any PHPhotoLibraryChangeObserver) -> Void
+    ) {
         self.applicationState = applicationState
         self.photoLibraryAuthorizationStatus = photoLibraryAuthorizationStatus
+        self.registerPhotoLibraryChangeObserver = registerPhotoLibraryChangeObserver
     }
 
-    /// 出来事を控え始める。既に控え始めている時は何もしない (同じ出来事を 2 回控えないため)。登録できなかった経路は控えず、エラーにもしない。
-    /// 写真へのアクセスが許可されていない時は、許可を求めず (測定のために許可の画面を出さないため)、登録しなかったことを 1 件控える
+    /// 出来事を控え始める。スクリーンショットの知らせとキーボードからの知らせの受け取りは、最初の 1 回だけ登録する (同じ出来事を 2 回控えないため)。
+    /// 登録できなかった経路は控えず、エラーにもしない。
+    /// 写真ライブラリが変わった知らせは、呼ばれるたびに許可の状態を確かめ、許可されていて、まだ登録していない時に登録する
+    /// (起動した後に許可された時に受け取り始めるため)。許可されていない時は、許可を求めず (測定のために許可の画面を出さないため)、
+    /// 最初の 1 回だけ、登録しなかったことを 1 件控える
     func start() {
+        registerPhotoLibraryChangeObserverIfAuthorized(isFirstStart: !isStarted)
         guard !isStarted else {
             return
         }
@@ -95,11 +111,22 @@ final class DebugScreenshotDetectionLogger: NSObject, PHPhotoLibraryChangeObserv
         {
             keyboardScreenshotNotifyToken = notifyToken
         }
+    }
+
+    /// 写真へのアクセスが許可されていて、まだ登録していない時に、写真ライブラリが変わった知らせを受け取る登録をする。
+    /// 許可されていない時は登録せず、isFirstStart (最初の start() か) が true の時だけ、登録しなかったことを 1 件控える
+    private func registerPhotoLibraryChangeObserverIfAuthorized(isFirstStart: Bool) {
         switch screenshotAccess(authorizationStatus: photoLibraryAuthorizationStatus()) {
         case .allowed, .limited:
-            PHPhotoLibrary.shared().register(self)
+            guard !isPhotoLibraryChangeObserverRegistered else {
+                return
+            }
+            isPhotoLibraryChangeObserverRegistered = true
+            registerPhotoLibraryChangeObserver(self)
         case .notRequested, .denied:
-            record(event: .photoLibraryNotAuthorized)
+            if isFirstStart {
+                record(event: .photoLibraryNotAuthorized)
+            }
         }
     }
 
@@ -124,10 +151,11 @@ final class DebugScreenshotDetectionLogger: NSObject, PHPhotoLibraryChangeObserv
     }
 }
 
-/// 本体アプリで 1 つだけ使う、スクリーンショットを撮ったことを知った出来事の控え。起動した時に控え始め、開発者メニューの画面が同じものを見る
+/// 本体アプリで 1 つだけ使う、スクリーンショットを撮ったことを知った出来事の控え。起動した時に控え始め (PoppoApp)、開発者メニューの画面が同じものを見る
 @MainActor let debugScreenshotDetectionLogger = DebugScreenshotDetectionLogger(
     applicationState: { UIApplication.shared.applicationState },
-    photoLibraryAuthorizationStatus: { PHPhotoLibrary.authorizationStatus(for: .readWrite) }
+    photoLibraryAuthorizationStatus: { PHPhotoLibrary.authorizationStatus(for: .readWrite) },
+    registerPhotoLibraryChangeObserver: { PHPhotoLibrary.shared().register($0) }
 )
 
 /// 控えた出来事 (entries) を、1 行に 1 つ「名前 本体アプリの状態 時刻」の形で並べた文を返す。時刻は 1970-01-01 からの秒で、小数第 3 位まで

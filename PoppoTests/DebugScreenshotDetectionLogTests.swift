@@ -43,13 +43,17 @@ private func waitUntilRecorded(logger: DebugScreenshotDetectionLogger, count: In
 /// スクリーンショットの検知の控え (DebugScreenshotDetectionLogger) のテスト。
 /// どのテストも本体アプリの全体 (UIKit の知らせ) か端末の全体 (Darwin notification) に知らせを届けるため、
 /// 別のテストが届けた知らせを控えないよう、1 つずつ順に動かす。
-/// 写真へのアクセスは許可されていないものとして作る (許可されている時の、写真ライブラリが変わった知らせは、端末の写真を変えないと届かず、テストで起こせない)
+/// 写真ライブラリが変わった知らせを受け取る登録は、テストの処理に差し替える (本物の知らせは、端末の写真を変えないと届かず、テストで起こせない)
 @Suite(.serialized) struct DebugScreenshotDetectionLoggerTests {
     /// 控え始める前の知らせは控えないこと。控え始めた時に、写真へのアクセスが許可されていないことを 1 件控えること。
     /// 控え始めた後の、本体アプリへのスクリーンショットの知らせと、キーボードからの Darwin notification を、それぞれの名前と、渡した本体アプリの状態で控えること。
     /// start() を 2 回呼んでも、同じ知らせを 2 件控えないこと
     @Test func debugScreenshotDetectionLoggerRecordsEachNotificationOnceWithApplicationState() async {
-        let logger = DebugScreenshotDetectionLogger(applicationState: { .background }, photoLibraryAuthorizationStatus: { .denied })
+        let logger = DebugScreenshotDetectionLogger(
+            applicationState: { .background },
+            photoLibraryAuthorizationStatus: { .denied },
+            registerPhotoLibraryChangeObserver: { _ in }
+        )
         NotificationCenter.default.post(name: UIApplication.userDidTakeScreenshotNotification, object: nil)
         #expect(logger.entries.isEmpty)
 
@@ -67,7 +71,11 @@ private func waitUntilRecorded(logger: DebugScreenshotDetectionLogger, count: In
 
     /// 控えを消すと出来事が無くなり、その後の知らせは控え続けること
     @Test func debugScreenshotDetectionLoggerClearRemovesEntriesAndKeepsRecording() async {
-        let logger = DebugScreenshotDetectionLogger(applicationState: { .active }, photoLibraryAuthorizationStatus: { .notDetermined })
+        let logger = DebugScreenshotDetectionLogger(
+            applicationState: { .active },
+            photoLibraryAuthorizationStatus: { .notDetermined },
+            registerPhotoLibraryChangeObserver: { _ in }
+        )
         logger.start()
         logger.clear()
         #expect(logger.entries.isEmpty)
@@ -76,6 +84,29 @@ private func waitUntilRecorded(logger: DebugScreenshotDetectionLogger, count: In
         await waitUntilRecorded(logger: logger, count: 1)
 
         #expect(logger.entries.map(\.name) == ["app-screenshot-notification"])
+    }
+
+    /// 写真へのアクセスが許可されていない間は、写真ライブラリが変わった知らせを受け取る登録をせず、登録しなかったことを最初の 1 回だけ控えること。
+    /// 控え始めた後に許可された時は、次の start() で 1 回だけ登録し、その後の start() では登録し直さないこと
+    @Test func debugScreenshotDetectionLoggerRegistersPhotoLibraryObserverOnceAfterAuthorization() {
+        var authorizationStatus = PHAuthorizationStatus.notDetermined
+        var registeredCount = 0
+        let logger = DebugScreenshotDetectionLogger(
+            applicationState: { .active },
+            photoLibraryAuthorizationStatus: { authorizationStatus },
+            registerPhotoLibraryChangeObserver: { _ in registeredCount += 1 }
+        )
+
+        logger.start()
+        logger.start()
+        #expect(registeredCount == 0)
+        #expect(logger.entries.map(\.name) == ["photo-library-not-authorized"])
+
+        authorizationStatus = .authorized
+        logger.start()
+        logger.start()
+        #expect(registeredCount == 1)
+        #expect(logger.entries.map(\.name) == ["photo-library-not-authorized"])
     }
 }
 #endif
