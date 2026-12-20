@@ -29,12 +29,7 @@ private let sentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: 
     for pendingRequest in [nil, sentRequest, (number: UInt64(5), requestedAt: requestedAt, isSent: false)] {
         #expect(
             keyboardTranslationState(
-                captureStatus: KeyboardCaptureStatus(
-                    captureStartedAt: requestedAt.addingTimeInterval(-10),
-                    receivedTranslationRequestNumber: nil,
-                    handledTranslationRequestNumber: nil,
-                    handledTranslationRequestFailure: nil
-                ),
+                captureStatus: capturingStatus(received: nil, handled: nil, failure: nil),
                 hasFullAccess: false,
                 pendingRequest: pendingRequest,
                 now: requestedAt
@@ -184,7 +179,7 @@ func keyboardTranslationStateShowsResultOfHandledRequest(failure: KeyboardTransl
     }
 }
 
-/// キーボードが文を出して知らせる状態のすべて (頼めなかった・届いていない・応えがない・作れなかった (理由ごと))
+/// キーボードが文を出して知らせる状態のすべて (フルアクセスが要る・頼めなかった・届いていない・応えがない・作れなかった (理由ごと))
 private let keyboardTranslationFailureStates: [KeyboardTranslationState] =
     [.fullAccessRequired, .notSent, .notReceived, .noResponse] + KeyboardTranslationFailure.allCases.map { .noReadingSaved($0) }
 
@@ -411,7 +406,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     )
 }
 
-/// 「翻訳」を押せるのは、作っている間でなく、読む画面がある時だけであること: 作っている間は、画面が選ばれていても押せない。
+/// 「翻訳」を押せるのは、作っている間でなく、フルアクセスを許可されていて、読む画面がある時だけであること: 作っている間と、フルアクセスが要る間は、画面が選ばれていても押せない。
 /// 画面が並んでいて 1 枚も選ばれていない間は押せない。画面が 1 枚も並んでいない時は押せる (最後に受け取った映像を読む)
 @Test func canRequestKeyboardTranslationNeedsSelectedScreenAndNoPendingRequest() {
     let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
@@ -459,7 +454,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 
 /// キーボードが、最後に頼んだ頼みの結果として見たものの決まり方: 送れなかった・届いていない・応えが無い・作れなかった理由を読んだ は、キーボードに出している状態のとおり。
 /// 本体アプリが作って扱い終えた頼みは、読み取り結果のファイルを読めたかで分かれること (読めない時は、保存まで進んだのにキーボードに出ない)。
-/// 結果をまだ見ていない間 (取り込み中でない・作っている間・頼んでいない・最後に扱い終えたのが別の頼み) は、知らせるものが無いこと。
+/// 結果をまだ見ていない間 (取り込み中でない・フルアクセスが要る・作っている間・頼んでいない・最後に扱い終えたのが別の頼み) は、知らせるものが無いこと。
 /// 今の取り込みを始める前に頼んだ頼みは、扱い終えた番号が同じでも、知らせるものが無いこと (始めた時刻ちょうどに頼んだ頼みは知らせる)
 @Test func keyboardTranslationOutcomeTellsWhatKeyboardSawForLastRequest() {
     let pendingRequest = (number: UInt64(5), requestedAt: Date(timeIntervalSinceReferenceDate: 1000))
