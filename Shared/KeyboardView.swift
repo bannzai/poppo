@@ -305,20 +305,32 @@ struct KeyboardContentView: View {
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
     /// 拡大して見ている画面の番号と、その画像 (拡大して見る画像を読めなかった時は nil)。拡大していない時は nil。
-    /// 「翻訳」を押した時と、頼みの状態 (translationState) が変わった時に nil に戻す
-    /// (拡大した表示は、頼みの状態を知らせる文と、翻訳と返信案の場所に出るため。出したままだと、頼みの失敗の理由や新しい結果が隠れる)
+    /// 頼みの状態 (translationState) が変わった時に nil に戻す
+    /// (拡大した表示はキーボードの板の全体に出るため。出したままだと、頼みの失敗の理由や新しい結果が隠れる)
     @State private var enlargedScreen: (number: UInt32, image: UIImage?)?
 
     var body: some View {
-        // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
-        HStack(spacing: 8) {
-            if !chats.isEmpty {
-                chatList
+        Group {
+            if let enlargedScreen,
+                showsEnlargedKeyboardScreen(enlargedScreenNumber: enlargedScreen.number, translationState: translationState, screens: screens)
+            {
+                // 拡大した画面は、チャットの並び・「翻訳」のボタン・画面の並びの代わりに、キーボードの板の全体に出す (見える範囲を広げるため)
+                enlargedScreenContent(number: enlargedScreen.number, image: enlargedScreen.image)
+            } else {
+                // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
+                HStack(spacing: 8) {
+                    if !chats.isEmpty {
+                        chatList
+                    }
+                    readingContent
+                }
             }
-            readingContent
         }
         .padding(.horizontal, 10)
         .padding(.vertical, keyboardContentVerticalPadding)
+        .onChange(of: translationState) {
+            enlargedScreen = nil
+        }
     }
 
     /// 左のチャットの並び。アイコンと名前を縦に並べ、押すとそのチャットを選ぶ。選ばれているチャットには枠を付け、もう一度押すと外す
@@ -365,7 +377,7 @@ struct KeyboardContentView: View {
         .accessibilityIdentifier("keyboard_chat_list")
     }
 
-    /// 画面の並び。本体アプリが取り込み中に残した画面の小さい画像を、新しい順に左から並べる。押すと、その画面を並びの下に拡大して出す
+    /// 画面の並び。本体アプリが取り込み中に残した画面の小さい画像を、新しい順に左から並べる。押すと、その画面をキーボードの板の全体に拡大して出す
     /// (enlargedScreenContent。翻訳する画面に選ぶ・外すは、拡大した表示の中で行う)。選ばれている画面には枠と印を付け、外した画面は薄くする
     private var screenList: some View {
         ScrollView(.horizontal) {
@@ -441,10 +453,7 @@ struct KeyboardContentView: View {
                 }
                 // 取り込み中の時だけ出す。取り込み中でない時は、本体アプリが画面を持っておらず訳せないため、代わりに案内を出す
                 if translationState != .notCapturing {
-                    Button {
-                        enlargedScreen = nil
-                        onRequestTranslation()
-                    } label: {
+                    Button(action: onRequestTranslation) {
                         Group {
                             if translationState == .translating {
                                 HStack(spacing: 6) {
@@ -488,20 +497,11 @@ struct KeyboardContentView: View {
             if showsKeyboardScreenList(translationState: translationState, screens: screens) {
                 screenList
             }
-            if let enlargedScreen,
-                showsEnlargedKeyboardScreen(enlargedScreenNumber: enlargedScreen.number, translationState: translationState, screens: screens)
-            {
-                enlargedScreenContent(number: enlargedScreen.number, image: enlargedScreen.image)
-            } else {
-                translationContent
-            }
-        }
-        .onChange(of: translationState) {
-            enlargedScreen = nil
+            translationContent
         }
     }
 
-    /// 並んだ画面の下の中身 (拡大した画面を出していない時)。頼みの状態を知らせる文 (ある時) と、翻訳と返信案か案内の文を出す
+    /// 並んだ画面の下の中身。頼みの状態を知らせる文 (ある時) と、翻訳と返信案か案内の文を出す
     private var translationContent: some View {
         // 8: 上の段 (「翻訳」のボタンと画面の並び) と同じ間隔
         VStack(spacing: 8) {
@@ -592,10 +592,10 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 拡大した画面の表示。上に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) と「閉じる」を、その下に、
+    /// 拡大した画面の表示。キーボードの板の全体を使い、上に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) と「閉じる」を、その下に、
     /// 画面の画像 (image。無い時は地の色の面) を幅いっぱいに出し、上下に送って見られるようにする。number は拡大している画面の番号
     private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
-        // 8: 上の段 (「翻訳」のボタンと画面の並び) と同じ間隔
+        // 8: ふだんの中身の段の間隔 (「翻訳」のボタンと画面の並びの間) と同じ
         VStack(spacing: 8) {
             HStack {
                 Button {
@@ -614,7 +614,7 @@ struct KeyboardContentView: View {
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.poppoAccent)
-                    // 32: 上の段の「翻訳」のボタンの高さと同じ
+                    // 32: 「翻訳」のボタンの高さと同じ
                     .frame(minHeight: 32)
                     .contentShape(.rect)
                 }
@@ -629,7 +629,7 @@ struct KeyboardContentView: View {
                     Text("Close")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.poppoSecondaryText)
-                        // 44: 短い文 (「閉じる」) でも指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 上の段の「翻訳」のボタンの高さと同じ
+                        // 44: 短い文 (「閉じる」) でも指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 「翻訳」のボタンの高さと同じ
                         .frame(minWidth: 44, minHeight: 32)
                         .contentShape(.rect)
                 }
