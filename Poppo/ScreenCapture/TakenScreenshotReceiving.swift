@@ -8,7 +8,7 @@ import UIKit
 /// 保存と知らせが遅れた時にも読めるよう、その間隔より十分に長くし、前に撮ったスクリーンショットを別の写真の変化で読まない短さにした見積もり
 nonisolated let takenScreenshotMaximumAge: TimeInterval = 10
 
-/// 写真ライブラリの一番新しいスクリーンショット (撮った時刻 creationDate、識別子 localIdentifier) を、利用者が今撮ったものとして読むかを返す。
+/// 写真ライブラリの一番新しいスクリーンショット (PHAsset の creationDate を撮った時刻として扱う。スクリーンショットで撮った時刻と同じになるかは実機で確かめていない。識別子は localIdentifier) を、利用者が今撮ったものとして読むかを返す。
 /// 撮った時刻が分からない時 (creationDate が nil)・撮ってから takenScreenshotMaximumAge 秒より経っている時 (now は今の時刻) は読まない。
 /// 今の取り込みを始める (captureStartedAt) より前に撮ったものも読まない (取り込みを始める前の画面を、取り込みの読み取り結果にしないため)。
 /// 前に読んだスクリーンショット (識別子が handledLocalIdentifier と同じ) も読まない (1 回のスクリーンショットで、写真ライブラリが変わった知らせは複数回届くため)
@@ -37,7 +37,7 @@ nonisolated func isNewlyTakenScreenshot(
     /// capturingCapture は今の取り込みの回と始めた時刻を返す処理 (取り込み中でない時は nil)、
     /// onScreenshot は利用者が今撮ったスクリーンショットの画像・撮った時刻・見つけた時の取り込みの回を渡して呼ぶ処理。
     /// 許可されていない時は登録せず、許可も求めない (許可は、最初の画面の「スクリーンショット」の導線が求める)。
-    /// 選んだ写真だけが許可されている時も登録しない (新しく撮ったスクリーンショットは選んだ写真に入らず、読めないため)。
+    /// 選んだ写真だけが許可されている時も登録しない (新しく撮ったスクリーンショットは、利用者が選び直すまで選んだ写真に入らず読めない見込みのため。実機では確かめていない)。
     /// 起動した後に許可された時に受け取り始めるよう、本体アプリの画面の状態が変わるたびに呼ぶ。何度呼んでも登録は 1 回で、2 回目からの処理は使わない
     func start(
         capturingCapture: @escaping @MainActor () -> (count: Int, startedAt: Date)?, onScreenshot: @escaping @MainActor (CGImage, Date, Int) -> Void
