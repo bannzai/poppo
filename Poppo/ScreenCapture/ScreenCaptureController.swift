@@ -1248,29 +1248,53 @@ final class ScreenCaptureController {
                 $0.replyGeneration.recordSuccess(date: now())
             }
         }
+        updateMissingTranslationLanguages(
+            captureCount: captureCount,
+            texts: reading.replySuggestions.map(\.text),
+            targetLanguage: targetLanguage,
+            translationError: reading.replyTranslationError
+        )
         return .success((reading.messages, reading.replySuggestions))
     }
 
     /// texts を targetLanguage へ translateTexts で訳して返す。translateTexts が投げたエラーはそのまま投げる。
-    /// 訳す言語が端末に入っていない失敗の時は、その言語の組を missingTranslationLanguages に入れる。
-    /// 訳せた時は、missingTranslationLanguages の原文の言語が texts の原文の言語と同じなら nil に戻す
-    /// (訳す先を選び直して訳せた時も、前の訳す先のダウンロードを促し続けないため。違う言語の発言を訳せた時は、まだ入っていないため残す)。
-    /// captureCount は、訳す頼みを受けた時の取り込みの回。訳している間に次の取り込みが始まった時 (取り込む対象を選び直した時を含む) は、前の取り込みの結果で missingTranslationLanguages を変えない
+    /// 訳せたか・どのエラーで失敗したかで missingTranslationLanguages を変える (updateMissingTranslationLanguages)。captureCount は、訳す頼みを受けた時の取り込みの回
     private func translateUpdatingMissingLanguages(captureCount: Int, texts: [String], targetLanguage: Locale.Language) async throws -> [String] {
         do {
             let translatedTexts = try await translateTexts(texts, targetLanguage)
-            if self.captureCount == captureCount, let missingTranslationLanguages,
-                detectSourceLanguage(texts: texts.filter { !isWritten(text: $0, language: targetLanguage) }, targetLanguage: targetLanguage)
-                    == missingTranslationLanguages.source
-            {
-                self.missingTranslationLanguages = nil
-            }
+            updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: nil)
             return translatedTexts
-        } catch ChatReadingError.languageNotInstalled(let source, let target) {
-            if self.captureCount == captureCount {
+        } catch {
+            updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: error)
+            throw error
+        }
+    }
+
+    /// texts を targetLanguage へ訳した結果で missingTranslationLanguages を変える。translationError は訳せなかった理由 (nil は訳せた)。
+    /// 訳す言語が端末に入っていない失敗の時は、その言語の組を入れる。ほかの失敗の時は変えない。
+    /// 訳せた時は、missingTranslationLanguages の原文の言語が texts の原文の言語と同じなら nil に戻す
+    /// (訳す先を選び直して訳せた時も、前の訳す先のダウンロードを促し続けないため。違う言語の発言を訳せた時は、まだ入っていないため残す)。
+    /// captureCount は、訳す頼みを受けた時の取り込みの回。訳している間に次の取り込みが始まった時 (取り込む対象を選び直した時を含む) は、前の取り込みの結果で変えない
+    private func updateMissingTranslationLanguages(
+        captureCount: Int,
+        texts: [String],
+        targetLanguage: Locale.Language,
+        translationError: (any Error)?
+    ) {
+        guard self.captureCount == captureCount else {
+            return
+        }
+        if let translationError {
+            if case ChatReadingError.languageNotInstalled(let source, let target) = translationError {
                 missingTranslationLanguages = (source, target)
             }
-            throw ChatReadingError.languageNotInstalled(source: source, target: target)
+            return
+        }
+        if let missingTranslationLanguages,
+            detectSourceLanguage(texts: texts.filter { !isWritten(text: $0, language: targetLanguage) }, targetLanguage: targetLanguage)
+                == missingTranslationLanguages.source
+        {
+            self.missingTranslationLanguages = nil
         }
     }
 

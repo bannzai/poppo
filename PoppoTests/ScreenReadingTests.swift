@@ -991,6 +991,126 @@ private let otherChatLines = [
     #expect(controller.missingTranslationLanguages == nil)
 }
 
+/// 発言は訳せて、返信の文の意味を作る翻訳だけが、言語が端末に入っていないために失敗した時も、その言語の組を持つこと
+@Test func screenReadingKeepsMissingLanguagesWhenOnlyReplyMeaningTranslationFails() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    reader.translationErrorCallNumber = 2
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.translationCallCount == 2)
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+}
+
+/// 画像をモデルに直接渡す方法で、返信の文の意味を作る翻訳が、言語が端末に入っていないために失敗した時も、その言語の組を持ち、
+/// ほかのエラーで失敗した時は持ち続け、訳せた時は nil に戻すこと
+@Test func screenReadingKeepsMissingLanguagesForImageInputUntilTranslationSucceeds() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.chatReadingMethod = .imageInput
+    reader.imageInputReplySuggestions = []
+    reader.imageInputReplyTranslationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+    #expect(controller.missingTranslationLanguages?.target == Locale.Language(identifier: "ja"))
+
+    reader.imageInputReplyTranslationError = ChatReadingError.incompleteTranslation
+    await receiveFrame(source: source, controller: controller, receivedAt: 1002, image: try makeScreenImage(gray: 0.8))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+
+    reader.imageInputReplyTranslationError = nil
+    reader.imageInputReplySuggestions = [ReplySuggestion(text: "I am free after lunch today", meaning: "今日は昼食の後なら空いています")]
+    await receiveFrame(source: source, controller: controller, receivedAt: 1003, image: try makeScreenImage(gray: 0.5))
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
+/// 訳す先の言語を選び直して、同じ原文の言語の発言を訳せた時は、前の訳す先の言語のダウンロードを促し続けないこと
+@Test func missingLanguagesAreClearedWhenSameSourceIsTranslatedToAnotherTarget() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+
+    reader.translationError = nil
+    reader.targetLanguage = Locale.Language(identifier: "ko")
+    await receiveFrame(source: source, controller: controller, receivedAt: 1002, image: try makeScreenImage(gray: 0.8))
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
+/// 翻訳の途中で取り込む対象が選び直された時は、前の対象の画面を訳せても、言語のダウンロードを促し続けること
+@Test func missingLanguagesIgnoreSuccessOfPreviousCapture() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+
+    reader.translationError = nil
+    reader.onTranslate = {
+        reader.onTranslate = nil
+        source.onEvent?(.started)
+    }
+    let translationCallCountBeforeRestart = reader.translationCallCount
+    await receiveFrame(source: source, controller: controller, receivedAt: 1002, image: try makeScreenImage(gray: 0.8))
+    #expect(reader.translationCallCount > translationCallCountBeforeRestart)
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+}
+
 /// 頼みの記録 (translationRequests) を足す前に保存した診断の記録を、頼みを 1 つも数えていない記録として読めること。
 /// 足した後の記録は、保存した値のまま読めること
 @Test func screenCaptureDiagnosticsDecodesRecordsWithoutTranslationRequests() throws {

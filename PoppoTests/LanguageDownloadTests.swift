@@ -46,3 +46,23 @@ import Translation
     #expect(next.source == Locale.Language(identifier: "en"))
     #expect(next.target == Locale.Language(identifier: "ko"))
 }
+
+/// 本体アプリの下端の帯は、訳す言語が端末に入っていない時と取り込み中の、どちらか片方だけでも出し、どちらでもない時は出さないこと
+@Test func screenCaptureBarsAreShownForMissingLanguagesOrWhileCapturing() {
+    #expect(showsScreenCaptureBars(isMissingTranslationLanguages: true, status: .capturing))
+    #expect(showsScreenCaptureBars(isMissingTranslationLanguages: true, status: .stopped))
+    #expect(showsScreenCaptureBars(isMissingTranslationLanguages: false, status: .capturing))
+    #expect(!showsScreenCaptureBars(isMissingTranslationLanguages: false, status: .stopped))
+}
+
+/// 取り込みの間の翻訳に足りない言語が無くなった時に、読み直すのはダウンロードを促している画面だけで、足りない言語が出来た時は読み直さないこと
+@Test func screenshotReadingReadsAgainOnlyWhenWaitingForLanguageDownload() {
+    let needsLanguageDownload = ChatReadingPhase.needsLanguageDownload(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    #expect(shouldReadAgain(isMissingTranslationLanguagesResolved: true, phase: needsLanguageDownload))
+    #expect(!shouldReadAgain(isMissingTranslationLanguagesResolved: false, phase: needsLanguageDownload))
+    #expect(!shouldReadAgain(isMissingTranslationLanguagesResolved: true, phase: .failed))
+    #expect(!shouldReadAgain(isMissingTranslationLanguagesResolved: true, phase: .loaded(messages: [], replySuggestions: [])))
+}

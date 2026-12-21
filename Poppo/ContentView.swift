@@ -1,5 +1,11 @@
 import SwiftUI
 
+/// 本体アプリの下端に、言語のダウンロードの帯か取り込み中の帯のどちらかを出すかを返す。
+/// isMissingTranslationLanguages は、取り込みの間の翻訳に使う言語が端末に入っていないか、status は取り込みの状態
+func showsScreenCaptureBars(isMissingTranslationLanguages: Bool, status: ScreenCaptureStatus) -> Bool {
+    isMissingTranslationLanguages || status == .capturing
+}
+
 /// 本体アプリの最初の画面。読み取った時点の一覧を出し、チャットの会話の画面へ進む。
 /// 初回の案内をまだ終えていない時は、その上に初回の案内を出す。
 /// 下端に「スクリーンショット」(直近のスクリーンショットを選ぶ画面へ進む) と「画面の取り込み」(取り込みを始める) の入口を出し、
@@ -78,7 +84,10 @@ struct ContentView: View {
         }
         .safeAreaInset(edge: .bottom) {
             // どちらの帯も出さない時は、余白だけが残らないよう VStack ごと置かない
-            if screenCaptureController.missingTranslationLanguages != nil || screenCaptureController.status == .capturing {
+            if showsScreenCaptureBars(
+                isMissingTranslationLanguages: screenCaptureController.missingTranslationLanguages != nil,
+                status: screenCaptureController.status
+            ) {
                 // 0: 2 つの帯がそれぞれ内側の余白を持つため
                 VStack(spacing: 0) {
                     if let missingTranslationLanguages = screenCaptureController.missingTranslationLanguages {

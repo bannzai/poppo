@@ -15,6 +15,8 @@ private final class KeyboardScreenKeepingRecorder {
     var linesByLuminance: [Int: [RecognizedTextLine]] = [:]
     /// 文字の読み取りが失敗する画面の明るさ (linesByLuminance の key)
     var failingLuminances: Set<Int> = []
+    /// 翻訳が投げるエラー。nil の時は、渡された文の頭に「訳: 」を付けて返す
+    var translationError: (any Error)?
     /// 文字の読み取りに渡された画面の明るさ (linesByLuminance の key のうち、画像の明るさに最も近いもの)。呼ばれた順
     private(set) var recognizedLuminances: [Int] = []
 
@@ -35,7 +37,7 @@ private final class KeyboardScreenKeepingRecorder {
 /// 画面を残す場所を持つ controller を作り、取り込みを始めて、つないだもの一式と一緒に返す。時計は基準の時刻から 1000 秒で始める。
 /// keepsScreens が false の時は、画面を残す場所を controller に渡さない (返す 2 つの場所には、何も置かれない)。
 /// readingHistoryDirectoryURL は読み取った時点を残す場所 (nil なら残さない)、waitForScreenSampleInterval は画面が落ち着いたかを確かめる間隔を待つ処理。
-/// 翻訳は原文の頭に「訳: 」を付けた文を返し、返信案は作らない
+/// 翻訳は recorder の translationError を投げるか、原文の頭に「訳: 」を付けた文を返し、返信案は作らない
 private func startKeyboardScreenKeeping(
     keepsScreens: Bool,
     readingHistoryDirectoryURL: URL?,
@@ -62,7 +64,12 @@ private func startKeyboardScreenKeeping(
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         now: { clock.now },
         recognizeTextLines: { try recorder.recognizeTextLines(image: $0) },
-        translateTexts: { texts, _ in texts.map { "訳: \($0)" } },
+        translateTexts: { texts, _ in
+            if let translationError = recorder.translationError {
+                throw translationError
+            }
+            return texts.map { "訳: \($0)" }
+        },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _, _ in [] },
@@ -862,6 +869,30 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+}
+
+/// 訳文を重ねる頼みで、訳す言語が端末に入っていないために訳せなかった時は、本体アプリの画面が言語のダウンロードを促せるよう、その言語の組を持つこと。
+/// 言語が入った後にもう一度頼まれて訳せた時は、nil に戻すこと
+@Test func screenTranslationOverlayRequestKeepsMissingLanguagesUntilTranslationSucceeds() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    keeping.recorder.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(keeping.controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+    #expect(keeping.controller.missingTranslationLanguages?.target == Locale.Language(identifier: "ja"))
+
+    keeping.recorder.translationError = nil
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(keeping.controller.missingTranslationLanguages == nil)
 }
 
 /// 訳文を重ねた画像を作れなかった画面を、もう一度頼まれて作れた時は、前に書いた作れなかった理由を消して、画像を書くこと

@@ -53,9 +53,23 @@ func nextLanguageDownloadConfiguration(
     return configuration
 }
 
+/// 取り込みの間の翻訳に足りない言語の有無が変わった時に、画面の状態が phase の読み取りの画面が読み直すかを返す。
+/// 足りない言語が無くなり (isMissingTranslationLanguagesResolved が true)、画面がダウンロードを促している時だけ true
+func shouldReadAgain(isMissingTranslationLanguagesResolved: Bool, phase: ChatReadingPhase) -> Bool {
+    if case .needsLanguageDownload = phase {
+        return isMissingTranslationLanguagesResolved
+    }
+    return false
+}
+
 extension View {
     /// configuration の言語のダウンロードをシステムに頼む。configuration が nil の間は頼まず、変わるたびに頼み直す。
-    /// 言語が端末に入った時 (前から入っていた時を含む) に finish を呼ぶ。利用者がダウンロードを取りやめた時と失敗した時は呼ばない
+    /// prepareTranslation() がエラーを投げずに戻った時に finish を呼び、投げた時は呼ばない。
+    /// Apple の文書が書いているのは、言語が入っているかダウンロードの途中なら促さずに戻ること
+    /// (「If the languages are already installed or in the middle of downloading, the function returns without prompting them.」
+    /// https://developer.apple.com/documentation/translation/translationsession/preparetranslation() ) だけで、ダウンロードの終わりまで待つか、
+    /// 利用者が取りやめた時と失敗した時に投げるかは書かれておらず、実機でも未確認。
+    /// 言語が入る前に finish を呼んだ時は、次の翻訳がまた languageNotInstalled で失敗し、ダウンロードを促す表示に戻る
     func languageDownloadTask(configuration: TranslationSession.Configuration?, finish: @escaping @MainActor () -> Void) -> some View {
         translationTask(configuration) { session in
             // TranslationSession は Sendable でなく、prepareTranslation() は呼び出し元の actor の外で動く宣言のため、
@@ -528,7 +542,7 @@ struct ChatReadingView: View {
         }
         // 下端の帯 (TranslationLanguageDownloadBar) から言語をダウンロードした時に、この画面だけがダウンロードを促し続けないよう読み直す
         .onChange(of: screenCaptureController.missingTranslationLanguages == nil) { _, isResolved in
-            if isResolved, case .needsLanguageDownload = phase {
+            if shouldReadAgain(isMissingTranslationLanguagesResolved: isResolved, phase: phase) {
                 readRequestCount += 1
             }
         }
