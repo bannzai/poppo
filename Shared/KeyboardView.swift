@@ -592,12 +592,27 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 拡大した画面の表示。キーボードの板の全体を使い、上に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) と「閉じる」を、その下に、
+    /// 拡大した画面の表示。キーボードの板の全体を使い、上の左に元の表示へ戻るボタン (左向きの山形)、右に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) を、その下に、
     /// 画面の画像 (image。無い時は地の色の面) を幅いっぱいに出し、上下に送って見られるようにする。number は拡大している画面の番号
     private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
         // 8: ふだんの中身の段の間隔 (「翻訳」のボタンと画面の並びの間) と同じ
         VStack(spacing: 8) {
             HStack {
+                Button {
+                    enlargedScreen = nil
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.poppoAccent)
+                        // 44: 指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 「翻訳」のボタンの高さと同じ
+                        .frame(minWidth: 44, minHeight: 32, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                // ja: 閉じる
+                .accessibilityLabel(Text("Close"))
+                .accessibilityIdentifier("keyboard_enlarged_screen_close")
+                Spacer()
                 Button {
                     onToggleScreen(number)
                 } label: {
@@ -621,20 +636,6 @@ struct KeyboardContentView: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selectedScreenNumbers.contains(number) ? .isSelected : [])
                 .accessibilityIdentifier("keyboard_enlarged_screen_toggle")
-                Spacer()
-                Button {
-                    enlargedScreen = nil
-                } label: {
-                    // ja: 閉じる
-                    Text("Close")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.poppoSecondaryText)
-                        // 44: 短い文 (「閉じる」) でも指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 「翻訳」のボタンの高さと同じ
-                        .frame(minWidth: 44, minHeight: 32)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("keyboard_enlarged_screen_close")
             }
             ScrollView {
                 Group {
