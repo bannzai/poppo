@@ -1048,3 +1048,13 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     #expect(keeping.controller.screenTranslationOverlayEvents.map(\.screenNumber) == Array(2...UInt32(screenTranslationOverlayEventLimit) + 1))
     #expect(keeping.controller.screenTranslationOverlayEvents.allSatisfy { $0.event == .ignoredUnknownScreen })
 }
+
+/// 画面を残す場所が無い controller は、取り込み中に訳文を重ねた画像を頼まれても始めず、控えに、始めなかったことを足すこと
+@Test func screenTranslationOverlayRequestIsIgnoredWithoutScreenDirectories() {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: false, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: 1)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.ignoredNotCapturing])
+    #expect(keeping.controller.screenTranslationOverlayTasks.isEmpty)
+}
