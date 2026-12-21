@@ -840,6 +840,125 @@ private let otherChatLines = [
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL)?.translationRequests == expectedTranslationRequests)
 }
 
+/// 訳す言語が端末に入っていないために訳せなかった時は、本体アプリの画面が言語のダウンロードを促せるよう、その言語の組を持つこと。
+/// 言語が入った後にもう一度頼まれて訳せた時は、nil に戻すこと
+@Test func screenReadingKeepsMissingLanguagesUntilTranslationSucceeds() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    #expect(controller.missingTranslationLanguages == nil)
+
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+    #expect(controller.missingTranslationLanguages?.target == Locale.Language(identifier: "ja"))
+
+    reader.translationError = nil
+    await receiveFrame(source: source, controller: controller, receivedAt: 1002, image: try makeScreenImage(gray: 0.8))
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
+/// 端末に入っていない言語とは別の言語の発言を訳せた時は、まだ入っていない言語の組を持ち続けること
+@Test func screenReadingKeepsMissingLanguagesWhenAnotherLanguageIsTranslated() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "ko"),
+        target: Locale.Language(identifier: "ja")
+    )
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    reader.translationError = nil
+    await receiveFrame(source: source, controller: controller, receivedAt: 1002, image: try makeScreenImage(gray: 0.8))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "ko"))
+}
+
+/// 言語が端末に入っていないこと以外の理由で訳せなかった時は、言語のダウンロードを促さないこと
+@Test func screenReadingDoesNotKeepMissingLanguagesForOtherTranslationErrors() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.translationError = ChatReadingError.untranslatableLanguage
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.translationCallCount > 0)
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
+/// 端末に入っていない言語の組は、取り込みを止めても残り、違う組のダウンロードが終わっても残ること。
+/// 同じ組のダウンロードが終わった時と、次の取り込みが始まった時は nil に戻すこと
+@Test func missingLanguagesRemainAfterStopUntilDownloadFinishesOrNextCaptureStarts() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    controller.stop()
+    source.onEvent?(.stoppedByApp)
+    #expect(controller.status == .stopped)
+    #expect(controller.missingTranslationLanguages != nil)
+
+    controller.finishLanguageDownload(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ko"))
+    #expect(controller.missingTranslationLanguages != nil)
+    controller.finishLanguageDownload(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja"))
+    #expect(controller.missingTranslationLanguages == nil)
+
+    controller.start()
+    source.onEvent?(.started)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1003, image: try makeScreenImage(gray: 0.8))
+    #expect(controller.missingTranslationLanguages != nil)
+    controller.stop()
+    source.onEvent?(.stoppedByApp)
+    controller.start()
+    source.onEvent?(.started)
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
 /// 頼みの記録 (translationRequests) を足す前に保存した診断の記録を、頼みを 1 つも数えていない記録として読めること。
 /// 足した後の記録は、保存した値のまま読めること
 @Test func screenCaptureDiagnosticsDecodesRecordsWithoutTranslationRequests() throws {

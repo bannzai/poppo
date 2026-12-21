@@ -211,12 +211,12 @@
         }
       }
     },
-    "The translation language isn't downloaded\nOpen '%@' and read a screenshot of this chat to download it" : {
+    "The translation language isn't downloaded\nOpen '%@' to download it and tap '%@' again" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "訳す言語のデータが端末に入っていません\n「%@」を開いてこのチャットのスクリーンショットを読むとダウンロードできます"
+            "value" : "訳す言語のデータが端末に入っていません\n「%1$@」を開いて言語をダウンロードしてからもう一度「%2$@」を押してください"
           }
         }
       }

@@ -361,6 +361,16 @@
         }
       }
     },
+    "Download the language and tap '%@' on the keyboard again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語をダウンロードしてからキーボードでもう一度「%@」を押してください"
+          }
+        }
+      }
+    },
     "Download the language to translate this screenshot on your device" : {
       "localizations" : {
         "ja" : {

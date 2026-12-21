@@ -3,7 +3,8 @@ import SwiftUI
 /// 本体アプリの最初の画面。読み取った時点の一覧を出し、チャットの会話の画面へ進む。
 /// 初回の案内をまだ終えていない時は、その上に初回の案内を出す。
 /// 下端に「スクリーンショット」(直近のスクリーンショットを選ぶ画面へ進む) と「画面の取り込み」(取り込みを始める) の入口を出し、
-/// 初めて取り込みを始める時だけ同意のアラートを出す。取り込み中はどの画面へ進んでも取り込み中の表示と停止の操作を出す
+/// 初めて取り込みを始める時だけ同意のアラートを出す。取り込み中はどの画面へ進んでも取り込み中の表示と停止の操作を出す。
+/// 取り込みの間の翻訳が、訳す言語が端末に無いために失敗した後は、どの画面へ進んでも言語のダウンロードの操作を出す
 struct ContentView: View {
     /// 取り込みの状態
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -76,11 +77,29 @@ struct ContentView: View {
                 #endif
         }
         .safeAreaInset(edge: .bottom) {
-            if screenCaptureController.status == .capturing {
-                ScreenCaptureCapturingBar(
-                    failedToStop: screenCaptureController.stopFailureDescription != nil,
-                    stop: { screenCaptureController.stop() }
-                )
+            // どちらの帯も出さない時は、余白だけが残らないよう VStack ごと置かない
+            if screenCaptureController.missingTranslationLanguages != nil || screenCaptureController.status == .capturing {
+                // 0: 2 つの帯がそれぞれ内側の余白を持つため
+                VStack(spacing: 0) {
+                    if let missingTranslationLanguages = screenCaptureController.missingTranslationLanguages {
+                        TranslationLanguageDownloadBar(
+                            source: missingTranslationLanguages.source,
+                            target: missingTranslationLanguages.target,
+                            finishDownload: {
+                                screenCaptureController.finishLanguageDownload(
+                                    source: missingTranslationLanguages.source,
+                                    target: missingTranslationLanguages.target
+                                )
+                            }
+                        )
+                    }
+                    if screenCaptureController.status == .capturing {
+                        ScreenCaptureCapturingBar(
+                            failedToStop: screenCaptureController.stopFailureDescription != nil,
+                            stop: { screenCaptureController.stop() }
+                        )
+                    }
+                }
             }
         }
         .fullScreenCover(isPresented: $isOnboardingPresented) {

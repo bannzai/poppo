@@ -758,6 +758,19 @@ struct DebugMenuView: View {
                     Text(verbatim: "取り込み中の表示を開く (止められなかった後)")
                 }
                 .accessibilityIdentifier("debug_open_capture_capturing_stop_failed")
+                NavigationLink {
+                    Color.clear
+                        .safeAreaInset(edge: .bottom) {
+                            TranslationLanguageDownloadBar(
+                                source: Locale.Language(identifier: "en"),
+                                target: Locale.Language(identifier: "ja"),
+                                finishDownload: {}
+                            )
+                        }
+                } label: {
+                    Text(verbatim: "取り込みの翻訳用の言語が無い時の表示を開く")
+                }
+                .accessibilityIdentifier("debug_open_capture_language_download")
             } header: {
                 Text(verbatim: "画面の取り込みの画面")
             } footer: {

@@ -53,6 +53,22 @@ func nextLanguageDownloadConfiguration(
     return configuration
 }
 
+extension View {
+    /// configuration の言語のダウンロードをシステムに頼む。configuration が nil の間は頼まず、変わるたびに頼み直す。
+    /// 言語が端末に入った時 (前から入っていた時を含む) に finish を呼ぶ。利用者がダウンロードを取りやめた時と失敗した時は呼ばない
+    func languageDownloadTask(configuration: TranslationSession.Configuration?, finish: @escaping @MainActor () -> Void) -> some View {
+        translationTask(configuration) { session in
+            // TranslationSession は Sendable でなく、prepareTranslation() は呼び出し元の actor の外で動く宣言のため、
+            // MainActor のこのクロージャが受け取った session をそのままでは呼べない (data race の検査で止まる)。
+            // session はこのクロージャの中で 1 度に 1 つの呼び出しにしか使わないため、検査の対象から外す
+            nonisolated(unsafe) let downloadSession = session
+            if (try? await downloadSession.prepareTranslation()) != nil {
+                finish()
+            }
+        }
+    }
+}
+
 /// スクリーンショット (screenshot) の画像を読み出して返す。端末に無い時は iCloud から取る
 /// (利用者が読み取る 1 枚として選んだ画像のため。documents/DIRECTION.md「決めたこと」2026-11-27)。
 /// スクリーンショットを読み出せない時は ChatReadingError.imageUnavailable を投げる
@@ -321,6 +337,8 @@ struct ChatReadingView: View {
     let screenImage: ScreenImage?
     /// 本体アプリの中に置く画面の画像を作る処理。screenImage が appContainerFile の時に渡す。作れなかった時は、画像を置かずに時点を残す
     let loadScreenImageFileImage: (@MainActor () async throws -> CGImage)?
+    /// 取り込みの状態。この画面で言語をダウンロードした時に、取り込みの翻訳のためのダウンロードの案内を消すのに使う
+    @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 画面の状態
     @State private var phase = ChatReadingPhase.reading
     /// 画面を開いてから読んだ文字の行。まだ読んでいない時と、読めなかった時は nil
@@ -499,14 +517,12 @@ struct ChatReadingView: View {
                 recordReadContent(phase: readPhase, targetLanguage: readingLanguage)
             }
         }
-        .translationTask(languageDownloadConfiguration) { session in
-            // TranslationSession は Sendable でなく、prepareTranslation() は呼び出し元の actor の外で動く宣言のため、
-            // MainActor のこのクロージャが受け取った session をそのままでは呼べない (data race の検査で止まる)。
-            // session はこのクロージャの中で 1 度に 1 つの呼び出しにしか使わないため、検査の対象から外す
-            nonisolated(unsafe) let downloadSession = session
-            // ダウンロードを利用者が取りやめた時は、促す表示のまま残す
-            if (try? await downloadSession.prepareTranslation()) != nil {
-                readRequestCount += 1
+        // ダウンロードを利用者が取りやめた時は、促す表示のまま残す
+        .languageDownloadTask(configuration: languageDownloadConfiguration) {
+            readRequestCount += 1
+            // 取り込みの翻訳が同じ言語で失敗していた時に、入った言語のダウンロードを促し続けない
+            if let source = languageDownloadConfiguration?.source, let target = languageDownloadConfiguration?.target {
+                screenCaptureController.finishLanguageDownload(source: source, target: target)
             }
         }
     }

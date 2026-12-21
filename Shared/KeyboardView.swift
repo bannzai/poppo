@@ -816,8 +816,8 @@ func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -
     case .noReadingSaved(.languageNotInstalled):
         // ja: 訳す言語のデータが端末に入っていません
         //
-        // 「Poppo」を開いてこのチャットのスクリーンショットを読むとダウンロードできます
-        "The translation language isn't downloaded\nOpen '\(LocalizedStringResource("Poppo"))' and read a screenshot of this chat to download it"
+        // 「Poppo」を開いて言語をダウンロードしてからもう一度「翻訳」を押してください
+        "The translation language isn't downloaded\nOpen '\(LocalizedStringResource("Poppo"))' to download it and tap '\(LocalizedStringResource("Translate"))' again"
     case .noReadingSaved(.untranslatableLanguage):
         // ja: このチャットの言語はあなたの言語に翻訳できません
         //
