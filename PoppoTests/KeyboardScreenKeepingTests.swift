@@ -795,3 +795,71 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 
     #expect(keeping.controller.failedToDeleteLatestReading)
 }
+
+/// controller が作っている途中の、訳文を重ねた画像が、すべて作り終わるまで待つ
+private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureController) async {
+    while let task = controller.screenTranslationOverlayTasks.values.first {
+        await task.value
+    }
+}
+
+/// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、拡大して見る画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
+/// 読み取り結果は作らないこと (返信案を作る「翻訳」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
+@Test func screenTranslationOverlayRequestWritesTranslatedImageOfKeptScreen() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    let recognitionCountBeforeRequest = keeping.recorder.recognizedLuminances.count
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(
+        try #require(
+            CGImageSourceCreateWithURL(
+                keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber) as CFURL, nil
+            ).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        ).width == keyboardScreenLargeImageWidth
+    )
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber) == nil)
+    #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL) == nil)
+    #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+}
+
+/// 訳文を重ねた画像を作れなかった時は、画像を書かず、理由をキーボードと共有する場所に書くこと (文字が無い画面は noMessages)。
+/// 残していない番号の画面を頼まれた時と、取り込みを止めた後に頼まれた時は、何も読まず、何も書かないこと
+@Test func screenTranslationOverlayRequestWritesFailureOrIgnoresUnknownScreen() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: []]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    let recognitionCountBeforeRequest = keeping.recorder.recognizedLuminances.count
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber + 1)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest)
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber + 1) == nil)
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber) == .noMessages)
+    #expect(
+        !FileManager.default.fileExists(
+            atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber).path))
+
+    keeping.controller.stop()
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+}

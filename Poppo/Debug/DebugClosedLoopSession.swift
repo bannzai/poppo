@@ -213,6 +213,8 @@ private struct ClosedLoopKeyboardAreaView: View {
                     selectedScreenNumbers: selectedKeyboardScreenNumbers(screens: keyboardScreens, selectionChanges: [:]),
                     // 描くだけの板で、画面を押して拡大することは無い
                     loadLargeScreenImage: { _ in nil },
+                    loadScreenTranslationOverlay: { _ in (nil, nil) },
+                    onRequestScreenTranslationOverlay: { _ in false },
                     onToggleScreen: { _ in },
                     latestReading: keyboardReading,
                     // 取り込み中で、翻訳を頼んでいない時の板 (利用者が読み取り結果を見ている時の板) を描く

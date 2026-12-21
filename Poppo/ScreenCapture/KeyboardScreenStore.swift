@@ -184,12 +184,15 @@ nonisolated func saveKeyboardScreen(
     return keptScreens
 }
 
-/// 番号 number の残した画面の、3 つの画像のファイル (キーボードと共有する場所の小さい画像と拡大して見る画像、本体アプリの中の元の大きさの画面) を返す
+/// 番号 number の残した画面のファイル (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由、
+/// 本体アプリの中の元の大きさの画面) を返す。後ろの 2 つは、キーボードに頼まれた時にだけ作るため、無いことがある
 private nonisolated func keyboardScreenFileURLs(number: UInt32, keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL) -> [URL] {
     [
         keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number),
         keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number),
         keyboardScreenImageFileURL(directoryURL: captureScreensDirectoryURL, number: number),
+        keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number),
+        keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: number),
     ]
 }
 
