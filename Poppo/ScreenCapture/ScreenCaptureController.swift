@@ -118,9 +118,9 @@ final class ScreenCaptureController {
     /// latestFrame を動画に書き直さなくてよいか (appendToCaptureVideo(image:receivedAt:) が true を返したか)。
     /// false の映像は、次に動画に書く時か、翻訳を頼まれた時か、取り込みが終わる時・対象を選び直す時に書く
     private var latestFrameAppendedToCaptureVideo = false
-    /// 読み取りが途中の間に届いた、キーボードの「翻訳」の頼みのうち最後のもの。途中の読み取りが終わった後に、頼まれた時の画面を読む。待っている頼みが無い時は nil
+    /// 読み取りが途中の間に届いた頼み (キーボードの「翻訳」の頼みと、取り込み中に撮ったスクリーンショット: handleTakenScreenshot) のうち最後のもの。途中の読み取りが終わった後に、頼まれた時の画面を読む。待っている頼みが無い時は nil
     private var translationRequestWaitingForReading: TranslationRequestScreen?
-    /// 今の取り込みで最後に受け取った、キーボードの「翻訳」の頼みの番号。まだ受け取っていない時は nil。
+    /// 今の取り込みで最後に受け取った頼みの番号 (キーボードの「翻訳」の頼みの番号か、取り込み中に撮ったスクリーンショットを受け取った時刻から作った番号)。まだ受け取っていない時は nil。
     /// キーボードと共有する状態のファイルに書く (KeyboardCaptureStatus.receivedTranslationRequestNumber)
     private var receivedTranslationRequestNumber: UInt64?
     /// 最後に扱い終えた頼みの番号 (number) と、読み取り結果を作れなかった理由 (failure。作れた時は nil)。まだ扱い終えていない時は nil。
@@ -394,31 +394,80 @@ final class ScreenCaptureController {
         }
         let latestFrameImage = makeLatestFrameImageForTranslationRequest()
         let selectedScreens = selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens)
-        let translationRequestScreen = TranslationRequestScreen(
-            requestNumber: requestNumber,
-            failedToMakeLatestFrameImage: selectedScreens == nil && status == .capturing && latestFrame != nil && latestFrameImage == nil,
-            requestedAt: requestedAt,
-            // 履歴を残せない時は、チャットが選ばれていないものとして扱う
-            selectedChatID: selectedChatID(
-                selectionState: chatSelectionState,
-                chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
-            ),
-            // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
-            // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
-            screens: selectedScreens.map {
-                makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
-            }
-                ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
-                    [(requestedAt, { @MainActor () -> CGImage? in image })]
-                } ?? [],
-            captureCount: captureCount,
-            readingHistoryDeletionCount: readingHistoryDeletionCount
-        )
+        startOrHoldReading(
+            translationRequestScreen: TranslationRequestScreen(
+                requestNumber: requestNumber,
+                failedToMakeLatestFrameImage: selectedScreens == nil && status == .capturing && latestFrame != nil && latestFrameImage == nil,
+                requestedAt: requestedAt,
+                // 履歴を残せない時は、チャットが選ばれていないものとして扱う
+                selectedChatID: selectedChatID(
+                    selectionState: chatSelectionState,
+                    chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
+                ),
+                // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
+                // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
+                screens: selectedScreens.map {
+                    makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
+                }
+                    ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
+                        [(requestedAt, { @MainActor () -> CGImage? in image })]
+                    } ?? [],
+                captureCount: captureCount,
+                readingHistoryDeletionCount: readingHistoryDeletionCount
+            ))
+    }
+
+    /// 今の取り込みの回 (count) と、今の取り込みを始めた時刻 (startedAt)。取り込み中でない時は nil。
+    /// 取り込み中に撮ったスクリーンショットを見つける側 (TakenScreenshotReceiver) が、今の取り込みの間に撮ったものだけを、見つけた時の回を添えて渡すために読む
+    var capturingCapture: (count: Int, startedAt: Date)? {
+        status == .capturing ? captureStartedAt.map { (captureCount, $0) } : nil
+    }
+
+    /// 頼まれた画面 (translationRequestScreen) の読み取りを始める。前の読み取りが途中の時は始めず、その読み取りが終わった後に読む画面として持つ
+    /// (前に持っていた画面は捨てる: 最後の頼みだけを扱う)
+    private func startOrHoldReading(translationRequestScreen: TranslationRequestScreen) {
         guard readingTask == nil else {
             translationRequestWaitingForReading = translationRequestScreen
             return
         }
         startReading(translationRequestScreen: translationRequestScreen)
+    }
+
+    /// 取り込み中に利用者が撮ったスクリーンショット (image) を受け取った時に呼ぶ。image を読んで翻訳と返信案を作り、読み取り結果として保存する
+    /// (結果は、次にキーボードが出た時に読まれる。撮った時にキーボードが出たままかは実機で確かめていない)。
+    /// キーボードの「翻訳」の頼みと同じに扱う: 受け取った時刻から作った番号 (translationRequestNumber(date:)) の頼みとして、
+    /// 受け取ったこと・扱い終えたこと・作れなかった理由を、キーボードと共有する状態のファイルと診断の記録に書く。
+    /// 前の頼みの読み取りが途中の時の扱いも handleTranslationRequest と同じ。
+    /// チャットは画面から読んだ名前で決める (キーボードで選ばれていたチャットは、キーボードの頼みと違って届かないため)。
+    /// 最後に受け取った映像を、動画に書いていなければ書く (読み取った時点から開く動画の位置に、撮った時の画面が映っているようにするため)。
+    /// 待っている頼みがあった時は、その頼みを捨ててスクリーンショットを読む (最後の頼みだけを扱う。番号は時刻から作るため、
+    /// スクリーンショットの番号は待っていたキーボードの頼みの番号より大きく、キーボードは扱い終えた番号を見て、待つのをやめてこの結果を出す)。
+    /// takenAt は利用者がスクリーンショットを撮った時刻で、読み取った時点から開く動画の位置に使う
+    /// (受け取るまでに画面が変わっていても、撮った時の画面が映っている位置を開くため)。
+    /// captureCount は、スクリーンショットを見つけた時の取り込みの回 (capturingCapture の count)。
+    /// 取り込み中でない時と、見つけた後に取り込みが終わった (止めた後に始め直した時と、対象を選び直した時を含む) 時は何もしない
+    /// (キーボードと共有する状態のファイルにも書かない。前の取り込みで撮ったスクリーンショットを、次の取り込みの読み取り結果にしないため)
+    func handleTakenScreenshot(image: CGImage, takenAt: Date, captureCount: Int) {
+        guard isCapturing(captureCount: captureCount) else {
+            return
+        }
+        let requestedAt = now()
+        let requestNumber = translationRequestNumber(date: requestedAt)
+        receivedTranslationRequestNumber = requestNumber
+        saveKeyboardCaptureStatus()
+        diagnostics?.translationRequests.recordReceived(requestNumber: requestNumber, date: requestedAt)
+        saveDiagnostics()
+        _ = makeLatestFrameImageForTranslationRequest()
+        startOrHoldReading(
+            translationRequestScreen: TranslationRequestScreen(
+                requestNumber: requestNumber,
+                failedToMakeLatestFrameImage: false,
+                requestedAt: requestedAt,
+                selectedChatID: nil,
+                screens: [(takenAt, { @MainActor () -> CGImage? in image })],
+                captureCount: captureCount,
+                readingHistoryDeletionCount: readingHistoryDeletionCount
+            ))
     }
 
     /// キーボードで選ばれた画面 (selectedScreens。古い順) を画像にする処理と、その画面が取り込みの動画に映っている時刻を、古い順に返す。
@@ -683,7 +732,7 @@ final class ScreenCaptureController {
 
     /// 取り込み中に、画面の絵が入った映像を 1 枚受け取るたびに呼ぶ。receivedAt は映像を受け取った時刻、makeImage はその映像を画像にする処理
     /// (ScreenCaptureSource.onFrameImage と同じ)。映像を最後の映像として持ち、前に動画に書いてから captureVideoFrameInterval 秒経っていれば、画像にして動画に書く。
-    /// 画面は読まない (翻訳と返信案は、キーボードで頼まれた時だけ作る: handleTranslationRequest(requestNumber:chatSelectionState:screenSelectionState:))。
+    /// 画面は読まない (翻訳と返信案は、キーボードで頼まれた時 (handleTranslationRequest(requestNumber:chatSelectionState:screenSelectionState:)) と、利用者がスクリーンショットを撮った時 (handleTakenScreenshot(image:takenAt:captureCount:)) だけ作る)。
     /// 落ち着いた画面は、前に残した画面から大きく変わっていれば、キーボードに並べる画面として残す (scheduleScreenSample())。
     /// 書く時に、前に持っていた映像を書いておらず、その映像から captureVideoFrameInterval 秒以上経っていれば、先にその映像を書く
     /// (画面が変わらない間は映像が届かないため、変わる前の最後の画面を動画に残す)。取り込み中でない時は何もしない
@@ -1405,7 +1454,7 @@ final class ScreenCaptureController {
     }
 }
 
-/// キーボードの「翻訳」の頼み 1 つと、頼まれた時の画面
+/// 頼み 1 つ (キーボードの「翻訳」の頼みか、取り込み中に撮ったスクリーンショット) と、頼まれた時の画面
 private struct TranslationRequestScreen {
     /// 頼みの番号
     let requestNumber: UInt64
