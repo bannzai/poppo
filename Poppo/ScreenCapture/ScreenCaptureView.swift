@@ -107,7 +107,7 @@ struct TranslationLanguageDownloadBar: View {
     /// 訳す先の言語
     let target: Locale.Language
     /// 言語のダウンロードが終わった時に呼ぶ処理
-    let finishDownload: () -> Void
+    let finishDownload: @MainActor () -> Void
     /// 言語のダウンロードをシステムに頼むための設定。利用者がダウンロードを選ぶまでは nil
     @State private var languageDownloadConfiguration: TranslationSession.Configuration?
 
