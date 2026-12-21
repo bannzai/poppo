@@ -862,9 +862,9 @@ struct DebugMenuView: View {
             } footer: {
                 Text(
                     verbatim: "キーボードで拡大した画像をタップした時の頼みについて、本体アプリで起きたことを、起きた順に「時刻 画面の番号 起きたこと」で並べる (新しい方から \(screenTranslationOverlayEventLimit) 件)。"
-                        + "started は作り始めた、wroteImage は画像を書いた、wroteFailure は作れなかった理由を書いた、ignored… は始めなかった理由。"
+                        + "started は作り始めた、wroteImage は画像を書いた、wroteFailure は作れなかった (か画像を書けなかった) 理由を書いた、ignored… は始めなかった理由。"
                         + "wroteFailure は理由を書けた時だけで、書けなかった時は failedToWriteFailure。"
-                        + "訳文を重ねるタップをしたのに 1 行も増えない時は、頼みが本体アプリに届いていない "
+                        + "訳文を重ねるタップをしたのに、末尾の行がそのタップの時刻のものにならない時は、頼みが本体アプリに届いていない "
                         + "(訳文を消すタップと、フルアクセスが無い時のタップは、頼みを送らないため増えない)。本体アプリを終了すると消える"
                 )
             }
