@@ -831,6 +831,8 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .wroteImage, .ignoredImageExists])
+    #expect(keeping.controller.screenTranslationOverlayEvents.allSatisfy { $0.screenNumber == screenNumber })
 }
 
 /// 訳文を重ねた画像を作れなかった時は、画像を書かず、理由をキーボードと共有する場所に書くこと (文字が無い画面は noMessages)。
@@ -862,6 +864,10 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+    #expect(
+        keeping.controller.screenTranslationOverlayEvents.map(\.event)
+            == [.ignoredUnknownScreen, .started, .wroteFailure(.noMessages), .ignoredNotCapturing]
+    )
 }
 
 /// 訳文を重ねた画像を作れなかった画面を、もう一度頼まれて作れた時は、前に書いた作れなかった理由を消して、画像を書くこと

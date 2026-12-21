@@ -221,3 +221,29 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     }
     return renderTranslationOverlay(image: image, blocks: translatedBlocks).map { .success($0) } ?? .failure(.failed)
 }
+
+/// 訳文を重ねた画像の頼みについて、本体アプリで起きたこと。開発者メニューの控えに並べて、実機で頼みが届いたか・どこで止まったかを読む
+nonisolated enum ScreenTranslationOverlayEvent: Equatable, Sendable {
+    /// 頼みを受け取ったが、取り込み中でない (か、画面を残す場所が無い) ため始めなかった
+    case ignoredNotCapturing
+    /// 頼みを受け取ったが、その番号の画面を残していないため始めなかった
+    case ignoredUnknownScreen
+    /// 頼みを受け取ったが、その画面の画像を作っている途中のため始めなかった
+    case ignoredAlreadyMaking
+    /// 頼みを受け取ったが、今の言語で作った画像が既にあるため始めなかった
+    case ignoredImageExists
+    /// 頼みを受け取り、作り始めた
+    case started
+    /// 作っている間に取り込みが終わったか、その画面が残す対象から外れたため、何も書かなかった
+    case droppedCaptureEndedOrScreenRemoved
+    /// 作っている間に訳す先の言語が選び直されていたため、作った画像を書かず、作り直す
+    case remakingForChangedLanguage
+    /// 訳文を重ねた画像を書いた
+    case wroteImage
+    /// 画像を作れなかった (か書けなかった) ため、理由を書いた
+    case wroteFailure(KeyboardTranslationFailure)
+}
+
+/// 訳文を重ねた画像の頼みの控えに残す件数の上限。
+/// 30: 1 回の実機の確認で数枚の画面を数回ずつ試した分 (1 回の頼みで 2 件) が収まり、開発者メニューの 1 画面で読める数
+nonisolated let screenTranslationOverlayEventLimit = 30
