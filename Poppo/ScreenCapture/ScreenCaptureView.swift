@@ -136,7 +136,7 @@ struct TranslationLanguageDownloadBar: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .background(.poppoSurface)
-        // ダウンロードを利用者が取りやめた時は、帯を残す
+        // ダウンロードを利用者が取りやめた時と、まだダウンロードの途中の時は、帯を残す
         .languageDownloadTask(configuration: languageDownloadConfiguration, finish: finishDownload)
     }
 }

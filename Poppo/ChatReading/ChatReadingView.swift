@@ -62,21 +62,38 @@ func shouldReadAgain(isMissingTranslationLanguagesResolved: Bool, phase: ChatRea
     return false
 }
 
+/// 言語のダウンロードをシステムに頼み (prepareTranslation)、頼んだ後に言語が端末に入っているかを availabilityStatus で確かめて返す。
+/// prepareTranslation がエラーを投げた時 (利用者が取りやめた時など) は false を返す。
+/// 戻ったことだけで入ったと決めないのは、ダウンロードの途中でもエラー無しで戻るため (Apple の文書:
+/// 「If the languages are already installed or in the middle of downloading, the function returns without prompting them.」
+/// https://developer.apple.com/documentation/translation/translationsession/preparetranslation() )
+func isLanguageDownloaded(
+    prepareTranslation: @MainActor () async throws -> Void,
+    availabilityStatus: @MainActor () async -> LanguageAvailability.Status
+) async -> Bool {
+    do {
+        try await prepareTranslation()
+    } catch {
+        return false
+    }
+    return await availabilityStatus() == .installed
+}
+
 extension View {
     /// configuration の言語のダウンロードをシステムに頼む。configuration が nil の間は頼まず、変わるたびに頼み直す。
-    /// prepareTranslation() がエラーを投げずに戻った時に finish を呼び、投げた時は呼ばない。
-    /// Apple の文書が書いているのは、言語が入っているかダウンロードの途中なら促さずに戻ること
-    /// (「If the languages are already installed or in the middle of downloading, the function returns without prompting them.」
-    /// https://developer.apple.com/documentation/translation/translationsession/preparetranslation() ) だけで、ダウンロードの終わりまで待つか、
-    /// 利用者が取りやめた時と失敗した時に投げるかは書かれておらず、実機でも未確認。
-    /// 言語が入る前に finish を呼んだ時は、次の翻訳がまた languageNotInstalled で失敗し、ダウンロードを促す表示に戻る
+    /// 頼んだ後に言語が端末に入っている時だけ finish を呼ぶ (isLanguageDownloaded)
     func languageDownloadTask(configuration: TranslationSession.Configuration?, finish: @escaping @MainActor () -> Void) -> some View {
         translationTask(configuration) { session in
             // TranslationSession は Sendable でなく、prepareTranslation() は呼び出し元の actor の外で動く宣言のため、
             // MainActor のこのクロージャが受け取った session をそのままでは呼べない (data race の検査で止まる)。
             // session はこのクロージャの中で 1 度に 1 つの呼び出しにしか使わないため、検査の対象から外す
             nonisolated(unsafe) let downloadSession = session
-            if (try? await downloadSession.prepareTranslation()) != nil {
+            if let source = configuration?.source, let target = configuration?.target,
+                await isLanguageDownloaded(
+                    prepareTranslation: { try await downloadSession.prepareTranslation() },
+                    availabilityStatus: { await LanguageAvailability().status(from: source, to: target) }
+                )
+            {
                 finish()
             }
         }
