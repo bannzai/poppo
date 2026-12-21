@@ -82,9 +82,7 @@ struct KeyboardView: View {
                 // 場所が無い時は screens も空で、拡大する画面が無い
                 loadScreenTranslationOverlay: { screenNumber in
                     (
-                        keyboardScreensDirectoryURL.flatMap {
-                            UIImage(contentsOfFile: keyboardScreenTranslatedImageFileURL(directoryURL: $0, number: screenNumber).path)
-                        },
+                        keyboardScreensDirectoryURL.flatMap { loadKeyboardScreenTranslatedImage(directoryURL: $0, number: screenNumber) },
                         keyboardScreensDirectoryURL.flatMap { loadKeyboardScreenTranslationFailure(directoryURL: $0, number: screenNumber) }
                     )
                 },
@@ -166,9 +164,9 @@ struct KeyboardPanelView: View {
     let selectedScreenNumbers: Set<UInt32>
     /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
     let loadLargeScreenImage: (UInt32) -> UIImage?
-    /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像 (まだ無い・読めない時は nil) と、
+    /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
     /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
-    let loadScreenTranslationOverlay: (UInt32) -> (image: UIImage?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
+    let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
     /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
@@ -306,9 +304,9 @@ struct KeyboardContentView: View {
     let selectedScreenNumbers: Set<UInt32>
     /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
     let loadLargeScreenImage: (UInt32) -> UIImage?
-    /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像 (まだ無い・読めない時は nil) と、
+    /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
     /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
-    let loadScreenTranslationOverlay: (UInt32) -> (image: UIImage?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
+    let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
     /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
@@ -333,9 +331,9 @@ struct KeyboardContentView: View {
     /// 頼みの状態 (translationState) が変わった時に nil に戻す
     /// (拡大した表示はキーボードの板の全体に出るため。出したままだと、頼みの失敗の理由や新しい結果が隠れる)
     @State private var enlargedScreen: (number: UInt32, image: UIImage?)?
-    /// 拡大して見ている画面に、訳文を重ねるよう求めた時刻と、本体アプリに頼みを知らせられたか (画像が既にあって頼まなかった時は true) と、
-    /// 読み込めた訳文を重ねた画像 (まだ読み込めていない時は nil)。求めていない時と、元の画面に戻した時は nil。拡大する画面を替えた時と閉じた時に nil に戻す
-    @State private var translationOverlayRequest: (requestedAt: Date, isSent: Bool, image: UIImage?)?
+    /// 拡大して見ている画面に、訳文を重ねるよう求めた時刻と、本体アプリに頼みを知らせられたかと、
+    /// 読み込めた訳文を重ねた画像とそれが書かれた時刻 (まだ読み込めていない時は nil)。求めていない時と、元の画面に戻した時は nil。拡大する画面を替えた時と閉じた時に nil に戻す
+    @State private var translationOverlayRequest: (requestedAt: Date, isSent: Bool, image: (image: UIImage, writtenAt: Date)?)?
 
     var body: some View {
         Group {
@@ -360,12 +358,14 @@ struct KeyboardContentView: View {
             enlargedScreen = nil
             translationOverlayRequest = nil
         }
-        // now は 1 秒ごとに進む。訳文を重ねた画像を待っている間だけ、本体アプリが書いた画像を読みに行く
+        // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
+        // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
         .onChange(of: now) {
-            if let enlargedScreen, let request = translationOverlayRequest, request.image == nil,
+            if let enlargedScreen, let request = translationOverlayRequest {
                 let image = loadScreenTranslationOverlay(enlargedScreen.number).image
-            {
-                translationOverlayRequest = (request.requestedAt, request.isSent, image)
+                if image?.writtenAt != request.image?.writtenAt {
+                    translationOverlayRequest = (request.requestedAt, request.isSent, image)
+                }
             }
         }
     }
@@ -632,7 +632,7 @@ struct KeyboardContentView: View {
 
     /// 拡大した画面の表示。キーボードの板の全体を使い、上の左に元の表示へ戻るボタン (左向きの山形)、右に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) を、その下に、
     /// 画面の画像 (image。無い時は地の色の面) を幅いっぱいに出し、上下に送って見られるようにする。number は拡大している画面の番号。
-    /// 画像をタップすると、文字に訳文を重ねた画像に替える (無ければ本体アプリに頼み、届くまで元の画像の上に待っている印を出す。出せない時は理由を出す)。
+    /// 画像をタップすると、文字に訳文を重ねた画像に替える (本体アプリに頼み、画像が届くまで元の画像の上に待っている印を出す。出せない時は理由を出す)。
     /// もう一度タップすると元の画像に戻す
     private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
         let translationOverlayState = keyboardScreenTranslationOverlayState(
@@ -691,7 +691,7 @@ struct KeyboardContentView: View {
                 Group {
                     if let image {
                         // ?? image: 訳文を重ねた画像をまだ読み込めていない間は、元の画像を出す
-                        Image(uiImage: translationOverlayRequest?.image ?? image)
+                        Image(uiImage: translationOverlayRequest?.image?.image ?? image)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .overlay(alignment: .top) {
@@ -717,8 +717,8 @@ struct KeyboardContentView: View {
                                 if translationOverlayRequest != nil {
                                     translationOverlayRequest = nil
                                 } else {
-                                    let translatedImage = loadScreenTranslationOverlay(number).image
-                                    translationOverlayRequest = (now, translatedImage != nil || onRequestScreenTranslationOverlay(number), translatedImage)
+                                    // 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)
+                                    translationOverlayRequest = (now, onRequestScreenTranslationOverlay(number), loadScreenTranslationOverlay(number).image)
                                 }
                             }
                             .accessibilityAddTraits(.isButton)

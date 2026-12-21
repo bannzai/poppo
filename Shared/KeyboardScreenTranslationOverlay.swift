@@ -1,10 +1,23 @@
 import Foundation
+import UIKit
 import notify
 
 /// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、
 /// 拡大して見る画像の文字に訳文を重ねた画像 (JPEG) のファイル。本体アプリが、キーボードに頼まれた時に作る
 nonisolated func keyboardScreenTranslatedImageFileURL(directoryURL: URL, number: UInt32) -> URL {
     directoryURL.appendingPathComponent("\(number)-translated.jpg")
+}
+
+/// directoryURL から、番号 number の画面の、訳文を重ねた画像と、それが書かれた時刻 (ファイルを最後に書き換えた時刻) を読み込む。
+/// ファイルが無い・画像にできない・時刻が分からない時は nil
+@MainActor func loadKeyboardScreenTranslatedImage(directoryURL: URL, number: UInt32) -> (image: UIImage, writtenAt: Date)? {
+    guard let image = UIImage(contentsOfFile: keyboardScreenTranslatedImageFileURL(directoryURL: directoryURL, number: number).path),
+        let writtenAt = try? keyboardScreenTranslatedImageFileURL(directoryURL: directoryURL, number: number)
+            .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    else {
+        return nil
+    }
+    return (image, writtenAt)
 }
 
 /// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、訳文を重ねた画像を作れなかった理由
@@ -61,7 +74,7 @@ nonisolated enum KeyboardScreenTranslationOverlayState: Equatable {
 }
 
 /// 拡大した画面に訳文を重ねる表示の状態を返す。requestedAt は利用者が訳文を重ねるよう求めた時刻 (求めていない時と、元の画面に戻した時は nil)、
-/// isRequestSent は本体アプリに頼みを知らせられたか (画像が既にあって頼まなかった時は true)、hasTranslatedImage は訳文を重ねた画像を読み込めたか、
+/// isRequestSent は本体アプリに頼みを知らせられたか、hasTranslatedImage は訳文を重ねた画像を読み込めたか、
 /// failure は本体アプリが書いた作れなかった理由と、それが書かれた時刻 (無い時は nil)、now は今の時刻。
 /// 画像がある時は、作れなかった理由が残っていても画像を出す。求めた時刻より前に書かれた理由は、前に求めた時の結果なので使わない
 /// (本体アプリが前の理由を消すのは、頼みを受け取った後のため。頼みが届かない時に、前の理由を今の結果として出さない)

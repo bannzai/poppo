@@ -136,6 +136,9 @@ final class ScreenCaptureController {
     /// 訳文を重ねた画像を作っている途中の処理 (handleScreenTranslationOverlayRequest(screenNumber:))。画面の番号ごと。同じ画面の画像を、同時に 2 回作らないために持つ。
     /// テストは、この値を待って作り終えたことを知る
     @ObservationIgnored private(set) var screenTranslationOverlayTasks: [UInt32: Task<Void, Never>] = [:]
+    /// キーボードと共有する場所にある、訳文を重ねた画像を作った時の、訳す先の言語。本体アプリを起動してから 1 枚も作っていない時は nil。
+    /// 訳す先の言語を選び直した後に頼まれた時に、前の言語で作った画像を消すために持つ
+    private var screenTranslationOverlayTargetLanguage: Locale.Language?
     /// 画面が落ち着いたかを確かめる間隔 (screenSampleInterval) を待つ処理。間隔を空けて見た 2 つの画面が大きく変わっていなければ、落ち着いた画面として扱う
     private let waitForScreenSampleInterval: @MainActor () async -> Void
     /// 今の取り込みで残している、キーボードに並べる画面 (古い順)。取り込みが始まった時・対象を選び直した時・終わった時・履歴を全部消した時に、画像ごと消す
@@ -431,12 +434,25 @@ final class ScreenCaptureController {
     /// キーボードと共有する場所に書く (keyboardScreenTranslatedImageFileURL)。作れなかった時は、理由を同じ場所に書く (keyboardScreenTranslationFailureFileURL)。
     /// 訳す先は、アプリ全体で選ばれている言語 (チャットごとの言語は使わない: 画面がどのチャットかを決める前に訳すため)。
     /// 「翻訳」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
-    /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・画像が既にある時は何もしない。
-    /// 作っている間に取り込みが終わった時と、その画面が残す対象から外れた時は、何も書かない
+    /// 訳す先の言語が、前に画像を作った時から選び直されていた時 (本体アプリを起動してから初めて頼まれた時を含む) は、残している画面の
+    /// 訳文を重ねた画像をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
+    /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・今の言語で作った画像が既にある時は何もしない。
+    /// 作っている間に取り込みが終わった時・その画面が残す対象から外れた時・訳す先の言語が選び直された時は、何も書かない
     func handleScreenTranslationOverlayRequest(screenNumber: UInt32) {
         guard status == .capturing, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
-            keyboardScreens.contains(where: { $0.number == screenNumber }),
-            screenTranslationOverlayTasks[screenNumber] == nil,
+            keyboardScreens.contains(where: { $0.number == screenNumber })
+        else {
+            return
+        }
+        let targetLanguage = selectedTargetLanguage()
+        if screenTranslationOverlayTargetLanguage != targetLanguage {
+            for keyboardScreen in keyboardScreens {
+                try? FileManager.default.removeItem(
+                    at: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+            }
+            screenTranslationOverlayTargetLanguage = targetLanguage
+        }
+        guard screenTranslationOverlayTasks[screenNumber] == nil,
             !FileManager.default.fileExists(atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber).path)
         else {
             return
@@ -451,7 +467,7 @@ final class ScreenCaptureController {
             if let image = loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: screenNumber) {
                 result = await makeScreenTranslationOverlayImage(
                     image: image,
-                    targetLanguage: selectedTargetLanguage(),
+                    targetLanguage: targetLanguage,
                     recognizeTextLines: recognizeTextLines,
                     translateTexts: translateTexts
                 ).flatMap {
@@ -462,7 +478,9 @@ final class ScreenCaptureController {
             } else {
                 result = .failure(.failed)
             }
-            guard isCapturing(captureCount: captureCount), keyboardScreens.contains(where: { $0.number == screenNumber }) else {
+            guard isCapturing(captureCount: captureCount), keyboardScreens.contains(where: { $0.number == screenNumber }),
+                screenTranslationOverlayTargetLanguage == targetLanguage
+            else {
                 return
             }
             do {

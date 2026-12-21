@@ -931,3 +931,70 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
 }
+
+/// 訳す先の言語を選び直した後に頼まれた時は、前の言語で作った、訳文を重ねた画像 (頼まれた画面のものも、ほかの画面のものも) を消して作り直すこと。
+/// 言語が同じまま頼まれた時は、ほかの画面の画像を消さないこと
+@Test func screenTranslationOverlayRequestRemakesImagesAfterTargetLanguageChange() async throws {
+    let source = FakeScreenCaptureSource()
+    let recorder = KeyboardScreenKeepingRecorder()
+    recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
+    var targetLanguage = Locale.Language(identifier: "ja")
+    var translatedTargetLanguages: [Locale.Language] = []
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: temporaryFileURL(),
+        keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)"),
+        waitForScreenSampleInterval: {},
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { clock.now },
+        recognizeTextLines: { try recorder.recognizeTextLines(image: $0) },
+        translateTexts: { texts, language in
+            translatedTargetLanguages.append(language)
+            return texts.map { "訳: \($0)" }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { targetLanguage },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _, _, _ in ([], [], nil) }
+    )
+    controller.start()
+    source.onEvent?(.started)
+    await deliverSettledScreen(source: source, controller: controller, clock: clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    await deliverSettledScreen(source: source, controller: controller, clock: clock, receivedAt: 1002, image: try plainScreenImage(luminance: 20))
+    let screenNumbers = loadKeyboardScreens(directoryURL: keyboardScreensDirectoryURL).map(\.number)
+    try #require(screenNumbers.count == 2)
+    let translatedImageExists = { (screenNumber: UInt32) in
+        FileManager.default.fileExists(atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber).path)
+    }
+    for screenNumber in screenNumbers {
+        controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+        await waitUntilScreenTranslationOverlaysFinish(controller: controller)
+    }
+    #expect(screenNumbers.allSatisfy(translatedImageExists))
+    #expect(translatedTargetLanguages == [Locale.Language(identifier: "ja"), Locale.Language(identifier: "ja")])
+
+    controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumbers[0])
+    await waitUntilScreenTranslationOverlaysFinish(controller: controller)
+    #expect(screenNumbers.allSatisfy(translatedImageExists))
+    #expect(translatedTargetLanguages.count == 2)
+
+    targetLanguage = Locale.Language(identifier: "ko")
+    controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumbers[0])
+    await waitUntilScreenTranslationOverlaysFinish(controller: controller)
+
+    #expect(translatedImageExists(screenNumbers[0]))
+    #expect(!translatedImageExists(screenNumbers[1]))
+    #expect(translatedTargetLanguages.last == Locale.Language(identifier: "ko"))
+    #expect(translatedTargetLanguages.count == 3)
+}
