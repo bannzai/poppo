@@ -65,17 +65,26 @@ nonisolated func screenPixelBytes(image: CGImage) -> [UInt8]? {
 /// 色 (赤・緑・青。それぞれ 0〜255) の組のうち、最も多い色の近くの色を平均して返す。colors が空の時は nil。
 /// 色を 1 成分 8 段階に丸めて数え、最も多い段階に入った色を平均する (文字の縁のにじみや影の色を外し、面の色を取るため)
 nonisolated func dominantColor(colors: [(red: UInt8, green: UInt8, blue: UInt8)]) -> (red: UInt8, green: UInt8, blue: UInt8)? {
-    // >> 5: 256 段階を 8 段階に丸める。JPEG のにじみで数段階ずれた同じ面の色を 1 つに数え、別の面の色とは分かれる粗さ
-    Dictionary(grouping: colors) { Int($0.red >> 5) << 6 | Int($0.green >> 5) << 3 | Int($0.blue >> 5) }
-        .values
-        .max { $0.count < $1.count }
-        .map { mostCommonColors in
-            (
-                UInt8(mostCommonColors.reduce(0) { $0 + Int($1.red) } / mostCommonColors.count),
-                UInt8(mostCommonColors.reduce(0) { $0 + Int($1.green) } / mostCommonColors.count),
-                UInt8(mostCommonColors.reduce(0) { $0 + Int($1.blue) } / mostCommonColors.count)
-            )
-        }
+    // >> 5: 256 段階を 8 段階に丸める。JPEG のにじみで数段階ずれた同じ面の色を 1 つに数え、別の面の色とは分かれる粗さ。
+    // closure の引数と返す型を書いているのは、書かないと型の検査が時間切れになるため (CodeQL のビルドで実際に失敗した)
+    guard
+        let mostCommonColors = Dictionary(
+            grouping: colors,
+            by: { (color: (red: UInt8, green: UInt8, blue: UInt8)) -> Int in Int(color.red >> 5) << 6 | Int(color.green >> 5) << 3 | Int(color.blue >> 5) }
+        ).values.max(by: { $0.count < $1.count })
+    else {
+        return nil
+    }
+    return (
+        UInt8(mostCommonColors.reduce(0) { (sum: Int, color) -> Int in sum + Int(color.red) } / mostCommonColors.count),
+        UInt8(mostCommonColors.reduce(0) { (sum: Int, color) -> Int in sum + Int(color.green) } / mostCommonColors.count),
+        UInt8(mostCommonColors.reduce(0) { (sum: Int, color) -> Int in sum + Int(color.blue) } / mostCommonColors.count)
+    )
+}
+
+/// 2 つの色 (赤・緑・青。それぞれ 0〜255) の差 (赤・緑・青の差の絶対値の合計。0〜765) を返す
+nonisolated func colorDifference(color: (red: UInt8, green: UInt8, blue: UInt8), otherColor: (red: UInt8, green: UInt8, blue: UInt8)) -> Int {
+    abs(Int(color.red) - Int(otherColor.red)) + abs(Int(color.green) - Int(otherColor.green)) + abs(Int(color.blue) - Int(otherColor.blue))
 }
 
 /// 文字の色とみなす、背景の色との差 (赤・緑・青の差の絶対値の合計。0〜765) の下限。
@@ -111,19 +120,17 @@ nonisolated func overlayColors(
     else {
         return nil
     }
-    return (
-        background,
-        dominantColor(
+    guard
+        let text = dominantColor(
             colors: stride(from: rows.lowerBound, to: rows.upperBound, by: overlayTextColorSampleStep).flatMap { row in
                 stride(from: columns.lowerBound, to: columns.upperBound, by: overlayTextColorSampleStep).map { color($0, row) }
-            }.filter {
-                abs(Int($0.red) - Int(background.red)) + abs(Int($0.green) - Int(background.green)) + abs(Int($0.blue) - Int(background.blue))
-                    >= overlayTextColorMinimumDifference
-            }
+            }.filter { colorDifference(color: $0, otherColor: background) >= overlayTextColorMinimumDifference }
         )
-            // 383: 赤・緑・青の合計 (0〜765) の真ん中。背景が明るい側なら黒、暗い側なら白にして、読める差を付ける
-            ?? (Int(background.red) + Int(background.green) + Int(background.blue) > 383 ? (0, 0, 0) : (255, 255, 255))
-    )
+    else {
+        // 383: 赤・緑・青の合計 (0〜765。黒との差) の真ん中。背景が明るい側なら黒、暗い側なら白にして、読める差を付ける
+        return (background, colorDifference(color: background, otherColor: (0, 0, 0)) > 383 ? (0, 0, 0) : (255, 255, 255))
+    }
+    return (background, text)
 }
 
 /// 訳文の文字の大きさの、元の行の高さ (画素) に対する比。
