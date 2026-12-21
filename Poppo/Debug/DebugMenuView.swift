@@ -841,6 +841,34 @@ struct DebugMenuView: View {
                 Text(verbatim: "Poppo のキーボードが出た・引っ込んだ時と、出ている間 \(Int(keyboardShownSignalInterval)) 秒ごとにキーボードから届いた合図の回数と最後の時刻。覆う範囲は、キーボードが出た後と出ている間に大きさが変わった時に届いた、キーボードが測った値 (point。画面の上端から測る) の最後の 1 回。記録は端末に残し、本体アプリを起動し直しても続きから数える。下の入力欄で Poppo のキーボードに切り替えると確かめられる")
             }
             Section {
+                LabeledContent {
+                    Text(verbatim: "\(screenCaptureController.screenTranslationOverlayEvents.count)")
+                        .accessibilityIdentifier("debug_screen_translation_overlay_event_count")
+                } label: {
+                    Text(verbatim: "控えた出来事の数")
+                }
+                if !screenCaptureController.screenTranslationOverlayEvents.isEmpty {
+                    Text(
+                        verbatim: screenCaptureController.screenTranslationOverlayEvents
+                            .map { "\($0.date.formatted(date: .omitted, time: .standard)) 画面 \($0.screenNumber) \($0.event)" }
+                            .joined(separator: "\n")
+                    )
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                    .accessibilityIdentifier("debug_screen_translation_overlay_events")
+                }
+            } header: {
+                Text(verbatim: "訳文を重ねた画像の頼みの控え")
+            } footer: {
+                Text(
+                    verbatim: "キーボードで拡大した画像をタップした時の頼みについて、本体アプリで起きたことを、起きた順に「時刻 画面の番号 起きたこと」で並べる (新しい方から \(screenTranslationOverlayEventLimit) 件)。"
+                        + "started は作り始めた、wroteImage は画像を書いた、wroteFailure は作れなかった (か画像を書けなかった) 理由を書いた、ignored… は始めなかった理由。"
+                        + "wroteFailure は理由を書けた時だけで、書けなかった時は failedToWriteFailure。"
+                        + "訳文を重ねるタップをしたのに、末尾の行がそのタップの時刻のものにならない時は、頼みが本体アプリに届いていない "
+                        + "(訳文を消すタップと、フルアクセスが無い時のタップは、頼みを送らないため増えない)。本体アプリを終了すると消える"
+                )
+            }
+            Section {
                 NavigationLink {
                     DebugScreenshotDetectionLogView()
                 } label: {

@@ -695,27 +695,6 @@ struct KeyboardContentView: View {
                         Image(uiImage: translationOverlayRequest?.image?.image ?? image)
                             .resizable()
                             .aspectRatio(contentMode: .fit)
-                            .overlay(alignment: .top) {
-                                if let statusText = keyboardScreenTranslationOverlayStatusText(overlayState: translationOverlayState) {
-                                    HStack(spacing: 6) {
-                                        if translationOverlayState == .waiting {
-                                            ProgressView()
-                                        }
-                                        Text(statusText)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.poppoAccent)
-                                            .multilineTextAlignment(.center)
-                                    }
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    // フルアクセスの案内は 2 行になるため、角の丸い四角にする (capsule だと行の端が欠ける)
-                                    .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                                    .padding(.horizontal, 8)
-                                    // 8: 画像の上の端から離して、画像の角の丸みにかからないようにする
-                                    .padding(.top, 8)
-                                    .accessibilityIdentifier("keyboard_enlarged_screen_translation_status")
-                                }
-                            }
                             .contentShape(.rect)
                             .onTapGesture {
                                 if translationOverlayRequest != nil {
@@ -746,6 +725,29 @@ struct KeyboardContentView: View {
             }
             // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため。翻訳の一覧と同じ)
             .scrollEdgeEffectHidden()
+            // 待っていること・出せない理由は、画像を上下に送っていても見えるよう、画像ではなく送る枠の上の端に重ねる
+            // (実機で、画像を下へ送った状態でタップすると、画像の上の端に重ねた表示が見えなかった)
+            .overlay(alignment: .top) {
+                if let statusText = keyboardScreenTranslationOverlayStatusText(overlayState: translationOverlayState) {
+                    HStack(spacing: 6) {
+                        if translationOverlayState == .waiting {
+                            ProgressView()
+                        }
+                        Text(statusText)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.poppoAccent)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    // フルアクセスの案内は 2 行になるため、角の丸い四角にする (capsule だと行の端が欠ける)
+                    .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                    .padding(.horizontal, 8)
+                    // 8: 送る枠の上の端から離す (枠の角の丸みと、上の段のボタンにかからない間隔。ふだんの中身の段の間隔と同じ)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("keyboard_enlarged_screen_translation_status")
+                }
+            }
             .accessibilityIdentifier("keyboard_enlarged_screen")
         }
     }

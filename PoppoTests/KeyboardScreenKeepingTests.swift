@@ -831,6 +831,8 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .wroteImage, .ignoredImageExists])
+    #expect(keeping.controller.screenTranslationOverlayEvents.allSatisfy { $0.screenNumber == screenNumber })
 }
 
 /// 訳文を重ねた画像を作れなかった時は、画像を書かず、理由をキーボードと共有する場所に書くこと (文字が無い画面は noMessages)。
@@ -862,6 +864,10 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+    #expect(
+        keeping.controller.screenTranslationOverlayEvents.map(\.event)
+            == [.ignoredUnknownScreen, .started, .wroteFailure(.noMessages), .ignoredNotCapturing]
+    )
 }
 
 /// 訳文を重ねた画像を作れなかった画面を、もう一度頼まれて作れた時は、前に書いた作れなかった理由を消して、画像を書くこと
@@ -930,6 +936,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .ignoredAlreadyMaking, .wroteImage])
 }
 
 /// 訳す先の言語を選び直した後に頼まれた時は、前の言語で作った、訳文を重ねた画像 (頼まれた画面のものも、ほかの画面のものも) を消して作り直すこと。
@@ -1007,4 +1014,47 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
     #expect(translatedImageExists(screenNumbers[1]))
     #expect(translatedTargetLanguages.suffix(2) == [Locale.Language(identifier: "ja"), Locale.Language(identifier: "fr")])
+    #expect(
+        controller.screenTranslationOverlayEvents.suffix(5).map(\.event)
+            == [.started, .ignoredAlreadyMaking, .remakingForChangedLanguage, .started, .wroteImage]
+    )
+}
+
+/// 訳文を重ねた画像を作っている間に取り込みを止めた時は、画像も理由も書かず、控えに、書かなかったことを足すこと
+@Test func screenTranslationOverlayRequestRecordsDropWhenCaptureEndsWhileMaking() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(
+        screenNumber: try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number)
+    keeping.controller.stop()
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .droppedCaptureEndedOrScreenRemoved])
+}
+
+/// 訳文を重ねた画像の頼みの控えは、上限 (screenTranslationOverlayEventLimit) ちょうどまでは全部残し、上限を超えたら古い方から捨てること
+@Test func screenTranslationOverlayEventsKeepNewestUpToLimit() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+
+    for screenNumber in 1...UInt32(screenTranslationOverlayEventLimit) {
+        keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    }
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.screenNumber) == Array(1...UInt32(screenTranslationOverlayEventLimit)))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: UInt32(screenTranslationOverlayEventLimit) + 1)
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.screenNumber) == Array(2...UInt32(screenTranslationOverlayEventLimit) + 1))
+    #expect(keeping.controller.screenTranslationOverlayEvents.allSatisfy { $0.event == .ignoredUnknownScreen })
+}
+
+/// 画面を残す場所が無い controller は、取り込み中に訳文を重ねた画像を頼まれても始めず、控えに、始めなかったことを足すこと
+@Test func screenTranslationOverlayRequestIsIgnoredWithoutScreenDirectories() {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: false, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: 1)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.ignoredNotCapturing])
+    #expect(keeping.controller.screenTranslationOverlayTasks.isEmpty)
 }
