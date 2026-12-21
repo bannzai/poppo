@@ -129,7 +129,7 @@ final class ScreenCaptureController {
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
     private var rememberedTranslations: RememberedTranslations?
-    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・拡大して見る画像・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
+    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれて作る訳文を重ねた画像とそれを作れなかった理由・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
     private let keyboardScreensDirectoryURL: URL?
     /// キーボードに並べる画面の、文字が読める元の大きさの画面を置く場所 (本体アプリの中)。nil の時は画面を残さない
     private let captureScreensDirectoryURL: URL?
@@ -164,7 +164,7 @@ final class ScreenCaptureController {
     /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
     /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
     /// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
-    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・拡大して見る画像・一覧、元の大きさの画面を置く場所
+    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれて作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
     /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
     /// 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
@@ -656,7 +656,7 @@ final class ScreenCaptureController {
         return forgetKeyboardScreens()
     }
 
-    /// キーボードに並べるために残した画面 (小さい画像・拡大して見る画像・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
+    /// キーボードに並べるために残した画面 (小さい画像・拡大して見る画像・キーボードに頼まれて作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
     /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にして、そのエラーを返す。消せた時は nil。
     /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す
     @discardableResult private func forgetKeyboardScreens() -> (any Error)? {

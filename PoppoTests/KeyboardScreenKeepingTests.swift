@@ -914,3 +914,20 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     #expect(fileExists(keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001)))
     #expect(fileExists(keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001)))
 }
+
+/// 訳文を重ねた画像を作っている最中に、同じ画面をもう一度頼まれても、2 回目は始めないこと (文字の読み取りは 1 回だけ)
+@Test func screenTranslationOverlayRequestIsNotStartedTwiceWhileMaking() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    let recognitionCountBeforeRequest = keeping.recorder.recognizedLuminances.count
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    #expect(keeping.controller.screenTranslationOverlayTasks.count == 1)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+}
