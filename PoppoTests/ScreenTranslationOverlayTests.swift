@@ -146,24 +146,43 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(await failure(lines) { _ in [] } == .failed)
 }
 
-/// キーボードの、訳文を重ねる表示の状態: 求めていなければ hidden、画像があれば shown (理由が残っていても)、理由があれば failed(理由)、
-/// 頼めていて待つ上限までは waiting (上限ちょうどを含む)、上限を過ぎた時と頼めなかった時は failed(nil)
+/// キーボードの、訳文を重ねる表示の状態: 求めていなければ hidden、画像があれば shown (理由が残っていても)、求めた後に書かれた理由があれば failed(理由)
+/// (求めた時刻ちょうどを含む)、求める前に書かれた理由は使わず、頼めていて待つ上限までは waiting (上限ちょうどを含む)、
+/// 上限を過ぎた時と頼めなかった時は failed(nil)
 @Test func keyboardScreenTranslationOverlayStateFollowsRequestAndResult() {
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
-    let state = { (requestedAt: Date?, isRequestSent: Bool, hasTranslatedImage: Bool, failure: KeyboardTranslationFailure?, elapsed: TimeInterval) in
+    let state = {
+        (requestedAt: Date?, isRequestSent: Bool, hasTranslatedImage: Bool, failureWrittenAfterRequest: TimeInterval?, elapsed: TimeInterval) in
         keyboardScreenTranslationOverlayState(
             requestedAt: requestedAt,
             isRequestSent: isRequestSent,
             hasTranslatedImage: hasTranslatedImage,
-            failure: failure,
+            failure: failureWrittenAfterRequest.map { (.noMessages, Date(timeIntervalSinceReferenceDate: 1000 + $0)) },
             now: Date(timeIntervalSinceReferenceDate: 1000 + elapsed)
         )
     }
 
-    #expect(state(nil, true, true, .failed, 0) == .hidden)
-    #expect(state(requestedAt, true, true, .failed, 0) == .shown)
-    #expect(state(requestedAt, true, false, .noMessages, 0) == .failed(.noMessages))
+    #expect(state(nil, true, true, 1, 0) == .hidden)
+    #expect(state(requestedAt, true, true, 1, 0) == .shown)
+    #expect(state(requestedAt, true, false, 1, 2) == .failed(.noMessages))
+    #expect(state(requestedAt, true, false, 0, 2) == .failed(.noMessages))
+    #expect(state(requestedAt, true, false, -1, 2) == .waiting)
+    #expect(state(requestedAt, false, false, -1, 2) == .failed(nil))
     #expect(state(requestedAt, true, false, nil, keyboardScreenTranslationOverlayRequestTimeout) == .waiting)
     #expect(state(requestedAt, true, false, nil, keyboardScreenTranslationOverlayRequestTimeout + 1) == .failed(nil))
     #expect(state(requestedAt, false, false, nil, 0) == .failed(nil))
+}
+
+/// 訳文を重ねる表示の状態のうち、重ねていない時と出している時は知らせる文が無く、待っている時と出せない時 (理由ごと・理由が分からない時) は文があること
+@Test func keyboardScreenTranslationOverlayStatusTextExistsOnlyWhileWaitingOrFailed() {
+    #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .hidden) == nil)
+    #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .shown) == nil)
+    #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .waiting) != nil)
+    #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .failed(nil)) != nil)
+    #expect(KeyboardTranslationFailure.allCases.allSatisfy { keyboardScreenTranslationOverlayStatusText(overlayState: .failed($0)) != nil })
+}
+
+/// 状態の値を置くための token が無い時は、訳文を重ねた画像の頼みを知らせず、頼めなかったと返すこと
+@Test func keyboardScreenTranslationOverlayRequestIsNotPostedWithoutToken() {
+    #expect(!postKeyboardScreenTranslationOverlayRequest(screenNumber: 1, notifyToken: nil))
 }

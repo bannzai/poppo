@@ -167,8 +167,8 @@ struct KeyboardPanelView: View {
     /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
     let loadLargeScreenImage: (UInt32) -> UIImage?
     /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像 (まだ無い・読めない時は nil) と、
-    /// 作れなかった理由 (本体アプリが書いていない時は nil) を受け取る処理
-    let loadScreenTranslationOverlay: (UInt32) -> (image: UIImage?, failure: KeyboardTranslationFailure?)
+    /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
+    let loadScreenTranslationOverlay: (UInt32) -> (image: UIImage?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
     /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
@@ -307,8 +307,8 @@ struct KeyboardContentView: View {
     /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
     let loadLargeScreenImage: (UInt32) -> UIImage?
     /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像 (まだ無い・読めない時は nil) と、
-    /// 作れなかった理由 (本体アプリが書いていない時は nil) を受け取る処理
-    let loadScreenTranslationOverlay: (UInt32) -> (image: UIImage?, failure: KeyboardTranslationFailure?)
+    /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
+    let loadScreenTranslationOverlay: (UInt32) -> (image: UIImage?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
     /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)

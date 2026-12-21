@@ -852,7 +852,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
-    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber) == .noMessages)
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber)?.reason == .noMessages)
     #expect(
         !FileManager.default.fileExists(
             atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber).path))
@@ -862,4 +862,55 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+}
+
+/// 訳文を重ねた画像を作れなかった画面を、もう一度頼まれて作れた時は、前に書いた作れなかった理由を消して、画像を書くこと
+@Test func screenTranslationOverlayRequestReplacesFailureWithTranslatedImageOnRetry() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: []]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber)?.reason == .noMessages)
+
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber) == nil)
+    #expect(
+        FileManager.default.fileExists(
+            atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber).path))
+}
+
+/// 画面を残す数の上限を超えて古い画面を消す時に、その画面の、訳文を重ねた画像と作れなかった理由のファイルも消すこと (残る画面のものは消さない)
+@Test func savingKeyboardScreenOverLimitDeletesTranslationOverlayFilesOfRemovedScreen() throws {
+    let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
+    let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: keyboardScreensDirectoryURL, withIntermediateDirectories: true)
+    let screens = (0..<keyboardScreenCountLimit).map {
+        KeyboardScreen(number: UInt32(1000 + $0), capturedAt: Date(timeIntervalSinceReferenceDate: TimeInterval(1000 + $0)))
+    }
+    for number in [UInt32(1000), 1001] {
+        try Data().write(to: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number))
+        try Data().write(to: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: number))
+    }
+
+    _ = try saveKeyboardScreen(
+        keyboardScreen: KeyboardScreen(number: 1100, capturedAt: Date(timeIntervalSinceReferenceDate: 1100)),
+        image: try plainScreenImage(luminance: 200),
+        thumbnail: try plainScreenImage(luminance: 200),
+        largeImage: try plainScreenImage(luminance: 200),
+        screens: screens,
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: captureScreensDirectoryURL
+    )
+
+    let fileExists = { (fileURL: URL) in FileManager.default.fileExists(atPath: fileURL.path) }
+    #expect(!fileExists(keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1000)))
+    #expect(!fileExists(keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1000)))
+    #expect(fileExists(keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001)))
+    #expect(fileExists(keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001)))
 }
