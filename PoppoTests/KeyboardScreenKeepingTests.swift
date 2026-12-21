@@ -936,6 +936,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountBeforeRequest + 1)
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .ignoredAlreadyMaking, .wroteImage])
 }
 
 /// 訳す先の言語を選び直した後に頼まれた時は、前の言語で作った、訳文を重ねた画像 (頼まれた画面のものも、ほかの画面のものも) を消して作り直すこと。
@@ -1013,4 +1014,37 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
     #expect(translatedImageExists(screenNumbers[1]))
     #expect(translatedTargetLanguages.suffix(2) == [Locale.Language(identifier: "ja"), Locale.Language(identifier: "fr")])
+    #expect(
+        controller.screenTranslationOverlayEvents.suffix(5).map(\.event)
+            == [.started, .ignoredAlreadyMaking, .remakingForChangedLanguage, .started, .wroteImage]
+    )
+}
+
+/// 訳文を重ねた画像を作っている間に取り込みを止めた時は、画像も理由も書かず、控えに、書かなかったことを足すこと
+@Test func screenTranslationOverlayRequestRecordsDropWhenCaptureEndsWhileMaking() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(
+        screenNumber: try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number)
+    keeping.controller.stop()
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .droppedCaptureEndedOrScreenRemoved])
+}
+
+/// 訳文を重ねた画像の頼みの控えは、上限 (screenTranslationOverlayEventLimit) ちょうどまでは全部残し、上限を超えたら古い方から捨てること
+@Test func screenTranslationOverlayEventsKeepNewestUpToLimit() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+
+    for screenNumber in 1...UInt32(screenTranslationOverlayEventLimit) {
+        keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    }
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.screenNumber) == Array(1...UInt32(screenTranslationOverlayEventLimit)))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: UInt32(screenTranslationOverlayEventLimit) + 1)
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.screenNumber) == Array(2...UInt32(screenTranslationOverlayEventLimit) + 1))
+    #expect(keeping.controller.screenTranslationOverlayEvents.allSatisfy { $0.event == .ignoredUnknownScreen })
 }

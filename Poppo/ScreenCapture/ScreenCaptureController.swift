@@ -507,9 +507,10 @@ final class ScreenCaptureController {
                 recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .wroteImage)
             } catch {
                 // 画像を書けなかった時も、作れなかった時と同じく理由を書く (キーボードが待ち続けないため)。理由も書けない時は、キーボードが待つ上限で止める
-                try? Data(((error as? KeyboardTranslationFailure) ?? .failed).rawValue.utf8).write(
+                let failure = (error as? KeyboardTranslationFailure) ?? .failed
+                try? Data(failure.rawValue.utf8).write(
                     to: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber), options: .atomic)
-                recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .wroteFailure((error as? KeyboardTranslationFailure) ?? .failed))
+                recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .wroteFailure(failure))
             }
         }
     }

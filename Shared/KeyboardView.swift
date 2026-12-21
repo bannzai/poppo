@@ -743,7 +743,7 @@ struct KeyboardContentView: View {
                     // フルアクセスの案内は 2 行になるため、角の丸い四角にする (capsule だと行の端が欠ける)
                     .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
                     .padding(.horizontal, 8)
-                    // 8: 画像の上の端から離して、画像の角の丸みにかからないようにする
+                    // 8: 送る枠の上の端から離す (枠の角の丸みと、上の段のボタンにかからない間隔。ふだんの中身の段の間隔と同じ)
                     .padding(.top, 8)
                     .accessibilityIdentifier("keyboard_enlarged_screen_translation_status")
                 }
