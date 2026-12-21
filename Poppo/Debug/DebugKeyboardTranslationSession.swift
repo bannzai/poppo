@@ -106,6 +106,8 @@ final class DebugKeyboardTranslationSession {
     private(set) var screenIndex = 0
     /// 流す画面を描けなかったか。描けなかった時は映像を流さない
     private(set) var failedToRenderScreens = false
+    /// 流す画面を描いた画像 (流す順)。描き終えるまでと、動いていない時は nil
+    @ObservationIgnored private var frameImages: [CGImage]?
     /// 映像を流し続ける処理。動いていない時は nil
     @ObservationIgnored private var emittingTask: Task<Void, Never>?
 
@@ -159,6 +161,7 @@ final class DebugKeyboardTranslationSession {
                 self?.failedToRenderScreens = true
                 return
             }
+            self?.frameImages = frameImages
             while !Task.isCancelled, let self {
                 source.emit(image: frameImages[self.screenIndex], receivedAt: Date())
                 try? await Task.sleep(for: .seconds(debugKeyboardTranslationFrameInterval))
@@ -173,6 +176,18 @@ final class DebugKeyboardTranslationSession {
         emittingTask = nil
         controller?.stop()
         controller = nil
+        frameImages = nil
+    }
+
+    /// 利用者がスクリーンショットを撮ったことにして、流している画面の画像を、撮ったスクリーンショットとして controller に渡す
+    /// (本体アプリが写真ライブラリの変化から見つけたスクリーンショットを渡すのと同じ入口 handleTakenScreenshot(image:) を通す。
+    /// 写真ライブラリの変化の受け取りと、写真ライブラリからの読み出し (TakenScreenshotReceiver) は通らず、実機で確かめる)。
+    /// 動いていない時と、流す画面を描き終えていない時は何もしない
+    func handleTakenScreenshotOfShownScreen() {
+        guard let controller, let frameImages else {
+            return
+        }
+        controller.handleTakenScreenshot(image: frameImages[screenIndex])
     }
 
     /// 流す画面を次の画面に切り替える (最後の画面の次は 1 枚目に戻る)。動いていない時も番号は進むが、始める時に 1 枚目に戻る
@@ -228,6 +243,12 @@ struct DebugKeyboardTranslationSessionView: View {
                         Text(verbatim: "次の画面を流す (スクロールした画面)")
                     }
                     .accessibilityIdentifier("debug_keyboard_translation_next_screen")
+                    Button {
+                        session.handleTakenScreenshotOfShownScreen()
+                    } label: {
+                        Text(verbatim: "スクリーンショットを撮ったことにする (流している画面を読む)")
+                    }
+                    .accessibilityIdentifier("debug_keyboard_translation_taken_screenshot")
                     Button(role: .destructive) {
                         session.stop()
                     } label: {
@@ -245,6 +266,7 @@ struct DebugKeyboardTranslationSessionView: View {
                 Text(
                     verbatim:
                         "画面の取り込みの代わりに、作り物のチャットの画面を読み取りの流れへ流す。翻訳と返信案は決まった文を返す。"
+                        + "「スクリーンショットを撮ったことにする」は、キーボードの「翻訳」を押さずに、流している画面を撮ったスクリーンショットとして読ませる (写真ライブラリの変化の受け取りは通らない)。"
                         + "本体アプリは背面にいることにして扱う (背面で頼みが届くかと、背面での読み取りは実機で確かめる)。"
                         + "本物の取り込みと同じ場所に書くため、直近の取り込みの診断の記録はこの確認の記録に置き換わり、読み取った時点は履歴に残る。"
                         + "同じ場所に書くため、画面の取り込み中は始められず、この画面を離れると止まる。"
