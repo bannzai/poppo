@@ -438,7 +438,7 @@ final class ScreenCaptureController {
     /// 訳文を重ねた画像をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
     /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・今の言語で作った画像が既にある時は何もしない。
     /// 作っている間に取り込みが終わった時と、その画面が残す対象から外れた時は、何も書かない。
-    /// 作っている間に訳す先の言語が選び直されて頼まれた時は、作った画像を書かず、今の言語で作り直す
+    /// 作っている間に、訳す先の言語を選び直した後の頼み (どの画面のものでも) が届いた時は、作った画像を書かず、今の言語で作り直す
     func handleScreenTranslationOverlayRequest(screenNumber: UInt32) {
         guard status == .capturing, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             keyboardScreens.contains(where: { $0.number == screenNumber })
@@ -481,7 +481,8 @@ final class ScreenCaptureController {
                 return
             }
             guard screenTranslationOverlayTargetLanguage == targetLanguage else {
-                // 作っている間に訳す先の言語が選び直され、その後にこの画面を頼まれた分は、作っている途中だったため始められていない。今の言語で作り直す
+                // 作っている間に、訳す先の言語を選び直した後の頼み (この画面か、ほかの画面の) が届いた。この画面の頼みだったなら、作っている途中で始められて
+                // いないため、今の言語で作り直す (ほかの画面の頼みだった時も作り直す: どの画面の頼みだったかは覚えておらず、余分に 1 枚作るだけで済むため)
                 handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
                 return
             }
