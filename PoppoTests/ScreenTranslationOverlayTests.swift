@@ -155,6 +155,7 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
         (requestedAt: Date?, isRequestSent: Bool, hasTranslatedImage: Bool, failureWrittenAfterRequest: TimeInterval?, elapsed: TimeInterval) in
         keyboardScreenTranslationOverlayState(
             requestedAt: requestedAt,
+            canRequest: true,
             isRequestSent: isRequestSent,
             hasTranslatedImage: hasTranslatedImage,
             failure: failureWrittenAfterRequest.map { (.noMessages, Date(timeIntervalSinceReferenceDate: 1000 + $0)) },
@@ -171,6 +172,22 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(state(requestedAt, true, false, nil, keyboardScreenTranslationOverlayRequestTimeout) == .waiting)
     #expect(state(requestedAt, true, false, nil, keyboardScreenTranslationOverlayRequestTimeout + 1) == .failed(nil))
     #expect(state(requestedAt, false, false, nil, 0) == .failed(nil))
+}
+
+/// フルアクセスを許可されていないキーボードでは、訳文を重ねるよう求めると、頼めなかった失敗ではなく、許可の案内の状態になること
+/// (求めていない時は hidden のまま、前に作られた画像がある時は画像を出す)
+@Test func keyboardScreenTranslationOverlayStateRequiresFullAccessToRequest() {
+    let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    let state = { (requestedAt: Date?, canRequest: Bool, hasTranslatedImage: Bool) in
+        keyboardScreenTranslationOverlayState(
+            requestedAt: requestedAt, canRequest: canRequest, isRequestSent: false, hasTranslatedImage: hasTranslatedImage, failure: nil, now: Date(timeIntervalSinceReferenceDate: 1001))
+    }
+
+    #expect(state(requestedAt, false, false) == .fullAccessRequired)
+    #expect(state(requestedAt, true, false) == .failed(nil))
+    #expect(state(nil, false, false) == .hidden)
+    #expect(state(requestedAt, false, true) == .shown)
+    #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .fullAccessRequired) != nil)
 }
 
 /// 訳文を重ねる表示の状態のうち、重ねていない時と出している時は知らせる文が無く、待っている時と出せない時 (理由ごと・理由が分からない時) は文があること

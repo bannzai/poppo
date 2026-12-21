@@ -637,6 +637,7 @@ struct KeyboardContentView: View {
     private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
         let translationOverlayState = keyboardScreenTranslationOverlayState(
             requestedAt: translationOverlayRequest?.requestedAt,
+            canRequest: translationState != .fullAccessRequired,
             // ?? false: 求めていない時は requestedAt が nil で、この値は使われない
             isRequestSent: translationOverlayRequest?.isSent ?? false,
             hasTranslatedImage: translationOverlayRequest?.image != nil,
@@ -703,10 +704,13 @@ struct KeyboardContentView: View {
                                         Text(statusText)
                                             .font(.caption.weight(.semibold))
                                             .foregroundStyle(.poppoAccent)
+                                            .multilineTextAlignment(.center)
                                     }
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
-                                    .background(.poppoSurface, in: .capsule)
+                                    // フルアクセスの案内は 2 行になるため、角の丸い四角にする (capsule だと行の端が欠ける)
+                                    .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                                    .padding(.horizontal, 8)
                                     // 8: 画像の上の端から離して、画像の角の丸みにかからないようにする
                                     .padding(.top, 8)
                                     .accessibilityIdentifier("keyboard_enlarged_screen_translation_status")
@@ -717,8 +721,12 @@ struct KeyboardContentView: View {
                                 if translationOverlayRequest != nil {
                                     translationOverlayRequest = nil
                                 } else {
-                                    // 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)
-                                    translationOverlayRequest = (now, onRequestScreenTranslationOverlay(number), loadScreenTranslationOverlay(number).image)
+                                    // 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)。
+                                    // フルアクセスを許可されていない時は頼まない (頼みを知らせられず、許可の案内を出すため)
+                                    translationOverlayRequest = (
+                                        now, translationState != .fullAccessRequired && onRequestScreenTranslationOverlay(number),
+                                        loadScreenTranslationOverlay(number).image
+                                    )
                                 }
                             }
                             .accessibilityAddTraits(.isButton)
@@ -743,11 +751,13 @@ struct KeyboardContentView: View {
     }
 }
 
-/// 拡大した画面に訳文を重ねる表示の状態 (overlayState) のうち、待っていること・出せない理由を知らせる文を返す。知らせることが無い状態 (重ねていない・出している) では nil
+/// 拡大した画面に訳文を重ねる表示の状態 (overlayState) のうち、フルアクセスが要ること (「翻訳」の頼みの案内と同じ文)・待っていること・出せない理由を知らせる文を返す。知らせることが無い状態 (重ねていない・出している) では nil
 func keyboardScreenTranslationOverlayStatusText(overlayState: KeyboardScreenTranslationOverlayState) -> LocalizedStringResource? {
     switch overlayState {
     case .hidden, .shown:
         nil
+    case .fullAccessRequired:
+        keyboardTranslationStatusText(translationState: .fullAccessRequired)
     case .waiting:
         // ja: 訳しています…
         "Translating…"

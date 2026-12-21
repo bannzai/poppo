@@ -65,6 +65,8 @@ nonisolated let keyboardScreenTranslationOverlayRequestTimeout: TimeInterval = 2
 nonisolated enum KeyboardScreenTranslationOverlayState: Equatable {
     /// 訳文を重ねていない (元の画面を出している)
     case hidden
+    /// キーボードがフルアクセスを許可されていないため、訳文を重ねた画像を本体アプリに頼めない (設定で許可する案内を出す)
+    case fullAccessRequired
     /// 訳文を重ねた画像を待っている (頼んでから、まだ画像も作れなかった理由も届いていない)
     case waiting
     /// 訳文を重ねた画像を出している
@@ -74,18 +76,21 @@ nonisolated enum KeyboardScreenTranslationOverlayState: Equatable {
 }
 
 /// 拡大した画面に訳文を重ねる表示の状態を返す。requestedAt は利用者が訳文を重ねるよう求めた時刻 (求めていない時と、元の画面に戻した時は nil)、
-/// isRequestSent は本体アプリに頼みを知らせられたか、hasTranslatedImage は訳文を重ねた画像を読み込めたか、
+/// canRequest はキーボードが本体アプリに頼めるか (フルアクセスを許可されているか)、isRequestSent は本体アプリに頼みを知らせられたか、hasTranslatedImage は訳文を重ねた画像を読み込めたか、
 /// failure は本体アプリが書いた作れなかった理由と、それが書かれた時刻 (無い時は nil)、now は今の時刻。
-/// 画像がある時は、作れなかった理由が残っていても画像を出す。求めた時刻より前に書かれた理由は、前に求めた時の結果なので使わない
+/// 画像がある時は、作れなかった理由が残っていても、頼めなくても、画像を出す。画像が無く頼めない時は fullAccessRequired。求めた時刻より前に書かれた理由は、前に求めた時の結果なので使わない
 /// (本体アプリが前の理由を消すのは、頼みを受け取った後のため。頼みが届かない時に、前の理由を今の結果として出さない)
 nonisolated func keyboardScreenTranslationOverlayState(
-    requestedAt: Date?, isRequestSent: Bool, hasTranslatedImage: Bool, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?, now: Date
+    requestedAt: Date?, canRequest: Bool, isRequestSent: Bool, hasTranslatedImage: Bool, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?, now: Date
 ) -> KeyboardScreenTranslationOverlayState {
     guard let requestedAt else {
         return .hidden
     }
     if hasTranslatedImage {
         return .shown
+    }
+    guard canRequest else {
+        return .fullAccessRequired
     }
     if let failure, failure.writtenAt >= requestedAt {
         return .failed(failure.reason)

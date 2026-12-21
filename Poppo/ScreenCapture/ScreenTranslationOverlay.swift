@@ -66,7 +66,7 @@ nonisolated func screenPixelBytes(image: CGImage) -> [UInt8]? {
 /// 色を 1 成分 8 段階に丸めて数え、最も多い段階に入った色を平均する (文字の縁のにじみや影の色を外し、面の色を取るため)
 nonisolated func dominantColor(colors: [(red: UInt8, green: UInt8, blue: UInt8)]) -> (red: UInt8, green: UInt8, blue: UInt8)? {
     // >> 5: 256 段階を 8 段階に丸める。JPEG のにじみで数段階ずれた同じ面の色を 1 つに数え、別の面の色とは分かれる粗さ
-    Dictionary(grouping: colors) { [$0.red >> 5, $0.green >> 5, $0.blue >> 5] }
+    Dictionary(grouping: colors) { Int($0.red >> 5) << 6 | Int($0.green >> 5) << 3 | Int($0.blue >> 5) }
         .values
         .max { $0.count < $1.count }
         .map { mostCommonColors in
@@ -82,8 +82,13 @@ nonisolated func dominantColor(colors: [(red: UInt8, green: UInt8, blue: UInt8)]
 /// 150: 文字の縁のにじみ (背景との差が小さい) を外し、薄い灰色の文字 (白地に対して差 300 前後) は入る見積もり (測っていない)
 nonisolated let overlayTextColorMinimumDifference = 150
 
+/// 枠の中の画素から文字の色を取る時に、縦と横のそれぞれで何画素おきに見るか。
+/// 3: 見る画素を 9 分の 1 にして、本体アプリの main で色を取る時間を減らす (元の大きさの画面は幅 1200 画素前後で、発言の枠は 10 万画素を超える)。
+/// 端末の画面の文字の線は 3 画素前後より太く、間引いても文字の画素が残る見積もり (時間も線の太さも測っていない)
+nonisolated let overlayTextColorSampleStep = 3
+
 /// 画素の並び (pixelBytes。screenPixelBytes(image:)。幅 width・高さ height) の、枠 (rect。画素) の背景の色と文字の色を返す。
-/// 背景の色は、枠の 4 辺の上の画素で最も多い色 (dominantColor)。文字の色は、枠の中の画素のうち背景の色との差が
+/// 背景の色は、枠の 4 辺の上の画素で最も多い色 (dominantColor)。文字の色は、枠の中の画素 (overlayTextColorSampleStep 画素おき) のうち背景の色との差が
 /// overlayTextColorMinimumDifference 以上のもので最も多い色で、そういう画素が無い時は、背景が明るければ黒、暗ければ白。
 /// 枠が画像と重ならない時は nil
 nonisolated func overlayColors(
@@ -109,7 +114,9 @@ nonisolated func overlayColors(
     return (
         background,
         dominantColor(
-            colors: rows.flatMap { row in columns.map { color($0, row) } }.filter {
+            colors: stride(from: rows.lowerBound, to: rows.upperBound, by: overlayTextColorSampleStep).flatMap { row in
+                stride(from: columns.lowerBound, to: columns.upperBound, by: overlayTextColorSampleStep).map { color($0, row) }
+            }.filter {
                 abs(Int($0.red) - Int(background.red)) + abs(Int($0.green) - Int(background.green)) + abs(Int($0.blue) - Int(background.blue))
                     >= overlayTextColorMinimumDifference
             }
