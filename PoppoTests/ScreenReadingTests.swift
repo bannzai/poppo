@@ -4009,7 +4009,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     source.onEvent?(.started)
     clock.now = Date(timeIntervalSinceReferenceDate: 1003)
 
-    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), captureCount: try #require(controller.capturingCapture).count)
+    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), takenAt: Date(timeIntervalSinceReferenceDate: 1002), captureCount: try #require(controller.capturingCapture).count)
     await waitUntilIdle(controller: controller)
 
     let latestReading = try #require(loadLatestReading(fileURL: latestReadingFileURL))
@@ -4045,7 +4045,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     let keyboardCaptureStatusBefore = loadKeyboardCaptureStatus(fileURL: keyboardCaptureStatusFileURL)
 
     #expect(controller.capturingCapture == nil)
-    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), captureCount: 0)
+    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), takenAt: Date(timeIntervalSinceReferenceDate: 1002), captureCount: 0)
     await waitUntilIdle(controller: controller)
 
     #expect(reader.recognitionCallCount == 0)
@@ -4075,7 +4075,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     controller.start()
     source.onEvent?(.started)
 
-    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), captureCount: previousCaptureCount)
+    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), takenAt: Date(timeIntervalSinceReferenceDate: 1002), captureCount: previousCaptureCount)
     await waitUntilIdle(controller: controller)
 
     #expect(try #require(controller.capturingCapture).count != previousCaptureCount)
@@ -4104,7 +4104,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     source.onEvent?(.started)
     clock.now = Date(timeIntervalSinceReferenceDate: 1003)
 
-    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), captureCount: try #require(controller.capturingCapture).count)
+    controller.handleTakenScreenshot(image: try makeScreenImage(gray: 0.2), takenAt: Date(timeIntervalSinceReferenceDate: 1002), captureCount: try #require(controller.capturingCapture).count)
     await waitUntilIdle(controller: controller)
 
     #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
@@ -4116,6 +4116,43 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
                 handledTranslationRequestNumber: translationRequestNumber(date: Date(timeIntervalSinceReferenceDate: 1003)),
                 handledTranslationRequestFailure: .noMessages
             )
+    )
+}
+
+/// 取り込み中に撮ったスクリーンショットから残す読み取った時点の、動画の中の位置は、スクリーンショットを受け取った時刻 (1005) ではなく、
+/// 撮った時刻 (1003) の位置にすること (受け取るまでに画面が変わっていても、撮った時の画面が映っている位置を開くため)
+@Test func screenReadingRecordsTakenScreenshotAtTakenTimeInCaptureVideo() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: clock,
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1002)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = otherChatLines
+    clock.now = Date(timeIntervalSinceReferenceDate: 1005)
+
+    controller.handleTakenScreenshot(
+        image: try makeScreenImage(gray: 0.6),
+        takenAt: Date(timeIntervalSinceReferenceDate: 1003),
+        captureCount: try #require(controller.capturingCapture).count
+    )
+    await waitUntilIdle(controller: controller)
+
+    #expect(
+        try #require(
+            loadReadingMoments(directoryURL: directoryURL, now: clock.now).first { $0.messages.map(\.originalText) == ["See you tomorrow"] }
+        ).recordingPosition?.secondsFromStart == 3
     )
 }
 

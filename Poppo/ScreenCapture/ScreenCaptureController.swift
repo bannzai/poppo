@@ -441,10 +441,12 @@ final class ScreenCaptureController {
     /// 最後に受け取った映像を、動画に書いていなければ書く (読み取った時点から開く動画の位置に、撮った時の画面が映っているようにするため)。
     /// 待っている頼みがあった時は、その頼みを捨ててスクリーンショットを読む (最後の頼みだけを扱う。番号は時刻から作るため、
     /// スクリーンショットの番号は待っていたキーボードの頼みの番号より大きく、キーボードは扱い終えた番号を見て、待つのをやめてこの結果を出す)。
+    /// takenAt は利用者がスクリーンショットを撮った時刻で、読み取った時点から開く動画の位置に使う
+    /// (受け取るまでに画面が変わっていても、撮った時の画面が映っている位置を開くため)。
     /// captureCount は、スクリーンショットを見つけた時の取り込みの回 (capturingCapture の count)。
     /// 取り込み中でない時と、見つけた後に取り込みが終わった (止めた後に始め直した時と、対象を選び直した時を含む) 時は何もしない
     /// (キーボードと共有する状態のファイルにも書かない。前の取り込みで撮ったスクリーンショットを、次の取り込みの読み取り結果にしないため)
-    func handleTakenScreenshot(image: CGImage, captureCount: Int) {
+    func handleTakenScreenshot(image: CGImage, takenAt: Date, captureCount: Int) {
         guard isCapturing(captureCount: captureCount) else {
             return
         }
@@ -460,7 +462,7 @@ final class ScreenCaptureController {
             failedToMakeLatestFrameImage: false,
             requestedAt: requestedAt,
             selectedChatID: nil,
-            screens: [(requestedAt, { @MainActor () -> CGImage? in image })],
+            screens: [(takenAt, { @MainActor () -> CGImage? in image })],
             captureCount: captureCount,
             readingHistoryDeletionCount: readingHistoryDeletionCount
         ))
@@ -728,7 +730,7 @@ final class ScreenCaptureController {
 
     /// 取り込み中に、画面の絵が入った映像を 1 枚受け取るたびに呼ぶ。receivedAt は映像を受け取った時刻、makeImage はその映像を画像にする処理
     /// (ScreenCaptureSource.onFrameImage と同じ)。映像を最後の映像として持ち、前に動画に書いてから captureVideoFrameInterval 秒経っていれば、画像にして動画に書く。
-    /// 画面は読まない (翻訳と返信案は、キーボードで頼まれた時 (handleTranslationRequest(requestNumber:chatSelectionState:screenSelectionState:)) と、利用者がスクリーンショットを撮った時 (handleTakenScreenshot(image:captureCount:)) だけ作る)。
+    /// 画面は読まない (翻訳と返信案は、キーボードで頼まれた時 (handleTranslationRequest(requestNumber:chatSelectionState:screenSelectionState:)) と、利用者がスクリーンショットを撮った時 (handleTakenScreenshot(image:takenAt:captureCount:)) だけ作る)。
     /// 落ち着いた画面は、前に残した画面から大きく変わっていれば、キーボードに並べる画面として残す (scheduleScreenSample())。
     /// 書く時に、前に持っていた映像を書いておらず、その映像から captureVideoFrameInterval 秒以上経っていれば、先にその映像を書く
     /// (画面が変わらない間は映像が届かないため、変わる前の最後の画面を動画に残す)。取り込み中でない時は何もしない
