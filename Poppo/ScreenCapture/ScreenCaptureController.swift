@@ -437,7 +437,8 @@ final class ScreenCaptureController {
     /// 訳す先の言語が、前に画像を作った時から選び直されていた時 (本体アプリを起動してから初めて頼まれた時を含む) は、残している画面の
     /// 訳文を重ねた画像をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
     /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・今の言語で作った画像が既にある時は何もしない。
-    /// 作っている間に取り込みが終わった時・その画面が残す対象から外れた時・訳す先の言語が選び直された時は、何も書かない
+    /// 作っている間に取り込みが終わった時と、その画面が残す対象から外れた時は、何も書かない。
+    /// 作っている間に訳す先の言語が選び直されて頼まれた時は、作った画像を書かず、今の言語で作り直す
     func handleScreenTranslationOverlayRequest(screenNumber: UInt32) {
         guard status == .capturing, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             keyboardScreens.contains(where: { $0.number == screenNumber })
@@ -460,9 +461,6 @@ final class ScreenCaptureController {
         // 前に作れなかった理由が残っていると、キーボードが、作り直している間も失敗として出すため
         try? FileManager.default.removeItem(at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))
         screenTranslationOverlayTasks[screenNumber] = Task { [captureCount] in
-            defer {
-                screenTranslationOverlayTasks[screenNumber] = nil
-            }
             let result: Result<CGImage, KeyboardTranslationFailure>
             if let image = loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: screenNumber) {
                 result = await makeScreenTranslationOverlayImage(
@@ -478,9 +476,13 @@ final class ScreenCaptureController {
             } else {
                 result = .failure(.failed)
             }
-            guard isCapturing(captureCount: captureCount), keyboardScreens.contains(where: { $0.number == screenNumber }),
-                screenTranslationOverlayTargetLanguage == targetLanguage
-            else {
+            screenTranslationOverlayTasks[screenNumber] = nil
+            guard isCapturing(captureCount: captureCount), keyboardScreens.contains(where: { $0.number == screenNumber }) else {
+                return
+            }
+            guard screenTranslationOverlayTargetLanguage == targetLanguage else {
+                // 作っている間に訳す先の言語が選び直され、その後にこの画面を頼まれた分は、作っている途中だったため始められていない。今の言語で作り直す
+                handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
                 return
             }
             do {

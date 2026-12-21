@@ -997,4 +997,14 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     #expect(!translatedImageExists(screenNumbers[1]))
     #expect(translatedTargetLanguages.last == Locale.Language(identifier: "ko"))
     #expect(translatedTargetLanguages.count == 3)
+
+    // 作っている最中に言語を選び直して頼まれた時は、前の言語で作った画像を書かず、今の言語で作り直す
+    targetLanguage = Locale.Language(identifier: "ja")
+    controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumbers[1])
+    targetLanguage = Locale.Language(identifier: "fr")
+    controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumbers[1])
+    await waitUntilScreenTranslationOverlaysFinish(controller: controller)
+
+    #expect(translatedImageExists(screenNumbers[1]))
+    #expect(translatedTargetLanguages.suffix(2) == [Locale.Language(identifier: "ja"), Locale.Language(identifier: "fr")])
 }
