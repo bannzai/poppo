@@ -473,7 +473,7 @@ final class ScreenCaptureController {
                     image: image,
                     targetLanguage: targetLanguage,
                     recognizeTextLines: recognizeTextLines,
-                    translateTexts: translateUpdatingMissingLanguages
+                    translateTexts: { try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: $1) }
                 ).flatMap {
                     // キーボードが映っているかは、訳文を重ねる前の画面で見る (重ねた後の画像でも印は残るが、元の拡大して見る画像と同じ切り出しにするため)
                     makeKeyboardScreenImage(image: $0, keyboardTopEdge: poppoKeyboardTopEdge(image: image), width: keyboardScreenLargeImageWidth)
@@ -1121,7 +1121,8 @@ final class ScreenCaptureController {
                                             targetLanguage: targetLanguage
                                         ) == nil
                                         ? untranslatedTexts
-                                        : try await self.translateUpdatingMissingLanguages(texts: untranslatedTexts, targetLanguage: targetLanguage)
+                                        : try await self.translateUpdatingMissingLanguages(
+                                            captureCount: captureCount, texts: untranslatedTexts, targetLanguage: targetLanguage)
                                 }
                             )
                             // 訳している間に取り込みが終わった (始め直した・対象を選び直した) 時は、次の取り込みに前の取り込みの訳文を残さない
@@ -1136,7 +1137,7 @@ final class ScreenCaptureController {
                         }
                         // readChat の 2 回目の翻訳は、返信の文の意味を作る翻訳で、返信案の生成の段に入る
                         do {
-                            return try await self.translateUpdatingMissingLanguages(texts: texts, targetLanguage: targetLanguage)
+                            return try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage)
                         } catch {
                             replyGenerationFailureDescription = screenReadingFailureDescription(error: error)
                             throw error
@@ -1253,11 +1254,12 @@ final class ScreenCaptureController {
     /// texts を targetLanguage へ translateTexts で訳して返す。translateTexts が投げたエラーはそのまま投げる。
     /// 訳す言語が端末に入っていない失敗の時は、その言語の組を missingTranslationLanguages に入れる。
     /// 訳せた時は、missingTranslationLanguages の原文の言語が texts の原文の言語と同じなら nil に戻す
-    /// (訳す先を選び直して訳せた時も、前の訳す先のダウンロードを促し続けないため。違う言語の発言を訳せた時は、まだ入っていないため残す)
-    private func translateUpdatingMissingLanguages(texts: [String], targetLanguage: Locale.Language) async throws -> [String] {
+    /// (訳す先を選び直して訳せた時も、前の訳す先のダウンロードを促し続けないため。違う言語の発言を訳せた時は、まだ入っていないため残す)。
+    /// captureCount は、訳す頼みを受けた時の取り込みの回。訳している間に次の取り込みが始まった時 (取り込む対象を選び直した時を含む) は、前の取り込みの結果で missingTranslationLanguages を変えない
+    private func translateUpdatingMissingLanguages(captureCount: Int, texts: [String], targetLanguage: Locale.Language) async throws -> [String] {
         do {
             let translatedTexts = try await translateTexts(texts, targetLanguage)
-            if let missingTranslationLanguages,
+            if self.captureCount == captureCount, let missingTranslationLanguages,
                 detectSourceLanguage(texts: texts.filter { !isWritten(text: $0, language: targetLanguage) }, targetLanguage: targetLanguage)
                     == missingTranslationLanguages.source
             {
@@ -1265,7 +1267,9 @@ final class ScreenCaptureController {
             }
             return translatedTexts
         } catch ChatReadingError.languageNotInstalled(let source, let target) {
-            missingTranslationLanguages = (source, target)
+            if self.captureCount == captureCount {
+                missingTranslationLanguages = (source, target)
+            }
             throw ChatReadingError.languageNotInstalled(source: source, target: target)
         }
     }

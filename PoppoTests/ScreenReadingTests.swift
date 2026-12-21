@@ -959,6 +959,38 @@ private let otherChatLines = [
     #expect(controller.missingTranslationLanguages == nil)
 }
 
+/// 翻訳の途中で取り込みを止めて始め直した時は、前の取り込みの翻訳の失敗で、新しい取り込みの言語のダウンロードを促さないこと
+@Test func missingLanguagesIgnoreFailureOfPreviousCapture() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+    reader.onTranslate = {
+        reader.onTranslate = nil
+        controller.stop()
+        source.onEvent?(.stoppedByApp)
+        controller.start()
+        source.onEvent?(.started)
+    }
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.translationCallCount == 1)
+    #expect(controller.status == .capturing)
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
 /// 頼みの記録 (translationRequests) を足す前に保存した診断の記録を、頼みを 1 つも数えていない記録として読めること。
 /// 足した後の記録は、保存した値のまま読めること
 @Test func screenCaptureDiagnosticsDecodesRecordsWithoutTranslationRequests() throws {
