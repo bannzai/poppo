@@ -129,10 +129,16 @@ final class ScreenCaptureController {
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
     private var rememberedTranslations: RememberedTranslations?
-    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・拡大して見る画像・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
+    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれて作る訳文を重ねた画像とそれを作れなかった理由・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
     private let keyboardScreensDirectoryURL: URL?
     /// キーボードに並べる画面の、文字が読める元の大きさの画面を置く場所 (本体アプリの中)。nil の時は画面を残さない
     private let captureScreensDirectoryURL: URL?
+    /// 訳文を重ねた画像を作っている途中の処理 (handleScreenTranslationOverlayRequest(screenNumber:))。画面の番号ごと。同じ画面の画像を、同時に 2 回作らないために持つ。
+    /// テストは、この値を待って作り終えたことを知る
+    @ObservationIgnored private(set) var screenTranslationOverlayTasks: [UInt32: Task<Void, Never>] = [:]
+    /// キーボードと共有する場所にある、訳文を重ねた画像を作った時の、訳す先の言語。本体アプリを起動してから 1 枚も作っていない時は nil。
+    /// 訳す先の言語を選び直した後に頼まれた時に、前の言語で作った画像を消すために持つ
+    private var screenTranslationOverlayTargetLanguage: Locale.Language?
     /// 画面が落ち着いたかを確かめる間隔 (screenSampleInterval) を待つ処理。間隔を空けて見た 2 つの画面が大きく変わっていなければ、落ち着いた画面として扱う
     private let waitForScreenSampleInterval: @MainActor () async -> Void
     /// 今の取り込みで残している、キーボードに並べる画面 (古い順)。取り込みが始まった時・対象を選び直した時・終わった時・履歴を全部消した時に、画像ごと消す
@@ -161,7 +167,7 @@ final class ScreenCaptureController {
     /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
     /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
     /// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
-    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・拡大して見る画像・一覧、元の大きさの画面を置く場所
+    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれて作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
     /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
     /// 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
@@ -423,6 +429,74 @@ final class ScreenCaptureController {
         status == .capturing ? captureStartedAt.map { (captureCount, $0) } : nil
     }
 
+    /// キーボードが、拡大して見ている画面 (番号 screenNumber) の文字に訳文を重ねた画像を頼んだ時に呼ぶ。
+    /// 本体アプリの中の元の大きさの画面を読み、文字の位置に訳文を重ねて (makeScreenTranslationOverlayImage)、拡大して見る画像と同じ切り出しと幅で
+    /// キーボードと共有する場所に書く (keyboardScreenTranslatedImageFileURL)。作れなかった時は、理由を同じ場所に書く (keyboardScreenTranslationFailureFileURL)。
+    /// 訳す先は、アプリ全体で選ばれている言語 (チャットごとの言語は使わない: 画面がどのチャットかを決める前に訳すため)。
+    /// 「翻訳」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
+    /// 訳す先の言語が、前に画像を作った時から選び直されていた時 (本体アプリを起動してから初めて頼まれた時を含む) は、残している画面の
+    /// 訳文を重ねた画像をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
+    /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・今の言語で作った画像が既にある時は何もしない。
+    /// 作っている間に取り込みが終わった時と、その画面が残す対象から外れた時は、何も書かない。
+    /// 作っている間に、訳す先の言語を選び直した後の頼み (どの画面のものでも) が届いた時は、作った画像を書かず、今の言語で作り直す
+    func handleScreenTranslationOverlayRequest(screenNumber: UInt32) {
+        guard status == .capturing, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
+            keyboardScreens.contains(where: { $0.number == screenNumber })
+        else {
+            return
+        }
+        let targetLanguage = selectedTargetLanguage()
+        if screenTranslationOverlayTargetLanguage != targetLanguage {
+            for keyboardScreen in keyboardScreens {
+                try? FileManager.default.removeItem(
+                    at: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+            }
+            screenTranslationOverlayTargetLanguage = targetLanguage
+        }
+        guard screenTranslationOverlayTasks[screenNumber] == nil,
+            !FileManager.default.fileExists(atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber).path)
+        else {
+            return
+        }
+        // 前に作れなかった理由が残っていると、キーボードが、作り直している間も失敗として出すため
+        try? FileManager.default.removeItem(at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))
+        screenTranslationOverlayTasks[screenNumber] = Task { [captureCount] in
+            let result: Result<CGImage, KeyboardTranslationFailure>
+            if let image = loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: screenNumber) {
+                result = await makeScreenTranslationOverlayImage(
+                    image: image,
+                    targetLanguage: targetLanguage,
+                    recognizeTextLines: recognizeTextLines,
+                    translateTexts: translateTexts
+                ).flatMap {
+                    // キーボードが映っているかは、訳文を重ねる前の画面で見る (重ねた後の画像でも印は残るが、元の拡大して見る画像と同じ切り出しにするため)
+                    makeKeyboardScreenImage(image: $0, keyboardTopEdge: poppoKeyboardTopEdge(image: image), width: keyboardScreenLargeImageWidth)
+                        .map { .success($0) } ?? .failure(.failed)
+                }
+            } else {
+                result = .failure(.failed)
+            }
+            screenTranslationOverlayTasks[screenNumber] = nil
+            guard isCapturing(captureCount: captureCount), keyboardScreens.contains(where: { $0.number == screenNumber }) else {
+                return
+            }
+            guard screenTranslationOverlayTargetLanguage == targetLanguage else {
+                // 作っている間に、訳す先の言語を選び直した後の頼み (この画面か、ほかの画面の) が届いた。この画面の頼みだったなら、作っている途中で始められて
+                // いないため、今の言語で作り直す (ほかの画面の頼みだった時も作り直す: どの画面の頼みだったかは覚えておらず、余分に 1 枚作るだけで済むため)
+                handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+                return
+            }
+            do {
+                try writeScreenImageFile(
+                    image: try result.get(), fileURL: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))
+            } catch {
+                // 画像を書けなかった時も、作れなかった時と同じく理由を書く (キーボードが待ち続けないため)。理由も書けない時は、キーボードが待つ上限で止める
+                try? Data(((error as? KeyboardTranslationFailure) ?? .failed).rawValue.utf8).write(
+                    to: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber), options: .atomic)
+            }
+        }
+    }
+
     /// 頼まれた画面 (translationRequestScreen) の読み取りを始める。前の読み取りが途中の時は始めず、その読み取りが終わった後に読む画面として持つ
     /// (前に持っていた画面は捨てる: 最後の頼みだけを扱う)
     private func startOrHoldReading(translationRequestScreen: TranslationRequestScreen) {
@@ -603,7 +677,7 @@ final class ScreenCaptureController {
         return forgetKeyboardScreens()
     }
 
-    /// キーボードに並べるために残した画面 (小さい画像・拡大して見る画像・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
+    /// キーボードに並べるために残した画面 (小さい画像・拡大して見る画像・キーボードに頼まれて作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
     /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にして、そのエラーを返す。消せた時は nil。
     /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す
     @discardableResult private func forgetKeyboardScreens() -> (any Error)? {

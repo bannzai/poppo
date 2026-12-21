@@ -25,6 +25,8 @@ struct PoppoApp: App {
     /// キーボードの「翻訳」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var translationRequestReceiver = TranslationRequestReceiver()
 
+    /// キーボードが、拡大して見ている画面に訳文を重ねた画像を頼んだ知らせの受け取り。Darwin notification の登録を二重にしないよう、アプリの入口で 1 つだけ持つ
+    @State private var screenTranslationOverlayRequestReceiver = ScreenTranslationOverlayRequestReceiver()
     /// 取り込み中に利用者が撮ったスクリーンショットの受け取り。写真ライブラリの observer を二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var takenScreenshotReceiver = TakenScreenshotReceiver()
 
@@ -71,6 +73,7 @@ struct PoppoApp: App {
                 }
                 .onChange(of: scenePhase, initial: true) {
                     screenCaptureController.handle(scenePhase: scenePhase)
+                    screenTranslationOverlayRequestReceiver.start { translationRequestController.handleScreenTranslationOverlayRequest(screenNumber: $0) }
                     // 起動した時と、画面の状態が変わるたびに呼ぶ (起動した後に写真へのアクセスが許可された時に、受け取り始めるため)
                     takenScreenshotReceiver.start(
                         capturingCapture: { translationRequestController.capturingCapture },

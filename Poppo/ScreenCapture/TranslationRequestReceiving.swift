@@ -81,6 +81,40 @@ import notify
     }
 }
 
+/// キーボードが、拡大して見ている画面の文字に訳文を重ねた画像を頼んだ知らせを受け取る
+/// (Darwin notification の keyboardScreenTranslationOverlayRequestDarwinNotificationName)。
+/// 登録の token を持ち続けるため class にしている
+@MainActor final class ScreenTranslationOverlayRequestReceiver {
+    /// 知らせを受け取る登録の token。登録していない間は nil
+    private var notifyToken: Int32?
+
+    /// 知らせを受け取る登録をする。onRequest は、頼まれた画面の番号 (KeyboardScreen.number) を渡して main で呼ぶ処理。
+    /// 何度呼んでも登録は 1 回で、2 回目からの処理は使わない。登録できなかった時は、次に呼ばれた時に登録し直す
+    func start(onRequest: @escaping @MainActor (_ screenNumber: UInt32) -> Void) {
+        guard notifyToken == nil else {
+            return
+        }
+        var registeredNotifyToken: Int32 = 0
+        // UInt32(...): notify_register_dispatch は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+        if notify_register_dispatch(
+            keyboardScreenTranslationOverlayRequestDarwinNotificationName,
+            &registeredNotifyToken,
+            DispatchQueue.main,
+            { notifyToken in
+                // 番号は 32 ビットに収まる値で載せてある。収まらない値 (ほかの書き手の値) は捨てる
+                guard let screenNumber = darwinNotificationState(notifyToken: notifyToken).flatMap({ UInt32(exactly: $0) }) else {
+                    return
+                }
+                MainActor.assumeIsolated {
+                    onRequest(screenNumber)
+                }
+            }
+        ) == UInt32(NOTIFY_STATUS_OK) {
+            notifyToken = registeredNotifyToken
+        }
+    }
+}
+
 /// notifyToken の Darwin notification の状態の値を読んで返す。token が無い時 (登録できなかった) と、読めなかった時は nil
 private nonisolated func darwinNotificationState(notifyToken: Int32?) -> UInt64? {
     var state: UInt64 = 0

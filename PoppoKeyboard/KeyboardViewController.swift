@@ -24,6 +24,8 @@ final class KeyboardViewController: UIInputViewController {
     private var selectedScreensNotifyToken: Int32?
     /// 頼みの結果として見たものを状態の値に載せるための、Darwin notification の状態の token。まだ知らせていない間と、登録できなかった時は nil
     private var translationOutcomeNotifyToken: Int32?
+    /// 拡大した画面に訳文を重ねた画像の頼み (keyboardScreenTranslationOverlayRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
+    private var screenTranslationOverlayRequestNotifyToken: Int32?
     #if DEBUG
     /// 頼みを本体アプリへ送れなかった時に、送る手順のどれが失敗したかの文 (translationRequestFailureDiagnosisText) を出す label。
     /// 開発者メニューのあるビルドのキーボードの下端に重ねる。送れなかった頼みがまだ無い間は nil
@@ -84,7 +86,7 @@ final class KeyboardViewController: UIInputViewController {
         self.keyboardShownSignalTimer = keyboardShownSignalTimer
     }
 
-    // isolated: MainActor の上にある keyboardCoverageNotifyToken・translationRequestNotifyToken・selectedChatNotifyToken・selectedScreensNotifyToken・translationOutcomeNotifyToken と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
+    // isolated: MainActor の上にある、この controller が持つ Darwin notification の token と keyboardShownSignalTimer を読むため。token は整数で ARC では解除されないため、作り直された時に登録を残さない。
     // timer は run loop が持ち続けるため、止めないと解放された後も動き続ける
     isolated deinit {
         if let keyboardCoverageNotifyToken {
@@ -101,6 +103,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let translationOutcomeNotifyToken {
             notify_cancel(translationOutcomeNotifyToken)
+        }
+        if let screenTranslationOverlayRequestNotifyToken {
+            notify_cancel(screenTranslationOverlayRequestNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -206,8 +211,22 @@ final class KeyboardViewController: UIInputViewController {
                 // ?? false: この controller がもう無い時は、頼みを送れなかったものとして返す (キーボードが作っている表示のまま待ち続けないため)
                 self?.requestTranslation(requestedAt: $0, selectedChatID: $1, screenSelectionState: $2) ?? false
             },
+            onRequestScreenTranslationOverlay: { [weak self] in
+                // ?? false: この controller がもう無い時は、頼みを送れなかったものとして返す (キーボードが待っている表示のまま待ち続けないため)
+                self?.requestScreenTranslationOverlay(screenNumber: $0) ?? false
+            },
             onTranslationOutcome: { [weak self] in self?.postTranslationOutcome(outcomeState: $0) }
         )
+    }
+
+    /// 本体アプリに、番号 screenNumber の画面の文字に訳文を重ねた画像を頼み、頼めた時に true を返す
+    /// (postKeyboardScreenTranslationOverlayRequest(screenNumber:notifyToken:))。状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
+    private func requestScreenTranslationOverlay(screenNumber: UInt32) -> Bool {
+        if screenTranslationOverlayRequestNotifyToken == nil {
+            screenTranslationOverlayRequestNotifyToken = registerDarwinNotificationStateToken(
+                notificationName: keyboardScreenTranslationOverlayRequestDarwinNotificationName)
+        }
+        return postKeyboardScreenTranslationOverlayRequest(screenNumber: screenNumber, notifyToken: screenTranslationOverlayRequestNotifyToken)
     }
 
     /// 頼みの結果として見たものを載せた状態の値 (outcomeState。keyboardTranslationOutcomeState(requestNumber:outcome:)) を本体アプリに知らせる

@@ -1,0 +1,223 @@
+import CoreGraphics
+import UIKit
+
+/// 読んだ文字の行を、訳文を重ねるかたまりにまとめる時に、次の行を同じかたまりに入れる行の間の空きの上限 (行の高さを 1 とした比)。
+/// 0.7: 折り返した文の行の間 (行の高さの 0.2〜0.4 倍ほど) は入り、別の発言との間 (1 行分以上空く) は入らない見積もり (測っていない)
+nonisolated let overlayTextBlockMaximumLineGapRatio: CGFloat = 0.7
+
+/// 次の行を同じかたまりに入れる、行の左端のずれの上限 (画像の幅を 1 とした比)。
+/// 0.02: 折り返した文は左端がそろい、読み取りの枠のぶれ (数画素) は入る。発言した人の名前と本文のように左端が違う行は分ける見積もり (測っていない)
+nonisolated let overlayTextBlockMaximumLeftEdgeOffset: CGFloat = 0.02
+
+/// 次の行を同じかたまりに入れる、行の高さの比 (高い方 ÷ 低い方) の上限。
+/// 1.35: 同じ文字の大きさの行は、行に含まれる文字 (上下に伸びる字の有無) で枠の高さが 2〜3 割変わる。見出しと本文のように大きさが違う行は分ける見積もり (測っていない)
+nonisolated let overlayTextBlockMaximumLineHeightRatio: CGFloat = 1.35
+
+/// 読んだ文字の行 (lines) を、訳文を重ねるかたまり (折り返した 1 つの文を 1 つにする) にまとめ、上から順に返す。
+/// text はかたまりの行を空白でつないだ文、boundingBox はかたまりの行の全部を囲む枠、lineHeight はかたまりの行のうち最も高い行の高さ
+/// (どちらも画像の幅と高さをそれぞれ 1 とし、左上を原点にした値)。
+/// 行を上から見て、前の行のすぐ下にあり (overlayTextBlockMaximumLineGapRatio)、左端がそろい (overlayTextBlockMaximumLeftEdgeOffset)、
+/// 高さが前の行と近い (overlayTextBlockMaximumLineHeightRatio) 行を、前の行と同じかたまりに入れる。文字が空の行は捨てる
+nonisolated func overlayTextBlocks(lines: [RecognizedTextLine]) -> [(text: String, boundingBox: CGRect, lineHeight: CGFloat)] {
+    lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        .sorted { ($0.boundingBox.minY, $0.boundingBox.minX) < ($1.boundingBox.minY, $1.boundingBox.minX) }
+        .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect)]()) { blocks, line in
+            if let lastBlock = blocks.last,
+                line.boundingBox.minY >= lastBlock.lastLineBoundingBox.midY,
+                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY <= overlayTextBlockMaximumLineGapRatio * line.boundingBox.height,
+                abs(line.boundingBox.minX - lastBlock.boundingBox.minX) <= overlayTextBlockMaximumLeftEdgeOffset,
+                max(line.boundingBox.height, lastBlock.lastLineBoundingBox.height)
+                    <= overlayTextBlockMaximumLineHeightRatio * min(line.boundingBox.height, lastBlock.lastLineBoundingBox.height)
+            {
+                blocks[blocks.count - 1] = (
+                    lastBlock.text + " " + line.text, lastBlock.boundingBox.union(line.boundingBox), max(lastBlock.lineHeight, line.boundingBox.height),
+                    line.boundingBox
+                )
+            } else {
+                blocks.append((line.text, line.boundingBox, line.boundingBox.height, line.boundingBox))
+            }
+        }
+        .map { ($0.text, $0.boundingBox, $0.lineHeight) }
+}
+
+/// image を、1 画素を赤・緑・青・使わない 1 バイトの順の 4 バイトにした並び (上の行から) にして返す。作れない時は nil
+nonisolated func screenPixelBytes(image: CGImage) -> [UInt8]? {
+    var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+    return bytes.withUnsafeMutableBytes { buffer -> Bool in
+        guard
+            let context = CGContext(
+                data: buffer.baseAddress,
+                width: image.width,
+                height: image.height,
+                bitsPerComponent: 8,
+                bytesPerRow: image.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            )
+        else {
+            return false
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return true
+    } ? bytes : nil
+}
+
+/// 色 (赤・緑・青。それぞれ 0〜255) の組のうち、最も多い色の近くの色を平均して返す。colors が空の時は nil。
+/// 色を 1 成分 8 段階に丸めて数え、最も多い段階に入った色を平均する (文字の縁のにじみや影の色を外し、面の色を取るため)
+nonisolated func dominantColor(colors: [(red: UInt8, green: UInt8, blue: UInt8)]) -> (red: UInt8, green: UInt8, blue: UInt8)? {
+    // >> 5: 256 段階を 8 段階に丸める。JPEG のにじみで数段階ずれた同じ面の色を 1 つに数え、別の面の色とは分かれる粗さ
+    Dictionary(grouping: colors) { Int($0.red >> 5) << 6 | Int($0.green >> 5) << 3 | Int($0.blue >> 5) }
+        .values
+        .max { $0.count < $1.count }
+        .map { mostCommonColors in
+            (
+                UInt8(mostCommonColors.reduce(0) { $0 + Int($1.red) } / mostCommonColors.count),
+                UInt8(mostCommonColors.reduce(0) { $0 + Int($1.green) } / mostCommonColors.count),
+                UInt8(mostCommonColors.reduce(0) { $0 + Int($1.blue) } / mostCommonColors.count)
+            )
+        }
+}
+
+/// 文字の色とみなす、背景の色との差 (赤・緑・青の差の絶対値の合計。0〜765) の下限。
+/// 150: 文字の縁のにじみ (背景との差が小さい) を外し、薄い灰色の文字 (白地に対して差 300 前後) は入る見積もり (測っていない)
+nonisolated let overlayTextColorMinimumDifference = 150
+
+/// 枠の中の画素から文字の色を取る時に、縦と横のそれぞれで何画素おきに見るか。
+/// 3: 見る画素を 9 分の 1 にして、本体アプリの main で色を取る時間を減らす (元の大きさの画面は幅 1200 画素前後で、発言の枠は 10 万画素を超える)。
+/// 端末の画面の文字の線は 3 画素前後より太く、間引いても文字の画素が残る見積もり (時間も線の太さも測っていない)
+nonisolated let overlayTextColorSampleStep = 3
+
+/// 画素の並び (pixelBytes。screenPixelBytes(image:)。幅 width・高さ height) の、枠 (rect。画素) の背景の色と文字の色を返す。
+/// 背景の色は、枠の 4 辺の上の画素で最も多い色 (dominantColor)。文字の色は、枠の中の画素 (overlayTextColorSampleStep 画素おき) のうち背景の色との差が
+/// overlayTextColorMinimumDifference 以上のもので最も多い色で、そういう画素が無い時は、背景が明るければ黒、暗ければ白。
+/// 枠が画像と重ならない時は nil
+nonisolated func overlayColors(
+    pixelBytes: [UInt8], width: Int, height: Int, rect: CGRect
+) -> (background: (red: UInt8, green: UInt8, blue: UInt8), text: (red: UInt8, green: UInt8, blue: UInt8))? {
+    let clippedRect = rect.integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
+    guard !clippedRect.isEmpty else {
+        return nil
+    }
+    let columns = Int(clippedRect.minX)..<Int(clippedRect.maxX)
+    let rows = Int(clippedRect.minY)..<Int(clippedRect.maxY)
+    let color = { (column: Int, row: Int) -> (red: UInt8, green: UInt8, blue: UInt8) in
+        (pixelBytes[(row * width + column) * 4], pixelBytes[(row * width + column) * 4 + 1], pixelBytes[(row * width + column) * 4 + 2])
+    }
+    guard
+        let background = dominantColor(
+            colors: columns.flatMap { [color($0, rows.lowerBound), color($0, rows.upperBound - 1)] }
+                + rows.flatMap { [color(columns.lowerBound, $0), color(columns.upperBound - 1, $0)] }
+        )
+    else {
+        return nil
+    }
+    return (
+        background,
+        dominantColor(
+            colors: stride(from: rows.lowerBound, to: rows.upperBound, by: overlayTextColorSampleStep).flatMap { row in
+                stride(from: columns.lowerBound, to: columns.upperBound, by: overlayTextColorSampleStep).map { color($0, row) }
+            }.filter {
+                abs(Int($0.red) - Int(background.red)) + abs(Int($0.green) - Int(background.green)) + abs(Int($0.blue) - Int(background.blue))
+                    >= overlayTextColorMinimumDifference
+            }
+        )
+            // 383: 赤・緑・青の合計 (0〜765) の真ん中。背景が明るい側なら黒、暗い側なら白にして、読める差を付ける
+            ?? (Int(background.red) + Int(background.green) + Int(background.blue) > 383 ? (0, 0, 0) : (255, 255, 255))
+    )
+}
+
+/// 訳文の文字の大きさの、元の行の高さ (画素) に対する比。
+/// 0.8: 文字の読み取りの行の枠は、上に伸びる字から下に伸びる字までを囲み、文字の大きさ (font size) の 1.2 倍前後になるため、その逆数
+nonisolated let overlayFontSizeRatio: CGFloat = 0.8
+
+/// 訳文が枠に収まらない時に、文字を縮める下限 (overlayFontSizeRatio の大きさに対する比)。
+/// 0.6: 日本語への訳文は原文の英語より幅を取ることがあり縮める必要があるが、これより小さいとキーボードの幅に縮めた画像で読めなくなる見積もり (測っていない)
+nonisolated let overlayMinimumFontScale: CGFloat = 0.6
+
+/// 訳文を重ねる枠を、読んだ文字の枠から外へ広げる幅の、行の高さに対する比。
+/// 0.15: 文字の読み取りの枠は字の端ぎりぎりのことがあり、元の文字の縁が枠の外に残らないようにする (測っていない)
+nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
+
+/// image の、文字のかたまり (blocks。boundingBox と lineHeight は画像の幅と高さをそれぞれ 1 とし、左上を原点にした値) の位置に、
+/// 訳文 (translatedText) を重ねた画像を返す。かたまりの枠を、その場所の背景の色 (overlayColors) で塗って元の文字を消し、
+/// 元の文字の色で訳文を描く。訳文が枠に収まるまで文字を縮め (overlayMinimumFontScale まで)、それでも収まらない分は末尾を省く。
+/// 作れない時は nil
+@MainActor func renderTranslationOverlay(
+    image: CGImage, blocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)]
+) -> CGImage? {
+    guard let pixelBytes = screenPixelBytes(image: image) else {
+        return nil
+    }
+    let format = UIGraphicsImageRendererFormat()
+    // 1: 画像の画素と同じ大きさで描く (既定は端末の画面の倍率で、画像が 3 倍の大きさになる)
+    format.scale = 1
+    format.opaque = true
+    return UIGraphicsImageRenderer(size: CGSize(width: image.width, height: image.height), format: format).image { _ in
+        UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        for block in blocks {
+            let lineHeight = block.lineHeight * CGFloat(image.height)
+            let rect = CGRect(
+                x: block.boundingBox.minX * CGFloat(image.width),
+                y: block.boundingBox.minY * CGFloat(image.height),
+                width: block.boundingBox.width * CGFloat(image.width),
+                height: block.boundingBox.height * CGFloat(image.height)
+            ).insetBy(dx: -overlayRectOutsetRatio * lineHeight, dy: -overlayRectOutsetRatio * lineHeight)
+            guard let colors = overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: rect) else {
+                continue
+            }
+            UIColor(red: CGFloat(colors.background.red) / 255, green: CGFloat(colors.background.green) / 255, blue: CGFloat(colors.background.blue) / 255, alpha: 1)
+                .setFill()
+            UIRectFill(rect)
+            let attributedText = { (fontScale: CGFloat) -> NSAttributedString in
+                NSAttributedString(
+                    string: block.translatedText,
+                    attributes: [
+                        .font: UIFont.systemFont(ofSize: lineHeight * overlayFontSizeRatio * fontScale),
+                        .foregroundColor: UIColor(
+                            red: CGFloat(colors.text.red) / 255, green: CGFloat(colors.text.green) / 255, blue: CGFloat(colors.text.blue) / 255, alpha: 1
+                        ),
+                    ]
+                )
+            }
+            // 0.05 刻み: 収まる大きさを 1 段階ずつ探す。枠の高さとの差が目で分からない細かさ
+            (stride(from: CGFloat(1), through: overlayMinimumFontScale, by: -0.05).map(attributedText).first {
+                $0.boundingRect(with: CGSize(width: rect.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height
+                    <= rect.height
+            } ?? attributedText(overlayMinimumFontScale))
+            .draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+        }
+    }.cgImage
+}
+
+/// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりごとに targetLanguage へ訳して (translateTexts)、
+/// 文字の位置に訳文を重ねた画像を返す。訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。
+/// 作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages、訳す言語が端末に無い時は languageNotInstalled、
+/// 訳す必要が無いか訳せない言語の時 (どのかたまりの訳文も原文と同じ時を含む) は untranslatableLanguage、ほかの翻訳の失敗は failed
+@MainActor func makeScreenTranslationOverlayImage(
+    image: CGImage,
+    targetLanguage: Locale.Language,
+    recognizeTextLines: @MainActor (CGImage) async throws -> [RecognizedTextLine],
+    translateTexts: @MainActor ([String], Locale.Language) async throws -> [String]
+) async -> Result<CGImage, KeyboardTranslationFailure> {
+    guard let blocks = try? await overlayTextBlocks(lines: recognizeTextLines(image)) else {
+        return .failure(.failed)
+    }
+    guard !blocks.isEmpty else {
+        return .failure(.noMessages)
+    }
+    let translatedTexts: [String]
+    do {
+        translatedTexts = try await translateTexts(blocks.map(\.text), targetLanguage)
+    } catch ChatReadingError.languageNotInstalled {
+        return .failure(.languageNotInstalled)
+    } catch ChatReadingError.untranslatableLanguage {
+        return .failure(.untranslatableLanguage)
+    } catch {
+        return .failure(.failed)
+    }
+    let translatedBlocks = zip(blocks, translatedTexts).filter { $0.text != $1 }.map { ($1, $0.boundingBox, $0.lineHeight) }
+    guard translatedTexts.count == blocks.count, !translatedBlocks.isEmpty else {
+        return .failure(translatedTexts.count == blocks.count ? .untranslatableLanguage : .failed)
+    }
+    return renderTranslationOverlay(image: image, blocks: translatedBlocks).map { .success($0) } ?? .failure(.failed)
+}
