@@ -10,9 +10,12 @@ nonisolated let takenScreenshotMaximumAge: TimeInterval = 10
 
 /// 写真ライブラリの一番新しいスクリーンショット (撮った時刻 creationDate、識別子 localIdentifier) を、利用者が今撮ったものとして読むかを返す。
 /// 撮った時刻が分からない時 (creationDate が nil)・撮ってから takenScreenshotMaximumAge 秒より経っている時 (now は今の時刻) は読まない。
+/// 今の取り込みを始める (captureStartedAt) より前に撮ったものも読まない (取り込みを始める前の画面を、取り込みの読み取り結果にしないため)。
 /// 前に読んだスクリーンショット (識別子が handledLocalIdentifier と同じ) も読まない (1 回のスクリーンショットで、写真ライブラリが変わった知らせは複数回届くため)
-nonisolated func isNewlyTakenScreenshot(creationDate: Date?, localIdentifier: String, handledLocalIdentifier: String?, now: Date) -> Bool {
-    guard let creationDate, localIdentifier != handledLocalIdentifier else {
+nonisolated func isNewlyTakenScreenshot(
+    creationDate: Date?, localIdentifier: String, handledLocalIdentifier: String?, captureStartedAt: Date, now: Date
+) -> Bool {
+    guard let creationDate, localIdentifier != handledLocalIdentifier, creationDate >= captureStartedAt else {
         return false
     }
     return now.timeIntervalSince(creationDate) <= takenScreenshotMaximumAge
@@ -26,20 +29,23 @@ nonisolated func isNewlyTakenScreenshot(creationDate: Date?, localIdentifier: St
 @MainActor final class TakenScreenshotReceiver: NSObject, PHPhotoLibraryChangeObserver {
     /// 最後に渡したスクリーンショットの識別子 (PHAsset.localIdentifier)。まだ渡していない時は nil。同じスクリーンショットを 2 回渡さないために持つ
     private var handledLocalIdentifier: String?
-    /// start に渡された、本体アプリが取り込み中かを返す処理 (取り込み中でない時は、写真ライブラリを読まない) と、
-    /// 利用者が今撮ったスクリーンショットの画像を渡して呼ぶ処理。まだ登録していない間は nil
-    private var handlers: (isCapturing: @MainActor () -> Bool, onScreenshot: @MainActor (CGImage) -> Void)?
+    /// start に渡された、今の取り込みの回と始めた時刻を返す処理 (取り込み中でない時は nil を返し、その時は写真ライブラリを読まない) と、
+    /// 利用者が今撮ったスクリーンショットの画像と、見つけた時の取り込みの回を渡して呼ぶ処理。まだ登録していない間は nil
+    private var handlers: (capturingCapture: @MainActor () -> (count: Int, startedAt: Date)?, onScreenshot: @MainActor (CGImage, Int) -> Void)?
 
     /// すべての写真へのアクセスが許可されていて、まだ登録していない時に、写真ライブラリが変わった知らせを受け取る登録をする。
-    /// isCapturing は本体アプリが取り込み中かを返す処理、onScreenshot は利用者が今撮ったスクリーンショットの画像を渡して呼ぶ処理。
+    /// capturingCapture は今の取り込みの回と始めた時刻を返す処理 (取り込み中でない時は nil)、
+    /// onScreenshot は利用者が今撮ったスクリーンショットの画像と、見つけた時の取り込みの回を渡して呼ぶ処理。
     /// 許可されていない時は登録せず、許可も求めない (許可は、最初の画面の「スクリーンショット」の導線が求める)。
     /// 選んだ写真だけが許可されている時も登録しない (新しく撮ったスクリーンショットは選んだ写真に入らず、読めないため)。
     /// 起動した後に許可された時に受け取り始めるよう、本体アプリの画面の状態が変わるたびに呼ぶ。何度呼んでも登録は 1 回で、2 回目からの処理は使わない
-    func start(isCapturing: @escaping @MainActor () -> Bool, onScreenshot: @escaping @MainActor (CGImage) -> Void) {
+    func start(
+        capturingCapture: @escaping @MainActor () -> (count: Int, startedAt: Date)?, onScreenshot: @escaping @MainActor (CGImage, Int) -> Void
+    ) {
         guard handlers == nil, screenshotAccess(authorizationStatus: PHPhotoLibrary.authorizationStatus(for: .readWrite)) == .allowed else {
             return
         }
-        handlers = (isCapturing, onScreenshot)
+        handlers = (capturingCapture, onScreenshot)
         PHPhotoLibrary.shared().register(self)
     }
 
@@ -51,14 +57,16 @@ nonisolated func isNewlyTakenScreenshot(creationDate: Date?, localIdentifier: St
     }
 
     /// 写真ライブラリが変わった知らせを受け取った時に、取り込み中で、一番新しいスクリーンショットが利用者が今撮ったもの
-    /// (isNewlyTakenScreenshot) なら、その画像を読み出して onScreenshot に渡す。
+    /// (isNewlyTakenScreenshot) なら、その画像を読み出して、見つけた時の取り込みの回と一緒に onScreenshot に渡す
+    /// (読み出している間に取り込みが終わったかは、渡された側が回で見分ける)。
     /// 端末に無い画像 (iCloud にだけある) は取りに行かず、読み出せない時は何もしない (今撮ったスクリーンショットは端末にあるため)
     private func receivePhotoLibraryChange() async {
-        guard let handlers, handlers.isCapturing(), let screenshot = fetchRecentScreenshots(limit: 1, mediaKinds: .screenshots).first,
+        guard let handlers, let capturingCapture = handlers.capturingCapture(), let screenshot = fetchRecentScreenshots(limit: 1, mediaKinds: .screenshots).first,
             isNewlyTakenScreenshot(
                 creationDate: screenshot.creationDate,
                 localIdentifier: screenshot.localIdentifier,
                 handledLocalIdentifier: handledLocalIdentifier,
+                captureStartedAt: capturingCapture.startedAt,
                 now: Date()
             )
         else {
@@ -77,6 +85,6 @@ nonisolated func isNewlyTakenScreenshot(creationDate: Date?, localIdentifier: St
         else {
             return
         }
-        handlers.onScreenshot(image)
+        handlers.onScreenshot(image, capturingCapture.count)
     }
 }

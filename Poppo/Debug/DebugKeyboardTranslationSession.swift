@@ -161,6 +161,10 @@ final class DebugKeyboardTranslationSession {
                 self?.failedToRenderScreens = true
                 return
             }
+            // 描いている間に止められた時は持たない (止めた後に、前の通しの画像を残さないため)
+            guard !Task.isCancelled else {
+                return
+            }
             self?.frameImages = frameImages
             while !Task.isCancelled, let self {
                 source.emit(image: frameImages[self.screenIndex], receivedAt: Date())
@@ -182,12 +186,12 @@ final class DebugKeyboardTranslationSession {
     /// 利用者がスクリーンショットを撮ったことにして、流している画面の画像を、撮ったスクリーンショットとして controller に渡す
     /// (本体アプリが写真ライブラリの変化から見つけたスクリーンショットを渡すのと同じ入口 handleTakenScreenshot(image:) を通す。
     /// 写真ライブラリの変化の受け取りと、写真ライブラリからの読み出し (TakenScreenshotReceiver) は通らず、実機で確かめる)。
-    /// 動いていない時と、流す画面を描き終えていない時は何もしない
+    /// 動いていない時・流す画面を描き終えていない時・controller が取り込み中でない時は何もしない
     func handleTakenScreenshotOfShownScreen() {
-        guard let controller, let frameImages else {
+        guard let controller, let frameImages, let capturingCapture = controller.capturingCapture else {
             return
         }
-        controller.handleTakenScreenshot(image: frameImages[screenIndex])
+        controller.handleTakenScreenshot(image: frameImages[screenIndex], captureCount: capturingCapture.count)
     }
 
     /// 流す画面を次の画面に切り替える (最後の画面の次は 1 枚目に戻る)。動いていない時も番号は進むが、始める時に 1 枚目に戻る

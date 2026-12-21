@@ -73,8 +73,8 @@ struct PoppoApp: App {
                     screenCaptureController.handle(scenePhase: scenePhase)
                     // 起動した時と、画面の状態が変わるたびに呼ぶ (起動した後に写真へのアクセスが許可された時に、受け取り始めるため)
                     takenScreenshotReceiver.start(
-                        isCapturing: { translationRequestController.status == .capturing },
-                        onScreenshot: { translationRequestController.handleTakenScreenshot(image: $0) }
+                        capturingCapture: { translationRequestController.capturingCapture },
+                        onScreenshot: { translationRequestController.handleTakenScreenshot(image: $0, captureCount: $1) }
                     )
                     #if DEBUG
                     // 起動した時に控え始め、画面の状態が変わるたびに呼び直す (起動した後に写真へのアクセスが許可された時に、写真ライブラリの変化を受け取り始めるため)
