@@ -435,6 +435,17 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!showsKeyboardScreenList(translationState: .ready, screens: []))
 }
 
+/// 拡大した画面を出すのは、画面の並びを出していて、その画面がまだ並んでいる時だけであること:
+/// 並びから外れた画面 (残す数・秒数の上限を過ぎた) と、並びを出さない時 (取り込み中でない) は出さない
+@Test func showsEnlargedKeyboardScreenOnlyWhileScreenIsListed() {
+    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
+
+    #expect(showsEnlargedKeyboardScreen(enlargedScreenNumber: 1, translationState: .ready, screens: screens))
+    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 2, translationState: .ready, screens: screens))
+    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 1, translationState: .notCapturing, screens: screens))
+    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 2, translationState: .notCapturing, screens: screens))
+}
+
 /// 頼みの番号と、キーボードが見たものを状態の値に載せて戻すと、同じ番号と見たものが戻ること (見たものの種類ごと)。
 /// 見たものが載っていない値 (キーボードが状態の値を置く前の 0・頼みの番号だけの値・どの見たものにも当たらない番号) からは、何も戻らないこと
 /// (本体アプリが、キーボードが知らせていないものを診断の記録に残さないため)

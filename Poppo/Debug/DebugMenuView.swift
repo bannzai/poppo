@@ -967,7 +967,9 @@ struct DebugMenuView: View {
             try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL())
             _ = try DebugSampleChat.allCases.enumerated().reduce(into: [KeyboardScreen]()) { screens, sampleChat in
                 let image = try debugSampleChatScreenImage(sampleChat: sampleChat.element)
-                guard let thumbnail = makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil) else {
+                guard let thumbnail = makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth),
+                    let largeImage = makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenLargeImageWidth)
+                else {
                     throw CocoaError(.fileWriteUnknown)
                 }
                 // 並べる順 (古い順) に 1 秒ずつ空ける: 最後の見本が 1 秒前
@@ -976,6 +978,7 @@ struct DebugMenuView: View {
                     keyboardScreen: KeyboardScreen(number: keyboardScreenNumber(capturedAt: capturedAt, previousNumber: screens.last?.number), capturedAt: capturedAt),
                     image: image,
                     thumbnail: thumbnail,
+                    largeImage: largeImage,
                     screens: screens,
                     keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
                     captureScreensDirectoryURL: captureScreensDirectoryURL()

@@ -146,14 +146,14 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(keyboardScreensWithinLifetime(screens: Array(screens.dropFirst()), now: now).map(\.number) == [1300])
 }
 
-/// 残す画面を保存すると、小さい画像と一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
+/// 残す画面を保存すると、小さい画像・拡大して見る画像・一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、残す秒数の上限を過ぎた画面は、一覧から外れ、2 つの場所の画像も消えること
 /// (ほかのアプリの画面を、上限を超えて残さないため)。消すと、2 つの場所がディレクトリごと無くなること
 @Test func saveKeyboardScreenWritesImagesAndPrunesByCountAndLifetime() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let image = try splitGrayImage(gray: 0.8, lowerGray: 0.8, splitRatio: 1)
-    let thumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil))
+    let thumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth))
     var screens: [KeyboardScreen] = []
     // 上限より 1 枚多く、1 秒おきに残す
     for index in 0...keyboardScreenCountLimit {
@@ -161,6 +161,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
             keyboardScreen: keyboardScreen(number: UInt32(1000 + index), capturedAt: TimeInterval(1000 + index)),
             image: image,
             thumbnail: thumbnail,
+            largeImage: thumbnail,
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -175,6 +176,9 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     }
     #expect(loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: 1001)?.width == 240)
     #expect(UIImage(contentsOfFile: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path)?.cgImage?.width == keyboardScreenThumbnailWidth)
+    // 拡大して見る画像も、上限を超えた画面のものは消え、残っている画面のものは残る
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1000).path))
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path))
 
     // 残す秒数の上限を過ぎた後に 1 枚残す: 前の画面はすべて外れる
     let lateNumber = UInt32(2000 + Int(keyboardScreenLifetime))
@@ -182,12 +186,15 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
         keyboardScreen: keyboardScreen(number: lateNumber, capturedAt: 2000 + keyboardScreenLifetime),
         image: image,
         thumbnail: thumbnail,
+        largeImage: thumbnail,
         screens: screens,
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
     )
 
     #expect(screens.map(\.number) == [lateNumber])
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path))
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: lateNumber).path))
     for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
         #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1001).path))
         #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: lateNumber).path))
@@ -202,13 +209,13 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
 }
 
-/// 小さい画像は、幅を keyboardScreenThumbnailWidth にそろえ、縦横比を保つこと。Poppo のキーボードが映っている画面は、キーボードより上だけを切り出すこと
-/// (並べた画像の中に、キーボードとその中の画像が入れ子で映らないようにするため)
-@Test func makeKeyboardScreenThumbnailKeepsAspectRatioAndCropsAboveKeyboard() throws {
+/// キーボードに渡す画像は、幅を渡した幅 (小さい画像は keyboardScreenThumbnailWidth、拡大して見る画像は keyboardScreenLargeImageWidth) にそろえ、縦横比を保つこと。
+/// Poppo のキーボードが映っている画面は、キーボードより上だけを切り出すこと (キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにするため)
+@Test func makeKeyboardScreenImageKeepsAspectRatioAndCropsAboveKeyboard() throws {
     let image = try splitGrayImage(gray: 0.9, lowerGray: 0.1, splitRatio: 0.5)
 
-    let wholeThumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil))
-    let croppedThumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: 0.5))
+    let wholeThumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth))
+    let croppedThumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: 0.5, width: keyboardScreenThumbnailWidth))
 
     #expect(wholeThumbnail.width == keyboardScreenThumbnailWidth)
     #expect(wholeThumbnail.height == 260)
@@ -217,6 +224,11 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     // 切り出した画像には、下半分の暗い部分が入らない (どの升も明るい)
     #expect(try #require(screenLuminanceGrid(image: croppedThumbnail)).allSatisfy { $0 > 200 })
     #expect(try #require(screenLuminanceGrid(image: wholeThumbnail)).contains { $0 < 50 })
+
+    let croppedLargeImage = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: 0.5, width: keyboardScreenLargeImageWidth))
+    #expect(croppedLargeImage.width == keyboardScreenLargeImageWidth)
+    #expect(croppedLargeImage.height == 130 * keyboardScreenLargeImageWidth / keyboardScreenThumbnailWidth)
+    #expect(try #require(screenLuminanceGrid(image: croppedLargeImage)).allSatisfy { $0 > 200 })
 }
 
 /// 画面が大きく変わったかは、Poppo のキーボードが映っている時、2 つの画面のどちらでもキーボードより上にある部分だけで決めること
@@ -368,17 +380,18 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
-/// 残す画面の一覧を書けなかった時は、その画面の 2 つの画像を消してエラーを投げること
+/// 残す画面の一覧を書けなかった時は、その画面の 3 つの画像 (小さい画像・拡大して見る画像・元の大きさの画面) を消してエラーを投げること
 /// (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)。前に残した画面の画像は消さないこと
 @Test func saveKeyboardScreenRemovesImagesWhenListCannotBeSaved() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let image = try splitGrayImage(gray: 0.8, lowerGray: 0.8, splitRatio: 1)
-    let thumbnail = try #require(makeKeyboardScreenThumbnail(image: image, keyboardTopEdge: nil))
+    let thumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth))
     let screens = try saveKeyboardScreen(
         keyboardScreen: keyboardScreen(number: 1001, capturedAt: 1001),
         image: image,
         thumbnail: thumbnail,
+        largeImage: thumbnail,
         screens: [],
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -393,6 +406,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
             keyboardScreen: keyboardScreen(number: 1002, capturedAt: 1002),
             image: image,
             thumbnail: thumbnail,
+            largeImage: thumbnail,
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -403,6 +417,8 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
         #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1002).path))
         #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1001).path))
     }
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1002).path))
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path))
 }
 
 /// ほかの発言が同じで重なった位置の 2 つの発言が、自分の発言と相手の発言で違う時は、どちらも残すこと
@@ -751,7 +767,7 @@ private let screenChangeTestReading = LatestReading(
 @MainActor @Test func drawnScreenChangeRatios() async throws {
     let now = Date(timeIntervalSinceReferenceDate: 1060)
     let keptScreens = [KeyboardScreen(number: 1, capturedAt: now), KeyboardScreen(number: 2, capturedAt: now)]
-    let keptScreenThumbnail = UIImage(cgImage: try #require(makeKeyboardScreenThumbnail(image: try splitGrayImage(gray: 0.9, lowerGray: 0.4, splitRatio: 0.3), keyboardTopEdge: nil)))
+    let keptScreenThumbnail = UIImage(cgImage: try #require(makeKeyboardScreenImage(image: try splitGrayImage(gray: 0.9, lowerGray: 0.4, splitRatio: 0.3), keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth)))
     let renderer = ClosedLoopFrameRenderer(
         screen: ClosedLoopScreen(
             chatTitle: "#design-team", layout: .thread, messages: Array(screenChangeTestMessages.prefix(4)), draftText: "", keyboard: nil, isDarkMode: false

@@ -70,6 +70,12 @@ struct KeyboardView: View {
                 // 場所が無い時は screens も空で、画像は使われない
                 screenThumbnails: keyboardScreensDirectoryURL.map { screenThumbnailCache.thumbnails(screens: screens, directoryURL: $0) } ?? [:],
                 selectedScreenNumbers: selectedScreenNumbers,
+                // 場所が無い時は screens も空で、拡大する画面が無い
+                loadLargeScreenImage: { screenNumber in
+                    keyboardScreensDirectoryURL.flatMap {
+                        UIImage(contentsOfFile: keyboardScreenLargeImageFileURL(directoryURL: $0, number: screenNumber).path)
+                    }
+                },
                 onToggleScreen: { screenNumber in
                     screenSelectionChangesText = keyboardScreenSelectionChangesTextByTap(
                         tappedScreenNumber: screenNumber,
@@ -145,7 +151,9 @@ struct KeyboardPanelView: View {
     let screenThumbnails: [UInt32: UIImage]
     /// 翻訳する画面として選ばれている画面の番号
     let selectedScreenNumbers: Set<UInt32>
-    /// 並んだ画面を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
+    /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
+    let loadLargeScreenImage: (UInt32) -> UIImage?
+    /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
     let onToggleScreen: (UInt32) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
@@ -170,6 +178,7 @@ struct KeyboardPanelView: View {
             screens: screens,
             screenThumbnails: screenThumbnails,
             selectedScreenNumbers: selectedScreenNumbers,
+            loadLargeScreenImage: loadLargeScreenImage,
             onToggleScreen: onToggleScreen,
             latestReading: latestReading,
             translationState: translationState,
@@ -275,7 +284,9 @@ struct KeyboardContentView: View {
     let screenThumbnails: [UInt32: UIImage]
     /// 翻訳する画面として選ばれている画面の番号
     let selectedScreenNumbers: Set<UInt32>
-    /// 並んだ画面を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
+    /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
+    let loadLargeScreenImage: (UInt32) -> UIImage?
+    /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
     let onToggleScreen: (UInt32) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
@@ -293,17 +304,33 @@ struct KeyboardContentView: View {
     let onRequestTranslation: () -> Void
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
+    /// 拡大して見ている画面の番号と、その画像 (拡大して見る画像を読めなかった時は nil)。拡大していない時は nil。
+    /// 頼みの状態 (translationState) が変わった時に nil に戻す
+    /// (拡大した表示はキーボードの板の全体に出るため。出したままだと、頼みの失敗の理由や新しい結果が隠れる)
+    @State private var enlargedScreen: (number: UInt32, image: UIImage?)?
 
     var body: some View {
-        // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
-        HStack(spacing: 8) {
-            if !chats.isEmpty {
-                chatList
+        Group {
+            if let enlargedScreen,
+                showsEnlargedKeyboardScreen(enlargedScreenNumber: enlargedScreen.number, translationState: translationState, screens: screens)
+            {
+                // 拡大した画面は、チャットの並び・「翻訳」のボタン・画面の並びの代わりに、キーボードの板の全体に出す (見える範囲を広げるため)
+                enlargedScreenContent(number: enlargedScreen.number, image: enlargedScreen.image)
+            } else {
+                // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
+                HStack(spacing: 8) {
+                    if !chats.isEmpty {
+                        chatList
+                    }
+                    readingContent
+                }
             }
-            readingContent
         }
         .padding(.horizontal, 10)
         .padding(.vertical, keyboardContentVerticalPadding)
+        .onChange(of: translationState) {
+            enlargedScreen = nil
+        }
     }
 
     /// 左のチャットの並び。アイコンと名前を縦に並べ、押すとそのチャットを選ぶ。選ばれているチャットには枠を付け、もう一度押すと外す
@@ -350,15 +377,15 @@ struct KeyboardContentView: View {
         .accessibilityIdentifier("keyboard_chat_list")
     }
 
-    /// 画面の並び。本体アプリが取り込み中に残した画面の小さい画像を、新しい順に左から並べる。押すと、その画面を翻訳する画面から外し、
-    /// もう一度押すと選び直す。選ばれている画面には枠と印を付け、外した画面は薄くする
+    /// 画面の並び。本体アプリが取り込み中に残した画面の小さい画像を、新しい順に左から並べる。押すと、その画面をキーボードの板の全体に拡大して出す
+    /// (enlargedScreenContent。翻訳する画面に選ぶ・外すは、拡大した表示の中で行う)。選ばれている画面には枠と印を付け、外した画面は薄くする
     private var screenList: some View {
         ScrollView(.horizontal) {
             // 6: 隣の画面と枠がくっつかず、1 度に見える枚数を減らしすぎない間隔
             HStack(spacing: 6) {
                 ForEach(Array(screens.reversed().enumerated()), id: \.element.number) { index, screen in
                     Button {
-                        onToggleScreen(screen.number)
+                        enlargedScreen = (screen.number, loadLargeScreenImage(screen.number))
                     } label: {
                         Group {
                             if let screenThumbnail = screenThumbnails[screen.number] {
@@ -470,6 +497,14 @@ struct KeyboardContentView: View {
             if showsKeyboardScreenList(translationState: translationState, screens: screens) {
                 screenList
             }
+            translationContent
+        }
+    }
+
+    /// 並んだ画面の下の中身。頼みの状態を知らせる文 (ある時) と、翻訳と返信案か案内の文を出す
+    private var translationContent: some View {
+        // 8: 上の段 (「翻訳」のボタンと画面の並び) と同じ間隔
+        VStack(spacing: 8) {
             if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
                 Text(translationStatusText)
                     .font(.caption)
@@ -554,6 +589,72 @@ struct KeyboardContentView: View {
                     .accessibilityIdentifier("keyboard_no_reading")
                 Spacer()
             }
+        }
+    }
+
+    /// 拡大した画面の表示。キーボードの板の全体を使い、上に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) と「閉じる」を、その下に、
+    /// 画面の画像 (image。無い時は地の色の面) を幅いっぱいに出し、上下に送って見られるようにする。number は拡大している画面の番号
+    private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
+        // 8: ふだんの中身の段の間隔 (「翻訳」のボタンと画面の並びの間) と同じ
+        VStack(spacing: 8) {
+            HStack {
+                Button {
+                    onToggleScreen(number)
+                } label: {
+                    Label {
+                        if selectedScreenNumbers.contains(number) {
+                            // ja: この画面を外す
+                            Text("Don't translate this screen")
+                        } else {
+                            // ja: この画面を訳す
+                            Text("Translate this screen")
+                        }
+                    } icon: {
+                        Image(systemName: selectedScreenNumbers.contains(number) ? "checkmark.circle.fill" : "circle")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.poppoAccent)
+                    // 32: 「翻訳」のボタンの高さと同じ
+                    .frame(minHeight: 32)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedScreenNumbers.contains(number) ? .isSelected : [])
+                .accessibilityIdentifier("keyboard_enlarged_screen_toggle")
+                Spacer()
+                Button {
+                    enlargedScreen = nil
+                } label: {
+                    // ja: 閉じる
+                    Text("Close")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.poppoSecondaryText)
+                        // 44: 短い文 (「閉じる」) でも指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 「翻訳」のボタンの高さと同じ
+                        .frame(minWidth: 44, minHeight: 32)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("keyboard_enlarged_screen_close")
+            }
+            ScrollView {
+                Group {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    } else {
+                        // 画像を読めなかった画面も、選ぶ・外すはできるようにする (並びの画像を読めなかった時と同じく、地の色の面を出す)。
+                        // 0.46: iPhone の画面の縦横比 (iPhone 17 で 402:874) に近い形
+                        Rectangle().fill(.poppoSurface)
+                            .aspectRatio(0.46, contentMode: .fit)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .clipShape(.rect(cornerRadius: poppoSmallCornerRadius))
+            }
+            // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため。翻訳の一覧と同じ)
+            .scrollEdgeEffectHidden()
+            .accessibilityIdentifier("keyboard_enlarged_screen")
         }
     }
 }

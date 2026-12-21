@@ -38,6 +38,12 @@ nonisolated func captureScreensDirectoryURL() -> URL {
 /// 3 倍の画面でおよそ 1 画素ずつ出せる大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする
 nonisolated let keyboardScreenThumbnailWidth = 120
 
+/// キーボードで拡大して見る画像の幅 (画素)。
+/// 804: キーボードの幅 (iPhone 17 で 402pt) に 2 倍で出せる大きさ。チャットの本文 (17pt) が 34 画素になり、拡大した表示で文字を読める。
+/// 取り込んだ画面の幅 (iPhone 17 で 1206 画素) のままにしないのは、キーボード拡張が画像を開く時のメモリと、共有の場所に置くファイルの大きさを抑えるため
+/// (キーボード拡張で開いた時のメモリは測っていない)
+nonisolated let keyboardScreenLargeImageWidth = 804
+
 /// image の明るさを、横 screenLuminanceGridColumnCount・縦 screenLuminanceGridRowCount の升に均した値 (0〜255。上の段から、段の中は左から) を返す。
 /// 作れない時は nil
 nonisolated func screenLuminanceGrid(image: CGImage) -> [UInt8]? {
@@ -99,10 +105,11 @@ nonisolated func isScreenChangedLargely(previousGrid: [UInt8], previousKeyboardT
     ) >= screenLargeChangeRatio
 }
 
-/// キーボードに並べる小さい画像を image から作って返す。keyboardTopEdge は Poppo のキーボードの板の上の端 (画面の高さを 1 とした位置。映っていない時は nil) で、
-/// 映っている時はキーボードより上だけを切り出す (並べた画像の中に、キーボードとその中の画像が入れ子で映らないようにする)。
-/// 幅を keyboardScreenThumbnailWidth にそろえ、縦横比は保つ。作れない時は nil
-nonisolated func makeKeyboardScreenThumbnail(image: CGImage, keyboardTopEdge: CGFloat?) -> CGImage? {
+/// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。keyboardTopEdge は Poppo のキーボードの板の上の端
+/// (画面の高さを 1 とした位置。映っていない時は nil) で、映っている時はキーボードより上だけを切り出す
+/// (キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
+/// 幅を width (画素。小さい画像は keyboardScreenThumbnailWidth、拡大して見る画像は keyboardScreenLargeImageWidth) にそろえ、縦横比は保つ。作れない時は nil
+nonisolated func makeKeyboardScreenImage(image: CGImage, keyboardTopEdge: CGFloat?, width: Int) -> CGImage? {
     // ?? image: キーボードが映っていない時と、切り出せなかった時は、画面の全体を縮める
     let croppedImage =
         keyboardTopEdge.flatMap {
@@ -111,8 +118,8 @@ nonisolated func makeKeyboardScreenThumbnail(image: CGImage, keyboardTopEdge: CG
     guard croppedImage.width > 0,
         let context = CGContext(
             data: nil,
-            width: keyboardScreenThumbnailWidth,
-            height: max(1, croppedImage.height * keyboardScreenThumbnailWidth / croppedImage.width),
+            width: width,
+            height: max(1, croppedImage.height * width / croppedImage.width),
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(),
@@ -127,16 +134,17 @@ nonisolated func makeKeyboardScreenThumbnail(image: CGImage, keyboardTopEdge: CG
     return context.makeImage()
 }
 
-/// 残す画面 (image。番号と時刻は keyboardScreen) を、元の大きさの画面として captureScreensDirectoryURL に、小さい画像 (thumbnail) として
-/// keyboardScreensDirectoryURL に書き、keyboardScreensDirectoryURL の一覧 (screens。古い順) の末尾に足して保存し、足した後の一覧を返す。
+/// 残す画面 (image。番号と時刻は keyboardScreen) を、元の大きさの画面として captureScreensDirectoryURL に、小さい画像 (thumbnail) と
+/// 拡大して見る画像 (largeImage) として keyboardScreensDirectoryURL に書き、keyboardScreensDirectoryURL の一覧 (screens。古い順) の末尾に足して保存し、足した後の一覧を返す。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、keyboardScreen の時刻から見て残す秒数の上限 (keyboardScreenLifetime) を過ぎた画面は、
-/// 一覧から外して 2 つの場所の画像も消す。どのファイルも端末のバックアップから外す。
+/// 一覧から外して 2 つの場所の画像 (3 つのファイル) も消す。どのファイルも端末のバックアップから外す。
 /// 画像を先に書いてから一覧を書く (キーボードが、画像の無い画面を一覧で見ないようにするため)。画像か一覧を書けない時は、
-/// この画面の 2 つの画像を消してからエラーを投げる (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)
+/// この画面の 3 つの画像を消してからエラーを投げる (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)
 nonisolated func saveKeyboardScreen(
     keyboardScreen: KeyboardScreen,
     image: CGImage,
     thumbnail: CGImage,
+    largeImage: CGImage,
     screens: [KeyboardScreen],
     keyboardScreensDirectoryURL: URL,
     captureScreensDirectoryURL: URL
@@ -153,24 +161,39 @@ nonisolated func saveKeyboardScreen(
         try writeScreenImageFile(image: image, fileURL: keyboardScreenImageFileURL(directoryURL: captureScreensDirectoryURL, number: keyboardScreen.number))
         try writeScreenImageFile(
             image: thumbnail, fileURL: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+        try writeScreenImageFile(
+            image: largeImage, fileURL: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
         try saveReadingHistoryFile(value: keptScreens, fileURL: keyboardScreensListFileURL(directoryURL: keyboardScreensDirectoryURL))
     } catch {
-        for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+        for fileURL in keyboardScreenFileURLs(
+            number: keyboardScreen.number, keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
+        {
             // 消せなかった画像は、取り込みが止まった時にディレクトリごと消す (一覧に無く、キーボードには並ばない)
-            try? FileManager.default.removeItem(at: keyboardScreenImageFileURL(directoryURL: directoryURL, number: keyboardScreen.number))
+            try? FileManager.default.removeItem(at: fileURL)
         }
         throw error
     }
     for removedScreen in screens where !keptScreens.contains(removedScreen) {
-        for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+        for fileURL in keyboardScreenFileURLs(
+            number: removedScreen.number, keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
+        {
             // 消せなかった画像は、取り込みが止まった時にディレクトリごと消す (一覧からは外れていて、キーボードには並ばない)
-            try? FileManager.default.removeItem(at: keyboardScreenImageFileURL(directoryURL: directoryURL, number: removedScreen.number))
+            try? FileManager.default.removeItem(at: fileURL)
         }
     }
     return keptScreens
 }
 
-/// 残した画面 (キーボードと共有する場所の小さい画像と一覧、本体アプリの中の元の大きさの画面) を、ディレクトリごと消す。
+/// 番号 number の残した画面の、3 つの画像のファイル (キーボードと共有する場所の小さい画像と拡大して見る画像、本体アプリの中の元の大きさの画面) を返す
+private nonisolated func keyboardScreenFileURLs(number: UInt32, keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL) -> [URL] {
+    [
+        keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number),
+        keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number),
+        keyboardScreenImageFileURL(directoryURL: captureScreensDirectoryURL, number: number),
+    ]
+}
+
+/// 残した画面 (キーボードと共有する場所の小さい画像・拡大して見る画像・一覧、本体アプリの中の元の大きさの画面) を、ディレクトリごと消す。
 /// 無い時は何もしない。消せない時はエラーを投げる (消せた方は消えたままにする)
 nonisolated func deleteKeyboardScreens(keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL) throws {
     var deletionError: Error?

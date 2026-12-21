@@ -11,6 +11,16 @@
         }
       }
     },
+    "Close" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "閉じる"
+          }
+        }
+      }
+    },
     "Couldn't send the request to '%@'\nTap '%@' again" : {
       "localizations" : {
         "ja" : {
@@ -27,6 +37,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "画面のチャットを翻訳できませんでした\nもう一度「%@」を押してください"
+          }
+        }
+      }
+    },
+    "Don't translate this screen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を外す"
           }
         }
       }
@@ -157,6 +177,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "翻訳"
+          }
+        }
+      }
+    },
+    "Translate this screen" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を訳す"
           }
         }
       }
