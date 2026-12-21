@@ -394,26 +394,27 @@ final class ScreenCaptureController {
         }
         let latestFrameImage = makeLatestFrameImageForTranslationRequest()
         let selectedScreens = selectedKeyboardScreens(selectionState: screenSelectionState, screens: keyboardScreens)
-        startOrHoldReading(translationRequestScreen: TranslationRequestScreen(
-            requestNumber: requestNumber,
-            failedToMakeLatestFrameImage: selectedScreens == nil && status == .capturing && latestFrame != nil && latestFrameImage == nil,
-            requestedAt: requestedAt,
-            // 履歴を残せない時は、チャットが選ばれていないものとして扱う
-            selectedChatID: selectedChatID(
-                selectionState: chatSelectionState,
-                chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
-            ),
-            // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
-            // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
-            screens: selectedScreens.map {
-                makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
-            }
-                ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
-                    [(requestedAt, { @MainActor () -> CGImage? in image })]
-                } ?? [],
-            captureCount: captureCount,
-            readingHistoryDeletionCount: readingHistoryDeletionCount
-        ))
+        startOrHoldReading(
+            translationRequestScreen: TranslationRequestScreen(
+                requestNumber: requestNumber,
+                failedToMakeLatestFrameImage: selectedScreens == nil && status == .capturing && latestFrame != nil && latestFrameImage == nil,
+                requestedAt: requestedAt,
+                // 履歴を残せない時は、チャットが選ばれていないものとして扱う
+                selectedChatID: selectedChatID(
+                    selectionState: chatSelectionState,
+                    chatIDs: readingHistoryDirectoryURL.map { loadChats(directoryURL: $0).map(\.id) } ?? []
+                ),
+                // 残す秒数の上限 (keyboardScreenLifetime) では絞らない: 上限はキーボードに並べるかを決めるだけで、キーボードに並んでいて選ばれた画面は、
+                // 押すまでに上限を過ぎても読む。上限を過ぎて並ばなくなるのは古い方の画面で、選ばれた画面は新しい方から数えるため、絞らなくても同じ画面を指す
+                screens: selectedScreens.map {
+                    makeRequestScreens(selectedScreens: $0, latestFrameImage: latestFrameImage, requestedAt: requestedAt)
+                }
+                    ?? latestFrameImage.map { image -> [(shownInVideoAt: Date, makeImage: @MainActor () -> CGImage?)] in
+                        [(requestedAt, { @MainActor () -> CGImage? in image })]
+                    } ?? [],
+                captureCount: captureCount,
+                readingHistoryDeletionCount: readingHistoryDeletionCount
+            ))
     }
 
     /// 今の取り込みの回 (count) と、今の取り込みを始めた時刻 (startedAt)。取り込み中でない時は nil。
@@ -457,15 +458,16 @@ final class ScreenCaptureController {
         diagnostics?.translationRequests.recordReceived(requestNumber: requestNumber, date: requestedAt)
         saveDiagnostics()
         _ = makeLatestFrameImageForTranslationRequest()
-        startOrHoldReading(translationRequestScreen: TranslationRequestScreen(
-            requestNumber: requestNumber,
-            failedToMakeLatestFrameImage: false,
-            requestedAt: requestedAt,
-            selectedChatID: nil,
-            screens: [(takenAt, { @MainActor () -> CGImage? in image })],
-            captureCount: captureCount,
-            readingHistoryDeletionCount: readingHistoryDeletionCount
-        ))
+        startOrHoldReading(
+            translationRequestScreen: TranslationRequestScreen(
+                requestNumber: requestNumber,
+                failedToMakeLatestFrameImage: false,
+                requestedAt: requestedAt,
+                selectedChatID: nil,
+                screens: [(takenAt, { @MainActor () -> CGImage? in image })],
+                captureCount: captureCount,
+                readingHistoryDeletionCount: readingHistoryDeletionCount
+            ))
     }
 
     /// キーボードで選ばれた画面 (selectedScreens。古い順) を画像にする処理と、その画面が取り込みの動画に映っている時刻を、古い順に返す。
