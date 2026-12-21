@@ -519,10 +519,17 @@ struct ChatReadingView: View {
         }
         // ダウンロードを利用者が取りやめた時は、促す表示のまま残す
         .languageDownloadTask(configuration: languageDownloadConfiguration) {
+            phase = .reading
             readRequestCount += 1
             // 取り込みの翻訳が同じ言語で失敗していた時に、入った言語のダウンロードを促し続けない
             if let source = languageDownloadConfiguration?.source, let target = languageDownloadConfiguration?.target {
                 screenCaptureController.finishLanguageDownload(source: source, target: target)
+            }
+        }
+        // 下端の帯 (TranslationLanguageDownloadBar) から言語をダウンロードした時に、この画面だけがダウンロードを促し続けないよう読み直す
+        .onChange(of: screenCaptureController.missingTranslationLanguages == nil) { _, isResolved in
+            if isResolved, case .needsLanguageDownload = phase {
+                readRequestCount += 1
             }
         }
     }

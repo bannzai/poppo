@@ -766,7 +766,9 @@ func keyboardScreenTranslationOverlayStatusText(overlayState: KeyboardScreenTran
         "No text found on this screen"
     case .failed(.languageNotInstalled):
         // ja: 訳す言語のデータが端末に入っていません
-        "The translation language isn't downloaded"
+        //
+        // 「Poppo」を開いて言語をダウンロードしてください
+        "The translation language isn't downloaded\nOpen '\(LocalizedStringResource("Poppo"))' to download it"
     case .failed(.untranslatableLanguage):
         // ja: この画面に訳す文がありません
         "Nothing to translate on this screen"

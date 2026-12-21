@@ -201,12 +201,12 @@
         }
       }
     },
-    "The translation language isn't downloaded" : {
+    "The translation language isn't downloaded\nOpen '%@' to download it" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "訳す言語のデータが端末に入っていません"
+            "value" : "訳す言語のデータが端末に入っていません\n「%@」を開いて言語をダウンロードしてください"
           }
         }
       }
