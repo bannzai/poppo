@@ -242,6 +242,8 @@ nonisolated enum ScreenTranslationOverlayEvent: Equatable, Sendable {
     case wroteImage
     /// 画像を作れなかった (か書けなかった) ため、理由を書いた
     case wroteFailure(KeyboardTranslationFailure)
+    /// 画像を作れなかった (か書けなかった) が、理由も書けなかった (キーボードには何も届かず、待つ上限で止まる)
+    case failedToWriteFailure(KeyboardTranslationFailure)
 }
 
 /// 訳文を重ねた画像の頼みの控えに残す件数の上限。
