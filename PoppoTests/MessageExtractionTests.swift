@@ -565,6 +565,18 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
+/// 下の帯にかかる入力欄の文言と同じ高さに、帯の中から始まる送るボタンの名前が並ぶ時も、最後の発言を落とさないこと
+@Test func inputFieldTextStraddlingBottomEdgeBesideSendButtonDoesNotDropLastMessage() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "First message", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Last message", minX: 0.08, minY: 0.865, width: 0.3),
+            textLine(text: "Message #general", minX: 0.08, minY: 0.89, width: 0.4),
+            textLine(text: "Send", minX: 0.8, minY: 0.901, width: 0.1),
+        ]).map(\.text) == ["First message", "Last message"]
+    )
+}
+
 /// 複数行の発言の一番下の行が下の帯にかかる時、その下に入力欄の文言が別にあれば、端で切れた発言として返さないこと。
 /// 入力欄の文言が別に無ければ、帯にかかる行が入力欄の文言かもしれないため、発言ごとは落とさず、見えている上の行だけを返すこと
 @Test func multiLineMessageStraddlingBottomEdgeIsDroppedOnlyWhenInputFieldTextIsBelow() {

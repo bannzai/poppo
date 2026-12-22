@@ -127,9 +127,13 @@ nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLi
     return lines.filter { line in !draftLines.contains { $0.boundingBox == line.boundingBox && $0.text == line.text } }
 }
 
-/// line が、発言した人の名前と時刻の見出しか。名前と時刻が 1 行に読まれた行と、すぐ右に時刻だけの行 (lines の中の別の行) が並ぶ名前の行を見出しとみなす
+/// line が、発言した人の名前と時刻の見出しか。名前と時刻が 1 行に読まれた行と、別々に読まれて左右に並ぶ (相手が lines の中にある)
+/// 名前の行・時刻だけの行を見出しとみなす
 private nonisolated func isSpeakerHeader(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    messageHeaderSpeakerName(text: line.text) != nil || lines.contains { isTimeOnly(text: $0.text) && continuesRow(leftLine: line, line: $0) }
+    messageHeaderSpeakerName(text: line.text) != nil
+        || lines.contains {
+            (isTimeOnly(text: $0.text) && continuesRow(leftLine: line, line: $0)) || (isTimeOnly(text: line.text) && continuesRow(leftLine: $0, line: line))
+        }
 }
 
 /// lines のうち、入力欄の高さの中にある 1 つの行 (inputBarLine。打った文の行とは限らず、送るボタンの名前や案内の文字のこともある) から上へ、
