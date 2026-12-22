@@ -126,6 +126,8 @@ struct TranslationLanguageDownloadBar: View {
                 }
                 // 文の続きがあることを伝える
                 .scrollIndicatorsFlash(onAppear: true)
+                // システムは送れる範囲の端の文字をぼかす。送れる高さが 1〜2 行しか無い時に、ぼけた行が読めなくなるため消す
+                .scrollEdgeEffectHidden(true, for: .all)
                 downloadButton
             }
         }
