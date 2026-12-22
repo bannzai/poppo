@@ -630,6 +630,18 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
+/// 本文の見えている見出しが 1 つだけの画面で、一番下の見出しの本文が下の帯にかかる時も、上の発言の名前を失わないこと
+@Test func headerNameIsKeptWhenLowerHeaderBodyStraddlesBottomEdge() {
+    let messages = extractMessages(lines: [
+        textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
+        textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.324, width: 0.45),
+        textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
+        textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+    ])
+    #expect(messages.map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Bob 10:52 AM"])
+    #expect(messages.map(\.speakerName) == ["Alice", nil])
+}
+
 /// グループのチャットで、一番下の吹き出しの本文が下の帯にかかる時も、その上の名前の行を前の発言に混ぜず、上の発言の名前も失わないこと。
 /// 帯にかかるアイコンの頭文字 (「早」) が名前と本文の間に読まれた時 (showsIcon) も同じにする
 @Test(arguments: [false, true]) func groupSpeakerNameAboveBodyStraddlingBottomEdgeIsNotJoinedIntoPreviousMessage(showsIcon: Bool) {

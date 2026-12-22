@@ -73,6 +73,18 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     // 2: 見出しが 1 つだけの画面は、吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) と見分けられないため、
     // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
+    /// 下の帯にかかるため発言に入れない行。上の行が見出し・名前の行かを見分ける材料にだけ使う
+    let bottomEdgeLines =
+        chatAreaLines
+        .filter { isBottomEdgeLineWithoutInputBarTextBelow(line: $0) && !isTimeOnly(text: $0.text) }
+        .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
+    /// 見出しから発言した人の名前を付ける画面か。一番下の見出しの本文が帯にかかる時も、上の発言の名前を失わないよう、帯にかかる行も見出しの下の本文に数える。
+    /// isHeaded には使わない: 時刻で終わる最後の発言と入力欄の文言の組も見出しに数えるため、発言を除く判定に使うとその発言が消える。
+    /// 同じ理由で、吹き出しの画面でその組と、時刻で終わって折り返した発言 (「Meet at 10:45」の下に「near the gate」) が並ぶと、時刻の前の文字が名前として付く
+    let showsHeaderNames =
+        rowLines.filter {
+            isInsideChatArea(line: $0) && isMessageHeader(text: $0.text) && hasLineBelow(line: $0, lines: rowLines + bottomEdgeLines)
+        }.count >= 2
     // 発言に入れない下の帯の行も後ろに足して渡す: 一番下の名前の行の下の本文が帯にかかった時も、その行を名前と見分けるため。
     // 後ろに足すため、返る位置は rowLines の添字のまま使える。
     // 名前の行の候補が 1 つだけの画面では、低く読まれた最後の発言と入力欄の文言の組と見分けられないため、名前は発言に残る。
@@ -80,11 +92,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let speakerNameLabels =
         isHeaded
         ? []
-        : speakerNameLabelIndices(
-            lines: rowLines
-                + chatAreaLines.filter { isBottomEdgeLineWithoutInputBarTextBelow(line: $0) && !isTimeOnly(text: $0.text) }
-                .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
-        )
+        : speakerNameLabelIndices(lines: rowLines + bottomEdgeLines)
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
@@ -146,7 +154,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
                 text: $0.map(\.text).joined(separator: "\n"),
                 isFromUser: isShiftedRight(lines: $0),
                 // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
-                speakerName: isHeaded
+                speakerName: isHeaded || (showsHeaderNames && isHeaderLine(line: $0[0]))
                     ? (isHeaderLine(line: $0[0]) ? messageHeaderSpeakerName(text: $0[0].text) : nil)
                     : rowLines.firstIndex { [firstLine = $0[0]] in $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }
                         .flatMap { labeledSpeakerNames[$0] }
