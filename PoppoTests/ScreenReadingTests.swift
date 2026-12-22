@@ -3267,6 +3267,54 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(controller.diagnostics?.reading.untranslatableCount == 0)
 }
 
+/// 控えから使い回す発言が無い最初の画面で、どの発言からも原文の言語を判定できない時 (絵文字だけ・どれも訳す先の言語) は、
+/// 発言を翻訳に渡して訳せない言語と数え、原文をそのまま訳文にした読み取り結果を保存しないこと
+@Test(arguments: [["🎉🙌😄"], ["明日の会議は何時からですか", "了解です。あとで連絡しますね"]])
+func screenReadingCountsUntranslatableWhenNoMessagesAreRemembered(texts: [String]) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    var passedTexts: [[String]] = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { texts, targetLanguage in
+            passedTexts.append(texts)
+            return try await translateForeignTexts(texts: texts, targetLanguage: targetLanguage) { foreignTexts, _ in
+                foreignTexts.map { "訳: " + $0 }
+            }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: texts)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(passedTexts == [texts])
+    #expect(controller.diagnostics?.reading.untranslatableCount == 1)
+    #expect(controller.diagnostics?.reading.translation == ScreenReadingStageDiagnostics())
+    #expect(loadLatestReading(fileURL: latestReadingFileURL) == nil)
+}
+
 /// 返信案を作るモデルを変えた画面の翻訳が失敗した後に、モデルを元に戻しても、変える前に控えた訳文を使い回さず、もう一度翻訳に渡すこと
 @Test func screenReadingDropsRememberedTranslationsWhenTranslationFailsAfterSelectionChange() async throws {
     let source = FakeScreenCaptureSource()
