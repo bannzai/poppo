@@ -3537,6 +3537,83 @@ func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) a
     #expect(rememberedTranslations == initialRememberedTranslations)
 }
 
+/// 訳せなかった原文 (nil) は、原文のまま返して控えに足さず、次に同じ原文が映った時にもう一度翻訳に渡すこと
+@Test func rememberedTranslationsRetryTextsThatCouldNotBeTranslated() async throws {
+    var passedTexts: [[String]] = []
+    var rememberedTranslations = RememberedTranslations(
+        readingSelection: ChatReadingSelection(translationMethod: .translationFramework, replyModel: .onDevice),
+        targetLanguage: Locale.Language(identifier: "ja")
+    )
+
+    let firstTranslatedTexts = try await translateReusingRememberedTranslations(
+        texts: ["ok", "🎉"], rememberedTranslations: &rememberedTranslations, limit: 200
+    ) { texts in
+        passedTexts.append(texts)
+        return ["訳: ok", nil]
+    }
+    #expect(firstTranslatedTexts == ["訳: ok", "🎉"])
+    #expect(rememberedTranslations.translatedTexts == ["ok": "訳: ok"])
+    #expect(rememberedTranslations.originalTextsByRecency == ["ok"])
+
+    let secondTranslatedTexts = try await translateReusingRememberedTranslations(
+        texts: ["ok", "🎉"], rememberedTranslations: &rememberedTranslations, limit: 200
+    ) { texts in
+        passedTexts.append(texts)
+        return ["訳: 🎉"]
+    }
+    #expect(secondTranslatedTexts == ["訳: ok", "訳: 🎉"])
+    #expect(passedTexts == [["ok", "🎉"], ["🎉"]])
+}
+
+/// 画面の全部を渡した翻訳が失敗した時は、エラーの種類によらず失敗にせず、訳す先の言語の原文はそのまま、ほかの原文は訳せなかったもの (nil) として返すこと
+@Test(arguments: [ChatReadingError.incompleteTranslation, CocoaError(.featureUnsupported)] as [any Error])
+func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error) async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["🎉🙌😄", "了解です。あとで連絡しますね"],
+            screenTexts: ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね"],
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { texts in
+                Issue.record("新しい発言だけを翻訳に渡した")
+                return texts
+            },
+            translateScreenTexts: { _ in throw error }
+        ) == [nil, "了解です。あとで連絡しますね"]
+    )
+}
+
+/// 画面の全部を渡した翻訳が取り消された時は、取り消しをそのまま投げること
+@Test func newTextsTranslationRethrowsCancellation() async throws {
+    await #expect(throws: CancellationError.self) {
+        try await translateNewTexts(
+            untranslatedTexts: ["🎉🙌😄"],
+            screenTexts: ["Are you free this afternoon?", "🎉🙌😄"],
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { $0 },
+            translateScreenTexts: { _ in throw CancellationError() }
+        )
+    }
+}
+
+/// 画面の発言の全部からも原文の言語を判定できない時は、翻訳を 1 度も呼ばずに、訳せなかったもの (nil) として返すこと
+@Test func newTextsAreNotPassedToTranslationWhenWholeScreenIsUndetectable() async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["🎉🙌😄"],
+            screenTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { texts in
+                Issue.record("新しい発言だけを翻訳に渡した")
+                return texts
+            },
+            translateScreenTexts: { texts in
+                Issue.record("画面の全部を翻訳に渡した")
+                return texts
+            }
+        ) == [nil]
+    )
+}
+
 /// 画面の上部の中央にチャットの名前 (chatTitle) があり、その下に chatLines の発言が写った画面の行
 private func titledChatLines(chatTitle: String) -> [RecognizedTextLine] {
     [RecognizedTextLine(text: chatTitle, boundingBox: CGRect(x: 0.33, y: 0.078, width: 0.34, height: 0.02))] + chatLines
