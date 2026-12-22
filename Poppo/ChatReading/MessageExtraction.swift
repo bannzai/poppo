@@ -701,6 +701,7 @@ private nonisolated func showsIconGrid(lines: [RecognizedTextLine]) -> Bool {
 }
 
 /// 行が、トークの一覧の画面 (相手の名前の右端に時刻や日付があり、下に最後の発言が 1〜2 行だけ出る項目が並ぶ) のものか。
+/// 時刻や日付の行の右端が吹き出しの文の届かない所まで画面の端に寄っているか、時刻か日付の形の行が 1 つ以上ある時だけ、一覧とみなす。
 /// チャットでない画面の文字を発言として返さないために使う
 private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> Bool {
     let entries = lines.compactMap { nameLine in
@@ -709,6 +710,13 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
     // 3 つ: 画面に項目が 1〜2 つだけ見つかった時は、発言の横の時刻がたまたま右端に来たチャットの画面かもしれないため
     return entries.count >= 3 && isAlignedInConversationList(edges: entries.map(\.nameLine.boundingBox.minX))
         && isAlignedInConversationList(edges: entries.map(\.dateLine.boundingBox.maxX))
+        // 右に寄った短い吹き出し (「OK」) が左の吹き出しと同じ段に並ぶ画面を、日付の並ぶ一覧とみなさないための条件。
+        // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
+        // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
+        // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」) の行が 1 つでもあれば一覧とみなす
+        // (「Yesterday」のような語だけの項目が混ざるため、すべての項目には求めない)
+        && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
+            || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/.月]\s?\d/#) })
 }
 
 /// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
