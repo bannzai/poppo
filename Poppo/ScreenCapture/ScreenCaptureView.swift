@@ -112,6 +112,32 @@ struct TranslationLanguageDownloadBar: View {
     @State private var languageDownloadConfiguration: TranslationSession.Configuration?
 
     var body: some View {
+        // 文字を大きくする設定 (Dynamic Type) で帯が画面の高さに収まらない時も全文を読めるよう、見出しと説明だけを縦に送れるようにする。
+        // ボタンは送らずに、いつも押せる位置に置く
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 8) {
+                explanation
+                downloadButton
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView {
+                    explanation
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                // 文の続きがあることを伝える
+                .scrollIndicatorsFlash(onAppear: true)
+                downloadButton
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.poppoSurface)
+        // ダウンロードを利用者が取りやめた時と、まだダウンロードの途中の時は、帯を残す
+        .languageDownloadTask(configuration: languageDownloadConfiguration, finish: finishDownload)
+    }
+
+    /// 言語が足りないことを伝える見出しと、ダウンロードの後にすることの説明。文は省略せず、要る高さのまま出す
+    private var explanation: some View {
         VStack(alignment: .leading, spacing: 8) {
             // ja: 翻訳用の言語が必要です
             Text("Translation language needed")
@@ -120,24 +146,25 @@ struct TranslationLanguageDownloadBar: View {
             Text("Download the language and tap '\(Text("Translate"))' on the keyboard again")
                 .font(.footnote)
                 .foregroundStyle(.poppoSecondaryText)
-            Button {
-                languageDownloadConfiguration = nextLanguageDownloadConfiguration(
-                    current: languageDownloadConfiguration,
-                    source: source,
-                    target: target
-                )
-            } label: {
-                // ja: 言語をダウンロード
-                Text("Download language")
-            }
-            .buttonStyle(.poppoAccentFilled)
-            .accessibilityIdentifier("screen_capture_language_download_button")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(.poppoSurface)
-        // ダウンロードを利用者が取りやめた時と、まだダウンロードの途中の時は、帯を残す
-        .languageDownloadTask(configuration: languageDownloadConfiguration, finish: finishDownload)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// 言語のダウンロードをシステムに頼むボタン。文は省略せず、要る高さのまま出す
+    private var downloadButton: some View {
+        Button {
+            languageDownloadConfiguration = nextLanguageDownloadConfiguration(
+                current: languageDownloadConfiguration,
+                source: source,
+                target: target
+            )
+        } label: {
+            // ja: 言語をダウンロード
+            Text("Download language")
+        }
+        .buttonStyle(.poppoAccentFilled)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("screen_capture_language_download_button")
     }
 }
 
