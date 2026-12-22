@@ -44,17 +44,18 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         line.boundingBox.minY < chatAreaBottomEdge && line.boundingBox.maxY > chatAreaBottomEdge
             && !inputBarAreaLines.contains { $0.boundingBox.minY >= line.boundingBox.maxY }
     }
-    let keptLines = lines.filter {
+    /// 発言の並ぶ範囲にかかる行から、発言でない印 (アイコン・既読・返信の数等) を除いた行。下の帯にかかる行を含む
+    let chatAreaLines = lines.filter {
         // 上のバーと入力欄の段に丸ごと入る行は先に除く: 時刻で終わる最後の発言 (「See you at 11:00」) のすぐ下の入力欄の文言を、見出しの下の本文とみなさないため。
         // 上の帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う。
         // 下の帯にかかる行は、それより下の段に入力欄の段の行があれば、入力欄に隠れかけた発言の行として同じ判定に使う。無ければ (同じ高さに並ぶ
         // 送るボタンの名前だけの時を含む)、入力欄の文言そのものかもしれず、残すとすぐ上の一番新しい発言が、端で切れた発言として落ちるか、
-        // 時刻で終わる時に見出しとみなされるため、除く
+        // 時刻で終わる時に見出しとみなされるため、keptLines で除く
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
-            && !isBottomEdgeLineWithoutInputBarTextBelow(line: $0)
             && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
             && !isMarkStackedOnTime(line: $0, lines: lines) && !isAutoFillButton(line: $0, lines: lines)
     }
+    let keptLines = chatAreaLines.filter { !isBottomEdgeLineWithoutInputBarTextBelow(line: $0) }
     let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let rowLines = linesWithHeaderTimes(
         // 編集済みの印は段をつないだ後で除く: 1 つの行が分かれて読まれた時に、行の途中の「(edited)」を末尾とみなして除かないため
@@ -72,12 +73,15 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
     // 発言に入れない下の帯の行も後ろに足して渡す: 一番下の名前の行の下の本文が帯にかかった時も、その行を名前と見分けるため。
-    // 後ろに足すため、返る位置は rowLines の添字のまま使える
+    // 後ろに足すため、返る位置は rowLines の添字のまま使える。
+    // 名前の行の候補が 1 つだけの画面では、低く読まれた最後の発言と入力欄の文言の組と見分けられないため、名前は発言に残る
     let speakerNameLabels =
         isHeaded
         ? []
         : speakerNameLabelIndices(
-            lines: rowLines + lines.filter { isBottomEdgeLineWithoutInputBarTextBelow(line: $0) }.sorted { $0.boundingBox.minY < $1.boundingBox.minY }
+            lines: rowLines
+                + chatAreaLines.filter { isBottomEdgeLineWithoutInputBarTextBelow(line: $0) && !isTimeOnly(text: $0.text) }
+                .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
         )
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)

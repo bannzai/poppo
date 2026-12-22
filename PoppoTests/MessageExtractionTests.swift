@@ -630,15 +630,17 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
-/// グループのチャットで、一番下の吹き出しの本文が下の帯にかかる時も、その上の名前の行を前の発言に混ぜず、上の発言の名前も失わないこと
-@Test func groupSpeakerNameAboveBodyStraddlingBottomEdgeIsNotJoinedIntoPreviousMessage() {
-    let messages = extractMessages(lines: [
-        textLine(text: "森川 遥", minX: 0.143, minY: 0.3, width: 0.1, height: 0.0164),
-        textLine(text: "駅で待ち合わせよう。", minX: 0.163, minY: 0.335, width: 0.4, height: 0.022),
-        textLine(text: "切符は買っておくね。", minX: 0.163, minY: 0.825, width: 0.4, height: 0.022),
-        textLine(text: "早瀬 陸", minX: 0.143, minY: 0.855, width: 0.1, height: 0.0164),
-        textLine(text: "ありがとう。", minX: 0.163, minY: 0.893, width: 0.3, height: 0.022),
-    ])
+/// グループのチャットで、一番下の吹き出しの本文が下の帯にかかる時も、その上の名前の行を前の発言に混ぜず、上の発言の名前も失わないこと。
+/// 帯にかかるアイコンの頭文字 (「早」) が名前と本文の間に読まれた時 (showsIcon) も同じにする
+@Test(arguments: [false, true]) func groupSpeakerNameAboveBodyStraddlingBottomEdgeIsNotJoinedIntoPreviousMessage(showsIcon: Bool) {
+    let messages = extractMessages(
+        lines: [
+            textLine(text: "森川 遥", minX: 0.143, minY: 0.3, width: 0.1, height: 0.0164),
+            textLine(text: "駅で待ち合わせよう。", minX: 0.163, minY: 0.335, width: 0.4, height: 0.022),
+            textLine(text: "切符は買っておくね。", minX: 0.163, minY: 0.825, width: 0.4, height: 0.022),
+            textLine(text: "早瀬 陸", minX: 0.143, minY: 0.855, width: 0.1, height: 0.0164),
+            textLine(text: "ありがとう。", minX: 0.163, minY: 0.893, width: 0.3, height: 0.022),
+        ] + (showsIcon ? [textLine(text: "早", minX: 0.04, minY: 0.865, width: 0.07, height: 0.04)] : []))
     #expect(messages.map(\.text) == ["駅で待ち合わせよう。", "切符は買っておくね。"])
     #expect(messages.map(\.speakerName) == ["森川 遥", nil])
 }

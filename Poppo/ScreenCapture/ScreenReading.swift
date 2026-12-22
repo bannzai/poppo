@@ -117,7 +117,8 @@ nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomE
 /// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す。
 /// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため。
 /// たどった行の中に、名前と時刻の見出しとその下の本文がある時は、入力欄の案内の文字 (「Message #design-team」) のすぐ上に来た発言とみなして残す。
-/// 見出しの無い発言 (吹き出し・同じ人の続きの発言) が同じ近さに来た時は、入力欄に打った文と見分けられず除く。
+/// 見出しの無い発言 (吹き出し・同じ人の続きの発言) と、見出しと本文の間が行の高さの 0.8 倍以上空いた発言が同じ近さに来た時は、
+/// 入力欄に打った文と見分けられず除く。
 /// 入力欄に打った文でも、一番下の 2 行より上の行が時刻で終わる時 (「Let's meet at 10:45」) と、見出しのある発言のすぐ下に行の間を詰めて来た時は、
 /// 発言と見分けられず残る
 nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
