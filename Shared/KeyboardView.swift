@@ -232,7 +232,6 @@ struct KeyboardPanelView: View {
 /// キーボードの板の上の端に描く印の、明るい色と暗い色の並び (左から)。true が明るい色。
 /// 本体アプリは、取り込んだ画面の画像の中からこの並びの行を探して、Poppo のキーボードが画面のどこから下を覆っているかを知り、
 /// そこから下 (キーボードに出した訳文と返信案) を読まない (Poppo/ScreenCapture/ScreenReading.swift の poppoKeyboardTopEdge(image:))。
-/// キーボードの出入りの合図 (Darwin notification) が本体アプリに届かない時も、映像だけでキーボードを見分けるための印。
 /// 並びは、ほかのアプリの模様とたまたま一致しにくいよう、同じ色が続く長さをそろえずに決めた 12 個
 nonisolated let keyboardMarkerBits = [true, true, false, true, false, false, true, true, true, false, true, false]
 /// 印の幅の、キーボードの板の幅に対する割合。板の中央に置く。

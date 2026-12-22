@@ -908,7 +908,7 @@ final class ScreenCaptureController {
     /// チャットの名前・時点に残す画面と、時点の動画の中の位置は、読み飛ばさなかった一番新しい画面のものを使う (利用者が今見ている画面のため)。
     /// 方法が imageInput の時は、その一番新しい画面だけを、キーボードより上を切り出してモデルに渡す (複数の画像を 1 回で渡す入口がモデルの側に無いため)。
     /// 読み飛ばさなかった画面が 1 枚も無い時は翻訳へ進まず、保存してある読み取り結果をそのまま残す。画像をモデルに直接渡す方法でも、この判定は
-    /// Vision で読んだ文字で行う (キーボードを映した画面と、発言の無い画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
+    /// Vision で読んだ文字で行う (発言の無い画面と、印が映っていないのにキーボードの読み取り結果が映っている画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
     /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
@@ -948,7 +948,7 @@ final class ScreenCaptureController {
                 return .failed
             }
             // 画面に Poppo のキーボードが映っている時は、キーボードとそのすぐ上の入力欄を除いた行だけを読む
-            // (キーボードに出した訳文と返信案を、発言として読み直さないため。キーボードの出入りの合図が届かない時も、映像だけで除く)
+            // (キーボードに出した訳文と返信案を、発言として読み直さないため)
             let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
             let lines = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
             // 印の無いキーボード (印を足す前の版のキーボード拡張) が映っている時のために、文字の一致での見送りも残す
@@ -1568,6 +1568,8 @@ final class ScreenCaptureController {
     /// その取り込みが今も続いている時は、診断の記録にも残す (前の取り込みで受け取った頼みを、今の取り込みの記録に数えない)
     private func finishTranslationRequest(requestNumber: UInt64, captureCount: Int, failure: KeyboardTranslationFailure?) {
         handledTranslationRequest = (requestNumber, failure)
+        // max: 読み取りの間に次の頼みを受け取っていた時に、受け取った番号を扱い終えた古い番号へ戻すと、キーボードが次の頼みを届いていないとみなすため。
+        // ?? requestNumber: 読み取りの間に取り込みが始め直されると受け取った番号は忘れられているが、扱い終えた頼みは受け取った頼みでもあるため
         receivedTranslationRequestNumber = max(receivedTranslationRequestNumber ?? requestNumber, requestNumber)
         saveKeyboardCaptureStatus()
         if isCapturing(captureCount: captureCount) {
