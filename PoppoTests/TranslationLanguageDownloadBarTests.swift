@@ -51,9 +51,9 @@ func recognizedLines(view: UIView) async throws -> [RecognizedTextLine] {
     ).sorted { $0.boundingBox.midY < $1.boundingBox.midY }
 }
 
-/// 帯を size の大きさの画面に出し、開いた直後に読める行 (initial) と、文を下端まで送った後に読める行 (scrolled。送れない時は nil) を返す
-private func readDownloadBar(size: CGSize, dynamicTypeSize: DynamicTypeSize, isCapturing: Bool) async throws -> (initial: [RecognizedTextLine], scrolled: [RecognizedTextLine]?) {
-    let hostingController = UIHostingController(rootView: DownloadBarScreen(dynamicTypeSize: dynamicTypeSize, isCapturing: isCapturing))
+/// rootView を size の大きさのライトモードの window に出し、出ている間に operation へその view を渡して呼ぶ。operation が終わると window を片付ける
+func withDisplayedView<Output>(rootView: some View, size: CGSize, operation: (UIView) async throws -> Output) async throws -> Output {
+    let hostingController = UIHostingController(rootView: rootView)
     hostingController.safeAreaRegions = []
     let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
     window.frame = CGRect(origin: .zero, size: size)
@@ -66,13 +66,20 @@ private func readDownloadBar(size: CGSize, dynamicTypeSize: DynamicTypeSize, isC
     }
     hostingController.view.frame = window.bounds
     hostingController.view.layoutIfNeeded()
-    let initial = try await recognizedLines(view: hostingController.view)
-    guard let scrollView = verticalScrollView(view: hostingController.view) else {
-        return (initial, nil)
+    return try await operation(hostingController.view)
+}
+
+/// 帯を size の大きさの画面に出し、開いた直後に読める行 (initial) と、文を下端まで送った後に読める行 (scrolled。送れない時は nil) を返す
+private func readDownloadBar(size: CGSize, dynamicTypeSize: DynamicTypeSize, isCapturing: Bool) async throws -> (initial: [RecognizedTextLine], scrolled: [RecognizedTextLine]?) {
+    try await withDisplayedView(rootView: DownloadBarScreen(dynamicTypeSize: dynamicTypeSize, isCapturing: isCapturing), size: size) { view in
+        let initial = try await recognizedLines(view: view)
+        guard let scrollView = verticalScrollView(view: view) else {
+            return (initial, nil)
+        }
+        scrollView.setContentOffset(CGPoint(x: 0, y: scrollView.contentSize.height - scrollView.bounds.height), animated: false)
+        view.layoutIfNeeded()
+        return (initial, try await recognizedLines(view: view))
     }
-    scrollView.setContentOffset(CGPoint(x: 0, y: scrollView.contentSize.height - scrollView.bounds.height), animated: false)
-    hostingController.view.layoutIfNeeded()
-    return (initial, try await recognizedLines(view: hostingController.view))
 }
 
 /// 文字を最大の大きさにした iPhone SE の画面 (375 x 667 から上の戻るボタンの帯などを除いた高さ) で、見出しから説明の文の終わりまで読めて、

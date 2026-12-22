@@ -34,7 +34,7 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
         fileURL: keyboardCaptureStatusFileURL
     )
     var hasFullAccess = false
-    let hostingController = UIHostingController(
+    try await withDisplayedView(
         rootView: KeyboardView(
             needsInputModeSwitchKey: false,
             onSwitchKeyboard: {},
@@ -47,25 +47,15 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
             onRequestTranslation: { _, _, _ in false },
             onRequestScreenTranslationOverlay: { _ in false },
             onTranslationOutcome: { _ in }
-        )
-    )
-    hostingController.safeAreaRegions = []
-    let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
-    window.frame = CGRect(origin: .zero, size: CGSize(width: 393, height: keyboardPanelHeight))
-    window.rootViewController = hostingController
-    window.overrideUserInterfaceStyle = .light
-    window.isHidden = false
-    defer {
-        window.isHidden = true
-        window.rootViewController = nil
+        ),
+        size: CGSize(width: 393, height: keyboardPanelHeight)
+    ) { view in
+        #expect(try await showsFullAccessGuide(keyboardView: view))
+
+        hasFullAccess = true
+        try await waitForFullAccessGuide(isShown: false, keyboardView: view)
+
+        hasFullAccess = false
+        try await waitForFullAccessGuide(isShown: true, keyboardView: view)
     }
-    hostingController.view.frame = window.bounds
-    hostingController.view.layoutIfNeeded()
-    #expect(try await showsFullAccessGuide(keyboardView: hostingController.view))
-
-    hasFullAccess = true
-    try await waitForFullAccessGuide(isShown: false, keyboardView: hostingController.view)
-
-    hasFullAccess = false
-    try await waitForFullAccessGuide(isShown: true, keyboardView: hostingController.view)
 }
