@@ -44,7 +44,7 @@ nonisolated func writeCaptureRecordingExport(
         try FileManager.default.removeItem(at: exportDirectoryURL)
     }
     try FileManager.default.createDirectory(
-        at: exportDirectoryURL.appending(path: "screen-images", directoryHint: .isDirectory),
+        at: screenImagesDirectoryURL(directoryURL: exportDirectoryURL),
         withIntermediateDirectories: true
     )
     let encoder = JSONEncoder()
@@ -59,31 +59,31 @@ nonisolated func writeCaptureRecordingExport(
         loadChats(directoryURL: readingHistoryDirectoryURL).filter { chat in readingMoments.contains { $0.chatID == chat.id } }
     ).write(to: exportDirectoryURL.appending(path: "chats.json"))
     try screenCaptureDiagnosticsData?.write(to: exportDirectoryURL.appending(path: "screen-capture-diagnostics.json"))
-    // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の名前の組。
+    // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の場所の組。
     // 中の名前は元の場所によらず決める: 受け取った人が、どの書き出しでも同じ名前で読めるようにするため
-    for case (let fileURL?, let exportFileName) in [
+    for case (let fileURL?, let exportFileURL) in [
         (
             captureRecordingFileURL(captureRecordingID: manifest.captureRecording.id, directoryURL: readingHistoryDirectoryURL),
-            captureRecordingExportVideoFileName
+            exportDirectoryURL.appending(path: captureRecordingExportVideoFileName)
         ),
-        (keyboardVisibilityDiagnosticsFileURL, "keyboard-visibility-diagnostics.json"),
+        (keyboardVisibilityDiagnosticsFileURL, exportDirectoryURL.appending(path: "keyboard-visibility-diagnostics.json")),
         (
             latestReadingFileURL.flatMap { latestReadingFileURL in
                 loadLatestReading(fileURL: latestReadingFileURL).flatMap { latestReading in
                     readingMoments.contains { $0.readAt == latestReading.capturedAt } ? latestReadingFileURL : nil
                 }
             },
-            "latest-reading.json"
+            exportDirectoryURL.appending(path: "latest-reading.json")
         ),
     ]
         + readingMoments.filter({ $0.screenImage == .appContainerFile }).map({
             (
                 Optional(screenImageFileURL(readingMomentID: $0.id, directoryURL: readingHistoryDirectoryURL)),
-                "screen-images/\(screenImageFileURL(readingMomentID: $0.id, directoryURL: readingHistoryDirectoryURL).lastPathComponent)"
+                screenImageFileURL(readingMomentID: $0.id, directoryURL: exportDirectoryURL)
             )
         })
     where FileManager.default.fileExists(atPath: fileURL.path) {
-        try FileManager.default.copyItem(at: fileURL, to: exportDirectoryURL.appending(path: exportFileName))
+        try FileManager.default.copyItem(at: fileURL, to: exportFileURL)
     }
 }
 
@@ -136,7 +136,7 @@ func screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: UUID, di
 /// exportsDirectoryURL の中を消してから、その下の exportName のフォルダに書き出しの中身を作り (writeCaptureRecordingExport)、
 /// exportName.zip にして、zip の場所を返す。zip にした後のフォルダは消す。書けない時は exportsDirectoryURL を消してエラーを投げる
 /// (途中まで書いた相手の発言・画面を、次に書き出すまで残さないため)。
-/// 動画 (長い取り込みで約 200 MiB) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
+/// 動画 (大きさの上限は captureVideoMaxFileSize) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
 @concurrent nonisolated func writeCaptureRecordingExportZip(
     manifest: CaptureRecordingExportManifest,
     readingHistoryDirectoryURL: URL,
