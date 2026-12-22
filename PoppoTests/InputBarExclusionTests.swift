@@ -235,14 +235,14 @@ func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(isHeaderSplit
         extractMessages(
             lines: (isHeaderSplit
                 ? [
-                    inputBarTestLine(text: "Priya Nakamoto", minX: 0.15, minY: 0.824, width: 0.28),
+                    inputBarTestLine(text: "Alice", minX: 0.15, minY: 0.824, width: 0.28),
                     inputBarTestLine(text: "11:02 AM", minX: 0.45, minY: 0.824, width: 0.15),
-                ] : [inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.824, width: 0.45)]) + [
+                ] : [inputBarTestLine(text: "Alice 11:02 AM", minX: 0.15, minY: 0.824, width: 0.45)]) + [
                     inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.849, width: 0.6),
                     inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
                     inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
                 ]
-        ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link.\nSure, after lunch works."]
+        ).map(\.text) == ["Alice 11:02 AM\nWe could move the settings link.\nSure, after lunch works."]
     )
 }
 
@@ -258,6 +258,24 @@ func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(isHeaderSplit
             inputBarBottomEdge: 0.5,
             inputBarTopEdge: 0.458
         ).map(\.text) == [inputBarTestLastMessageLine.text]
+    )
+}
+
+/// 入力欄に打った文の行と違う段に時刻だけの行 (吹き出しの送信時刻) がある時と、同じ段のすぐ右に時刻でない文字がある時は、
+/// 打った文の行を見出しとみなさずに除くこと
+@Test(arguments: [("11:02 AM", 0.3), ("Edit", 0.41)])
+func linesAboveInputBarRemovesDraftNextToTextThatIsNotHeaderTime(otherText: String, otherTextMinY: Double) {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: otherText, minX: 0.78, minY: otherTextMinY, width: 0.1),
+                inputBarTestLine(text: "Let's meet at the station", minX: 0.15, minY: 0.41, width: 0.6),
+                inputBarTestLine(text: "and walk together", minX: 0.15, minY: 0.435, width: 0.4),
+                inputBarTestLine(text: "to the lake.", minX: 0.15, minY: 0.46, width: 0.3),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == [otherText]
     )
 }
 

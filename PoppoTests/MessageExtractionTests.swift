@@ -584,22 +584,37 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
-/// 見出しの下の本文が下の帯にかかる時は、残った見出しだけを発言として返さないこと (見出しが 1 つの画面と、2 つ以上ある画面)
-@Test func headerWhoseBodyStraddlesBottomEdgeIsNotReturnedAlone() {
-    let bottomMessageLines = [
-        textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
-        textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+/// 時刻で終わる最後の発言のすぐ下に、下の帯にかかる入力欄の文言が来ても、最後の発言を見出しとみなさずに残すこと (吹き出しの画面と、見出しのある画面)
+@Test func lastMessageEndingWithTimeAboveStraddlingInputFieldTextIsKept() {
+    let bottomLines = [
+        textLine(text: "See you at 11:00", minX: 0.15, minY: 0.865, width: 0.4),
+        textLine(text: "Message #general", minX: 0.15, minY: 0.889, width: 0.4),
     ]
     #expect(
-        extractMessages(lines: [textLine(text: "Hi there", minX: 0.15, minY: 0.5, width: 0.3)] + bottomMessageLines).map(\.text) == ["Hi there"]
+        extractMessages(lines: [textLine(text: "Hi there", minX: 0.15, minY: 0.5, width: 0.3)] + bottomLines).map(\.text) == ["Hi there", "See you at 11:00"]
     )
     #expect(
         extractMessages(
             lines: [
                 textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.5, width: 0.3),
                 textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.524, width: 0.45),
-            ] + bottomMessageLines
-        ).map(\.text) == ["Alice 10:42 AM\nCan you review my PR?"]
+                textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.841, width: 0.28),
+            ] + bottomLines
+        ).map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Bob 10:52 AM\nSee you at 11:00"]
+    )
+}
+
+/// 見出しのある画面で、一番下の見出しの本文が下の帯にかかる時は、残った見出しだけを発言として返さないこと
+@Test func headerWhoseBodyStraddlesBottomEdgeIsNotReturnedAlone() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
+            textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.324, width: 0.45),
+            textLine(text: "Carol 10:45 AM", minX: 0.15, minY: 0.5, width: 0.3),
+            textLine(text: "I can do it", minX: 0.15, minY: 0.524, width: 0.3),
+            textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
+            textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+        ]).map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Carol 10:45 AM\nI can do it"]
     )
 }
 
