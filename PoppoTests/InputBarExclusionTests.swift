@@ -238,10 +238,10 @@ func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(isHeaderSplit
                     inputBarTestLine(text: "Priya Nakamoto", minX: 0.15, minY: 0.824, width: 0.28),
                     inputBarTestLine(text: "11:02 AM", minX: 0.45, minY: 0.824, width: 0.15),
                 ] : [inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.824, width: 0.45)]) + [
-                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.849, width: 0.6),
-                inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
-                inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
-            ]
+                    inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.849, width: 0.6),
+                    inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
+                    inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
+                ]
         ).map(\.text) == ["Priya Nakamoto 11:02 AM\nWe could move the settings link.\nSure, after lunch works."]
     )
 }
