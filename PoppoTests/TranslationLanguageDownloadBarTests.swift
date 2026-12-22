@@ -86,11 +86,9 @@ func downloadBarShowsWholeExplanationAtLargestTextOnSmallScreen(isCapturing: Boo
     )
 
     #expect((texts.scrolled ?? texts.initial).joined().contains("ください"), "\(texts)")
-    if isCapturing {
-        #expect(texts.initial.joined().contains("停止"), "\(texts)")
-    } else {
-        #expect(texts.initial.last?.contains("ダウンロード") == true, "\(texts)")
-    }
+    // この幅と文字の大きさでは、説明の文の「ダウンロード」は行の途中で折り返す。1 行に「ダウンロード」が並ぶのはボタンの文だけになる
+    #expect(texts.initial.contains { $0.contains("ダウンロード") }, "\(texts)")
+    #expect(texts.initial.joined().contains("停止") == isCapturing, "\(texts)")
 }
 
 /// 標準の文字の大きさでは、画面の最も小さい端末でも大きい端末でも、送らずに文の終わりとボタンが見えていること
