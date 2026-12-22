@@ -982,9 +982,9 @@ func alignedBubbleRowsWithNarrowRightLinesAreNotConversationList(replyText: Stri
     #expect(messages.filter(\.isFromUser).map(\.text) == Array(repeating: replyText, count: 3))
 }
 
-/// 左の吹き出しと同じ段の右の短い吹き出しに、日付の語 (「Today」) が混ざる時と、すべての短い吹き出しが文の一部に日付の語を含む (「OK Friday」) 時と、右端の一部だけが画面の端に近い時も、
+/// 左の吹き出しと同じ段の右の短い吹き出しに、日付の語 (「Today」) が混ざる時と、すべての短い吹き出しが文の一部に日付の語を含む (「OK Friday」) 時と、小数 (「1.5」) が混ざる時と、右端の一部だけが画面の端に近い時も、
 /// トークの一覧の画面とみなさず、すべての行を発言として返すこと
-@Test(arguments: [(["OK", "Today", "OK"], [0.85, 0.85, 0.85]), (["OK", "OK", "OK"], [0.86, 0.875, 0.875]), (["OK Friday", "OK Monday", "OK Sunday"], [0.85, 0.85, 0.85])])
+@Test(arguments: [(["OK", "Today", "OK"], [0.85, 0.85, 0.85]), (["OK", "OK", "OK"], [0.86, 0.875, 0.875]), (["OK Friday", "OK Monday", "OK Sunday"], [0.85, 0.85, 0.85]), (["OK", "1.5", "OK"], [0.85, 0.85, 0.85])])
 func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyTexts: [String], replyMinXs: [Double]) {
     let messages = extractMessages(
         lines: zip([0.2, 0.35, 0.5], zip(replyTexts, replyMinXs)).flatMap { minY, reply in

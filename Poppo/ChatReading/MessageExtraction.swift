@@ -713,10 +713,11 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
         // 右に寄った短い吹き出し (「OK」) が左の吹き出しと同じ段に並ぶ画面を、日付の並ぶ一覧とみなさないための条件。
         // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
         // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
-        // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」) の行が 1 つでもあるか、
-        // すべての行が日付と読める (「Yesterday」「Dec 1」) 時に一覧とみなす。すべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
+        // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」「1.12.26」) の行が 1 つでもあるか、
+        // すべての行が日付と読める (「Yesterday」「Dec 1」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
+        // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
         && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
-            || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/.月]\s?\d/#) }
+            || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
             || entries.allSatisfy { isDateText(text: $0.dateLine.text) })
 }
 
