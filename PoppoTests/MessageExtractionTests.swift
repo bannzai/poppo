@@ -982,16 +982,36 @@ func alignedBubbleRowsWithNarrowRightLinesAreNotConversationList(replyText: Stri
     #expect(messages.filter(\.isFromUser).map(\.text) == Array(repeating: replyText, count: 3))
 }
 
-/// 日付の右端が画面の端から少し離れている一覧 (日付の右に山形の印が並ぶ画面) でも、時刻か日付の形の行が 1 つあれば、
-/// 残りの項目が「Yesterday」のような語だけでも、トークの一覧の画面とみなして発言を 1 つも返さないこと
-@Test(arguments: ["9:18 AM", "12/1/26", "12月1日"])
-func conversationListWithInsetDatesGivesNoMessagesWhenOneEntryHasTimeOrDate(dateText: String) {
+/// 左の吹き出しと同じ段の右の短い吹き出しに、日付の語 (「Today」) が混ざる時と、右端の一部だけが画面の端に近い時も、
+/// トークの一覧の画面とみなさず、すべての行を発言として返すこと
+@Test(arguments: [(["OK", "Today", "OK"], [0.85, 0.85, 0.85]), (["OK", "OK", "OK"], [0.86, 0.875, 0.875])])
+func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyTexts: [String], replyMinXs: [Double]) {
+    let messages = extractMessages(
+        lines: zip([0.2, 0.35, 0.5], zip(replyTexts, replyMinXs)).flatMap { minY, reply in
+            [
+                textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                textLine(text: reply.0, minX: reply.1, minY: minY, width: 0.08),
+            ]
+        }
+    )
+    #expect(messages.filter(\.isFromUser).map(\.text) == replyTexts)
+    #expect(messages.count { !$0.isFromUser } == 3)
+}
+
+/// 日付の右端が画面の端から少し離れている一覧 (日付の右に山形の印が並ぶ画面) でも、時刻か日付の形の行が 1 つある (読み違えて日付と読めない行が混ざっていてよい) か、
+/// すべての行が日付と読めれば、トークの一覧の画面とみなして発言を 1 つも返さないこと
+@Test(arguments: [
+    ["9:18 AM", "Yesterday", "Yesterdav"], ["12/1/26", "Yesterday", "Yesterdav"], ["1.12.26", "Yesterday", "Yesterdav"], ["12月1日", "昨日", "Yesterdav"],
+    ["Yesterday", "Tuesday", "Monday"], ["Dec 1", "Nov 30", "Nov 29"],
+])
+func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
     #expect(
         extractMessages(
-            lines: zip([0.19, 0.28, 0.37], [dateText, "Yesterday", "Tuesday"]).flatMap { minY, entryDateText in
+            lines: zip([0.19, 0.28, 0.37], dateTexts).flatMap { minY, dateText in
                 [
                     textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: 0.25),
-                    textLine(text: entryDateText, minX: 0.79, minY: minY, width: 0.13),
+                    textLine(text: dateText, minX: 0.79, minY: minY, width: 0.13),
                     textLine(text: "Can you review the mockups?", minX: 0.2, minY: minY + 0.024, width: 0.6),
                 ]
             }
