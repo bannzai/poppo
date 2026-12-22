@@ -3219,7 +3219,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
 
 /// screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen に渡す、続けて読む 2 枚の画面の組。
 /// firstTexts は 1 枚目、secondTexts は 2 枚目の画面の発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は 2 枚目の見込みの訳文
-private let newUndetectableMessageScreens:
+nonisolated private let newUndetectableMessageScreens:
     [(firstTexts: [String], secondTexts: [String], passedForeignTexts: [[String]], translatedTexts: [String])] = [
         (
             firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
