@@ -3217,43 +3217,47 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(controller.diagnostics?.reading.untranslatableCount == 0)
 }
 
+/// screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen に渡す、続けて読む 2 枚の画面の組。
+/// firstTexts は 1 枚目、secondTexts は 2 枚目の画面の発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は 2 枚目の見込みの訳文
+private let newUndetectableMessageScreens:
+    [(firstTexts: [String], secondTexts: [String], passedForeignTexts: [[String]], translatedTexts: [String])] = [
+        (
+            firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+            secondTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+            passedForeignTexts: [
+                ["Are you free this afternoon?", "We could get lunch together at noon"],
+                ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+            ],
+            translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"]
+        ),
+        (
+            firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+            secondTexts: ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
+            passedForeignTexts: [
+                ["Are you free this afternoon?", "We could get lunch together at noon"],
+                ["Are you free this afternoon?", "🎉🙌😄", "🎉🙌😄"],
+            ],
+            translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"]
+        ),
+        (
+            firstTexts: ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
+            secondTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+            passedForeignTexts: [["Are you free this afternoon?"]],
+            translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"]
+        ),
+        (
+            firstTexts: ["Are you free this afternoon?", "ok"],
+            secondTexts: ["ok", "🎉🙌😄"],
+            passedForeignTexts: [["Are you free this afternoon?", "ok"]],
+            translatedTexts: ["訳: ok", "🎉🙌😄"]
+        ),
+    ]
+
 /// 前に訳した原文を控えから使い回す画面に、それだけでは原文の言語を判定できない新しい発言 (絵文字だけ) が増えた時の訳文が、
 /// 控えが無い状態で同じ画面の発言を全部訳した時と同じになること。画面のほかの発言からも言語を判定できない時は、
 /// 読み取りを失敗にせず、新しい発言を訳さずにそのまま訳文にすること。画面のほかの発言が短く、端末に入っていない言語と間違えて判定した時も同じで、
 /// その言語のダウンロードを促さないこと。翻訳の偽物は、英語だけが端末に入っているものとして、ほかの言語では languageNotInstalled を投げる。
-/// firstTexts は 1 枚目、secondTexts は 2 枚目の画面の発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は 2 枚目の見込みの訳文
-@Test(arguments: [
-    (
-        firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
-        secondTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
-        passedForeignTexts: [
-            ["Are you free this afternoon?", "We could get lunch together at noon"],
-            ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
-        ],
-        translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"]
-    ),
-    (
-        firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
-        secondTexts: ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
-        passedForeignTexts: [
-            ["Are you free this afternoon?", "We could get lunch together at noon"],
-            ["Are you free this afternoon?", "🎉🙌😄", "🎉🙌😄"],
-        ],
-        translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"]
-    ),
-    (
-        firstTexts: ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
-        secondTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
-        passedForeignTexts: [["Are you free this afternoon?"]],
-        translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"]
-    ),
-    (
-        firstTexts: ["Are you free this afternoon?", "ok"],
-        secondTexts: ["ok", "🎉🙌😄"],
-        passedForeignTexts: [["Are you free this afternoon?", "ok"]],
-        translatedTexts: ["訳: ok", "🎉🙌😄"]
-    ),
-])
+@Test(arguments: newUndetectableMessageScreens)
 func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
     firstTexts: [String], secondTexts: [String], passedForeignTexts: [[String]], translatedTexts: [String]
 ) async throws {
