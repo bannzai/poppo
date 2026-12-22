@@ -630,6 +630,19 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
+/// グループのチャットで、一番下の吹き出しの本文が下の帯にかかる時も、その上の名前の行を前の発言に混ぜず、上の発言の名前も失わないこと
+@Test func groupSpeakerNameAboveBodyStraddlingBottomEdgeIsNotJoinedIntoPreviousMessage() {
+    let messages = extractMessages(lines: [
+        textLine(text: "森川 遥", minX: 0.143, minY: 0.3, width: 0.1, height: 0.0164),
+        textLine(text: "駅で待ち合わせよう。", minX: 0.163, minY: 0.335, width: 0.4, height: 0.022),
+        textLine(text: "切符は買っておくね。", minX: 0.163, minY: 0.825, width: 0.4, height: 0.022),
+        textLine(text: "早瀬 陸", minX: 0.143, minY: 0.855, width: 0.1, height: 0.0164),
+        textLine(text: "ありがとう。", minX: 0.163, minY: 0.893, width: 0.3, height: 0.022),
+    ])
+    #expect(messages.map(\.text) == ["駅で待ち合わせよう。", "切符は買っておくね。"])
+    #expect(messages.map(\.speakerName) == ["森川 遥", nil])
+}
+
 /// 時刻で終わる 1 行の発言 (「Let's meet at 10:45」) は、すぐ下に本文が続かないため見出しとみなさないこと。
 /// 吹き出しの画面にそうした発言が 2 つあっても、見出しのある画面として一番上の発言を落とさない
 @Test func messagesEndingWithTimeAreNotHeadersWithoutBodyBelow() {

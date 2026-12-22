@@ -247,6 +247,20 @@ func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(separateTimeM
     )
 }
 
+/// 案内の文字と最後の発言の間が狭い時 (0.006) に、見出しと本文の間が、入力欄に打った文の行の間 (行の高さの 0.45 倍) より広く (0.010。0.5 倍) ても、
+/// 見出しのある発言を残すこと
+@Test func extractMessagesKeepsMessageWithLooseHeaderTightlyAboveInputPlaceholder() {
+    #expect(
+        extractMessages(
+            lines: [
+                inputBarTestLine(text: "Alice 11:02 AM", minX: 0.15, minY: 0.844, width: 0.45),
+                inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
+                inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
+            ]
+        ).map(\.text) == ["Alice 11:02 AM\nSure, after lunch works."]
+    )
+}
+
 /// 入力欄に打った 2 行の文の上の行が時刻で終わっていても、見出しとみなさずに除くこと (見出しの下には本文の行がある)
 @Test func linesAboveInputBarRemovesTwoLineDraftWhoseFirstLineEndsWithTime() {
     #expect(

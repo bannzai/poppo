@@ -118,12 +118,25 @@ nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomE
 /// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため。
 /// たどった行の中に、名前と時刻の見出しとその下の本文がある時は、入力欄の案内の文字 (「Message #design-team」) のすぐ上に来た発言とみなして残す。
 /// 見出しの無い発言 (吹き出し・同じ人の続きの発言) が同じ近さに来た時は、入力欄に打った文と見分けられず除く。
-/// 入力欄に打った文でも、一番下の 2 行より上の行が時刻で終わる時 (「Let's meet at 10:45」) は、見出しと見分けられず残る
+/// 入力欄に打った文でも、一番下の 2 行より上の行が時刻で終わる時 (「Let's meet at 10:45」) と、見出しのある発言のすぐ下に行の間を詰めて来た時は、
+/// 発言と見分けられず残る
 nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-    let draftLines = inputBarLines.map { linesContinuingUpward(inputBarLine: $0, lines: lines) }
+    let draftLines =
+        inputBarLines
+        // 0.8: 見出しと本文の間は、打った文の行の間より広いことがあるため、除く行をたどる時の 0.45 より広くたどって見出しを探す。
+        // 入力欄の文と最後の発言の間は行の高さの 0.8 倍より広い (下の 0.45 の根拠と同じ見積もり) ため、それより狭い間でたどれば、
+        // 打った文から最後の発言の見出しには届かない。
         // 一番下の行 (dropFirst) を見出しに数えない: 見出しの下には本文があるため。打った文が 2 行で、上の行が時刻で終わる時に、その行を残さないため
-        .filter { continuingLines in !continuingLines.dropFirst().contains { isSpeakerHeader(line: $0, lines: lines) } }
-        .joined()
+        .filter { inputBarLine in
+            !linesContinuingUpward(inputBarLine: inputBarLine, lines: lines, maxGapRatio: 0.8).dropFirst()
+                .contains { isSpeakerHeader(line: $0, lines: lines) }
+        }
+        // 0.45: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は
+        // 行の高さの 0.8 倍 (行の高さ 20 point に、入力欄の中と外の余白 8 point ずつ) より広い。2 つの真ん中 (0.55) より狭い側に置く:
+        // 入力欄の文を 1 行読んでしまうことより、画面の発言を 1 つ消すことの方が悪いため。
+        // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、
+        // 行の高さは 1.7%、最後の発言との間は 2.4% だった
+        .flatMap { linesContinuingUpward(inputBarLine: $0, lines: lines, maxGapRatio: 0.45) }
     return lines.filter { line in !draftLines.contains { $0.boundingBox == line.boundingBox && $0.text == line.text } }
 }
 
@@ -137,22 +150,21 @@ private nonisolated func isSpeakerHeader(line: RecognizedTextLine, lines: [Recog
 }
 
 /// lines のうち、入力欄の高さの中にある 1 つの行 (inputBarLine。打った文の行とは限らず、送るボタンの名前や案内の文字のこともある) から上へ、
-/// 行の間を詰めて続く行を、下から上の順に返す
-private nonisolated func linesContinuingUpward(inputBarLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+/// 行の間を詰めて続く行を、下から上の順に返す。maxGapRatio は、続きとみなす行の間の上限 (下の行の高さに対する倍率。この値は含まない)
+private nonisolated func linesContinuingUpward(
+    inputBarLine: RecognizedTextLine,
+    lines: [RecognizedTextLine],
+    maxGapRatio: CGFloat
+) -> [RecognizedTextLine] {
     var continuingLines: [RecognizedTextLine] = []
     var topLine = inputBarLine
     // 行の高さの半分までの重なり: Vision が返す行の枠は、文字の上下の余白ぶん、上下の行の枠と少し重なることがある。
     // 半分より深く重なる行は、上の行ではなく、同じ高さに並んだ別の文字として扱う
     for candidate in lines.sorted(by: { $0.boundingBox.maxY > $1.boundingBox.maxY }) where candidate.boundingBox.maxY <= topLine.boundingBox.minY + topLine.boundingBox.height / 2 {
-        // 行の高さの 0.45 倍より狭い間: 同じ段落の行の間は行の高さの 0.3 倍前後で、入力欄の文と最後の発言の間 (入力欄の中の余白と外の余白) は
-        // 行の高さの 0.8 倍 (行の高さ 20 point に、入力欄の中と外の余白 8 point ずつ) より広い。2 つの真ん中 (0.55) より狭い側に置く:
-        // 入力欄の文を 1 行読んでしまうことより、画面の発言を 1 つ消すことの方が悪いため。
-        // 通しの再現の画面 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の longDraftWithPoppo) の実測では、入力欄の行の間は画面の高さの 0.5%、
-        // 行の高さは 1.7%、最後の発言との間は 2.4% だった。
-        // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
-        guard topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.45 else {
+        guard topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * maxGapRatio else {
             return continuingLines
         }
+        // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
         // 横に重ならない行 (入力欄の文の外にある別の文字) は、続きの行ではないが、たどるのは止めない (その上に、続きの行があることがある)
         guard candidate.boundingBox.minX < topLine.boundingBox.maxX, candidate.boundingBox.maxX > topLine.boundingBox.minX else {
             continue
