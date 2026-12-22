@@ -53,6 +53,53 @@ func nextLanguageDownloadConfiguration(
     return configuration
 }
 
+/// 取り込みの間の翻訳に足りない言語の有無が変わった時に、画面の状態が phase の読み取りの画面が読み直すかを返す。
+/// 足りない言語が無くなり (isMissingTranslationLanguagesResolved が true)、画面がダウンロードを促している時だけ true
+func shouldReadAgain(isMissingTranslationLanguagesResolved: Bool, phase: ChatReadingPhase) -> Bool {
+    if case .needsLanguageDownload = phase {
+        return isMissingTranslationLanguagesResolved
+    }
+    return false
+}
+
+/// 言語のダウンロードをシステムに頼み (prepareTranslation)、頼んだ後に言語が端末に入っているかを availabilityStatus で確かめて返す。
+/// prepareTranslation がエラーを投げた時 (利用者が取りやめた時など) は false を返す。
+/// 戻ったことだけで入ったと決めないのは、ダウンロードの途中でもエラー無しで戻るため (Apple の文書:
+/// 「If the languages are already installed or in the middle of downloading, the function returns without prompting them.」
+/// https://developer.apple.com/documentation/translation/translationsession/preparetranslation() )
+func isLanguageDownloaded(
+    prepareTranslation: @MainActor () async throws -> Void,
+    availabilityStatus: @MainActor () async -> LanguageAvailability.Status
+) async -> Bool {
+    do {
+        try await prepareTranslation()
+    } catch {
+        return false
+    }
+    return await availabilityStatus() == .installed
+}
+
+extension View {
+    /// configuration の言語のダウンロードをシステムに頼む。configuration が nil の間は頼まず、変わるたびに頼み直す。
+    /// 頼んだ後に言語が端末に入っている時だけ finish を呼ぶ (isLanguageDownloaded)
+    func languageDownloadTask(configuration: TranslationSession.Configuration?, finish: @escaping @MainActor () -> Void) -> some View {
+        translationTask(configuration) { session in
+            // TranslationSession は Sendable でなく、prepareTranslation() は呼び出し元の actor の外で動く宣言のため、
+            // MainActor のこのクロージャが受け取った session をそのままでは呼べない (data race の検査で止まる)。
+            // session はこのクロージャの中で 1 度に 1 つの呼び出しにしか使わないため、検査の対象から外す
+            nonisolated(unsafe) let downloadSession = session
+            if let source = configuration?.source, let target = configuration?.target,
+                await isLanguageDownloaded(
+                    prepareTranslation: { try await downloadSession.prepareTranslation() },
+                    availabilityStatus: { await LanguageAvailability().status(from: source, to: target) }
+                )
+            {
+                finish()
+            }
+        }
+    }
+}
+
 /// スクリーンショット (screenshot) の画像を読み出して返す。端末に無い時は iCloud から取る
 /// (利用者が読み取る 1 枚として選んだ画像のため。documents/DIRECTION.md「決めたこと」2026-11-27)。
 /// スクリーンショットを読み出せない時は ChatReadingError.imageUnavailable を投げる
@@ -321,6 +368,8 @@ struct ChatReadingView: View {
     let screenImage: ScreenImage?
     /// 本体アプリの中に置く画面の画像を作る処理。screenImage が appContainerFile の時に渡す。作れなかった時は、画像を置かずに時点を残す
     let loadScreenImageFileImage: (@MainActor () async throws -> CGImage)?
+    /// 取り込みの状態。この画面で言語をダウンロードした時に、取り込みの翻訳のためのダウンロードの案内を消すのに使う
+    @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 画面の状態
     @State private var phase = ChatReadingPhase.reading
     /// 画面を開いてから読んだ文字の行。まだ読んでいない時と、読めなかった時は nil
@@ -499,13 +548,18 @@ struct ChatReadingView: View {
                 recordReadContent(phase: readPhase, targetLanguage: readingLanguage)
             }
         }
-        .translationTask(languageDownloadConfiguration) { session in
-            // TranslationSession は Sendable でなく、prepareTranslation() は呼び出し元の actor の外で動く宣言のため、
-            // MainActor のこのクロージャが受け取った session をそのままでは呼べない (data race の検査で止まる)。
-            // session はこのクロージャの中で 1 度に 1 つの呼び出しにしか使わないため、検査の対象から外す
-            nonisolated(unsafe) let downloadSession = session
-            // ダウンロードを利用者が取りやめた時は、促す表示のまま残す
-            if (try? await downloadSession.prepareTranslation()) != nil {
+        // ダウンロードを利用者が取りやめた時は、促す表示のまま残す
+        .languageDownloadTask(configuration: languageDownloadConfiguration) {
+            phase = .reading
+            readRequestCount += 1
+            // 取り込みの翻訳が同じ言語で失敗していた時に、入った言語のダウンロードを促し続けない
+            if let source = languageDownloadConfiguration?.source, let target = languageDownloadConfiguration?.target {
+                screenCaptureController.finishLanguageDownload(source: source, target: target)
+            }
+        }
+        // 下端の帯 (TranslationLanguageDownloadBar) から言語をダウンロードした時に、この画面だけがダウンロードを促し続けないよう読み直す
+        .onChange(of: screenCaptureController.missingTranslationLanguages == nil) { _, isResolved in
+            if shouldReadAgain(isMissingTranslationLanguagesResolved: isResolved, phase: phase) {
                 readRequestCount += 1
             }
         }

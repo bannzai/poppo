@@ -46,3 +46,42 @@ import Translation
     #expect(next.source == Locale.Language(identifier: "en"))
     #expect(next.target == Locale.Language(identifier: "ko"))
 }
+
+/// 本体アプリの下端の帯は、訳す言語が端末に入っていない時と取り込み中の、どちらか片方だけでも出し、どちらでもない時は出さないこと
+@Test func screenCaptureBarsAreShownForMissingLanguagesOrWhileCapturing() {
+    #expect(showsScreenCaptureBars(isMissingTranslationLanguages: true, status: .capturing))
+    #expect(showsScreenCaptureBars(isMissingTranslationLanguages: true, status: .stopped))
+    #expect(showsScreenCaptureBars(isMissingTranslationLanguages: false, status: .capturing))
+    #expect(!showsScreenCaptureBars(isMissingTranslationLanguages: false, status: .stopped))
+}
+
+/// 取り込みの間の翻訳に足りない言語が無くなった時に、読み直すのはダウンロードを促している画面だけで、足りない言語が出来た時は読み直さないこと
+@Test func screenshotReadingReadsAgainOnlyWhenWaitingForLanguageDownload() {
+    let needsLanguageDownload = ChatReadingPhase.needsLanguageDownload(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    #expect(shouldReadAgain(isMissingTranslationLanguagesResolved: true, phase: needsLanguageDownload))
+    #expect(!shouldReadAgain(isMissingTranslationLanguagesResolved: false, phase: needsLanguageDownload))
+    #expect(!shouldReadAgain(isMissingTranslationLanguagesResolved: true, phase: .failed))
+    #expect(!shouldReadAgain(isMissingTranslationLanguagesResolved: true, phase: .loaded(messages: [], replySuggestions: [])))
+}
+
+/// 言語のダウンロードを頼んだ後は、言語が端末に入っている時だけ終わったとし、頼みが戻ってもまだ入っていない時 (ダウンロードの途中など) は終わったとしないこと
+@Test(arguments: [
+    (LanguageAvailability.Status.installed, true),
+    (LanguageAvailability.Status.supported, false),
+])
+func languageIsDownloadedOnlyWhenInstalledAfterPreparing(status: LanguageAvailability.Status, isDownloaded: Bool) async {
+    #expect(await isLanguageDownloaded(prepareTranslation: {}, availabilityStatus: { status }) == isDownloaded)
+}
+
+/// 言語のダウンロードの頼みがエラーになった時 (利用者が取りやめた時など) は、終わったとしないこと
+@Test func languageIsNotDownloadedWhenPreparingFails() async {
+    #expect(
+        await isLanguageDownloaded(
+            prepareTranslation: { throw CancellationError() },
+            availabilityStatus: { .installed }
+        ) == false
+    )
+}

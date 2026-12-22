@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// 取り込みを始める入口と、スクリーンショットから読む入口。最初の画面の下端に縦に並べて出す。直前の取り込みがエラーで止まった時はそのことも出す
 struct ScreenCaptureEntryView: View {
@@ -96,6 +97,47 @@ struct ScreenCaptureCapturingBar: View {
         }
         .padding()
         .background(.poppoSurface)
+    }
+}
+
+/// 取り込みの間の翻訳に使う言語が端末に入っていないことと、ダウンロードの操作を出す帯。本体アプリのどの画面でも下端に出す
+struct TranslationLanguageDownloadBar: View {
+    /// 訳せなかった原文の言語
+    let source: Locale.Language
+    /// 訳す先の言語
+    let target: Locale.Language
+    /// 言語のダウンロードが終わった時に呼ぶ処理
+    let finishDownload: @MainActor () -> Void
+    /// 言語のダウンロードをシステムに頼むための設定。利用者がダウンロードを選ぶまでは nil
+    @State private var languageDownloadConfiguration: TranslationSession.Configuration?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // ja: 翻訳用の言語が必要です
+            Text("Translation language needed")
+                .font(.headline)
+            // ja: 言語をダウンロードしてからキーボードでもう一度「翻訳」を押してください
+            Text("Download the language and tap '\(Text("Translate"))' on the keyboard again")
+                .font(.footnote)
+                .foregroundStyle(.poppoSecondaryText)
+            Button {
+                languageDownloadConfiguration = nextLanguageDownloadConfiguration(
+                    current: languageDownloadConfiguration,
+                    source: source,
+                    target: target
+                )
+            } label: {
+                // ja: 言語をダウンロード
+                Text("Download language")
+            }
+            .buttonStyle(.poppoAccentFilled)
+            .accessibilityIdentifier("screen_capture_language_download_button")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(.poppoSurface)
+        // ダウンロードを利用者が取りやめた時と、まだダウンロードの途中の時は、帯を残す
+        .languageDownloadTask(configuration: languageDownloadConfiguration, finish: finishDownload)
     }
 }
 
