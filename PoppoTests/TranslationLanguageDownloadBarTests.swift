@@ -38,7 +38,7 @@ private func verticalScrollView(view: UIView) -> UIScrollView? {
 }
 
 /// view を今の見た目のまま画像にし、写っている文字の行を上から順に返す
-private func recognizedLines(view: UIView) async throws -> [RecognizedTextLine] {
+func recognizedLines(view: UIView) async throws -> [RecognizedTextLine] {
     let format = UIGraphicsImageRendererFormat()
     // 2: iPhone SE の画面の倍率
     format.scale = 2
