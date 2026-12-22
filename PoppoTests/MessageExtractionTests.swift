@@ -565,6 +565,17 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
+/// 複数行の発言の一番下の行が下の帯にかかる時は、見えている上の行だけを返すこと (入力欄の文言と見分けられないため、発言ごとは落とさない)
+@Test func multiLineMessageStraddlingBottomEdgeKeepsLinesAboveEdge() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Are we still on for dinner", minX: 0.08, minY: 0.841, width: 0.5),
+            textLine(text: "on Friday, or should we", minX: 0.08, minY: 0.865, width: 0.45),
+            textLine(text: "move it to Saturday?", minX: 0.08, minY: 0.889, width: 0.4),
+        ]).map(\.text) == ["Are we still on for dinner\non Friday, or should we"]
+    )
+}
+
 /// 見出しの下の本文が下の帯にかかる時は、残った見出しだけを発言として返さないこと (見出しが 1 つの画面と、2 つ以上ある画面)
 @Test func headerWhoseBodyStraddlesBottomEdgeIsNotReturnedAlone() {
     let bottomMessageLines = [
@@ -1361,7 +1372,7 @@ private let autoFillSampleMessageTexts = [
 @Test(arguments: [
     // 発言の中の行間 (約 0.026) で続く: ボタンを先に除かないと、最後の発言の 2 行目としてまとまる
     0.826,
-    // 下端が入力欄の帯 (chatAreaBottomEdge) にかかる: ボタンを先に除かないと、帯にかかった発言として最後の発言ごと落ちる
+    // 下端が入力欄の帯 (chatAreaBottomEdge) にかかる: 帯にかかる行としても除かれ、最後の発言は残る
     0.893,
 ])
 func autoFillButtonRightBelowLastMessageIsExcludedFromLastMessage(autoFillMinY: Double) {

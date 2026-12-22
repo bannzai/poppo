@@ -263,6 +263,21 @@ func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(headerLines: 
     )
 }
 
+/// 入力欄に打った 3 行の文の一番上の行が時刻で終わる時は、名前と時刻の見出しと本文に見えて見分けられず、入力欄の高さより上の行が残ること (分かっている限界)
+@Test func linesAboveInputBarKeepsThreeLineDraftWhoseFirstLineEndsWithTime() {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: "Let's meet at the station at 10:45", minX: 0.15, minY: 0.41, width: 0.6),
+                inputBarTestLine(text: "and walk together", minX: 0.15, minY: 0.435, width: 0.4),
+                inputBarTestLine(text: "to the lake.", minX: 0.15, minY: 0.46, width: 0.3),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == ["Let's meet at the station at 10:45", "and walk together"]
+    )
+}
+
 /// 入力欄の高さの中に、打った文のほかに送るボタンの名前 (文より少し上に読まれた行) がある時も、打った文の行から上へたどって、伸びたぶんの行を除くこと。
 /// 伸びたぶんの行の間に、横に重ならない別の文字があっても、その上の続きの行を除くこと
 @Test func linesAboveInputBarFollowsDraftPastControlLabels() {
