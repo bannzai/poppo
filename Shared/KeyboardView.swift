@@ -16,8 +16,9 @@ struct KeyboardView: View {
     let keyboardChatsFileURL: URL?
     /// 本体アプリが置く、「翻訳」の下に並べる画面の小さい画像と一覧のディレクトリの場所。App Group を使えない時は nil
     let keyboardScreensDirectoryURL: URL?
-    /// キーボードがフルアクセスを許可されているか。許可されていない間は、「翻訳」を押せず、設定で許可する案内を出す
-    let hasFullAccess: Bool
+    /// キーボードが今フルアクセスを許可されているかを返す処理。許可されていない間は、「翻訳」を押せず、設定で許可する案内を出す。
+    /// 画面を作った後に設定で変わった値にも追従させるため、値ではなく処理で受け取り、表示を更新するたびに呼ぶ
+    let hasFullAccess: () -> Bool
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
     /// 「翻訳」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) と、選ばれている画面を表す値
@@ -44,7 +45,7 @@ struct KeyboardView: View {
     @State private var screenThumbnailCache = KeyboardScreenThumbnailCache()
 
     var body: some View {
-        // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時に、開き直さなくても追従させるため。
+        // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時と、フルアクセスの許可が変わった時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             // 一覧を読めない時は空: 左の並びを出さず、チャットを選ばせない
@@ -60,7 +61,7 @@ struct KeyboardView: View {
             let latestReading = latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }
             let translationState = keyboardTranslationState(
                 captureStatus: captureStatus,
-                hasFullAccess: hasFullAccess,
+                hasFullAccess: hasFullAccess(),
                 pendingRequest: pendingTranslationRequest,
                 now: timeline.date
             )
