@@ -48,3 +48,31 @@ func translateReusingRememberedTranslations(
     // texts の原文はどれも、控えにあったか、今訳したかのどちらかで translatedTexts にある
     return texts.compactMap { translatedTexts[$0] }
 }
+
+/// 画面の発言の原文 (screenTexts) のうち、控えに無い原文 (untranslatedTexts。screenTexts の一部で、重ならない) の targetLanguage への訳文を、
+/// untranslatedTexts と同じ順で返す:
+/// - untranslatedTexts だけで原文の言語を判定できる時と、控えから使い回す発言が画面に無い時は、untranslatedTexts だけを translate に渡す
+/// - untranslatedTexts だけでは判定できず (絵文字だけ等)、画面の発言の全部からは判定できる時は、screenTexts を全部 translate に渡し、untranslatedTexts の訳文だけを返す
+/// - 控えから使い回す発言がある画面で、untranslatedTexts がどれも targetLanguage で書かれている時と、画面の発言の全部からも判定できない時は、translate を呼ばずに
+///   untranslatedTexts をそのまま返す (translate に渡すと ChatReadingError.untranslatableLanguage になり、使い回せる訳文があるのに読み取りの全体が失敗するため)
+/// translate は、渡した原文の訳文を同じ順・同じ数で返す処理。translate が投げたエラーはそのまま投げる
+func translateNewTexts(
+    untranslatedTexts: [String],
+    screenTexts: [String],
+    targetLanguage: Locale.Language,
+    translate: @MainActor ([String]) async throws -> [String]
+) async throws -> [String] {
+    let foreignUntranslatedTexts = untranslatedTexts.filter { !isWritten(text: $0, language: targetLanguage) }
+    guard untranslatedTexts.count < Set(screenTexts).count,
+        detectSourceLanguage(texts: foreignUntranslatedTexts, targetLanguage: targetLanguage) == nil
+    else {
+        return try await translate(untranslatedTexts)
+    }
+    guard !foreignUntranslatedTexts.isEmpty,
+        detectSourceLanguage(texts: screenTexts.filter { !isWritten(text: $0, language: targetLanguage) }, targetLanguage: targetLanguage) != nil
+    else {
+        return untranslatedTexts
+    }
+    let translatedScreenTexts = Dictionary(zip(screenTexts, try await translate(screenTexts)), uniquingKeysWith: { first, _ in first })
+    return untranslatedTexts.compactMap { translatedScreenTexts[$0] }
+}

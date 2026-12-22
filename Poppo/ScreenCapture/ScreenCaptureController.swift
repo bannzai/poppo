@@ -1138,18 +1138,9 @@ final class ScreenCaptureController {
                                 rememberedTranslations: &rememberedTranslations,
                                 limit: rememberedTranslationLimit,
                                 translate: { untranslatedTexts in
-                                    // 控えから使い回した発言がある画面で、新しい発言から原文の言語を判定できない時 (どれも訳す先の言語で書かれている、
-                                    // 絵文字だけ等) は、訳さずそのまま使う。新しい発言だけを translateTexts に渡すと、原文の言語を判定できず
-                                    // ChatReadingError.untranslatableLanguage になり、読み取りが失敗するため。画面の発言を全部渡していた時は、
-                                    // 訳す先の言語の発言はそのまま返り、言語を判定できない発言はほかの発言から判定した言語で訳された
-                                    untranslatedTexts.count < Set(texts).count
-                                        && detectSourceLanguage(
-                                            texts: untranslatedTexts.filter { !isWritten(text: $0, language: targetLanguage) },
-                                            targetLanguage: targetLanguage
-                                        ) == nil
-                                        ? untranslatedTexts
-                                        : try await self.translateUpdatingMissingLanguages(
-                                            captureCount: captureCount, texts: untranslatedTexts, targetLanguage: targetLanguage)
+                                    try await translateNewTexts(untranslatedTexts: untranslatedTexts, screenTexts: texts, targetLanguage: targetLanguage) {
+                                        try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
+                                    }
                                 }
                             )
                             // 訳している間に取り込みが終わった (始め直した・対象を選び直した) 時は、次の取り込みに前の取り込みの訳文を残さない
