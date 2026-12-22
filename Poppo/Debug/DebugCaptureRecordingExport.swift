@@ -175,6 +175,24 @@ nonisolated func captureRecordingExportsDirectoryURL() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory)
 }
 
+/// 共有の画面が閉じ終わった時に、書き出した zip の置き場 (exportsDirectoryURL) を消す。
+/// isExporting は次の書き出しの途中か、exportedZipFile は今の共有の画面で渡す zip (閉じ終わって次が無い時は nil)。
+/// 閉じる途中に押された次の書き出しの途中か、その zip が既にできている時は、次の書き出しのファイルを消さないために何もしない
+/// (前の zip は次の書き出しが最初に消す)。消せなかった時は残す (次に書き出す時に消す)
+func deleteCaptureRecordingExportsAfterSharing(isExporting: Bool, exportedZipFile: ExportedZipFile?, exportsDirectoryURL: URL) {
+    guard !isExporting, exportedZipFile == nil else {
+        return
+    }
+    try? FileManager.default.removeItem(at: exportsDirectoryURL)
+}
+
+/// 共有の画面から渡し終えた (取りやめた) 知らせが届いた後に、共有の画面で渡す zip を返す。
+/// exportedZipFile は今の zip、completedExportedZipFileID は知らせを出した共有の画面の zip の id。
+/// 同じ zip なら nil (共有の画面を閉じる)、次の書き出しの zip に替わっていればその zip のまま返す
+func exportedZipFileAfterSharingCompletion(exportedZipFile: ExportedZipFile?, completedExportedZipFileID: UUID) -> ExportedZipFile? {
+    exportedZipFile?.id == completedExportedZipFileID ? nil : exportedZipFile
+}
+
 /// 取り込みを始めた時刻 (startedAt) から、書き出しの名前 (poppo-capture-<時刻>。時刻は timeZone の時刻と、UTC との差) を返す
 nonisolated func captureRecordingExportName(startedAt: Date, timeZone: TimeZone) -> String {
     "poppo-capture-\(startedAt.formatted(Date.ISO8601FormatStyle(timeSeparator: .omitted, timeZone: timeZone)))"
@@ -303,17 +321,15 @@ struct DebugCaptureRecordingExportView: View {
         .sheet(
             item: $exportedZipFile,
             onDismiss: {
-                // 次の書き出しが始まっていたら消さない: 閉じる途中に押された書き出しの途中のファイルを消さないため。
-                // 前の zip は次の書き出しが最初に消す
-                guard !isExporting else {
-                    return
-                }
-                // 消せなかった時は残す: 次に書き出す時に消すため
-                try? FileManager.default.removeItem(at: captureRecordingExportsDirectoryURL())
+                deleteCaptureRecordingExportsAfterSharing(
+                    isExporting: isExporting, exportedZipFile: exportedZipFile, exportsDirectoryURL: captureRecordingExportsDirectoryURL()
+                )
             },
             content: { exportedZipFile in
                 DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
-                    self.exportedZipFile = nil
+                    self.exportedZipFile = exportedZipFileAfterSharingCompletion(
+                        exportedZipFile: self.exportedZipFile, completedExportedZipFileID: exportedZipFile.id
+                    )
                 }
             }
         )
@@ -366,7 +382,7 @@ struct DebugCaptureRecordingExportView: View {
 }
 
 /// 書き出した zip。共有の画面を sheet(item:) で出すために Identifiable にしている
-private struct ExportedZipFile: Identifiable {
+struct ExportedZipFile: Identifiable {
     /// zip の場所
     let fileURL: URL
     /// 書き出すたびに別のものとして共有の画面を出し直すための識別子
