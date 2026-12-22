@@ -179,7 +179,7 @@ final class CaptureVideoRecorder {
         try writer.start()
         writer.startSession(atSourceTime: .zero)
         // 書き始めたファイルも、読み取った時点の記録と同じく端末のバックアップから外す (画面に相手の発言が映るため)。
-        // ディレクトリでも外しているため、ここで外せなくてもバックアップには入らない
+        // ディレクトリにも同じ値を付けているため、ここで付けられなくても録画は続ける (値の意味と Apple の文書の出典は prepareReadingHistoryDirectory)
         try? (fileURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
         self.writer = writer
         self.pixelBufferReceiver = pixelBufferReceiver
