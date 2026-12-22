@@ -22,7 +22,10 @@ nonisolated struct ExtractedMessage: Sendable, Equatable {
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
 /// (吹き出しの横の送信時刻を本文につながないため)。
-/// 上下のバーと入力欄にあたる帯にかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
+/// 上のバーにかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
+/// 下の入力欄にあたる帯にかかる発言も、その下の段に別の文字 (入力欄の文言) がある時は返さない。無い時は、帯にかかる行が入力欄の文言かもしれないため、
+/// その行だけを除いて上の行を発言として返す (帯にかかる行が、入力欄に打った文の一番下の行だった時は、打った文の上の行も返る)。
+/// 下の段の文字が入力欄の文言かは見分けない: 帯にかかる入力欄の文言の下にボタンやタブの名前が読めた画面では、すぐ上の一番新しい発言を返さないことがある。
 /// 名前と時刻の見出しが 2 つ以上ある画面 (Slack・Discord のように全員の発言が左に並ぶ画面) では、見出しから次の見出しの前までを 1 つの発言にし、
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
 /// リアクションの数、発言の下の返信の数も返さない。
@@ -37,13 +40,23 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     else {
         return []
     }
-    let keptLines = lines.filter {
-        // 上のバーと入力欄の段に丸ごと入る行は先に除く: 左端がそろう入力欄の文言 (「Message #general」) が最後の発言の続きにまとめられ、
-        // 帯にかかる発言として発言ごと落ちないようにするため。帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う
+    /// 下の帯にかかり、それより下の段に入力欄の段の行が無い行か。入力欄の文言そのものかもしれず、発言に入れない
+    func isBottomEdgeLineWithoutInputBarTextBelow(line: RecognizedTextLine) -> Bool {
+        line.boundingBox.minY < chatAreaBottomEdge && line.boundingBox.maxY > chatAreaBottomEdge
+            && !inputBarAreaLines.contains { $0.boundingBox.minY >= line.boundingBox.maxY }
+    }
+    /// 発言の並ぶ範囲にかかる行から、発言でない印 (アイコン・既読・返信の数等) を除いた行。下の帯にかかる行を含む
+    let chatAreaLines = lines.filter {
+        // 上のバーと入力欄の段に丸ごと入る行は先に除く: 時刻で終わる最後の発言 (「See you at 11:00」) のすぐ下の入力欄の文言を、見出しの下の本文とみなさないため。
+        // 上の帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う。
+        // 下の帯にかかる行は、それより下の段に入力欄の段の行があれば、入力欄に隠れかけた発言の行として同じ判定に使う。無ければ (同じ高さに並ぶ
+        // 送るボタンの名前だけの時を含む)、入力欄の文言そのものかもしれず、残すとすぐ上の一番新しい発言が、端で切れた発言として落ちるか、
+        // 時刻で終わる時に見出しとみなされるため、keptLines で除く
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
             && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
             && !isMarkStackedOnTime(line: $0, lines: lines) && !isAutoFillButton(line: $0, lines: lines)
     }
+    let keptLines = chatAreaLines.filter { !isBottomEdgeLineWithoutInputBarTextBelow(line: $0) }
     let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
     let rowLines = linesWithHeaderTimes(
         // 編集済みの印は段をつないだ後で除く: 1 つの行が分かれて読まれた時に、行の途中の「(edited)」を末尾とみなして除かないため
@@ -58,9 +71,32 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
     }
     // 2: 見出しが 1 つだけの画面は、吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) と見分けられないため、
-    // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る
+    // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る。
+    // その画面では見出しの位置で発言を分けないため、見出しの左端が本文より 4% を超えて左にある時は見出しと本文が別の発言になり、
+    // 前の本文が見出しのすぐ上に詰めて来た時は 1 つの発言につながって名前が付かない
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
-    let speakerNameLabels = isHeaded ? [] : speakerNameLabelIndices(lines: rowLines)
+    /// 下の帯にかかるため発言に入れない行。上の行が見出し・名前の行かを見分ける材料にだけ使う
+    let bottomEdgeLines =
+        chatAreaLines
+        .filter { isBottomEdgeLineWithoutInputBarTextBelow(line: $0) && !isTimeOnly(text: $0.text) }
+        .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
+    /// 見出しから発言した人の名前を付ける画面か。一番下の見出しの本文が帯にかかる時も、上の発言の名前を失わないよう、帯にかかる行も見出しの下の本文に数える。
+    /// isHeaded には使わない: 時刻で終わる最後の発言と入力欄の文言の組も見出しに数えるため、発言を除く判定に使うとその発言が消える。
+    /// 同じ理由で、吹き出しの画面でその組 (横に送信時刻が並ぶ最後の発言と入力欄の文言の組を含む) と、
+    /// 時刻で終わって折り返した発言 (「Meet at 10:45」の下に「near the gate」) が並ぶと、時刻の前の文字が名前として付く
+    let showsHeaderNames =
+        // 名前と時刻が別々の行に読まれた一番下の見出しは、本文が帯にかかると rowLines では時刻がつながっていないため、帯にかかる行を足してつなぎ直して数える
+        linesWithHeaderTimes(rowLines: rowLines + bottomEdgeLines, timeLines: timeLines).filter {
+            isInsideChatArea(line: $0) && isMessageHeader(text: $0.text) && hasLineBelow(line: $0, lines: rowLines + bottomEdgeLines)
+        }.count >= 2
+    // 発言に入れない下の帯の行も後ろに足して渡す: 一番下の名前の行の下の本文が帯にかかった時も、その行を名前と見分けるため。
+    // 後ろに足すため、返る位置は rowLines の添字のまま使える。
+    // 名前の行の候補が 1 つだけの画面では、低く読まれた最後の発言と入力欄の文言の組と見分けられないため、名前は発言に残る。
+    // 逆に、その最後の発言と同じ左端に別の候補がある画面では、最後の発言も名前とみなされて除かれる
+    let speakerNameLabels =
+        isHeaded
+        ? []
+        : speakerNameLabelIndices(lines: rowLines + bottomEdgeLines)
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
@@ -122,7 +158,7 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
                 text: $0.map(\.text).joined(separator: "\n"),
                 isFromUser: isShiftedRight(lines: $0),
                 // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
-                speakerName: isHeaded
+                speakerName: isHeaded || (showsHeaderNames && isHeaderLine(line: $0[0]))
                     ? (isHeaderLine(line: $0[0]) ? messageHeaderSpeakerName(text: $0[0].text) : nil)
                     : rowLines.firstIndex { [firstLine = $0[0]] in $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }
                         .flatMap { labeledSpeakerNames[$0] }

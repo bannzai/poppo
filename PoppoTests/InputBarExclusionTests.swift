@@ -227,6 +227,105 @@ private let inputBarTestKeyRowLines = [
     )
 }
 
+/// 案内の文字と最後の発言の間が、入力欄に打った文の行の間と同じくらい狭い時 (0.006。行の高さの 0.45 倍の 0.009 より狭い) も、名前と時刻の見出しのある発言は残すこと。
+/// 見出しの名前と時刻が、1 行に読まれた時 (separateTimeMinY が nil) と、別々の行に読まれた時 (時刻の上端が名前と同じ 0.824 と、少し下の 0.826) のすべて
+@Test(arguments: [nil, 0.824, 0.826])
+func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(separateTimeMinY: Double?) {
+    #expect(
+        extractMessages(
+            lines: (separateTimeMinY.map {
+                [
+                    inputBarTestLine(text: "Alice", minX: 0.15, minY: 0.824, width: 0.28),
+                    inputBarTestLine(text: "11:02 AM", minX: 0.45, minY: $0, width: 0.15),
+                ]
+            } ?? [inputBarTestLine(text: "Alice 11:02 AM", minX: 0.15, minY: 0.824, width: 0.45)]) + [
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.849, width: 0.6),
+                inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
+                inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
+            ]
+        ).map(\.text) == ["Alice 11:02 AM\nWe could move the settings link.\nSure, after lunch works."]
+    )
+}
+
+/// 案内の文字と最後の発言の間が狭い時 (0.006) に、見出しと本文の間が、入力欄に打った文の行の間 (行の高さの 0.45 倍) より広く (0.010。0.5 倍) ても、
+/// 見出しのある発言を残すこと
+@Test func extractMessagesKeepsMessageWithLooseHeaderTightlyAboveInputPlaceholder() {
+    #expect(
+        extractMessages(
+            lines: [
+                inputBarTestLine(text: "Alice 11:02 AM", minX: 0.15, minY: 0.844, width: 0.45),
+                inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
+                inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
+            ]
+        ).map(\.text) == ["Alice 11:02 AM\nSure, after lunch works."]
+    )
+}
+
+/// 入力欄に打った 2 行の文の上の行が時刻で終わっていても、見出しとみなさずに除くこと (見出しの下には本文の行がある)
+@Test func linesAboveInputBarRemovesTwoLineDraftWhoseFirstLineEndsWithTime() {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLastMessageLine,
+                inputBarTestLine(text: "Let's meet at the station at 10:45", minX: 0.15, minY: 0.435, width: 0.6),
+                inputBarTestLine(text: "and walk together.", minX: 0.15, minY: 0.46, width: 0.4),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == [inputBarTestLastMessageLine.text]
+    )
+}
+
+/// 入力欄に打った文の行と違う段に時刻だけの行 (吹き出しの送信時刻) がある時と、同じ段のすぐ右に時刻でない文字がある時は、
+/// 打った文の行を見出しとみなさずに除くこと
+@Test(arguments: [("11:02 AM", 0.3), ("Edit", 0.41)])
+func linesAboveInputBarRemovesDraftNextToTextThatIsNotHeaderTime(otherText: String, otherTextMinY: Double) {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: otherText, minX: 0.78, minY: otherTextMinY, width: 0.1),
+                inputBarTestLine(text: "Let's meet at the station", minX: 0.15, minY: 0.41, width: 0.6),
+                inputBarTestLine(text: "and walk together", minX: 0.15, minY: 0.435, width: 0.4),
+                inputBarTestLine(text: "to the lake.", minX: 0.15, minY: 0.46, width: 0.3),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == [otherText]
+    )
+}
+
+/// 見出しのある最後の発言の下に、行の高さの 0.8 倍より少し広い間 (0.017。0.85 倍) で打った文がある時は、発言だけを残し、打った文の伸びたぶんの行を除くこと
+@Test func linesAboveInputBarRemovesDraftJustBeyondHeaderSearchGapBelowHeadedMessage() {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: "Alice 11:02 AM", minX: 0.15, minY: 0.35, width: 0.45),
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.375, width: 0.6),
+                inputBarTestLine(text: "That sounds like a good plan to me. I", minX: 0.15, minY: 0.412, width: 0.6),
+                inputBarTestLine(text: "can review the onboarding flow this", minX: 0.15, minY: 0.437, width: 0.6),
+                inputBarTestLine(text: "afternoon and send you my notes.", minX: 0.15, minY: 0.462, width: 0.6),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == ["Alice 11:02 AM", "We could move the settings link."]
+    )
+}
+
+/// 入力欄に打った 3 行の文の一番上の行が時刻で終わる時は、名前と時刻の見出しと本文に見えて見分けられず、入力欄の高さより上の行が残ること (分かっている限界)
+@Test func linesAboveInputBarKeepsThreeLineDraftWhoseFirstLineEndsWithTime() {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: "Let's meet at the station at 10:45", minX: 0.15, minY: 0.41, width: 0.6),
+                inputBarTestLine(text: "and walk together", minX: 0.15, minY: 0.435, width: 0.4),
+                inputBarTestLine(text: "to the lake.", minX: 0.15, minY: 0.46, width: 0.3),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == ["Let's meet at the station at 10:45", "and walk together"]
+    )
+}
+
 /// 入力欄の高さの中に、打った文のほかに送るボタンの名前 (文より少し上に読まれた行) がある時も、打った文の行から上へたどって、伸びたぶんの行を除くこと。
 /// 伸びたぶんの行の間に、横に重ならない別の文字があっても、その上の続きの行を除くこと
 @Test func linesAboveInputBarFollowsDraftPastControlLabels() {

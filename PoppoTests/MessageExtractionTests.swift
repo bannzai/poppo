@@ -552,6 +552,122 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
 }
 
+/// 入力欄の文言が下の帯 (0.9) にかかり、左端も行間も最後の発言の続きに見える時も、除くのは帯にかかる行だけで、最後の発言を落とさないこと。
+/// 帯にちょうど収まる行 (下端 0.9) は発言に残し、少しでも帯にかかる行 (下端 0.901) は除く
+@Test(arguments: [(0.88, "Last message\nMessage #general"), (0.881, "Last message"), (0.89, "Last message"), (0.899, "Last message")])
+func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY: Double, expectedText: String) {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "First message", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Last message", minX: 0.08, minY: inputFieldTextMinY - 0.025, width: 0.3),
+            textLine(text: "Message #general", minX: 0.08, minY: inputFieldTextMinY, width: 0.4),
+        ]).map(\.text) == ["First message", expectedText]
+    )
+}
+
+/// 下の帯にかかる入力欄の文言と同じ高さに、帯の中から始まる送るボタンの名前が並ぶ時も、最後の発言を落とさないこと
+@Test func inputFieldTextStraddlingBottomEdgeBesideSendButtonDoesNotDropLastMessage() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "First message", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Last message", minX: 0.08, minY: 0.865, width: 0.3),
+            textLine(text: "Message #general", minX: 0.08, minY: 0.89, width: 0.4),
+            textLine(text: "Send", minX: 0.8, minY: 0.901, width: 0.1),
+        ]).map(\.text) == ["First message", "Last message"]
+    )
+}
+
+/// 複数行の発言の一番下の行が下の帯にかかる時、その下に入力欄の文言が別にあれば、端で切れた発言として返さないこと。
+/// 入力欄の文言が別に無ければ、帯にかかる行が入力欄の文言かもしれないため、発言ごとは落とさず、見えている上の行だけを返すこと
+@Test func multiLineMessageStraddlingBottomEdgeIsDroppedOnlyWhenInputFieldTextIsBelow() {
+    let firstMessageLine = textLine(text: "First message", minX: 0.08, minY: 0.5, width: 0.3)
+    let bottomMessageLines = [
+        textLine(text: "Are we still on for dinner", minX: 0.08, minY: 0.841, width: 0.5),
+        textLine(text: "on Friday, or should we", minX: 0.08, minY: 0.865, width: 0.45),
+        textLine(text: "move it to Saturday?", minX: 0.08, minY: 0.889, width: 0.4),
+    ]
+    #expect(
+        extractMessages(lines: [firstMessageLine] + bottomMessageLines + [textLine(text: "Message #general", minX: 0.066, minY: 0.93, width: 0.4)]).map(\.text)
+            == ["First message"]
+    )
+    #expect(
+        extractMessages(lines: [firstMessageLine] + bottomMessageLines).map(\.text)
+            == ["First message", "Are we still on for dinner\non Friday, or should we"]
+    )
+}
+
+/// 時刻で終わる最後の発言のすぐ下に、下の帯にかかる入力欄の文言が来ても、最後の発言を見出しとみなさずに残すこと (吹き出しの画面と、見出しのある画面)
+@Test func lastMessageEndingWithTimeAboveStraddlingInputFieldTextIsKept() {
+    let bottomLines = [
+        textLine(text: "See you at 11:00", minX: 0.15, minY: 0.865, width: 0.4),
+        textLine(text: "Message #general", minX: 0.15, minY: 0.889, width: 0.4),
+    ]
+    #expect(
+        extractMessages(lines: [textLine(text: "Hi there", minX: 0.15, minY: 0.5, width: 0.3)] + bottomLines).map(\.text) == ["Hi there", "See you at 11:00"]
+    )
+    #expect(
+        extractMessages(
+            lines: [
+                textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.5, width: 0.3),
+                textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.524, width: 0.45),
+                textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.841, width: 0.28),
+            ] + bottomLines
+        ).map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Bob 10:52 AM\nSee you at 11:00"]
+    )
+}
+
+/// 見出しのある画面で、一番下の見出しの本文が下の帯にかかる時は、残った見出しだけを発言として返さないこと
+@Test func headerWhoseBodyStraddlesBottomEdgeIsNotReturnedAlone() {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
+            textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.324, width: 0.45),
+            textLine(text: "Carol 10:45 AM", minX: 0.15, minY: 0.5, width: 0.3),
+            textLine(text: "I can do it", minX: 0.15, minY: 0.524, width: 0.3),
+            textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
+            textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+        ]).map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Carol 10:45 AM\nI can do it"]
+    )
+}
+
+/// 本文の見えている見出しが 1 つだけの画面で、一番下の見出しの本文が下の帯にかかる時も、上の発言の名前を失わないこと。
+/// 見出しの名前と時刻が別々の行に読まれた時 (readsTimeSeparately) も同じにする
+@Test(arguments: [false, true]) func headerNameIsKeptWhenLowerHeaderBodyStraddlesBottomEdge(readsTimeSeparately: Bool) {
+    let messages = extractMessages(
+        lines: [
+            textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.324, width: 0.45),
+            textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+        ]
+            + (readsTimeSeparately
+                ? [
+                    textLine(text: "Alice", minX: 0.15, minY: 0.3, width: 0.1),
+                    textLine(text: "10:42 AM", minX: 0.27, minY: 0.3, width: 0.12),
+                    textLine(text: "Bob", minX: 0.15, minY: 0.865, width: 0.08),
+                    textLine(text: "10:52 AM", minX: 0.25, minY: 0.865, width: 0.12),
+                ]
+                : [
+                    textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
+                    textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
+                ]))
+    #expect(messages.map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", readsTimeSeparately ? "Bob" : "Bob 10:52 AM"])
+    #expect(messages.map(\.speakerName) == ["Alice", nil])
+}
+
+/// グループのチャットで、一番下の吹き出しの本文が下の帯にかかる時も、その上の名前の行を前の発言に混ぜず、上の発言の名前も失わないこと。
+/// 帯にかかるアイコンの頭文字 (「早」) が名前と本文の間に読まれた時 (showsIcon) も同じにする
+@Test(arguments: [false, true]) func groupSpeakerNameAboveBodyStraddlingBottomEdgeIsNotJoinedIntoPreviousMessage(showsIcon: Bool) {
+    let messages = extractMessages(
+        lines: [
+            textLine(text: "森川 遥", minX: 0.143, minY: 0.3, width: 0.1, height: 0.0164),
+            textLine(text: "駅で待ち合わせよう。", minX: 0.163, minY: 0.335, width: 0.4, height: 0.022),
+            textLine(text: "切符は買っておくね。", minX: 0.163, minY: 0.825, width: 0.4, height: 0.022),
+            textLine(text: "早瀬 陸", minX: 0.143, minY: 0.855, width: 0.1, height: 0.0164),
+            textLine(text: "ありがとう。", minX: 0.163, minY: 0.893, width: 0.3, height: 0.022),
+        ] + (showsIcon ? [textLine(text: "早", minX: 0.04, minY: 0.865, width: 0.07, height: 0.04)] : []))
+    #expect(messages.map(\.text) == ["駅で待ち合わせよう。", "切符は買っておくね。"])
+    #expect(messages.map(\.speakerName) == ["森川 遥", nil])
+}
+
 /// 時刻で終わる 1 行の発言 (「Let's meet at 10:45」) は、すぐ下に本文が続かないため見出しとみなさないこと。
 /// 吹き出しの画面にそうした発言が 2 つあっても、見出しのある画面として一番上の発言を落とさない
 @Test func messagesEndingWithTimeAreNotHeadersWithoutBodyBelow() {
@@ -1329,7 +1445,7 @@ private let autoFillSampleMessageTexts = [
 @Test(arguments: [
     // 発言の中の行間 (約 0.026) で続く: ボタンを先に除かないと、最後の発言の 2 行目としてまとまる
     0.826,
-    // 下端が入力欄の帯 (chatAreaBottomEdge) にかかる: ボタンを先に除かないと、帯にかかった発言として最後の発言ごと落ちる
+    // 下端が入力欄の帯 (chatAreaBottomEdge) にかかる: 帯にかかる行としても除かれ、最後の発言は残る
     0.893,
 ])
 func autoFillButtonRightBelowLastMessageIsExcludedFromLastMessage(autoFillMinY: Double) {
