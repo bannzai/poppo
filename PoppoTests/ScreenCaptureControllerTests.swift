@@ -46,6 +46,12 @@ final class TestClock {
     }
 }
 
+/// 本体アプリの画面の状態を知らせないテストで、startedAt に始めた取り込みの診断の記録に残る画面の状態を返す。
+/// 知らせが無い間の状態は .background のままなので、始めた時の .background が 1 つだけ残る
+private func scenePhaseChangesWithoutNotification(startedAt: Date) -> [ScenePhaseChange] {
+    [ScenePhaseChange(changedAt: startedAt, scenePhase: "background")]
+}
+
 /// 偽物の取り込みの実体をつないだ controller を作って返す。source は偽物、clock は時計、
 /// latestReadingFileURL は取り込みが終わった時に削除する読み取り結果の場所、diagnosticsFileURL は診断の記録の場所。
 /// 取り込んだ画面を読む処理には、何も読めない偽物を渡す (画面の読み取りは ScreenReadingTests.swift が確かめる)
@@ -153,8 +159,7 @@ func makeScreenCaptureController(
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
                 receivedFrameCount: 0,
-                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
-                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
+                scenePhaseChanges: scenePhaseChangesWithoutNotification(startedAt: Date(timeIntervalSinceReferenceDate: 1000))
             )
     )
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL) == controller.diagnostics)
@@ -250,8 +255,7 @@ func makeScreenCaptureController(
                 stopReason: .stoppedInApp,
                 lastFrameReceivedAt: Date(timeIntervalSinceReferenceDate: 1001),
                 receivedFrameCount: 1,
-                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
-                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
+                scenePhaseChanges: scenePhaseChangesWithoutNotification(startedAt: Date(timeIntervalSinceReferenceDate: 1000))
             )
     )
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL) == controller.diagnostics)
@@ -324,8 +328,7 @@ func makeScreenCaptureController(
                 stopReason: .error("com.apple.ScreenCaptureKit.SCStreamErrorDomain -3824: missing background mode"),
                 lastFrameReceivedAt: nil,
                 receivedFrameCount: 0,
-                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
-                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
+                scenePhaseChanges: scenePhaseChangesWithoutNotification(startedAt: Date(timeIntervalSinceReferenceDate: 1000))
             )
     )
     #expect(loadScreenCaptureDiagnostics(fileURL: diagnosticsFileURL) == controller.diagnostics)
@@ -400,8 +403,7 @@ func makeScreenCaptureController(
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
                 receivedFrameCount: 0,
-                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
-                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 2000), scenePhase: "background")]
+                scenePhaseChanges: scenePhaseChangesWithoutNotification(startedAt: Date(timeIntervalSinceReferenceDate: 2000))
             )
     )
 }
@@ -557,8 +559,7 @@ func makeScreenCaptureController(
                 stopReason: nil,
                 lastFrameReceivedAt: Date(timeIntervalSinceReferenceDate: 1001),
                 receivedFrameCount: 1,
-                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
-                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 1000), scenePhase: "background")]
+                scenePhaseChanges: scenePhaseChangesWithoutNotification(startedAt: Date(timeIntervalSinceReferenceDate: 1000))
             )
     )
 }
@@ -632,8 +633,7 @@ func makeScreenCaptureController(
                 stopReason: nil,
                 lastFrameReceivedAt: nil,
                 receivedFrameCount: 0,
-                // 取り込みを始めた時の本体アプリの画面の状態 (このテストは状態を知らせないため、始めの .background のまま)
-                scenePhaseChanges: [ScenePhaseChange(changedAt: Date(timeIntervalSinceReferenceDate: 2000), scenePhase: "background")]
+                scenePhaseChanges: scenePhaseChangesWithoutNotification(startedAt: Date(timeIntervalSinceReferenceDate: 2000))
             )
     )
 }

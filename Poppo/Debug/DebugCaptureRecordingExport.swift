@@ -44,7 +44,7 @@ nonisolated func writeCaptureRecordingExport(
         try FileManager.default.removeItem(at: exportDirectoryURL)
     }
     try FileManager.default.createDirectory(
-        at: exportDirectoryURL.appending(path: "screen-images", directoryHint: .isDirectory),
+        at: screenImagesDirectoryURL(directoryURL: exportDirectoryURL),
         withIntermediateDirectories: true
     )
     let encoder = JSONEncoder()
@@ -59,31 +59,31 @@ nonisolated func writeCaptureRecordingExport(
         loadChats(directoryURL: readingHistoryDirectoryURL).filter { chat in readingMoments.contains { $0.chatID == chat.id } }
     ).write(to: exportDirectoryURL.appending(path: "chats.json"))
     try screenCaptureDiagnosticsData?.write(to: exportDirectoryURL.appending(path: "screen-capture-diagnostics.json"))
-    // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の名前の組。
+    // 書き出しに写すファイルの元の場所 (nil は置き場所が無い) と、書き出しの中の場所の組。
     // 中の名前は元の場所によらず決める: 受け取った人が、どの書き出しでも同じ名前で読めるようにするため
-    for case (let fileURL?, let exportFileName) in [
+    for case (let fileURL?, let exportFileURL) in [
         (
             captureRecordingFileURL(captureRecordingID: manifest.captureRecording.id, directoryURL: readingHistoryDirectoryURL),
-            captureRecordingExportVideoFileName
+            exportDirectoryURL.appending(path: captureRecordingExportVideoFileName)
         ),
-        (keyboardVisibilityDiagnosticsFileURL, "keyboard-visibility-diagnostics.json"),
+        (keyboardVisibilityDiagnosticsFileURL, exportDirectoryURL.appending(path: "keyboard-visibility-diagnostics.json")),
         (
             latestReadingFileURL.flatMap { latestReadingFileURL in
                 loadLatestReading(fileURL: latestReadingFileURL).flatMap { latestReading in
                     readingMoments.contains { $0.readAt == latestReading.capturedAt } ? latestReadingFileURL : nil
                 }
             },
-            "latest-reading.json"
+            exportDirectoryURL.appending(path: "latest-reading.json")
         ),
     ]
         + readingMoments.filter({ $0.screenImage == .appContainerFile }).map({
             (
                 Optional(screenImageFileURL(readingMomentID: $0.id, directoryURL: readingHistoryDirectoryURL)),
-                "screen-images/\(screenImageFileURL(readingMomentID: $0.id, directoryURL: readingHistoryDirectoryURL).lastPathComponent)"
+                screenImageFileURL(readingMomentID: $0.id, directoryURL: exportDirectoryURL)
             )
         })
     where FileManager.default.fileExists(atPath: fileURL.path) {
-        try FileManager.default.copyItem(at: fileURL, to: exportDirectoryURL.appending(path: exportFileName))
+        try FileManager.default.copyItem(at: fileURL, to: exportFileURL)
     }
 }
 
@@ -136,7 +136,7 @@ func screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: UUID, di
 /// exportsDirectoryURL の中を消してから、その下の exportName のフォルダに書き出しの中身を作り (writeCaptureRecordingExport)、
 /// exportName.zip にして、zip の場所を返す。zip にした後のフォルダは消す。書けない時は exportsDirectoryURL を消してエラーを投げる
 /// (途中まで書いた相手の発言・画面を、次に書き出すまで残さないため)。
-/// 動画 (長い取り込みで約 200 MiB) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
+/// 動画 (大きさの上限は captureVideoMaxFileSize) と画面の画像のコピーと zip の作成に時間がかかるため、MainActor の外で行う
 @concurrent nonisolated func writeCaptureRecordingExportZip(
     manifest: CaptureRecordingExportManifest,
     readingHistoryDirectoryURL: URL,
@@ -173,6 +173,24 @@ func screenCaptureDiagnosticsDataOfCaptureRecording(captureRecordingID: UUID, di
 /// 書き出した zip を置く一時フォルダ (capture-exports)。書き出すたびと、書き出しに失敗した時と、共有の画面を閉じた時に中を消す
 nonisolated func captureRecordingExportsDirectoryURL() -> URL {
     FileManager.default.temporaryDirectory.appending(path: "capture-exports", directoryHint: .isDirectory)
+}
+
+/// 共有の画面が閉じ終わった時に、書き出した zip の置き場 (exportsDirectoryURL) を消す。
+/// isExporting は次の書き出しの途中か、exportedZipFile は今の共有の画面で渡す zip (閉じ終わって次が無い時は nil)。
+/// 閉じる途中に押された次の書き出しの途中か、その zip が既にできている時は、次の書き出しのファイルを消さないために何もしない
+/// (前の zip は次の書き出しが最初に消す)。消せなかった時は残す (次に書き出す時に消す)
+func deleteCaptureRecordingExportsAfterSharing(isExporting: Bool, exportedZipFile: ExportedZipFile?, exportsDirectoryURL: URL) {
+    guard !isExporting, exportedZipFile == nil else {
+        return
+    }
+    try? FileManager.default.removeItem(at: exportsDirectoryURL)
+}
+
+/// 共有の画面から渡し終えた (取りやめた) 知らせが届いた後に、共有の画面で渡す zip を返す。
+/// exportedZipFile は今の zip、completedExportedZipFileID は知らせを出した共有の画面の zip の id。
+/// 同じ zip なら nil (共有の画面を閉じる)、次の書き出しの zip に替わっていればその zip のまま返す
+func exportedZipFileAfterSharingCompletion(exportedZipFile: ExportedZipFile?, completedExportedZipFileID: UUID) -> ExportedZipFile? {
+    exportedZipFile?.id == completedExportedZipFileID ? nil : exportedZipFile
 }
 
 /// 取り込みを始めた時刻 (startedAt) から、書き出しの名前 (poppo-capture-<時刻>。時刻は timeZone の時刻と、UTC との差) を返す
@@ -303,17 +321,15 @@ struct DebugCaptureRecordingExportView: View {
         .sheet(
             item: $exportedZipFile,
             onDismiss: {
-                // 次の書き出しが始まっていたら消さない: 閉じる途中に押された書き出しの途中のファイルを消さないため。
-                // 前の zip は次の書き出しが最初に消す
-                guard !isExporting else {
-                    return
-                }
-                // 消せなかった時は残す: 次に書き出す時に消すため
-                try? FileManager.default.removeItem(at: captureRecordingExportsDirectoryURL())
+                deleteCaptureRecordingExportsAfterSharing(
+                    isExporting: isExporting, exportedZipFile: exportedZipFile, exportsDirectoryURL: captureRecordingExportsDirectoryURL()
+                )
             },
             content: { exportedZipFile in
                 DebugActivityView(activityItems: [exportedZipFile.fileURL]) {
-                    self.exportedZipFile = nil
+                    self.exportedZipFile = exportedZipFileAfterSharingCompletion(
+                        exportedZipFile: self.exportedZipFile, completedExportedZipFileID: exportedZipFile.id
+                    )
                 }
             }
         )
@@ -366,7 +382,7 @@ struct DebugCaptureRecordingExportView: View {
 }
 
 /// 書き出した zip。共有の画面を sheet(item:) で出すために Identifiable にしている
-private struct ExportedZipFile: Identifiable {
+struct ExportedZipFile: Identifiable {
     /// zip の場所
     let fileURL: URL
     /// 書き出すたびに別のものとして共有の画面を出し直すための識別子

@@ -315,6 +315,42 @@ func captureRecordingExportNameUsesTimeZone(timeZone: TimeZone, expectedExportNa
     #expect(!FileManager.default.fileExists(atPath: exportsDirectoryURL.path))
 }
 
+/// 共有の画面が閉じ終わった時、次の書き出しが無ければ書き出しの置き場を消し、次の書き出しの途中か、
+/// 閉じる途中に押された次の書き出しの zip が閉じ終わる前にできている時は、置き場の zip を残すこと
+@Test(arguments: [
+    (isExporting: false, hasNextZipFile: false, keepsZipFile: false),
+    (isExporting: true, hasNextZipFile: false, keepsZipFile: true),
+    (isExporting: false, hasNextZipFile: true, keepsZipFile: true),
+])
+func deleteCaptureRecordingExportsAfterSharingKeepsNextExport(isExporting: Bool, hasNextZipFile: Bool, keepsZipFile: Bool) throws {
+    let exportsDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "CaptureExportsTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: exportsDirectoryURL, withIntermediateDirectories: true)
+    let zipFileURL = exportsDirectoryURL.appending(path: "poppo-capture-current.zip")
+    try Data("zip".utf8).write(to: zipFileURL)
+
+    deleteCaptureRecordingExportsAfterSharing(
+        isExporting: isExporting,
+        exportedZipFile: hasNextZipFile ? ExportedZipFile(fileURL: zipFileURL) : nil,
+        exportsDirectoryURL: exportsDirectoryURL
+    )
+
+    #expect(FileManager.default.fileExists(atPath: zipFileURL.path) == keepsZipFile)
+    #expect(FileManager.default.fileExists(atPath: exportsDirectoryURL.path) == keepsZipFile)
+}
+
+/// 共有の画面から渡し終えた知らせが届くと、その画面の zip なら共有の画面を閉じ (nil)、
+/// 次の書き出しの zip に替わった後に前の画面の知らせが届いた時は、次の zip の共有の画面を閉じないこと。
+/// 既に閉じている時は閉じたままにすること
+@Test func exportedZipFileAfterSharingCompletionClosesOnlyCompletedZipFile() {
+    // 同じ取り込みを続けて書き出すと zip の場所は同じになるため、場所の同じ 2 つで比べる
+    let zipFileURL = FileManager.default.temporaryDirectory.appending(path: "poppo-capture-current.zip")
+    let previousZipFile = ExportedZipFile(fileURL: zipFileURL)
+    let nextZipFile = ExportedZipFile(fileURL: zipFileURL)
+    #expect(exportedZipFileAfterSharingCompletion(exportedZipFile: previousZipFile, completedExportedZipFileID: previousZipFile.id) == nil)
+    #expect(exportedZipFileAfterSharingCompletion(exportedZipFile: nextZipFile, completedExportedZipFileID: previousZipFile.id)?.id == nextZipFile.id)
+    #expect(exportedZipFileAfterSharingCompletion(exportedZipFile: nil, completedExportedZipFileID: previousZipFile.id) == nil)
+}
+
 /// Mac で受け取った書き出しを確かめるために、開発用のチャットの画面の録画を、履歴を残す場所を渡して取り込みの controller に流し、
 /// 残った取り込みを書き出して zip にし、POPPO_CAPTURE_EXPORT_OUTPUT_DIR の下の poppo-capture-export に置く (poppo-capture-export に前にあったファイルは消す)。
 /// 環境変数 POPPO_CAPTURE_EXPORT_OUTPUT_DIR がある時だけ流す (simulator のテストから Mac のディレクトリへ書くため。xcodebuild には TEST_RUNNER_ を付けて渡す)。
