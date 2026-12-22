@@ -63,7 +63,7 @@ import notify
             DispatchQueue.main,
             { [selectedChatNotifyToken, selectedScreensNotifyToken] notifyToken in
                 guard
-                    let states = readTranslationRequestStates(
+                    let translationRequestStates = readTranslationRequestStates(
                         readRequestNumber: { darwinNotificationState(notifyToken: notifyToken) },
                         readChatSelectionState: { darwinNotificationState(notifyToken: selectedChatNotifyToken) },
                         readScreenSelectionState: { darwinNotificationState(notifyToken: selectedScreensNotifyToken) }
@@ -72,7 +72,7 @@ import notify
                     return
                 }
                 MainActor.assumeIsolated {
-                    onRequest(states.requestNumber, states.chatSelectionState, states.screenSelectionState)
+                    onRequest(translationRequestStates.requestNumber, translationRequestStates.chatSelectionState, translationRequestStates.screenSelectionState)
                 }
             }
         ) == UInt32(NOTIFY_STATUS_OK) {
@@ -140,7 +140,7 @@ nonisolated func readTranslationRequestStates(
     guard let requestNumber = readRequestNumber(), requestNumber != translationRequestNumberNotRequested else {
         return nil
     }
-    let states = (
+    let translationRequestStates = (
         requestNumber: requestNumber,
         chatSelectionState: readChatSelectionState() ?? chatSelectionState(chatID: nil),
         screenSelectionState: readScreenSelectionState() ?? keyboardScreenSelectionState(screens: [], selectedNumbers: [])
@@ -148,5 +148,5 @@ nonisolated func readTranslationRequestStates(
     guard readRequestNumber() == requestNumber else {
         return nil
     }
-    return states
+    return translationRequestStates
 }
