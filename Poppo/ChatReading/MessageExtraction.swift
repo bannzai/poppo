@@ -22,7 +22,8 @@ nonisolated struct ExtractedMessage: Sendable, Equatable {
 /// アプリのアイコンが並ぶ画面 (ホーム画面) と、トークの一覧の画面は、チャットの画面でないとみなして発言を 1 つも返さない。
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
 /// (吹き出しの横の送信時刻を本文につながないため)。
-/// 上下のバーと入力欄にあたる帯にかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
+/// 上のバーにかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
+/// 下の入力欄にあたる帯にかかる行は、入力欄の文言と見分けられないため発言から除き、その上の行だけを発言として返す (残りが見出しだけの発言は返さない)。
 /// 名前と時刻の見出しが 2 つ以上ある画面 (Slack・Discord のように全員の発言が左に並ぶ画面) では、見出しから次の見出しの前までを 1 つの発言にし、
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
 /// リアクションの数、発言の下の返信の数も返さない。
@@ -38,8 +39,8 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         return []
     }
     let keptLines = lines.filter {
-        // 上のバーと入力欄の段に丸ごと入る行は先に除く: 左端がそろう入力欄の文言 (「Message #general」) が最後の発言の続きにまとめられ、
-        // 帯にかかる発言として発言ごと落ちないようにするため。帯にかかる行は残し、端で切れた発言を除く判定 (isAwayFromChatAreaEdges) に使う
+        // 上のバーと入力欄の段に丸ごと入る行は先に除く: 時刻で終わる最後の発言 (「See you at 11:00」) のすぐ下の入力欄の文言を、見出しの下の本文とみなさないため。
+        // 帯にかかる行は残し、上端で切れた発言を除く判定 (isAwayFromChatAreaEdges) と、見出しの下に本文があるかの判定 (isHeaderLine) に使う
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
             && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
             && !isMarkStackedOnTime(line: $0, lines: lines) && !isAutoFillButton(line: $0, lines: lines)
@@ -109,6 +110,13 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         groupedMessageLines
         .map { $0.map(\.element) }
         .map { isHeaded ? $0 : linesRemovingQuoteAboveReply(messageLines: $0) }
+        // 下の帯にかかる行は、入力欄の文言 (「Message #general」) か、入力欄に隠れかけた発言の行で、位置では見分けられない。
+        // 発言ごと除くと、入力欄の文言がすぐ下に来た一番新しい発言が渡らないため、その行だけを除く
+        .map { lines in
+            let linesAboveBottomEdge = lines.filter { $0.boundingBox.maxY <= chatAreaBottomEdge }
+            // 本文が下の帯にかかって除かれ、見出しだけが残った発言は返さない
+            return linesAboveBottomEdge.count == 1 && lines.count > 1 && isHeaderLine(line: linesAboveBottomEdge[0]) ? [] : linesAboveBottomEdge
+        }
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
     let messagesWithoutTypingNotice = messagesRemovingTypingNotice(messages: messageLines)

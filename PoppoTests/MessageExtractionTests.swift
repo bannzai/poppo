@@ -552,6 +552,38 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     )
 }
 
+/// 入力欄の文言が下の帯 (0.9) にかかり、左端も行間も最後の発言の続きに見える時も、除くのは帯にかかる行だけで、最後の発言を落とさないこと。
+/// 帯にちょうど収まる行 (下端 0.9) は発言に残し、少しでも帯にかかる行 (下端 0.901) は除く
+@Test(arguments: [(0.88, "Last message\nMessage #general"), (0.881, "Last message"), (0.89, "Last message"), (0.899, "Last message")])
+func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY: Double, expectedText: String) {
+    #expect(
+        extractMessages(lines: [
+            textLine(text: "First message", minX: 0.08, minY: 0.5, width: 0.3),
+            textLine(text: "Last message", minX: 0.08, minY: inputFieldTextMinY - 0.025, width: 0.3),
+            textLine(text: "Message #general", minX: 0.08, minY: inputFieldTextMinY, width: 0.4),
+        ]).map(\.text) == ["First message", expectedText]
+    )
+}
+
+/// 見出しの下の本文が下の帯にかかる時は、残った見出しだけを発言として返さないこと (見出しが 1 つの画面と、2 つ以上ある画面)
+@Test func headerWhoseBodyStraddlesBottomEdgeIsNotReturnedAlone() {
+    let bottomMessageLines = [
+        textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
+        textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+    ]
+    #expect(
+        extractMessages(lines: [textLine(text: "Hi there", minX: 0.15, minY: 0.5, width: 0.3)] + bottomMessageLines).map(\.text) == ["Hi there"]
+    )
+    #expect(
+        extractMessages(
+            lines: [
+                textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.5, width: 0.3),
+                textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.524, width: 0.45),
+            ] + bottomMessageLines
+        ).map(\.text) == ["Alice 10:42 AM\nCan you review my PR?"]
+    )
+}
+
 /// 時刻で終わる 1 行の発言 (「Let's meet at 10:45」) は、すぐ下に本文が続かないため見出しとみなさないこと。
 /// 吹き出しの画面にそうした発言が 2 つあっても、見出しのある画面として一番上の発言を落とさない
 @Test func messagesEndingWithTimeAreNotHeadersWithoutBodyBelow() {

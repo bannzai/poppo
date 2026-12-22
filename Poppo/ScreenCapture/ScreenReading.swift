@@ -115,14 +115,27 @@ nonisolated func linesAboveInputBar(lines: [RecognizedTextLine], inputBarBottomE
 
 /// lines のうち、入力欄の行 (inputBarLines。入力欄が 1 行の時の高さの中にある行) のどれかから上へ、行の間を詰めて続く行
 /// (入力欄に打った文の、上に伸びたぶんの行) を除いて返す。入力欄の行が無い時は lines をそのまま返す。
-/// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため
+/// 入力欄の行のどれからもたどる: 入力欄の高さの中には、打った文のほかに、送るボタンの名前のような別の文字も並ぶため。
+/// たどった行の中に、名前と時刻の見出しとその下の本文がある時は、入力欄の案内の文字 (「Message #design-team」) のすぐ上に来た発言とみなして残す。
+/// 見出しの無い発言 (吹き出し・同じ人の続きの発言) が同じ近さに来た時は、入力欄に打った文と見分けられず除く。
+/// 入力欄に打った文でも、一番下の 2 行より上の行が時刻で終わる時 (「Let's meet at 10:45」) は、見出しと見分けられず残る
 nonisolated func linesNotContinuingDraft(lines: [RecognizedTextLine], inputBarLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
-    lines.filter { line in !inputBarLines.contains { continuesDraft(line: line, inputBarLine: $0, lines: lines) } }
+    let draftLines = inputBarLines.map { linesContinuingUpward(inputBarLine: $0, lines: lines) }
+        // 一番下の行 (dropFirst) を見出しに数えない: 見出しの下には本文があるため。打った文が 2 行で、上の行が時刻で終わる時に、その行を残さないため
+        .filter { continuingLines in !continuingLines.dropFirst().contains { isSpeakerHeader(line: $0, lines: lines) } }
+        .joined()
+    return lines.filter { line in !draftLines.contains { $0.boundingBox == line.boundingBox && $0.text == line.text } }
 }
 
-/// line が、入力欄の高さの中にある 1 つの行 (inputBarLine。打った文の行とは限らず、送るボタンの名前のこともある) から上へ、
-/// 行の間を詰めて続く行 (入力欄に打った文の、上に伸びたぶんの行) か。lines は、たどる候補の行
-private nonisolated func continuesDraft(line: RecognizedTextLine, inputBarLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+/// line が、発言した人の名前と時刻の見出しか。名前と時刻が 1 行に読まれた行と、すぐ右に時刻だけの行 (lines の中の別の行) が並ぶ名前の行を見出しとみなす
+private nonisolated func isSpeakerHeader(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    messageHeaderSpeakerName(text: line.text) != nil || lines.contains { isTimeOnly(text: $0.text) && continuesRow(leftLine: line, line: $0) }
+}
+
+/// lines のうち、入力欄の高さの中にある 1 つの行 (inputBarLine。打った文の行とは限らず、送るボタンの名前や案内の文字のこともある) から上へ、
+/// 行の間を詰めて続く行を、下から上の順に返す
+private nonisolated func linesContinuingUpward(inputBarLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> [RecognizedTextLine] {
+    var continuingLines: [RecognizedTextLine] = []
     var topLine = inputBarLine
     // 行の高さの半分までの重なり: Vision が返す行の枠は、文字の上下の余白ぶん、上下の行の枠と少し重なることがある。
     // 半分より深く重なる行は、上の行ではなく、同じ高さに並んだ別の文字として扱う
@@ -134,18 +147,16 @@ private nonisolated func continuesDraft(line: RecognizedTextLine, inputBarLine: 
         // 行の高さは 1.7%、最後の発言との間は 2.4% だった。
         // 横に重なること: 入力欄の文の行は左端がそろう。入力欄の横にある別の文字 (送るボタンの名前) からたどらないため
         guard topLine.boundingBox.minY - candidate.boundingBox.maxY < topLine.boundingBox.height * 0.45 else {
-            return false
+            return continuingLines
         }
         // 横に重ならない行 (入力欄の文の外にある別の文字) は、続きの行ではないが、たどるのは止めない (その上に、続きの行があることがある)
         guard candidate.boundingBox.minX < topLine.boundingBox.maxX, candidate.boundingBox.maxX > topLine.boundingBox.minX else {
             continue
         }
-        if candidate.boundingBox == line.boundingBox, candidate.text == line.text {
-            return true
-        }
+        continuingLines.append(candidate)
         topLine = candidate
     }
-    return false
+    return continuingLines
 }
 
 /// キーボードの板の上の端から、チャットアプリの入力欄の上の端までの高さ (画面の高さを 1 とした値)。
