@@ -75,7 +75,7 @@ private func readDownloadBar(size: CGSize, dynamicTypeSize: DynamicTypeSize, isC
     return (initial, try await recognizedTexts(view: hostingController.view))
 }
 
-/// 文字を最大の大きさにした iPhone SE の画面 (375 x 667 から上の戻るボタンの帯などを除いた高さ) で、説明の文の終わりまで読めて、
+/// 文字を最大の大きさにした iPhone SE の画面 (375 x 667 から上の戻るボタンの帯などを除いた高さ) で、見出しから説明の文の終わりまで読めて、
 /// ボタンは文を送る前から見えていること。取り込み中の帯が並んで使える高さが減っても、同じく終わりまで読めること
 @Test(.timeLimit(.minutes(1)), arguments: [false, true])
 func downloadBarShowsWholeExplanationAtLargestTextOnSmallScreen(isCapturing: Bool) async throws {
@@ -85,6 +85,9 @@ func downloadBarShowsWholeExplanationAtLargestTextOnSmallScreen(isCapturing: Boo
         isCapturing: isCapturing
     )
 
+    // 取り込み中の帯が並ぶと全文は収まらない。送れない時は、帯が画面の上へはみ出して見出しから読めなくなっている
+    #expect(!isCapturing || texts.scrolled != nil, "\(texts)")
+    #expect(texts.initial.joined().contains("翻訳用の言語"), "\(texts)")
     #expect((texts.scrolled ?? texts.initial).joined().contains("ください"), "\(texts)")
     // この幅と文字の大きさでは、説明の文の「ダウンロード」は行の途中で折り返す。1 行に「ダウンロード」が並ぶのはボタンの文だけになる
     #expect(texts.initial.contains { $0.contains("ダウンロード") }, "\(texts)")
