@@ -148,7 +148,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
 
 /// 残す画面を保存すると、小さい画像・拡大して見る画像・一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、残す秒数の上限を過ぎた画面は、一覧から外れ、2 つの場所の画像も消えること
-/// (ほかのアプリの画面を、上限を超えて残さないため)。消すと、2 つの場所がディレクトリごと無くなること
+/// (ほかのアプリの画面を、上限を超えて残さないため)。残す画像と一覧とその場所に、バックアップから外す値が付くこと。消すと、2 つの場所がディレクトリごと無くなること
 @Test func saveKeyboardScreenWritesImagesAndPrunesByCountAndLifetime() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
@@ -176,6 +176,14 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     }
     #expect(loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: 1001)?.width == 240)
     #expect(UIImage(contentsOfFile: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path)?.cgImage?.width == keyboardScreenThumbnailWidth)
+    // 2 つの場所のディレクトリと、中のすべてのファイル (画像と一覧) に、バックアップから外す値が付いている
+    for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
+        let fileURLs = try FileManager.default.contentsOfDirectory(at: directoryURL, includingPropertiesForKeys: nil)
+        #expect(!fileURLs.isEmpty)
+        for url in [directoryURL] + fileURLs {
+            #expect(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true, "\(url.lastPathComponent)")
+        }
+    }
     // 拡大して見る画像も、上限を超えた画面のものは消え、残っている画面のものは残る
     #expect(!FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1000).path))
     #expect(FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path))

@@ -35,10 +35,14 @@ struct KeyboardView: View {
     /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻と、本体アプリへ送れたか。頼んでいない時は nil
     @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date, isSent: Bool)?
     /// 選んだチャットの識別子 (UUID の文字列)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
-    /// (本体アプリと共有する場所ではない。フルアクセス無しのキーボードは共有する場所へ書けないため)
+    /// (本体アプリと共有する場所ではない。フルアクセス無しのキーボードは共有する場所へ書けないため)。
+    /// フルアクセス無しでも自分の領域は使える (「No access to the file system apart from the keyboard's own sandbox container, and read-only access to
+    /// the containing app's shared containers」 https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard )。
+    /// 同じ文書に UserDefaults の記述は無く、フルアクセス無しの実機で、開き直した後も残るかは未確認。残らない時は、選んでいない状態に戻る
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
     @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
     /// タップで選び直した画面 (keyboardScreenSelectionChangesText)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
+    /// (置ける根拠と未確認の点は selectedChatIDText と同じ)
     // 既定の空文字は、1 枚も選び直していないことを表す (新しい方から keyboardScreenInitiallySelectedCount 枚が選ばれている)
     @AppStorage(keyboardScreenSelectionChangesUserDefaultsKey) private var screenSelectionChangesText = ""
     /// 「翻訳」の下に並べる画面の小さい画像の控え
