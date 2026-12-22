@@ -23,7 +23,8 @@ nonisolated struct ExtractedMessage: Sendable, Equatable {
 /// 同じ段に横に並ぶ行は 1 行につなぐ。時刻だけの行は、すぐ下に本文が続く行 (名前) の右にある時だけつなぎ、名前と時刻の見出しにする
 /// (吹き出しの横の送信時刻を本文につながないため)。
 /// 上のバーにかかる発言と、上のバーのすぐ近くまで来ている発言は、端で切れているかもしれないため返さない。
-/// 下の入力欄にあたる帯にかかる行は、入力欄の文言と見分けられないため発言から除き、その上の行だけを発言として返す (残りが見出しだけの発言は返さない)。
+/// 下の入力欄にあたる帯にかかる発言も、入力欄の文言がその下に別にある時は返さない。別に無い時は、帯にかかる行が入力欄の文言かもしれないため、
+/// その行だけを除いて上の行を発言として返す (残りが見出しだけの発言は返さない)。
 /// 名前と時刻の見出しが 2 つ以上ある画面 (Slack・Discord のように全員の発言が左に並ぶ画面) では、見出しから次の見出しの前までを 1 つの発言にし、
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
 /// リアクションの数、発言の下の返信の数も返さない。
@@ -110,9 +111,12 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         groupedMessageLines
         .map { $0.map(\.element) }
         .map { isHeaded ? $0 : linesRemovingQuoteAboveReply(messageLines: $0) }
-        // 下の帯にかかる行は、入力欄の文言 (「Message #general」) か、入力欄に隠れかけた発言の行で、位置では見分けられない。
-        // 発言ごと除くと、入力欄の文言がすぐ下に来た一番新しい発言が渡らないため、その行だけを除く
+        // 下の帯にかかる行は、その下に入力欄の段の行 (「Message #general」) が別にあれば、入力欄に隠れかけた発言の行で、端で切れた発言として発言ごと除く
+        // (isAwayFromChatAreaEdges)。別に無ければ、入力欄の文言そのものかもしれず、発言ごと除くとすぐ上の一番新しい発言が渡らないため、その行だけを除く
         .map { lines in
+            guard inputBarAreaLines.isEmpty else {
+                return lines
+            }
             let linesAboveBottomEdge = lines.filter { $0.boundingBox.maxY <= chatAreaBottomEdge }
             // 本文が下の帯にかかって除かれ、見出しだけが残った発言は返さない
             return linesAboveBottomEdge.count == 1 && lines.count > 1 && isHeaderLine(line: linesAboveBottomEdge[0]) ? [] : linesAboveBottomEdge

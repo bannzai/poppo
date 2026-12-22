@@ -565,14 +565,22 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
-/// 複数行の発言の一番下の行が下の帯にかかる時は、見えている上の行だけを返すこと (入力欄の文言と見分けられないため、発言ごとは落とさない)
-@Test func multiLineMessageStraddlingBottomEdgeKeepsLinesAboveEdge() {
+/// 複数行の発言の一番下の行が下の帯にかかる時、その下に入力欄の文言が別にあれば、端で切れた発言として返さないこと。
+/// 入力欄の文言が別に無ければ、帯にかかる行が入力欄の文言かもしれないため、発言ごとは落とさず、見えている上の行だけを返すこと
+@Test func multiLineMessageStraddlingBottomEdgeIsDroppedOnlyWhenInputFieldTextIsBelow() {
+    let firstMessageLine = textLine(text: "First message", minX: 0.08, minY: 0.5, width: 0.3)
+    let bottomMessageLines = [
+        textLine(text: "Are we still on for dinner", minX: 0.08, minY: 0.841, width: 0.5),
+        textLine(text: "on Friday, or should we", minX: 0.08, minY: 0.865, width: 0.45),
+        textLine(text: "move it to Saturday?", minX: 0.08, minY: 0.889, width: 0.4),
+    ]
     #expect(
-        extractMessages(lines: [
-            textLine(text: "Are we still on for dinner", minX: 0.08, minY: 0.841, width: 0.5),
-            textLine(text: "on Friday, or should we", minX: 0.08, minY: 0.865, width: 0.45),
-            textLine(text: "move it to Saturday?", minX: 0.08, minY: 0.889, width: 0.4),
-        ]).map(\.text) == ["Are we still on for dinner\non Friday, or should we"]
+        extractMessages(lines: [firstMessageLine] + bottomMessageLines + [textLine(text: "Message #general", minX: 0.066, minY: 0.93, width: 0.4)]).map(\.text)
+            == ["First message"]
+    )
+    #expect(
+        extractMessages(lines: [firstMessageLine] + bottomMessageLines).map(\.text)
+            == ["First message", "Are we still on for dinner\non Friday, or should we"]
     )
 }
 
