@@ -294,6 +294,23 @@ func linesAboveInputBarRemovesDraftNextToTextThatIsNotHeaderTime(otherText: Stri
     )
 }
 
+/// 見出しのある最後の発言の下に、行の高さの 0.8 倍より少し広い間 (0.017。0.85 倍) で打った文がある時は、発言だけを残し、打った文の伸びたぶんの行を除くこと
+@Test func linesAboveInputBarRemovesDraftJustBeyondHeaderSearchGapBelowHeadedMessage() {
+    #expect(
+        linesAboveInputBar(
+            lines: [
+                inputBarTestLine(text: "Alice 11:02 AM", minX: 0.15, minY: 0.35, width: 0.45),
+                inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.375, width: 0.6),
+                inputBarTestLine(text: "That sounds like a good plan to me. I", minX: 0.15, minY: 0.412, width: 0.6),
+                inputBarTestLine(text: "can review the onboarding flow this", minX: 0.15, minY: 0.437, width: 0.6),
+                inputBarTestLine(text: "afternoon and send you my notes.", minX: 0.15, minY: 0.462, width: 0.6),
+            ],
+            inputBarBottomEdge: 0.5,
+            inputBarTopEdge: 0.458
+        ).map(\.text) == ["Alice 11:02 AM", "We could move the settings link."]
+    )
+}
+
 /// 入力欄に打った 3 行の文の一番上の行が時刻で終わる時は、名前と時刻の見出しと本文に見えて見分けられず、入力欄の高さより上の行が残ること (分かっている限界)
 @Test func linesAboveInputBarKeepsThreeLineDraftWhoseFirstLineEndsWithTime() {
     #expect(

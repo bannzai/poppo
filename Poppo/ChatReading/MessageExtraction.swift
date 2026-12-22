@@ -74,7 +74,8 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
     // 発言に入れない下の帯の行も後ろに足して渡す: 一番下の名前の行の下の本文が帯にかかった時も、その行を名前と見分けるため。
     // 後ろに足すため、返る位置は rowLines の添字のまま使える。
-    // 名前の行の候補が 1 つだけの画面では、低く読まれた最後の発言と入力欄の文言の組と見分けられないため、名前は発言に残る
+    // 名前の行の候補が 1 つだけの画面では、低く読まれた最後の発言と入力欄の文言の組と見分けられないため、名前は発言に残る。
+    // 逆に、その最後の発言と同じ左端に別の候補がある画面では、最後の発言も名前とみなされて除かれる
     let speakerNameLabels =
         isHeaded
         ? []
