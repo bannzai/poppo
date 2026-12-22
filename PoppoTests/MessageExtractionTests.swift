@@ -996,7 +996,10 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
         }
     )
     #expect(messages.filter(\.isFromUser).map(\.text) == replyTexts)
-    #expect(messages.count { !$0.isFromUser } == 3)
+    #expect(
+        messages.filter { !$0.isFromUser }.flatMap { $0.text.split(separator: "\n").map(String.init) }.sorted()
+            == ["Are you coming", "to the party tonight?"].flatMap { Array(repeating: $0, count: 3) }.sorted()
+    )
 }
 
 /// 日付の右端が画面の端から少し離れている一覧 (日付の右に山形の印が並ぶ画面) でも、時刻か日付の形の行が 1 つある (読み違えて日付と読めない行が混ざっていてよい) か、
