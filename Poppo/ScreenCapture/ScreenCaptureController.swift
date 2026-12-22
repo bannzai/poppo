@@ -1138,9 +1138,16 @@ final class ScreenCaptureController {
                                 rememberedTranslations: &rememberedTranslations,
                                 limit: rememberedTranslationLimit,
                                 translate: { untranslatedTexts in
-                                    try await translateNewTexts(untranslatedTexts: untranslatedTexts, screenTexts: texts, targetLanguage: targetLanguage) {
-                                        try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
-                                    }
+                                    try await translateNewTexts(
+                                        untranslatedTexts: untranslatedTexts,
+                                        screenTexts: texts,
+                                        targetLanguage: targetLanguage,
+                                        translate: {
+                                            try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
+                                        },
+                                        // 失敗しても新しい発言をそのまま使って読み取りを続けるため、言語のダウンロードを促す状態 (missingTranslationLanguages) を変えない
+                                        translateScreenTexts: { try await self.translateTexts($0, targetLanguage) }
+                                    )
                                 }
                             )
                             // 訳している間に取り込みが終わった (始め直した・対象を選び直した) 時は、次の取り込みに前の取り込みの訳文を残さない
