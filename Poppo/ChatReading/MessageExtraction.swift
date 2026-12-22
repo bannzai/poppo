@@ -701,6 +701,7 @@ private nonisolated func showsIconGrid(lines: [RecognizedTextLine]) -> Bool {
 }
 
 /// 行が、トークの一覧の画面 (相手の名前の右端に時刻や日付があり、下に最後の発言が 1〜2 行だけ出る項目が並ぶ) のものか。
+/// 時刻や日付の行の右端が吹き出しの文の届かない所まで画面の端に寄っているか、行の文字が時刻や日付と読める時だけ、一覧とみなす。
 /// チャットでない画面の文字を発言として返さないために使う
 private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> Bool {
     let entries = lines.compactMap { nameLine in
@@ -709,6 +710,23 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
     // 3 つ: 画面に項目が 1〜2 つだけ見つかった時は、発言の横の時刻がたまたま右端に来たチャットの画面かもしれないため
     return entries.count >= 3 && isAlignedInConversationList(edges: entries.map(\.nameLine.boundingBox.minX))
         && isAlignedInConversationList(edges: entries.map(\.dateLine.boundingBox.maxX))
+        // 右に寄った短い吹き出し (「OK」) が左の吹き出しと同じ段に並ぶ画面を、日付の並ぶ一覧とみなさないための条件。
+        // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
+        // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
+        // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」「1.12.26」) の行が 1 つでもあるか、
+        // すべての行が日付と読める (「Yesterday」「Dec 1」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
+        // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
+        && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
+            || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
+            || entries.allSatisfy { isDateText(text: $0.dateLine.text) })
+}
+
+/// 文字の全体が、時刻や日付として読めるか
+private nonisolated func isDateText(text: String) -> Bool {
+    // NSDataDetector が読める言語は端末の言語の設定で変わる。実測 (macOS 27) では、言語を英語にすると「Yesterday」「Tuesday」「Dec 1」は日付と読み、
+    // 「昨日」「12月1日」は読まなかった。「OK」「10」「了解」は、日本語でも英語でも読まなかった
+    let textRange = NSRange(text.startIndex..., in: text)
+    return (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
 }
 
 /// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
@@ -725,7 +743,7 @@ private nonisolated func conversationListDateLine(nameLine: RecognizedTextLine, 
         // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4 と
         // capture-video-case-group-bubble-group-english.mp4)
         // 0.2: 時刻や日付は短い。実測では幅は 0.117〜0.160 だった (「12/1/26」「Yesterday」)。左の吹き出しと同じ段にある右の吹き出しの文を、
-        // 項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、文字では見分けない)
+        // 項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、1 つの項目だけを見るここでは文字で見分けない)
         isInSameRow(line: nameLine, otherLine: dateLine) && dateLine.boundingBox.maxX >= 0.9 && dateLine.boundingBox.width <= 0.2
             && dateLine.boundingBox.minX > nameLine.boundingBox.maxX && !continuesRowHorizontally(leftLine: nameLine, line: dateLine)
     }

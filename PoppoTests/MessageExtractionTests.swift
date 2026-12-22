@@ -711,7 +711,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         minYs.flatMap { minY in
             (hasLineAbove ? [textLine(text: "Pinned", minX: 0.2, minY: minY - 0.024, width: 0.2)] : []) + [
                 textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: nameWidth),
-                textLine(text: "Yesterday", minX: dateMinX, minY: minY, width: dateWidth),
+                textLine(text: "12/1/26", minX: dateMinX, minY: minY, width: dateWidth),
                 textLine(text: "Can you review the mockups?", minX: 0.2, minY: minY + 0.024, width: 0.6),
             ]
         }
@@ -719,7 +719,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
     #expect(extractMessages(lines: entries([0.19, 0.28, 0.37], 0.25, 0.7, 0.13, false)).count == 9)
     #expect(
         extractMessages(lines: entries([0.19, 0.28, 0.37], 0.65, 0.87, 0.1, false)).map(\.text)
-            == Array(repeating: "Nora Whitfield Yesterday\nCan you review the mockups?", count: 3)
+            == Array(repeating: "Nora Whitfield 12/1/26\nCan you review the mockups?", count: 3)
     )
     #expect(extractMessages(lines: entries([0.19, 0.29, 0.39], 0.25, 0.83, 0.13, true)).count == 9)
 }
@@ -731,7 +731,7 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
         zip([0.19, 0.28, 0.37], zip(nameMinXs, dateMinXs)).flatMap { minY, minXs in
             [
                 textLine(text: "Nora Whitfield", minX: minXs.0, minY: minY, width: 0.25),
-                textLine(text: "Yesterday", minX: minXs.1, minY: minY, width: 0.13),
+                textLine(text: "12/1/26", minX: minXs.1, minY: minY, width: 0.13),
                 textLine(text: "Can you review the mockups?", minX: minXs.0, minY: minY + 0.024, width: 0.6),
             ]
         }
@@ -955,7 +955,82 @@ private func textLine(text: String, minX: Double, minY: Double, width: Double, h
                 [
                     textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
                     textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
-                    textLine(text: "Yes, I will be there", minX: 0.6, minY: minY, width: 0.35),
+                    textLine(text: "Yes, I will be there", minX: 0.61, minY: minY, width: 0.35),
+                ]
+            }
+        ).isEmpty
+    )
+}
+
+/// 左の 2 行の吹き出しの 1 行目と同じ段に、右に寄った短い吹き出し (日付の幅以下の行。数字だけの返事を含む) が 3 組並んでいても、
+/// トークの一覧の画面とみなさず、すべての行を発言として返し、右の吹き出しを利用者の発言とすること
+@Test(arguments: [("OK", 0.85), ("OK", 0.86), ("10", 0.85)])
+func alignedBubbleRowsWithNarrowRightLinesAreNotConversationList(replyText: String, replyMinX: Double) {
+    let messages = extractMessages(
+        lines: [0.2, 0.35, 0.5].flatMap { minY in
+            [
+                textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                textLine(text: replyText, minX: replyMinX, minY: minY, width: 0.08),
+            ]
+        }
+    )
+    #expect(
+        messages.flatMap { $0.text.split(separator: "\n").map(String.init) }.sorted()
+            == ["Are you coming", "to the party tonight?", replyText].flatMap { Array(repeating: $0, count: 3) }.sorted()
+    )
+    #expect(messages.filter(\.isFromUser).map(\.text) == Array(repeating: replyText, count: 3))
+}
+
+/// 左の吹き出しと同じ段の右の短い吹き出しに、日付の語 (「Today」) が混ざる時と、すべての短い吹き出しが文の一部に日付の語を含む (「OK Friday」) 時と、小数 (「1.5」) が混ざる時と、右端の一部だけが画面の端に近い時も、
+/// トークの一覧の画面とみなさず、すべての行を発言として返すこと
+@Test(arguments: [(["OK", "Today", "OK"], [0.85, 0.85, 0.85]), (["OK", "OK", "OK"], [0.86, 0.875, 0.875]), (["OK Friday", "OK Monday", "OK Sunday"], [0.85, 0.85, 0.85]), (["OK", "1.5", "OK"], [0.85, 0.85, 0.85])])
+func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyTexts: [String], replyMinXs: [Double]) {
+    let messages = extractMessages(
+        lines: zip([0.2, 0.35, 0.5], zip(replyTexts, replyMinXs)).flatMap { minY, reply in
+            [
+                textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                textLine(text: reply.0, minX: reply.1, minY: minY, width: 0.08),
+            ]
+        }
+    )
+    #expect(messages.filter(\.isFromUser).map(\.text) == replyTexts)
+    #expect(
+        messages.filter { !$0.isFromUser }.flatMap { $0.text.split(separator: "\n").map(String.init) }.sorted()
+            == ["Are you coming", "to the party tonight?"].flatMap { Array(repeating: $0, count: 3) }.sorted()
+    )
+}
+
+/// 日付の右端がすべて画面の端に寄っている一覧 (右端 0.955) は、日付と読める行が 1 つも無くても、トークの一覧の画面とみなして発言を 1 つも返さないこと
+@Test func conversationListWithUnreadableDatesAtScreenEdgeGivesNoMessages() {
+    #expect(
+        extractMessages(
+            lines: [0.19, 0.28, 0.37].flatMap { minY in
+                [
+                    textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: 0.25),
+                    textLine(text: "Yesterdav", minX: 0.825, minY: minY, width: 0.13),
+                    textLine(text: "Can you review the mockups?", minX: 0.2, minY: minY + 0.024, width: 0.6),
+                ]
+            }
+        ).isEmpty
+    )
+}
+
+/// 日付の右端が画面の端から少し離れている一覧 (日付の右に山形の印が並ぶ画面) でも、時刻か日付の形の行が 1 つある (読み違えて日付と読めない行が混ざっていてよい) か、
+/// すべての行が日付と読めれば、トークの一覧の画面とみなして発言を 1 つも返さないこと
+@Test(arguments: [
+    ["9:18 AM", "Yesterday", "Yesterdav"], ["12/1/26", "Yesterday", "Yesterdav"], ["1.12.26", "Yesterday", "Yesterdav"], ["12月1日", "昨日", "Yesterdav"],
+    ["Yesterday", "Tuesday", "Monday"], ["Dec 1", "Nov 30", "Nov 29"],
+])
+func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
+    #expect(
+        extractMessages(
+            lines: zip([0.19, 0.28, 0.37], dateTexts).flatMap { minY, dateText in
+                [
+                    textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: 0.25),
+                    textLine(text: dateText, minX: 0.79, minY: minY, width: 0.13),
+                    textLine(text: "Can you review the mockups?", minX: 0.2, minY: minY + 0.024, width: 0.6),
                 ]
             }
         ).isEmpty
