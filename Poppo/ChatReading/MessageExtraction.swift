@@ -71,7 +71,9 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         isMessageHeader(text: line.text) && hasLineBelow(line: line, lines: rowLines)
     }
     // 2: 見出しが 1 つだけの画面は、吹き出しの中で時刻で終わって折り返した行 (「Meet at 10:45」の下に「near the gate」) と見分けられないため、
-    // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る
+    // 吹き出しの画面として扱う。全員の発言が左に並ぶ画面に、本文の見える発言が 1 つしか映らない時は、見出しの無い一番上の本文と本文の隠れた一番下の見出しも渡る。
+    // その画面では見出しの位置で発言を分けないため、見出しの左端が本文より 4% を超えて左にある時は見出しと本文が別の発言になり、
+    // 前の本文が見出しのすぐ上に詰めて来た時は 1 つの発言につながって名前が付かない
     let isHeaded = rowLines.filter { isInsideChatArea(line: $0) && isHeaderLine(line: $0) }.count >= 2
     /// 下の帯にかかるため発言に入れない行。上の行が見出し・名前の行かを見分ける材料にだけ使う
     let bottomEdgeLines =
@@ -82,7 +84,8 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
     /// isHeaded には使わない: 時刻で終わる最後の発言と入力欄の文言の組も見出しに数えるため、発言を除く判定に使うとその発言が消える。
     /// 同じ理由で、吹き出しの画面でその組と、時刻で終わって折り返した発言 (「Meet at 10:45」の下に「near the gate」) が並ぶと、時刻の前の文字が名前として付く
     let showsHeaderNames =
-        rowLines.filter {
+        // 名前と時刻が別々の行に読まれた一番下の見出しは、本文が帯にかかると rowLines では時刻がつながっていないため、帯にかかる行を足してつなぎ直して数える
+        linesWithHeaderTimes(rowLines: rowLines + bottomEdgeLines, timeLines: timeLines).filter {
             isInsideChatArea(line: $0) && isMessageHeader(text: $0.text) && hasLineBelow(line: $0, lines: rowLines + bottomEdgeLines)
         }.count >= 2
     // 発言に入れない下の帯の行も後ろに足して渡す: 一番下の名前の行の下の本文が帯にかかった時も、その行を名前と見分けるため。

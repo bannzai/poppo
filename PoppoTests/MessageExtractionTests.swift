@@ -630,15 +630,26 @@ func inputFieldTextStraddlingBottomEdgeDoesNotDropLastMessage(inputFieldTextMinY
     )
 }
 
-/// 本文の見えている見出しが 1 つだけの画面で、一番下の見出しの本文が下の帯にかかる時も、上の発言の名前を失わないこと
-@Test func headerNameIsKeptWhenLowerHeaderBodyStraddlesBottomEdge() {
-    let messages = extractMessages(lines: [
-        textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
-        textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.324, width: 0.45),
-        textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
-        textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
-    ])
-    #expect(messages.map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", "Bob 10:52 AM"])
+/// 本文の見えている見出しが 1 つだけの画面で、一番下の見出しの本文が下の帯にかかる時も、上の発言の名前を失わないこと。
+/// 見出しの名前と時刻が別々の行に読まれた時 (readsTimeSeparately) も同じにする
+@Test(arguments: [false, true]) func headerNameIsKeptWhenLowerHeaderBodyStraddlesBottomEdge(readsTimeSeparately: Bool) {
+    let messages = extractMessages(
+        lines: [
+            textLine(text: "Can you review my PR?", minX: 0.15, minY: 0.324, width: 0.45),
+            textLine(text: "Sure", minX: 0.15, minY: 0.889, width: 0.1),
+        ]
+            + (readsTimeSeparately
+                ? [
+                    textLine(text: "Alice", minX: 0.15, minY: 0.3, width: 0.1),
+                    textLine(text: "10:42 AM", minX: 0.27, minY: 0.3, width: 0.12),
+                    textLine(text: "Bob", minX: 0.15, minY: 0.865, width: 0.08),
+                    textLine(text: "10:52 AM", minX: 0.25, minY: 0.865, width: 0.12),
+                ]
+                : [
+                    textLine(text: "Alice 10:42 AM", minX: 0.15, minY: 0.3, width: 0.3),
+                    textLine(text: "Bob 10:52 AM", minX: 0.15, minY: 0.865, width: 0.28),
+                ]))
+    #expect(messages.map(\.text) == ["Alice 10:42 AM\nCan you review my PR?", readsTimeSeparately ? "Bob" : "Bob 10:52 AM"])
     #expect(messages.map(\.speakerName) == ["Alice", nil])
 }
 
