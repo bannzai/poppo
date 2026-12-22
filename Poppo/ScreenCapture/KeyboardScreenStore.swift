@@ -151,7 +151,7 @@ nonisolated func saveKeyboardScreen(
 ) throws -> [KeyboardScreen] {
     for directoryURL in [keyboardScreensDirectoryURL, captureScreensDirectoryURL] {
         try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        // ディレクトリごとバックアップから外す (画面の画像を端末の外へ出さないため。prepareReadingHistoryDirectory と同じ)
+        // ディレクトリごとバックアップから外す (画面の画像を端末の外へ出さないため。この値で外れる範囲と Apple の文書の出典は prepareReadingHistoryDirectory)
         try (directoryURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
     }
     let keptScreens = Array(

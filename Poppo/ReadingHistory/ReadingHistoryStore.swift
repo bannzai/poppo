@@ -43,8 +43,12 @@ nonisolated func prepareReadingHistoryDirectory(directoryURL: URL) throws -> URL
     // バックアップから外す: 記録には画面の画像と相手の発言が入り、端末の外へ出さないと決めているため。Application Support はそのままではバックアップされる
     // (「the contents of the Library directory (with the exception of the Caches subdirectory) are backed up by iTunes and iCloud」
     // https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/FileSystemOverview/FileSystemOverview.html )。
-    // ディレクトリに付けると中身もまとめて外れる (「you can exclude the entire directory ... by setting the isExcludedFromBackup key on the directory」
-    // https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup )。ファイルにも書くたびに付ける (saveReadingHistoryFile)
+    // ディレクトリに付けた値は、中のファイルをまとめて外してよいことを示す (「To indicate the system can exclude a group of related files from iCloud Backup,
+    // move those files into a directory and update the directory's isExcludedFromBackup resource value.」)。システムへの目安で、バックアップに入らない保証ではない
+    // (「it's not a mechanism to guarantee those items never appear in a backup or on a restored device」)。保存で値が戻ることがあるため、ファイルにも書くたびに付ける
+    // (「make sure you set an excluded file's resource values each time you save it」。saveReadingHistoryData)。
+    // 3 つの引用の出典: https://developer.apple.com/documentation/foundation/optimizing-your-app-s-data-for-icloud-backup
+    // 実機のバックアップと復元で、記録が入らないかは未確認 (テストは値が付くことだけを確かめる)
     try (directoryURL as NSURL).setResourceValue(true, forKey: .isExcludedFromBackupKey)
     return directoryURL
 }
