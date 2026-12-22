@@ -228,18 +228,16 @@ private let inputBarTestKeyRowLines = [
 }
 
 /// 案内の文字と最後の発言の間が、入力欄に打った文の行の間と同じくらい狭い時 (0.006。行の高さの 0.45 倍の 0.009 より狭い) も、名前と時刻の見出しのある発言は残すこと。
-/// 見出しの名前と時刻が、1 行に読まれた時と別々の行に読まれた時の両方
-@Test(arguments: [
-    [inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.824, width: 0.45)],
-    [
-        inputBarTestLine(text: "Priya Nakamoto", minX: 0.15, minY: 0.824, width: 0.28),
-        inputBarTestLine(text: "11:02 AM", minX: 0.45, minY: 0.824, width: 0.15),
-    ],
-])
-func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(headerLines: [RecognizedTextLine]) {
+/// 見出しの名前と時刻が、1 行に読まれた時 (isHeaderSplit が false) と別々の行に読まれた時 (true) の両方
+@Test(arguments: [false, true])
+func extractMessagesKeepsHeadedMessageTightlyAboveInputPlaceholder(isHeaderSplit: Bool) {
     #expect(
         extractMessages(
-            lines: headerLines + [
+            lines: (isHeaderSplit
+                ? [
+                    inputBarTestLine(text: "Priya Nakamoto", minX: 0.15, minY: 0.824, width: 0.28),
+                    inputBarTestLine(text: "11:02 AM", minX: 0.45, minY: 0.824, width: 0.15),
+                ] : [inputBarTestLine(text: "Priya Nakamoto 11:02 AM", minX: 0.15, minY: 0.824, width: 0.45)]) + [
                 inputBarTestLine(text: "We could move the settings link.", minX: 0.15, minY: 0.849, width: 0.6),
                 inputBarTestLine(text: "Sure, after lunch works.", minX: 0.15, minY: 0.874, width: 0.6),
                 inputBarTestLine(text: "Message #design-team", minX: 0.15, minY: 0.9, width: 0.5),
