@@ -82,7 +82,8 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         .sorted { $0.boundingBox.minY < $1.boundingBox.minY }
     /// 見出しから発言した人の名前を付ける画面か。一番下の見出しの本文が帯にかかる時も、上の発言の名前を失わないよう、帯にかかる行も見出しの下の本文に数える。
     /// isHeaded には使わない: 時刻で終わる最後の発言と入力欄の文言の組も見出しに数えるため、発言を除く判定に使うとその発言が消える。
-    /// 同じ理由で、吹き出しの画面でその組と、時刻で終わって折り返した発言 (「Meet at 10:45」の下に「near the gate」) が並ぶと、時刻の前の文字が名前として付く
+    /// 同じ理由で、吹き出しの画面でその組 (横に送信時刻が並ぶ最後の発言と入力欄の文言の組を含む) と、
+    /// 時刻で終わって折り返した発言 (「Meet at 10:45」の下に「near the gate」) が並ぶと、時刻の前の文字が名前として付く
     let showsHeaderNames =
         // 名前と時刻が別々の行に読まれた一番下の見出しは、本文が帯にかかると rowLines では時刻がつながっていないため、帯にかかる行を足してつなぎ直して数える
         linesWithHeaderTimes(rowLines: rowLines + bottomEdgeLines, timeLines: timeLines).filter {
