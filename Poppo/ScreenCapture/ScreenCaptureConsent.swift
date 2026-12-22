@@ -17,3 +17,21 @@ func agreeToScreenCapture(userDefaults: UserDefaults) {
 func forgetScreenCaptureConsent(userDefaults: UserDefaults) {
     userDefaults.removeObject(forKey: hasAgreedToScreenCaptureUserDefaultsKey)
 }
+
+/// 取り込みの入口を押した時の操作。同意済みなら controller の取り込みを始めて false を返す。
+/// まだ同意していなければ取り込みを始めず、同意のアラートを出すことを表す true を返す。
+/// 押すたびに取り込みの対象を選ぶ操作を始めるため、冪等ではない
+func startScreenCaptureUnlessConsentNeeded(controller: ScreenCaptureController, userDefaults: UserDefaults) -> Bool {
+    guard !shouldAskScreenCaptureConsent(userDefaults: userDefaults) else {
+        return true
+    }
+    controller.start()
+    return false
+}
+
+/// 同意のアラートの「同意して始める」を押した時の操作。同意を保存して、controller の取り込みを始める。
+/// 押すたびに取り込みの対象を選ぶ操作を始めるため、冪等ではない
+func agreeAndStartScreenCapture(controller: ScreenCaptureController, userDefaults: UserDefaults) {
+    agreeToScreenCapture(userDefaults: userDefaults)
+    controller.start()
+}
