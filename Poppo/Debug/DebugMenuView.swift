@@ -1352,7 +1352,8 @@ struct DebugScreenReadingStageRow: View {
 }
 
 /// 開発者メニューで診断の記録の表示を確かめる時に使う、見本の診断の記録。
-/// 取り込み中に文字を 12 回読み、そのうち 3 回で翻訳と保存まで進み、返信案の生成は 1 回失敗した、という値
+/// 取り込み中に文字を 12 回読み、そのうち 3 回で翻訳と保存まで進み、返信案の生成は 1 回失敗した、という値。
+/// 「翻訳」の頼みは、受け取ったものをすべて扱い終え、そのうち 1 つは読み取り結果を作れず、最後の頼みの結果はキーボードが読めた、という値
 private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
     startedAt: Date(timeIntervalSinceReferenceDate: 800_000_000),
     stoppedAt: nil,

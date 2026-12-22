@@ -948,7 +948,7 @@ final class ScreenCaptureController {
                 return .failed
             }
             // 画面に Poppo のキーボードが映っている時は、キーボードとそのすぐ上の入力欄を除いた行だけを読む
-            // (キーボードに出した訳文と返信案を、発言として読み直さないため。キーボードの出入りの合図が届かない時も、映像だけで除く)
+            // (キーボードに出した訳文と返信案を、発言として読み直さないため)
             let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
             let lines = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
             // 印の無いキーボード (印を足す前の版のキーボード拡張) が映っている時のために、文字の一致での見送りも残す
@@ -1568,6 +1568,8 @@ final class ScreenCaptureController {
     /// その取り込みが今も続いている時は、診断の記録にも残す (前の取り込みで受け取った頼みを、今の取り込みの記録に数えない)
     private func finishTranslationRequest(requestNumber: UInt64, captureCount: Int, failure: KeyboardTranslationFailure?) {
         handledTranslationRequest = (requestNumber, failure)
+        // max: 読み取りの間に次の頼みを受け取っていた時に、受け取った番号を扱い終えた古い番号へ戻すと、キーボードが次の頼みを届いていないとみなすため。
+        // ?? requestNumber: 読み取りの間に取り込みが始め直されると受け取った番号は忘れられているが、扱い終えた頼みは受け取った頼みでもあるため
         receivedTranslationRequestNumber = max(receivedTranslationRequestNumber ?? requestNumber, requestNumber)
         saveKeyboardCaptureStatus()
         if isCapturing(captureCount: captureCount) {
