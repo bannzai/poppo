@@ -1263,10 +1263,12 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
     controller.stop()
     await controller.captureVideoFinishTask?.value
 
-    let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(
         try await captureVideoFrameSeconds(
-            videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL)
+            videoFileURL: captureRecordingFileURL(
+                captureRecordingID: try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first).id,
+                directoryURL: directoryURL
+            )
         ) == (reselectsCapture ? [1, 2, 3] : [1, 2])
     )
 }
@@ -4243,10 +4245,13 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     clock.now = Date(timeIntervalSinceReferenceDate: 1030)
     controller.stop()
     await controller.captureVideoFinishTask?.value
-    let captureRecording = try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first)
     #expect(
-        try await captureVideoFrameSeconds(videoFileURL: captureRecordingFileURL(captureRecordingID: captureRecording.id, directoryURL: directoryURL))
-            == [1, 4.5]
+        try await captureVideoFrameSeconds(
+            videoFileURL: captureRecordingFileURL(
+                captureRecordingID: try #require(loadCaptureRecordings(directoryURL: directoryURL, now: clock.now).first).id,
+                directoryURL: directoryURL
+            )
+        ) == [1, 4.5]
     )
 }
 
