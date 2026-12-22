@@ -3217,12 +3217,42 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(controller.diagnostics?.reading.untranslatableCount == 0)
 }
 
-/// 前に訳した原文を控えから使い回す画面で、新しい発言が原文の言語を判定できない発言 (絵文字だけ) の時は、読み取りを失敗にせず、
-/// 新しい発言を訳さずにそのまま訳文にすること
-@Test func screenReadingKeepsNewUndetectableMessagesWhenOthersAreRemembered() async throws {
+/// 前に訳した原文を控えから使い回す画面に、それだけでは原文の言語を判定できない新しい発言 (絵文字だけ) が増えた時の訳文が、
+/// 控えが無い状態で同じ画面の発言を全部訳した時と同じになること。画面のほかの発言からも言語を判定できない時は、
+/// 読み取りを失敗にせず、新しい発言を訳さずにそのまま訳文にすること。
+/// firstTexts は 1 枚目、secondTexts は 2 枚目の画面の発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は 2 枚目の見込みの訳文
+@Test(arguments: [
+    (
+        firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+        secondTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+        passedForeignTexts: [
+            ["Are you free this afternoon?", "We could get lunch together at noon"],
+            ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+        ],
+        translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"]
+    ),
+    (
+        firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+        secondTexts: ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
+        passedForeignTexts: [
+            ["Are you free this afternoon?", "We could get lunch together at noon"],
+            ["Are you free this afternoon?", "🎉🙌😄", "🎉🙌😄"],
+        ],
+        translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"]
+    ),
+    (
+        firstTexts: ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
+        secondTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+        passedForeignTexts: [["Are you free this afternoon?"]],
+        translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"]
+    ),
+])
+func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
+    firstTexts: [String], secondTexts: [String], passedForeignTexts: [[String]], translatedTexts: [String]
+) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
-    var passedForeignTexts: [[String]] = []
+    var actualPassedForeignTexts: [[String]] = []
     let latestReadingFileURL = temporaryFileURL()
     let controller = ScreenCaptureController(
         makeSource: { source },
@@ -3238,7 +3268,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         recognizeTextLines: { _ in try reader.recognizeTextLines() },
         translateTexts: { texts, _ in
             try await translateForeignTexts(texts: texts, targetLanguage: Locale.Language(identifier: "ja")) { foreignTexts, _ in
-                passedForeignTexts.append(foreignTexts)
+                actualPassedForeignTexts.append(foreignTexts)
                 return foreignTexts.map { "訳: " + $0 }
             }
         },
@@ -3255,17 +3285,13 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     controller.start()
     source.onEvent?(.started)
 
-    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon"])
+    reader.lines = leftChatLines(texts: firstTexts)
     await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
-    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"])
+    reader.lines = leftChatLines(texts: secondTexts)
     await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
 
-    #expect(passedForeignTexts == [["Are you free this afternoon?", "We could get lunch together at noon"]])
-    #expect(
-        try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText) == [
-            "訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "🎉🙌😄",
-        ]
-    )
+    #expect(actualPassedForeignTexts == passedForeignTexts)
+    #expect(try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText) == translatedTexts)
     #expect(controller.diagnostics?.reading.untranslatableCount == 0)
 }
 
