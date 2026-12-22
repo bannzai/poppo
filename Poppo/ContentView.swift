@@ -32,11 +32,10 @@ struct ContentView: View {
                             status: screenCaptureController.status,
                             failedToDeleteLatestReading: screenCaptureController.failedToDeleteLatestReading,
                             startScreenCapture: {
-                                if shouldAskScreenCaptureConsent(userDefaults: .standard) {
-                                    isScreenCaptureConsentAlertPresented = true
-                                } else {
-                                    screenCaptureController.start()
-                                }
+                                isScreenCaptureConsentAlertPresented = startScreenCaptureUnlessConsentNeeded(
+                                    controller: screenCaptureController,
+                                    userDefaults: .standard
+                                )
                             },
                             openScreenshots: { isRecentScreenshotsPresented = true }
                         )
@@ -45,8 +44,7 @@ struct ContentView: View {
                 // ja: 画面の取り込み
                 .alert(Text("Screen capture"), isPresented: $isScreenCaptureConsentAlertPresented) {
                     Button {
-                        agreeToScreenCapture(userDefaults: .standard)
-                        screenCaptureController.start()
+                        agreeAndStartScreenCapture(controller: screenCaptureController, userDefaults: .standard)
                     } label: {
                         // ja: 同意して始める
                         Text("Agree and start")
