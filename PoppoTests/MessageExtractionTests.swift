@@ -1675,7 +1675,8 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
 /// 一番下の発言とその行の間を、切り落とす位置 (bottom) として返すこと。上のバーの行 (チャットの名前) は途切れた発言とみなさず、上は切り落とさないこと
 @Test func cutOffMessageEdgesGivesBottomEdgeAboveHeaderWithoutBody() throws {
     let lines = [
-        textLine(text: "general", minX: 0.4, minY: 0.06, width: 0.2),
+        // 上のバーの段の、中央でない行 (戻るボタンの横のチャットの名前)
+        textLine(text: "general", minX: 0.12, minY: 0.06, width: 0.2),
         textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
         textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
         textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
@@ -1733,3 +1734,56 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(messageLines.map(\.message.speakerName) == ["Alice", "Bob"])
     #expect(messageLines.map { $0.lines.map(\.text) } == [["Alice", "Are you free today?"], ["Bob", "Sure, what do you need?"]])
 }
+
+/// 全体が見えている発言のリンクの見出し (URL のすぐ下の題と配信元) と、返信先の引用は、途切れた発言とみなさず、切り落とさないこと
+@Test func cutOffMessageEdgesKeepsLinkPreviewAndQuoteOfWholeMessages() {
+    let linkPreviewEdges = cutOffMessageEdges(lines: [
+        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+        textLine(text: "https://example.com/plan", minX: 0.08, minY: 0.3, width: 0.6),
+        textLine(text: "Trip plan", minX: 0.105, minY: 0.33, width: 0.4),
+        textLine(text: "example.com", minX: 0.105, minY: 0.355, width: 0.3),
+    ])
+    #expect(linkPreviewEdges.top == nil)
+    #expect(linkPreviewEdges.bottom == nil)
+
+    let quoteEdges = cutOffMessageEdges(lines: [
+        textLine(text: "Shall we meet at noon", minX: 0.105, minY: 0.2, width: 0.4),
+        textLine(text: "Yes that works for me", minX: 0.08, minY: 0.23, width: 0.5),
+        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
+    ])
+    #expect(quoteEdges.top == nil)
+    #expect(quoteEdges.bottom == nil)
+}
+
+/// 入力欄の段に丸ごと入る行 (入力欄の文言) と、並びの外の時刻だけの行は、途切れた発言とみなさないこと
+@Test func cutOffMessageEdgesIgnoresInputBarLineAndTimeOnlyLine() {
+    let edges = cutOffMessageEdges(lines: [
+        textLine(text: "10:41", minX: 0.8, minY: 0.15, width: 0.08),
+        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
+        textLine(text: "10:43", minX: 0.8, minY: 0.34, width: 0.08),
+        textLine(text: "Message", minX: 0.1, minY: 0.93, width: 0.2),
+    ])
+
+    #expect(edges.top == nil)
+    #expect(edges.bottom == nil)
+}
+
+/// 上と下の両方に途切れた発言がある画面は、両方の位置を返すこと。下は、途切れた行と、そのすぐ上の行 (途切れた発言とみなさない時刻だけの行) の間で切り落とすこと
+@Test func cutOffMessageEdgesGivesBothEdgesAndKeepsTimeLineAboveCutOffMessage() throws {
+    let edges = cutOffMessageEdges(lines: [
+        textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
+        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
+        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
+        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
+        textLine(text: "10:44", minX: 0.8, minY: 0.5, width: 0.08),
+        textLine(text: "Alice 10:45", minX: 0.15, minY: 0.86, width: 0.3),
+    ])
+
+    // 途切れた行の下端 0.144 と、一番上の発言の上端 0.2 の中間
+    #expect(abs(try #require(edges.top) - 0.172) < 0.0001)
+    // 時刻だけの行の下端 0.52 と、本文の隠れた見出しの上端 0.86 の中間
+    #expect(abs(try #require(edges.bottom) - 0.69) < 0.0001)
+}
+

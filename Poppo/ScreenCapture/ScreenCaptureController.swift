@@ -842,7 +842,6 @@ final class ScreenCaptureController {
                 return
             }
             let samplesAgain = await self.sampleLatestFrame(captureCount: captureCount)
-            // 残した画面を消した時 (forgetKeyboardScreens()) は、予約は消した側が片付けていて、次の予約が入っていることもあるため、触らない
             guard !Task.isCancelled else {
                 return
             }
@@ -905,7 +904,6 @@ final class ScreenCaptureController {
             }
             return false
         }
-        // 動画には、文字を読む前に書く: 読んでいる間に次の映像が届くと、最後の映像が動画に書いてあるかの控え (latestFrameAppendedToCaptureVideo) がその映像のものに替わるため
         appendLatestFrameImageToCaptureVideoIfNotAppended(image: image, receivedAt: sampledFrame.receivedAt)
         if !latestFrameAppendedToCaptureVideo {
             appendToCaptureVideoWaitingForWriter(image: image, receivedAt: sampledFrame.receivedAt)

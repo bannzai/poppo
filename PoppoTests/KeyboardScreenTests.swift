@@ -259,9 +259,10 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: nil) == 0.2...1)
     #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, 0.5), keyboardTopEdge: 0.6) == 0.2...0.5)
     #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: 0.6) == 0.2...0.6)
-    // 残る高さ 0.1 が下限 0.15 より小さい: 発言を切り落とさず、キーボードより上の全体にする
+    // 残る高さ 0.1 が下限 0.25 より小さい: 発言を切り落とさず、キーボードより上の全体にする
     #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.4), keyboardTopEdge: 0.6) == 0...0.6)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0.3...0.45)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.6), keyboardTopEdge: nil) == 0.3...0.6)
 }
 
 /// 画面が大きく変わったかは、Poppo のキーボードが映っている時、2 つの画面のどちらでもキーボードより上にある部分だけで決めること

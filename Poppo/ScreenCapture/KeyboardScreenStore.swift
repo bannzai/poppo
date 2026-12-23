@@ -35,7 +35,8 @@ nonisolated func captureScreensDirectoryURL() -> URL {
 
 /// キーボードに並べる小さい画像の幅 (画素)。
 /// 120: キーボードの並びの画像 (高さ keyboardScreenThumbnailDisplayHeight の 56pt。幅は、画面の全体なら 26pt、キーボードより上だけなら 45pt 前後) を、
-/// 3 倍の画面でおよそ 1 画素ずつ出せる大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする
+/// 3 倍の画面でおよそ 1 画素ずつ出せる大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする。
+/// 途切れた発言を切り落とした画像は、残る高さが小さいほど並びでの幅が広がり (下限の keyboardScreenImageMinimumHeightRatio で 103pt 前後)、3 倍の画面では粗く出る
 nonisolated let keyboardScreenThumbnailWidth = 120
 
 /// キーボードで拡大して見る画像の幅 (画素)。
@@ -118,9 +119,9 @@ nonisolated func keyboardScreenImageVerticalRange(cutOffMessageEdges: (top: CGFl
 }
 
 /// 途切れた発言を切り落とした後に、キーボードに渡す画像に残す高さの下限 (画面の高さを 1 とした値)
-// 0.15: キーボードに並ぶ小さい画像は幅をそろえるため、残る高さが小さいと細い帯になり、何の画面かが見えずタップもしにくい。
-// 短い発言 2〜3 個ぶん (1 行の吹き出しは画面の高さの約 5%) を目安にした見積もりで、実機では測っていない
-nonisolated let keyboardScreenImageMinimumHeightRatio: CGFloat = 0.15
+// 0.25: キーボードの並びは画像の高さをそろえて出すため、残る高さが小さいほど 1 枚の幅が広がり、粗く出て、並びに入る枚数も減る。
+// 0.25 で幅は 103pt 前後 (画面の縦横比 1:2.17 の時。キーボードの幅の約 4 分の 1) になる。見積もりで、実機では測っていない
+nonisolated let keyboardScreenImageMinimumHeightRatio: CGFloat = 0.25
 
 /// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
 /// (keyboardScreenImageVerticalRange(cutOffMessageEdges:keyboardTopEdge:) の値。画面の高さを 1 とした、上の端と下の端)。

@@ -26,12 +26,12 @@ private final class KeyboardScreenKeepingRecorder {
     /// 切り落とす位置を求める処理を、openCutOffMessageEdges() が呼ばれるまで待たせるか (画面を残している途中の状態を作るため)
     var holdsCutOffMessageEdges = false
     /// 待たせている、切り落とす位置を求める処理を再開する処理。待たせた順
-    private(set) var heldCutOffMessageEdges: [CheckedContinuation<Void, Never>] = []
+    private(set) var heldCutOffMessageEdgeContinuations: [CheckedContinuation<Void, Never>] = []
 
     /// holdsCutOffMessageEdges が true の時は openCutOffMessageEdges() が呼ばれるまで待ってから、cutOffMessageEdges を返す
     func recognizeCutOffMessageEdges() async -> (top: CGFloat?, bottom: CGFloat?) {
         if holdsCutOffMessageEdges {
-            await withCheckedContinuation { heldCutOffMessageEdges.append($0) }
+            await withCheckedContinuation { heldCutOffMessageEdgeContinuations.append($0) }
         }
         return cutOffMessageEdges
     }
@@ -39,10 +39,10 @@ private final class KeyboardScreenKeepingRecorder {
     /// 待たせている、切り落とす位置を求める処理をすべて再開し、この後の処理は待たせない
     func openCutOffMessageEdges() {
         holdsCutOffMessageEdges = false
-        for heldCutOffMessageEdge in heldCutOffMessageEdges {
-            heldCutOffMessageEdge.resume()
+        for heldCutOffMessageEdgeContinuation in heldCutOffMessageEdgeContinuations {
+            heldCutOffMessageEdgeContinuation.resume()
         }
-        heldCutOffMessageEdges = []
+        heldCutOffMessageEdgeContinuations = []
     }
     /// 止められた処理の翻訳が、エラーを投げるか (本物の翻訳が取り消しに応じるかは分かっていないため、両方を確かめる)
     var translationsRespondToCancellation = true
@@ -349,7 +349,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let image = try plainScreenImage(luminance: 50)
     keeping.source.onFrameImage?(keeping.clock.now) { image }
-    while keeping.recorder.heldCutOffMessageEdges.isEmpty {
+    while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
         await Task.yield()
     }
 
@@ -364,6 +364,27 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
 }
 
+/// 取り込みを続けたまま、画面を残している途中 (切り落とす位置を求めている間) に履歴を全部消した時は、その画面を残さないこと
+@Test func screenKeepingDropsScreenWhenHistoryIsDeletedWhileRecognizingCutOffMessageEdges() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    let image = try plainScreenImage(luminance: 50)
+    keeping.source.onFrameImage?(keeping.clock.now) { image }
+    while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
+        await Task.yield()
+    }
+
+    let screenKeepingTask = try #require(keeping.controller.screenKeepingTask)
+    try keeping.controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    keeping.recorder.openCutOffMessageEdges()
+    await screenKeepingTask.value
+
+    #expect(keeping.controller.status == .capturing)
+    #expect(keeping.controller.keyboardScreens.isEmpty)
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
+}
+
 /// 画面を残している途中 (切り落とす位置を求めている間) に届いた映像も、残し終えた後に確かめて、大きく変わっていれば残すこと
 @Test func screenKeepingSamplesFrameReceivedWhileRecognizingCutOffMessageEdges() async throws {
     let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -371,7 +392,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let firstImage = try plainScreenImage(luminance: 50)
     keeping.source.onFrameImage?(keeping.clock.now) { firstImage }
-    while keeping.recorder.heldCutOffMessageEdges.isEmpty {
+    while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
         await Task.yield()
     }
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1002)

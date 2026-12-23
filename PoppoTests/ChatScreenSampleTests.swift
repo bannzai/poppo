@@ -141,3 +141,25 @@ private func chatScreenSampleGivesRecordedSpeakerNamePerMessage(sample: ChatScre
         sample.speakerNameKnownIssue != nil
     }
 }
+
+/// 見本の画像を Vision の実物で読んで求めた、途切れた発言を切り落とす位置 (recognizeCutOffMessageEdges) が、全体が見えている発言の行を切り落とさないこと。
+/// Poppo のキーボードの板の上の端を画面の中ほど (0.5) として渡した時は、それより下の行を見ず、下の切り落とす位置がそれより上になること
+@Test(.timeLimit(.minutes(1)), arguments: try chatScreenSamples())
+private func chatScreenSampleCutOffMessageEdgesKeepWholeMessages(sample: ChatScreenSample) async throws {
+    let image = try #require(UIImage(data: try chatScreenSampleData(fileName: sample.imageFileName))?.cgImage)
+    let messageLineBoxes = extractMessageLines(lines: try await recognizeTextLines(image: image)).flatMap(\.lines).map(\.boundingBox)
+
+    let edges = await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: nil)
+
+    if let top = edges.top {
+        #expect(messageLineBoxes.allSatisfy { $0.minY >= top })
+    }
+    if let bottom = edges.bottom {
+        #expect(messageLineBoxes.allSatisfy { $0.maxY <= bottom })
+    }
+
+    if let bottomAboveKeyboard = await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: 0.5).bottom {
+        #expect(bottomAboveKeyboard < 0.5)
+    }
+}
+

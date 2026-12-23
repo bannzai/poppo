@@ -20,7 +20,8 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
 }
 
 /// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに、発言 (message) と、その発言が画面で占める行
-/// (lines。上から下の順。吹き出しの上の名前だけの行から名前を付けた発言は、その名前の行が先頭に入る) の組を 1 つ返す。
+/// (lines。吹き出しの上の名前だけの行から名前を付けた発言は、その名前の行が先頭に入る。発言の文に含めない、URL のすぐ下のリンクの見出しと
+/// 返信先の発言の引用の行も入る) の組を 1 つ返す。
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)、キーボードとそのすぐ上の入力欄の行、
 /// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)、入力欄のすぐ上の iOS の「AutoFill」のボタンの行。
@@ -106,7 +107,8 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
     let headerNames = Set(rowLines.filter { isHeaderLine(line: $0) }.map { messageHeaderName(text: $0.text) })
     let attachedLines = linkPreviewIndices(lines: rowLines)
         .union(isHeaded ? quotedLineIndices(lines: rowLines, headerNames: headerNames, isHeaderLine: isHeaderLine) : [])
-    let groupedMessageLines =
+    /// 発言ごとにまとめた行 (rowLines の添字つき)。名前だけの行・リンクの見出し・引用を除く前
+    let groupedLines =
         rowLines
         .enumerated()
         .filter { index, line in
@@ -132,7 +134,9 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
                 messageLines.append([indexedLine])
             }
         }
-        // リンクの見出しと引用 (attachedLines) も、発言にまとめた後で除く: 先に除くと、引用を挟んだ見出しと本文の間が広く見え、発言が分かれるため
+    // リンクの見出しと引用 (attachedLines) も、発言にまとめた後で除く: 先に除くと、引用を挟んだ見出しと本文の間が広く見え、発言が分かれるため
+    let groupedMessageLines =
+        groupedLines
         .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) } }
         .filter { !$0.isEmpty }
     // 吹き出しの上の名前だけの行は、引用を除く前の発言の 1 行目のすぐ上で探す: 引用を除いた後の 1 行目のすぐ上は引用の行になり、名前の行が見つからないため。
@@ -177,7 +181,10 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
                         ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
                         : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
                 ),
-                (speakerNameLabelLine.map { [$0] } ?? []) + messageLines
+                // ?? []: 名前の行の無い発言は足さない。?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
+                (speakerNameLabelLine.map { [$0] } ?? [])
+                    + (groupedLines.first { $0.contains { $0.element.text == messageLines[0].text && $0.element.boundingBox == messageLines[0].boundingBox } }?
+                        .map(\.element) ?? messageLines)
             )
         }
 }
@@ -188,7 +195,8 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// ある時は、その一番下の行と、すぐ下の行の間を top として返す (top より上を切り落とす)。並びより下にある時は、その一番上の行と、すぐ上の行の間を bottom として返す。
 /// 上のバーと入力欄の段に丸ごと入る行・中央の 1 行 (日付の区切り)・時刻だけの行は、途切れた発言とみなさない。
 /// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
-/// 発言として返らない行は、途切れた発言のほかにもある (リアクションの数・リンクの見出し・発言の間の知らせ)。全体が見えている発言の並びの外にあるそれらの行も切り落とす。
+/// 全体が見えている発言のリンクの見出しと返信先の引用は、その発言の行に数え、切り落とさない。
+/// 発言として返らない行は、途切れた発言のほかにもある (リアクションの数・発言の間の知らせ)。全体が見えている発言の並びの外にあるそれらの行も切り落とす。
 /// 文字の無い発言 (写真・スタンプ) が途切れているかは見分けない
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine]) -> (top: CGFloat?, bottom: CGFloat?) {
     let messageLines = extractMessageLines(lines: lines).flatMap(\.lines)
