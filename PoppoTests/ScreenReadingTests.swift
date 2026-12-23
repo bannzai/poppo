@@ -3851,6 +3851,37 @@ func unavailableLanguageErrorIsKeptWhenWholeScreenIsNotTranslated(hasPreviouslyS
     }
 }
 
+/// 新しい発言だけの翻訳が、言語が使えないこと以外の理由で失敗した時は、画面の全部で訳し直さずにそのエラーを投げること
+@Test func newTextsTranslationErrorIsRethrownWhenLanguageIsAvailable() async {
+    await #expect(throws: ChatReadingError.incompleteTranslation) {
+        try await translateNewTexts(
+            untranslatedTexts: ["ok"],
+            screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"],
+            hasPreviouslyShownText: true,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { _ in throw ChatReadingError.incompleteTranslation },
+            translateScreenTexts: { texts in
+                Issue.record("画面の全部を翻訳に渡した")
+                return texts
+            }
+        )
+    }
+}
+
+/// 言語が使えないために画面の全部で訳し直している間に取り消された時は、言語のエラーではなく取り消しを投げること
+@Test func wholeScreenRetranslationRethrowsCancellation() async {
+    await #expect(throws: CancellationError.self) {
+        try await translateNewTexts(
+            untranslatedTexts: ["ok"],
+            screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"],
+            hasPreviouslyShownText: true,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { _ in throw ChatReadingError.untranslatableLanguage },
+            translateScreenTexts: { _ in throw CancellationError() }
+        )
+    }
+}
+
 /// 画面の全部を渡した翻訳が取り消された時は、取り消しをそのまま投げること
 @Test func newTextsTranslationRethrowsCancellation() async throws {
     await #expect(throws: CancellationError.self) {
