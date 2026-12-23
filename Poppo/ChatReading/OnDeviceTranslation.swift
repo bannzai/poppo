@@ -85,6 +85,15 @@ nonisolated func detectSourceLanguage(texts: [String], targetLanguage: Locale.La
         .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
 }
 
+/// 文の組が language で書かれていることの確からしさ (0〜1) を返す。language が判定の候補に無い時は 0 を返す
+nonisolated func languageConfidence(texts: [String], language: Locale.Language) -> Double {
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(texts.joined(separator: "\n"))
+    // Int(Int32.max): 候補の数を絞ると、確からしさが低い language が候補から落ちるため、全部の候補を受け取る
+    return recognizer.languageHypotheses(withMaximum: Int(Int32.max))
+        .first { Locale.Language(identifier: $0.key.rawValue) == language }?.value ?? 0
+}
+
 /// texts のうち indices の位置の文を、同じ順に並んだ replacements の文に置き換えて返す。ほかの位置の文はそのまま返す
 nonisolated func replacingTexts(texts: [String], indices: [Int], replacements: [String]) -> [String] {
     zip(indices, replacements).reduce(into: texts) { replacedTexts, replacement in
