@@ -1159,8 +1159,8 @@ func bubbleRowsWithAnotherRightReplyAreNotConversationList(replyText: String, re
     )
 }
 
-/// 日付の右端が画面の端から少し離れている一覧で、日付の下に未読の数が出ている時と、最後の発言の右の部分が分かれて読まれた時も、発言を 1 つも返さないこと
-@Test(arguments: [("Can you review", 0.4, "3", 0.88, 0.04), ("Can you review", 0.4, "99+", 0.86, 0.06), ("Can you review the mockups", 0.4, "before Friday?", 0.62, 0.3)])
+/// 日付の右端が画面の端から少し離れている一覧で、日付の下に未読の数が出ている時と、最後の発言が画面の右の端まで伸びる時と、最後の発言の右の部分が分かれて読まれた時も、発言を 1 つも返さないこと
+@Test(arguments: [("Can you review", 0.4, "3", 0.88, 0.04), ("Can you review", 0.4, "99+", 0.86, 0.06), ("Can you review the mockups before Friday", 0.71, "3", 0.92, 0.015), ("Can you review the mockups", 0.4, "before Friday?", 0.62, 0.3)])
 func conversationListWithTextBelowDatesGivesNoMessages(previewText: String, previewWidth: Double, rightText: String, rightMinX: Double, rightWidth: Double) {
     #expect(
         extractMessages(
