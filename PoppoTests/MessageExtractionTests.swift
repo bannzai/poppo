@@ -1118,6 +1118,64 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
     )
 }
 
+/// 左の吹き出しと同じ段の右の短い吹き出しの返事に、日付の語 (「昨日」) と経った時間 (「2d」) のほかに日付と読めない返事が 1 つ混ざる時は、
+/// それが経った時間の形で始まるだけの文 (「2 dogs」)・終わるだけの文 (「Not now」)・1 文字の曜日 (「月」)・「ago」「前」などの無い期間 (「5 min」「2時間」) でも、
+/// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
+@Test(arguments: [
+    "了解", "10", "2 dogs", "3h OK", "5 days", "Not now", "I have 2d", "OK 5m", "30s later", "月", "5 min", "1 hr", "2 sem",
+    "30秒", "5分", "2時間", "3日", "2週間", "1か月", "1年", "3日前から", "たった今着いた", "Just now home", "3 days ago OK",
+    "ahora mismo voy", "à l'instant même", "hace mucho", "il y a 2 ans déjà",
+    "long ago", "apago", "a Santiago", "a mago", "hace un frío", "il y a un souci",
+])
+func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
+    #expect(
+        extractMessages(
+            lines: zip([0.2, 0.35, 0.5], ["昨日", replyText, "2d"]).flatMap { minY, rowReplyText in
+                [
+                    textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                    textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                    textLine(text: rowReplyText, minX: 0.85, minY: minY, width: 0.08),
+                ]
+            }
+        ).filter(\.isFromUser).map(\.text) == ["昨日", replyText, "2d"]
+    )
+}
+
+/// 左の吹き出しと同じ段の右の返事がすべて日付と読めても、右に寄った吹き出しの返事がほかに 1 つあれば (同じ段に左の吹き出しが無い時、続きの行の無い左の吹き出しがある時、1 文字で幅の狭い時、幅の広い時)、
+/// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
+@Test(arguments: [("OK", 0.85, 0.08, false), ("OK", 0.85, 0.08, true), ("I", 0.915, 0.015, false), ("See you at the station", 0.5, 0.43, false)])
+func bubbleRowsWithAnotherRightReplyAreNotConversationList(replyText: String, replyMinX: Double, replyWidth: Double, hasLeftBubbleBeside: Bool) {
+    #expect(
+        extractMessages(
+            lines: zip([0.2, 0.35, 0.5], ["2d", "3d", "5d"]).flatMap { minY, rowReplyText in
+                [
+                    textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                    textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                    textLine(text: rowReplyText, minX: 0.85, minY: minY, width: 0.08),
+                ]
+            } + [textLine(text: replyText, minX: replyMinX, minY: 0.65, width: replyWidth)]
+                + (hasLeftBubbleBeside ? [textLine(text: "Great", minX: 0.15, minY: 0.65, width: 0.1)] : [])
+        ).filter(\.isFromUser).map(\.text) == ["2d", "3d", "5d", replyText]
+    )
+}
+
+/// 日付の右端が画面の端から少し離れている一覧で、日付の下に未読の数が出ている時と、最後の発言が画面の右の端まで伸びる時と、最後の発言の右の部分が分かれて読まれた時も、発言を 1 つも返さないこと
+@Test(arguments: [("Can you review", 0.4, "3", 0.88, 0.04), ("Can you review", 0.4, "99+", 0.86, 0.06), ("Can you review the mockups before Friday", 0.71, "3", 0.92, 0.015), ("Can you review the mockups", 0.4, "before Friday?", 0.62, 0.3)])
+func conversationListWithTextBelowDatesGivesNoMessages(previewText: String, previewWidth: Double, rightText: String, rightMinX: Double, rightWidth: Double) {
+    #expect(
+        extractMessages(
+            lines: zip([0.19, 0.28, 0.37], ["2d", "昨日", "Mon"]).flatMap { minY, dateText in
+                [
+                    textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: 0.25),
+                    textLine(text: dateText, minX: 0.79, minY: minY, width: 0.13),
+                    textLine(text: previewText, minX: 0.2, minY: minY + 0.024, width: previewWidth),
+                    textLine(text: rightText, minX: rightMinX, minY: minY + 0.024, width: rightWidth),
+                ]
+            }
+        ).isEmpty
+    )
+}
+
 /// 日付の右端がすべて画面の端に寄っている一覧 (右端 0.955) は、日付と読める行が 1 つも無くても、トークの一覧の画面とみなして発言を 1 つも返さないこと
 @Test func conversationListWithUnreadableDatesAtScreenEdgeGivesNoMessages() {
     #expect(
@@ -1138,6 +1196,19 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
 @Test(arguments: [
     ["9:18 AM", "Yesterday", "Yesterdav"], ["12/1/26", "Yesterday", "Yesterdav"], ["1.12.26", "Yesterday", "Yesterdav"], ["12月1日", "昨日", "Yesterdav"],
     ["Yesterday", "Tuesday", "Monday"], ["Dec 1", "Nov 30", "Nov 29"],
+    ["昨日", "昨日", "昨日"], ["今日", "一昨日", "月曜日"], ["2d", "3d", "5d"], ["5m", "2h", "1w"], ["1y", "2 j", "now"],
+    ["Just now", "5 min ago", "1 hr ago"], ["2h ago", "3d ago", "1w ago"], ["30m ago", "1y ago", "2D"],
+    ["たった今", "3時間前", "2日前"], ["5分前", "2週間前", "1か月前"], ["1年前", "昨日", "2 日前"], ["1ヶ月前", "1カ月前", "1ヵ月前"],
+    ["Yesterday", "Mon", "SAT"], ["Ayer", "lunes", "mié."], ["Hier", "lundi", "mar."], ["Aujourd'hui", "Aujourd’hui", "il y a 2 j"],
+    ["il y a 5 min", "il y a 3 h", "il y a 1 sem."], ["hoy", "hace 2 d", "hace 1 sem"],
+    ["ahora", "ahora mismo", "ayer"], ["maintenant", "à l'instant", "à l’instant"],
+    ["1mo", "1mo ago", "an hour ago"], ["3 days ago", "2 hours ago", "a week ago"], ["30秒前", "1時間前", "3日前"],
+    ["hace 3 días", "hace 2 meses", "hace una hora"], ["il y a 3 jours", "il y a 2 ans", "il y a une heure"],
+    ["30 seconds ago", "a minute ago", "5 mins ago"], ["2 months ago", "a year ago", "2 yrs ago"], ["30 secs ago", "2 wks ago", "3 hrs ago"],
+    ["1 second ago", "5 minutes ago", "a day ago"], ["2 weeks ago", "a month ago", "3 years ago"], ["5s ago", "1 yr ago", "1 sec ago"],
+    ["30s", "45 s", "1ケ月前"], ["hace 5 s", "hace 5 m", "hace 5 h"], ["hace 5 seg", "hace 5 min", "hace 10 segundos"],
+    ["hace 5 minutos", "hace 2 semanas", "hace un año"], ["il y a 5 s", "il y a 5 m", "il y a 10 secondes"],
+    ["il y a 5 minutes", "il y a 2 semaines", "il y a 2 mois"], ["il y a un an", "il y a une seconde", "il y a 1 heure"],
 ])
 func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
     #expect(

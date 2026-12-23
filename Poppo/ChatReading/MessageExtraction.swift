@@ -750,19 +750,63 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
         // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
         // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
         // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」「1.12.26」) の行が 1 つでもあるか、
-        // すべての行が日付と読める (「Yesterday」「Dec 1」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
+        // すべての行が日付と読める (「Yesterday」「Dec 1」「2d」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
         // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
         && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
             || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
-            || entries.allSatisfy { isDateText(text: $0.dateLine.text) })
+            || (entries.allSatisfy { isDateText(text: $0.dateLine.text) } && !lines.contains { isRightBubbleReply(line: $0, lines: lines) }))
 }
 
-/// 文字の全体が、時刻や日付として読めるか
+/// 行が、右に寄った吹き出しの、日付と読めない返事か。返事の一部が日付の語 (「2d」) と読めるチャットを、日付の並ぶ一覧と分けるために使う
+private nonisolated func isRightBubbleReply(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。0.9 は conversationListDateLine の日付の右端と同じ値:
+    // 右の吹き出しの右端はそろうため、日付と読めた返事と同じく右の端に届く行だけを返事とみなし、一覧の右寄りのタブなどの文字を返事とみなさないため。
+    // 文字を含むこと: 一覧の日付の下に出る未読の数 (「3」「99+」) を返事とみなさないため。
+    // 同じ段の左の行に続かないこと: 一覧の最後の発言が 2 つに分かれて読まれた右の部分を返事とみなさないため
+    line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= 0.9 && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
+        && !lines.contains { $0.boundingBox.minX < line.boundingBox.minX && isInSameRow(line: $0, otherLine: line) && continuesRowHorizontally(leftLine: $0, line: line) }
+}
+
+/// 文字の全体が、時刻や日付として読めるか。端末の言語によらず、見本の画面の 4 つの言語 (英語・日本語・スペイン語・フランス語) の
+/// 日の語・曜日と、「2d」「3時間前」のような経った時間も日付と読む
 private nonisolated func isDateText(text: String) -> Bool {
     // NSDataDetector が読める言語は端末の言語の設定で変わる。実測 (macOS 27) では、言語を英語にすると「Yesterday」「Tuesday」「Dec 1」は日付と読み、
-    // 「昨日」「12月1日」は読まなかった。「OK」「10」「了解」は、日本語でも英語でも読まなかった
+    // 「昨日」「12月1日」は読まなかった。「OK」「10」「了解」は、日本語でも英語でも読まなかった。「2d」「2日前」「Mon」「Just now」は、どちらでも読まなかった
     let textRange = NSRange(text.startIndex..., in: text)
-    return (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
+    // 短い略記 (「2d」「1mo」) でない経った時間に「ago」「前」などを求めるのは、「5 min」「2時間」のような返事が並ぶチャットを一覧とみなさないため
+    return conversationListDateWords.contains(normalizedDateWord(text: text))
+        || text.wholeMatch(
+            of:
+                #/
+                \d+\s?([smhdwyj]|mo)
+                |(\d+\s?|an?\s)([smhdwy]|mo|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|wks?|weeks?|months?|yrs?|years?)\sago|just\snow
+                |\d+\s?(秒|分|時間|日|週間|[かヶカヵケ]月|年)前|たった今
+                |hace\s(\d+|una?)\s?([smhd]|seg|min|sem|segundos?|minutos?|horas?|días?|semanas?|mes(es)?|años?)\.?|ahora\smismo
+                |il\sy\sa\s(\d+|une?)\s?([smhj]|min|sem|secondes?|minutes?|heures?|jours?|semaines?|mois|ans?)\.?|à\sl['’]instant
+            /#.ignoresCase()
+        ) != nil
+        || (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
+}
+
+/// トークの一覧の日付に出る、今・今日・昨日・一昨日と曜日 (略記を含む) の語。normalizedDateWord(text:) でそろえた形で持つ
+private nonisolated let conversationListDateWords: Set<String> = Set(
+    ["en", "ja", "es", "fr"].flatMap { languageIdentifier in
+        let locale = Locale(identifier: languageIdentifier)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let dayFormatter = RelativeDateTimeFormatter()
+        dayFormatter.locale = locale
+        dayFormatter.dateTimeStyle = .named
+        return calendar.weekdaySymbols + calendar.shortWeekdaySymbols + ((-2...0).map { DateComponents(day: $0) } + [DateComponents(second: 0)]).map { dayFormatter.localizedString(from: $0) }
+    }
+    .map { normalizedDateWord(text: $0) }
+    // 1 文字の語 (「月」「火」「今」) は、1 文字の返事と分けられないため除く
+    .filter { $0.count > 1 }
+)
+
+/// 日付の語を、大文字と小文字・略記の「.」 (「lun.」)・アポストロフィの形の違いを無くした形にして返す
+private nonisolated func normalizedDateWord(text: String) -> String {
+    text.lowercased().replacing("’", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: "."))
 }
 
 /// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
