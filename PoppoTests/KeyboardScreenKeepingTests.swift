@@ -375,7 +375,9 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     }
 
     let screenKeepingTask = try #require(keeping.controller.screenKeepingTask)
-    try keeping.controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+    let readingHistoryDirectoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
+    try keeping.controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: readingHistoryDirectoryURL)
     keeping.recorder.openCutOffMessageEdges()
     await screenKeepingTask.value
 

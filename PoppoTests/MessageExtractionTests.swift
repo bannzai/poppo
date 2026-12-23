@@ -1722,17 +1722,21 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(edges.bottom == nil)
 }
 
-/// 吹き出しの上の名前だけの行から名前を付けた発言は、発言が占める行の先頭にその名前の行が入ること (名前の行を、途切れた発言として切り落とさないため)
-@Test func extractMessageLinesIncludesSpeakerNameLabelLine() {
+/// 吹き出しの上の名前だけの行から名前を付けた発言は、発言が占める行の先頭にその名前の行が入り、発言の文に含めない引用の行も入ること
+/// (名前の行と引用を、途切れた発言として切り落とさないため)
+@Test func extractMessageLinesIncludesSpeakerNameLabelLineAndQuote() {
     let messageLines = extractMessageLines(lines: [
-        textLine(text: "Alice", minX: 0.15, minY: 0.2, width: 0.1, height: 0.015),
-        textLine(text: "Are you free today?", minX: 0.15, minY: 0.222, width: 0.5),
-        textLine(text: "Bob", minX: 0.15, minY: 0.3, width: 0.08, height: 0.015),
-        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.322, width: 0.5),
+        RecognizedTextLine(text: "Aiko Brandt", boundingBox: CGRect(x: 0.14, y: 0.2, width: 0.18, height: 0.013)),
+        textLine(text: "Did you get the tickets?", minX: 0.177, minY: 0.234, width: 0.45),
+        textLine(text: "Yes, two for Friday", minX: 0.156, minY: 0.258, width: 0.4),
+        RecognizedTextLine(text: "Sam Rivera", boundingBox: CGRect(x: 0.14, y: 0.32, width: 0.17, height: 0.013)),
+        textLine(text: "Camping sounds fun", minX: 0.156, minY: 0.354, width: 0.4),
     ])
 
-    #expect(messageLines.map(\.message.speakerName) == ["Alice", "Bob"])
-    #expect(messageLines.map { $0.lines.map(\.text) } == [["Alice", "Are you free today?"], ["Bob", "Sure, what do you need?"]])
+    #expect(messageLines.map(\.message.text) == ["Yes, two for Friday", "Camping sounds fun"])
+    #expect(
+        messageLines.map { $0.lines.map(\.text) }
+            == [["Aiko Brandt", "Did you get the tickets?", "Yes, two for Friday"], ["Sam Rivera", "Camping sounds fun"]])
 }
 
 /// 全体が見えている発言のリンクの見出し (URL のすぐ下の題と配信元) と、返信先の引用は、途切れた発言とみなさず、切り落とさないこと
