@@ -1098,12 +1098,9 @@ func alignedBubbleRowsWithNarrowRightLinesAreNotConversationList(replyText: Stri
     #expect(messages.filter(\.isFromUser).map(\.text) == Array(repeating: replyText, count: 3))
 }
 
-/// 左の吹き出しと同じ段の右の短い吹き出しに、日付の語 (「Today」) が混ざる時と、すべての短い吹き出しが文の一部に日付の語を含む (「OK Friday」) 時と、小数 (「1.5」) が混ざる時と、日付の語 (「昨日」) や経った時間 (「2d」) に
-/// 日付と読めない返事が 1 つ混ざる時と、すべてが経った時間の形で始まるか終わるだけの文 (「2 dogs」「Not now」) の時と、1 文字の曜日 (「月」) や「前」の無い日本語の期間 (「2時間」) だけの時と、右端の一部だけが画面の端に近い時も、
+/// 左の吹き出しと同じ段の右の短い吹き出しに、日付の語 (「Today」) が混ざる時と、すべての短い吹き出しが文の一部に日付の語を含む (「OK Friday」) 時と、小数 (「1.5」) が混ざる時と、右端の一部だけが画面の端に近い時も、
 /// トークの一覧の画面とみなさず、すべての行を発言として返すこと
-@Test(arguments: [(["OK", "Today", "OK"], [0.85, 0.85, 0.85]), (["OK", "OK", "OK"], [0.86, 0.875, 0.875]), (["OK Friday", "OK Monday", "OK Sunday"], [0.85, 0.85, 0.85]), (["OK", "1.5", "OK"], [0.85, 0.85, 0.85]),
-    (["昨日", "了解", "昨日"], [0.85, 0.85, 0.85]), (["2d", "10", "3d"], [0.85, 0.85, 0.85]), (["2 dogs", "3 min OK", "Not now"], [0.85, 0.85, 0.85]),
-    (["月", "火", "水"], [0.85, 0.85, 0.85]), (["1年", "2時間", "3日"], [0.85, 0.85, 0.85])])
+@Test(arguments: [(["OK", "Today", "OK"], [0.85, 0.85, 0.85]), (["OK", "OK", "OK"], [0.86, 0.875, 0.875]), (["OK Friday", "OK Monday", "OK Sunday"], [0.85, 0.85, 0.85]), (["OK", "1.5", "OK"], [0.85, 0.85, 0.85])])
 func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyTexts: [String], replyMinXs: [Double]) {
     let messages = extractMessages(
         lines: zip([0.2, 0.35, 0.5], zip(replyTexts, replyMinXs)).flatMap { minY, reply in
@@ -1118,6 +1115,27 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
     #expect(
         messages.filter { !$0.isFromUser }.flatMap { $0.text.split(separator: "\n").map(String.init) }.sorted()
             == ["Are you coming", "to the party tonight?"].flatMap { Array(repeating: $0, count: 3) }.sorted()
+    )
+}
+
+/// 左の吹き出しと同じ段の右の短い吹き出しの返事が、日付の語 (「昨日」) や経った時間 (「2d」) に日付と読めない返事が 1 つ混ざる時と、
+/// すべて、経った時間の形で始まるだけの文 (「2 dogs」)・終わるだけの文 (「Not now」)・1 文字の曜日 (「月」)・「ago」「前」などの無い期間 (「5 min」「2時間」) の時も、
+/// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
+@Test(arguments: [
+    ["昨日", "了解", "昨日"], ["2d", "10", "3d"], ["2 dogs", "3h OK", "5 days"], ["Not now", "I have 2d", "OK 5m"],
+    ["月", "火", "水"], ["5 min", "1 hr", "2 sem"], ["1年", "2時間", "3日"], ["5分", "2週間", "1か月"],
+])
+func bubbleRowsWithDateLikeRepliesAreNotConversationList(replyTexts: [String]) {
+    #expect(
+        extractMessages(
+            lines: zip([0.2, 0.35, 0.5], replyTexts).flatMap { minY, replyText in
+                [
+                    textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                    textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                    textLine(text: replyText, minX: 0.85, minY: minY, width: 0.08),
+                ]
+            }
+        ).filter(\.isFromUser).map(\.text) == replyTexts
     )
 }
 
@@ -1141,8 +1159,11 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
 @Test(arguments: [
     ["9:18 AM", "Yesterday", "Yesterdav"], ["12/1/26", "Yesterday", "Yesterdav"], ["1.12.26", "Yesterday", "Yesterdav"], ["12月1日", "昨日", "Yesterdav"],
     ["Yesterday", "Tuesday", "Monday"], ["Dec 1", "Nov 30", "Nov 29"],
-    ["昨日", "昨日", "昨日"], ["今日", "一昨日", "月曜日"], ["2d", "3d", "5d"], ["Just now", "5 min", "2h ago"], ["たった今", "3時間前", "2日前"],
-    ["Yesterday", "Mon", "SAT"], ["Ayer", "lunes", "mié."], ["Hier", "lundi", "mar."], ["Aujourd'hui", "Aujourd’hui", "il y a 2 j"], ["hoy", "hace 2 d", "1 sem."],
+    ["昨日", "昨日", "昨日"], ["今日", "一昨日", "月曜日"], ["2d", "3d", "5d"], ["5m", "2h", "1w"], ["1y", "2 j", "now"],
+    ["Just now", "5 min ago", "1 hr ago"], ["2h ago", "3d ago", "1w ago"], ["30m ago", "1y ago", "2D"],
+    ["たった今", "3時間前", "2日前"], ["5分前", "2週間前", "1か月前"], ["1年前", "昨日", "2 日前"],
+    ["Yesterday", "Mon", "SAT"], ["Ayer", "lunes", "mié."], ["Hier", "lundi", "mar."], ["Aujourd'hui", "Aujourd’hui", "il y a 2 j"],
+    ["il y a 5 min", "il y a 3 h", "il y a 1 sem."], ["hoy", "hace 2 d", "hace 1 sem"],
 ])
 func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
     #expect(

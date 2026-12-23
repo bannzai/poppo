@@ -763,9 +763,9 @@ private nonisolated func isDateText(text: String) -> Bool {
     // NSDataDetector が読める言語は端末の言語の設定で変わる。実測 (macOS 27) では、言語を英語にすると「Yesterday」「Tuesday」「Dec 1」は日付と読み、
     // 「昨日」「12月1日」は読まなかった。「OK」「10」「了解」は、日本語でも英語でも読まなかった。「2d」「2日前」「Mon」「Just now」は、どちらでも読まなかった
     let textRange = NSRange(text.startIndex..., in: text)
-    // 日本語の経った時間に「前」を求めるのは、「1年」「2時間」のような返事が並ぶチャットを一覧とみなさないため
+    // 単位が 1 文字の略記 (「2d」) でない経った時間に「ago」「前」などを求めるのは、「5 min」「2時間」のような返事が並ぶチャットを一覧とみなさないため
     return conversationListDateWords.contains(normalizedDateWord(text: text))
-        || text.wholeMatch(of: #/((hace|il y a)\s)?\d+\s?(s|m|h|d|w|y|j|min|hr|mo|sem)\.?(\s?ago)?|\d+\s?(秒|分|時間|日|週間|か月|ヶ月|年)前|(just\s)?now|たった今/#.ignoresCase()) != nil
+        || text.wholeMatch(of: #/\d+\s?[mhdwyj]|\d+\s?([mhdwy]|min|hr)\s?ago|(hace|il y a)\s\d+\s?([hdj]|min|sem)\.?|\d+\s?(分|時間|日|週間|か月|年)前|(just\s)?now|たった今/#.ignoresCase()) != nil
         || (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
 }
 
