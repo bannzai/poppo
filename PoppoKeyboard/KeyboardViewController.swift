@@ -73,6 +73,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         postKeyboardVisibilitySignalIfNeeded(moment: .willAppear)
+        postKeyboardCoverageIfNeeded(moment: .willAppear)
         keyboardShownSignalTimer?.invalidate()
         // assumeIsolated: timer を main の run loop に置くため、block は main thread で呼ばれる
         let keyboardShownSignalTimer = Timer(timeInterval: keyboardShownSignalInterval, repeats: true) { [weak self] _ in

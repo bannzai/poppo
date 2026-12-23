@@ -1,7 +1,8 @@
 /// キーボード拡張が本体アプリへ、キーボードが画面を覆う範囲 (KeyboardCoverage) の合図を送るかを、view の出入りの時点ごとに決める状態。
 /// 1 回の表示の間に同じ値を送り直さず、出るたびに最低 1 回は送るために持つ
 struct KeyboardCoverageSignalGate: Equatable {
-    /// 今の表示で最後に送ると決めた覆う範囲。今の表示でまだ送っていない時と、引っ込んだ後は nil
+    /// 今の表示で最後に送ると決めた覆う範囲。今の表示でまだ送っていない時と、引っ込んだ後は nil。
+    /// viewDidDisappear 無しで次の表示が始まることがあるため、viewWillAppear でも nil に戻す
     private(set) var lastPostedKeyboardCoverage: KeyboardCoverage?
 
     /// 時点 (moment) で、view が window に載っているか (isInWindow) と測った覆う範囲 (keyboardCoverage) を受け取り、送る覆う範囲を返して、
@@ -17,10 +18,10 @@ struct KeyboardCoverageSignalGate: Equatable {
                 return nil
             }
             return changedCoverage(keyboardCoverage: keyboardCoverage)
-        case .didDisappear:
+        case .willAppear, .didDisappear:
             lastPostedKeyboardCoverage = nil
             return nil
-        case .willAppear, .tick:
+        case .tick:
             return nil
         }
     }
