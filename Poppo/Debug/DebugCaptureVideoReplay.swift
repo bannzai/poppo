@@ -221,6 +221,7 @@ func replayCaptureVideo(
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     /// 今の controller と控えから、録画を流した結果を作って返す

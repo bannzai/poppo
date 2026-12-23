@@ -150,6 +150,7 @@ final class DebugKeyboardTranslationSession {
             generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
             // 文字の読み取り (Vision) を通すため、画像をモデルに直接渡す方法は使わない
             selectedChatReadingMethod: { .textRecognition },
+            prefetchesScreenTranslationOverlays: { false },
             readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
         )
         controller.start()

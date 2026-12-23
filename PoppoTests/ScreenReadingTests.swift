@@ -195,6 +195,7 @@ private func makeScreenReadingController(
             try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3)
         },
         selectedChatReadingMethod: { reader.chatReadingMethod },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { try reader.readChatFromImage(replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
     )
 }
@@ -1470,6 +1471,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3125,6 +3127,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3196,6 +3199,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3331,6 +3335,7 @@ func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3447,6 +3452,7 @@ func screenReadingChoosesSourceLanguageOfNewMessages(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3499,6 +3505,7 @@ func screenReadingCountsUntranslatableWhenNoMessagesAreRemembered(texts: [String
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3767,6 +3774,7 @@ func screenReadingAsksForMissingLanguageOnlyWhenWholeScreenRetranslationFails(is
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()

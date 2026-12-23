@@ -73,7 +73,7 @@ struct PoppoApp: App {
                 }
                 .onChange(of: scenePhase, initial: true) {
                     screenCaptureController.handle(scenePhase: scenePhase)
-                    screenTranslationOverlayRequestReceiver.start { translationRequestController.handleScreenTranslationOverlayRequest(screenNumber: $0) }
+                    screenTranslationOverlayRequestReceiver.start { translationRequestController.handleScreenTranslationOverlayRequest(screenNumber: $0, isPrefetch: false) }
                     // 起動した時と、画面の状態が変わるたびに呼ぶ (起動した後に写真へのアクセスが許可された時に、受け取り始めるため)
                     takenScreenshotReceiver.start(
                         capturingCapture: { translationRequestController.capturingCapture },
@@ -133,6 +133,7 @@ func makeOnDeviceScreenCaptureController(
             try await generateTranslationsAndRepliesIfTranslatable(messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyModel: $1)
         },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
+        prefetchesScreenTranslationOverlays: { prefetchesScreenTranslationOverlays(userDefaults: .standard) },
         readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
     )
 }

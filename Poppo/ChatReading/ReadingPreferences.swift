@@ -22,6 +22,20 @@ let selectedTargetLanguageUserDefaultsKey = "selectedTargetLanguage"
 /// チャットが分からない読み取りでだけ使う (readingChatPartnerRelationship)
 let selectedChatPartnerRelationshipUserDefaultsKey = "selectedChatPartnerRelationship"
 
+/// キーボードに並ぶ画面の、訳文を重ねた画像を、利用者が画像をタップする前に作っておくか (Bool) を保存する、UserDefaults のキー。
+/// 利用者が切り替えるまでは保存していない (prefetchesScreenTranslationOverlays(userDefaults:))
+let prefetchesScreenTranslationOverlaysUserDefaultsKey = "prefetchesScreenTranslationOverlays"
+
+/// 利用者が切り替えていない時に、訳文を重ねた画像を先に作っておくか。
+/// true: owner が 2026-12-23 に決めた (タップした時の待ち時間を無くすのが既定。背面で先に訳されると困る利用者が、自分で止められるようにする)
+let prefetchesScreenTranslationOverlaysByDefault = true
+
+/// キーボードに並ぶ画面の、訳文を重ねた画像を、利用者が画像をタップする前に作っておくかを返す。userDefaults は選んだ値を保存してある場所。
+/// 利用者が切り替えていない時は prefetchesScreenTranslationOverlaysByDefault
+func prefetchesScreenTranslationOverlays(userDefaults: UserDefaults) -> Bool {
+    userDefaults.object(forKey: prefetchesScreenTranslationOverlaysUserDefaultsKey) as? Bool ?? prefetchesScreenTranslationOverlaysByDefault
+}
+
 /// 訳す先の言語として選ばれているものを返す。userDefaults は選んだ言語を保存してある場所、
 /// preferredLanguages は利用者が端末で選んだ言語の並び (Locale.preferredLanguages)
 func selectedTargetLanguage(userDefaults: UserDefaults, preferredLanguages: [String]) -> Locale.Language {

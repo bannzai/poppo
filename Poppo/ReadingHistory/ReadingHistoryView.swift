@@ -35,6 +35,9 @@ struct ReadingHistoryView: View {
     @State private var isConfirmingDeleteAll = false
     /// チャットを足す画面を出しているか
     @State private var isAddingChat = false
+    /// キーボードに並ぶ画面の、訳文を重ねた画像を、利用者が画像をタップする前に作っておくか (prefetchesScreenTranslationOverlays(userDefaults:) が読む値)
+    @AppStorage(prefetchesScreenTranslationOverlaysUserDefaultsKey) private var prefetchesScreenTranslationOverlays =
+        prefetchesScreenTranslationOverlaysByDefault
     /// 直前の操作 (チャットを足す・セクションを作る・消す・全部消す) が失敗したか
     @State private var failedToChangeReadingHistory = false
 
@@ -215,7 +218,7 @@ struct ReadingHistoryView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 右上のメニュー。チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる
+    /// 右上のメニュー。チャットを自分で足すこと、セクションを作る・消すこと、キーボードに並ぶ画面の訳文を先に作っておくかの切り替えと、履歴を全部消すことができる
     private var historyMenu: some View {
         Menu {
             Button {
@@ -247,6 +250,11 @@ struct ReadingHistoryView: View {
                     Label("Delete section", systemImage: "folder.badge.minus")
                 }
             }
+            Toggle(isOn: $prefetchesScreenTranslationOverlays) {
+                // ja: キーボードの画像を先に訳しておく
+                Label("Translate keyboard screens ahead", systemImage: "bolt")
+            }
+            .accessibilityIdentifier("reading_history_prefetch_screen_translation_overlays")
             Button(role: .destructive) {
                 isConfirmingDeleteAll = true
             } label: {

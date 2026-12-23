@@ -241,6 +241,10 @@ nonisolated enum ScreenTranslationOverlayEvent: Equatable, Sendable {
     case ignoredImageExists
     /// 頼みを受け取り、作り始めた
     case started
+    /// 利用者に頼まれる前に、先に作っておくために作り始めた
+    case startedPrefetch
+    /// 先に作っておくために作っていたが、もっと新しい画面を優先するために止められ、何も書かなかった
+    case droppedPrefetchForNewerScreen
     /// 作っている間に取り込みが終わったか、その画面が残す対象から外れたため、何も書かなかった
     case droppedCaptureEndedOrScreenRemoved
     /// 作っている間に訳す先の言語が選び直されていたため、作った画像を書かず、作り直す
@@ -256,3 +260,8 @@ nonisolated enum ScreenTranslationOverlayEvent: Equatable, Sendable {
 /// 訳文を重ねた画像の頼みの控えに残す件数の上限。
 /// 30: 1 回の実機の確認で数枚の画面を数回ずつ試した分 (1 回の頼みで 2 件) が収まり、開発者メニューの 1 画面で読める数
 nonisolated let screenTranslationOverlayEventLimit = 30
+
+/// 訳文を重ねた画像を、利用者が画像をタップする前に作っておく画面の枚数 (新しい方から)。
+/// 2: owner が 2026-12-23 に決めた (キーボードに並ぶ画面は、始めは新しい方から 2 枚が選ばれていて、利用者が開くのもその 2 枚が多い見込み。
+/// 残してある 8 枚の全部を作ると、背面の本体アプリが使う時間が増える)
+nonisolated let screenTranslationOverlayPrefetchCount = 2

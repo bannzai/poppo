@@ -595,6 +595,7 @@ func runClosedLoopSession(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         selectedChatReadingMethod: { .textRecognition },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     guard let firstStep = steps.first else {
