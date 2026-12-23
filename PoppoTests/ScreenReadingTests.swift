@@ -3723,6 +3723,60 @@ func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) a
     #expect(controller.missingTranslationLanguages == nil)
 }
 
+/// フランス語の会話に増えた「ok」をポーランド語と判定し、そのデータが端末に無い時は、画面の全部で訳し直せればポーランド語のダウンロードを促さず、
+/// 訳し直しも失敗した時は促すこと
+@Test(arguments: [true, false])
+func screenReadingAsksForMissingLanguageOnlyWhenWholeScreenRetranslationFails(isRetranslated: Bool) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    let shownTexts = ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi"]
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { texts, targetLanguage in
+            if texts == ["ok"] {
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "pl"), target: targetLanguage)
+            }
+            if texts.contains("ok"), !isRetranslated {
+                throw ChatReadingError.incompleteTranslation
+            }
+            return texts.map { "訳: " + $0 }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: shownTexts)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = leftChatLines(texts: shownTexts + ["ok"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(controller.missingTranslationLanguages?.source == (isRetranslated ? nil : Locale.Language(identifier: "pl")))
+    #expect(
+        try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText)
+            == (isRetranslated ? shownTexts + ["ok"] : shownTexts).map { "訳: " + $0 }
+    )
+}
+
 /// 訳せなかった原文 (nil) は、原文のまま返して控えに訳文を付けずに足し、次に同じ原文が映った時にもう一度翻訳に渡すこと
 @Test func rememberedTranslationsRetryTextsThatCouldNotBeTranslated() async throws {
     var passedTexts: [[String]] = []
