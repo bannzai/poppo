@@ -3220,75 +3220,74 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
 /// screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen に渡す、続けて読む画面の組。
 /// screens は読む順の画面ごとの発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は最後の画面まで読んだ後に保存されている見込みの訳文、
 /// untranslatableCount は原文の言語を判定できずに読み取りが失敗する見込みの回数
-nonisolated private let newUndetectableMessageScreens:
-    [(screens: [[String]], passedForeignTexts: [[String]], translatedTexts: [String], untranslatableCount: Int)] = [
-        (
-            screens: [
-                ["Are you free this afternoon?", "We could get lunch together at noon"],
-                ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
-            ],
-            passedForeignTexts: [
-                ["Are you free this afternoon?", "We could get lunch together at noon"],
-                ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
-            ],
-            translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [
-                ["Are you free this afternoon?", "We could get lunch together at noon"],
-                ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
-            ],
-            passedForeignTexts: [
-                ["Are you free this afternoon?", "We could get lunch together at noon"],
-                ["Are you free this afternoon?", "🎉🙌😄", "🎉🙌😄"],
-            ],
-            translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [
-                ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
-                ["了解です。あとで連絡しますね", "🎉🙌😄"],
-            ],
-            passedForeignTexts: [["Are you free this afternoon?"]],
-            translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [
-                ["Are you free this afternoon?", "ok"],
-                ["ok", "🎉🙌😄"],
-            ],
-            passedForeignTexts: [["Are you free this afternoon?", "ok"]],
-            translatedTexts: ["訳: ok", "🎉🙌😄"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄"]],
-            passedForeignTexts: [["Are you free this afternoon?"]],
-            translatedTexts: ["🎉🙌😄"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄", "明日の会議は何時からですか"]],
-            passedForeignTexts: [["Are you free this afternoon?"]],
-            translatedTexts: ["🎉🙌😄", "明日の会議は何時からですか"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄"], ["🎉🙌😄", "See you tomorrow at the station"]],
-            passedForeignTexts: [["Are you free this afternoon?"], ["🎉🙌😄", "See you tomorrow at the station"]],
-            translatedTexts: ["訳: 🎉🙌😄", "訳: See you tomorrow at the station"],
-            untranslatableCount: 0
-        ),
-        (
-            screens: [["Are you free this afternoon?"], ["🎉🙌😄"]],
-            passedForeignTexts: [["Are you free this afternoon?"]],
-            translatedTexts: ["訳: Are you free this afternoon?"],
-            untranslatableCount: 1
-        ),
-    ]
+nonisolated private let newUndetectableMessageScreens: [(screens: [[String]], passedForeignTexts: [[String]], translatedTexts: [String], untranslatableCount: Int)] = [
+    (
+        screens: [
+            ["Are you free this afternoon?", "We could get lunch together at noon"],
+            ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+        ],
+        passedForeignTexts: [
+            ["Are you free this afternoon?", "We could get lunch together at noon"],
+            ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+        ],
+        translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [
+            ["Are you free this afternoon?", "We could get lunch together at noon"],
+            ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
+        ],
+        passedForeignTexts: [
+            ["Are you free this afternoon?", "We could get lunch together at noon"],
+            ["Are you free this afternoon?", "🎉🙌😄", "🎉🙌😄"],
+        ],
+        translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [
+            ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
+            ["了解です。あとで連絡しますね", "🎉🙌😄"],
+        ],
+        passedForeignTexts: [["Are you free this afternoon?"]],
+        translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [
+            ["Are you free this afternoon?", "ok"],
+            ["ok", "🎉🙌😄"],
+        ],
+        passedForeignTexts: [["Are you free this afternoon?", "ok"]],
+        translatedTexts: ["訳: ok", "🎉🙌😄"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄"]],
+        passedForeignTexts: [["Are you free this afternoon?"]],
+        translatedTexts: ["🎉🙌😄"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄", "明日の会議は何時からですか"]],
+        passedForeignTexts: [["Are you free this afternoon?"]],
+        translatedTexts: ["🎉🙌😄", "明日の会議は何時からですか"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄"], ["🎉🙌😄", "See you tomorrow at the station"]],
+        passedForeignTexts: [["Are you free this afternoon?"], ["🎉🙌😄", "See you tomorrow at the station"]],
+        translatedTexts: ["訳: 🎉🙌😄", "訳: See you tomorrow at the station"],
+        untranslatableCount: 0
+    ),
+    (
+        screens: [["Are you free this afternoon?"], ["🎉🙌😄"]],
+        passedForeignTexts: [["Are you free this afternoon?"]],
+        translatedTexts: ["訳: Are you free this afternoon?"],
+        untranslatableCount: 1
+    ),
+]
 
 /// 前に訳した原文を控えから使い回す画面に、それだけでは原文の言語を判定できない新しい発言 (絵文字だけ) が増えた時の訳文が、
 /// 控えが無い状態で同じ画面の発言を全部訳した時と同じになること。画面のほかの発言からも言語を判定できない時は、
