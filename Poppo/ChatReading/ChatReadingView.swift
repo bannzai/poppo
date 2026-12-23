@@ -368,7 +368,8 @@ struct ChatReadingView: View {
     let screenImage: ScreenImage?
     /// 本体アプリの中に置く画面の画像を作る処理。screenImage が appContainerFile の時に渡す。作れなかった時は、画像を置かずに時点を残す
     let loadScreenImageFileImage: (@MainActor () async throws -> CGImage)?
-    /// 取り込みの状態。この画面で言語をダウンロードした時に、取り込みの翻訳のためのダウンロードの案内を消すのに使う
+    /// 取り込みの状態。この画面で言語をダウンロードした時に、取り込みの翻訳のためのダウンロードの案内を消すのと、
+    /// 取り込みの間の翻訳に足りない言語 (missingTranslationLanguages) が無くなった時に、この画面を読み直すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
     /// 画面の状態
     @State private var phase = ChatReadingPhase.reading
@@ -391,7 +392,8 @@ struct ChatReadingView: View {
     @AppStorage(selectedChatPartnerRelationshipUserDefaultsKey) private var appChatPartnerRelationship: ChatPartnerRelationship?
     /// Translation が端末で訳せる言語。読み出すまでは空
     @State private var supportedLanguages: [Locale.Language] = []
-    /// 読み直しを頼んだ回数 (「もう一度試す」と、言語のダウンロードが終わった時に増やす)。
+    /// 読み直しを頼んだ回数。「もう一度試す」を押した時、この画面で頼んだ言語のダウンロードが終わった時と、
+    /// 画面がダウンロードを促している間に取り込みの間の翻訳に足りない言語が無くなった時 (shouldReadAgain) に増やす。
     /// 読み取りを 1 つの .task(id:) だけから始めるために使い、新しい読み取りが前の読み取りを取りやめるようにする
     @State private var readRequestCount = 0
 
@@ -557,7 +559,8 @@ struct ChatReadingView: View {
                 screenCaptureController.finishLanguageDownload(source: source, target: target)
             }
         }
-        // 下端の帯 (TranslationLanguageDownloadBar) から言語をダウンロードした時に、この画面だけがダウンロードを促し続けないよう読み直す
+        // 取り込みの間の翻訳に足りない言語が無くなった時に、この画面だけがダウンロードを促し続けないよう読み直す。
+        // 下端の帯 (TranslationLanguageDownloadBar) からのダウンロードに限らず、nil に戻るすべての時が当たる (戻る時は missingTranslationLanguages のコメント)
         .onChange(of: screenCaptureController.missingTranslationLanguages == nil) { _, isResolved in
             if shouldReadAgain(isMissingTranslationLanguagesResolved: isResolved, phase: phase) {
                 readRequestCount += 1
