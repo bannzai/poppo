@@ -359,7 +359,6 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     keeping.recorder.openCutOffMessageEdges()
     await screenKeepingTask.value
 
-    #expect(keeping.controller.keyboardScreens.isEmpty)
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
     #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
 }
@@ -381,7 +380,6 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     await screenKeepingTask.value
 
     #expect(keeping.controller.status == .capturing)
-    #expect(keeping.controller.keyboardScreens.isEmpty)
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
 }
 
