@@ -21,13 +21,8 @@ nonisolated enum ReplyLanguageCheckInput: String, CaseIterable, Sendable {
     case englishWithJapaneseOwnMessage
 }
 
-/// 英語のチャットの発言 (PoppoTests/ClosedLoopKeyboardSessionTests.swift の最初のチャットと同じ文)
-private let replyLanguageCheckEnglishMessages = [
-    ExtractedMessage(text: "Can you review the new onboarding flow today?", isFromUser: false),
-    ExtractedMessage(text: "Sure, I will take a look after lunch.", isFromUser: false),
-    ExtractedMessage(text: "Thanks. The second screen feels crowded to me.", isFromUser: false),
-    ExtractedMessage(text: "We could move the settings link to the last step.", isFromUser: false),
-]
+/// 英語のチャットの発言 (通しの再現の最初のチャット closedLoopDesignTeamMessages の発言)
+private let replyLanguageCheckEnglishMessages = closedLoopDesignTeamMessages.map { ExtractedMessage(text: $0.text, isFromUser: $0.isFromUser) }
 
 /// input の種類の発言の一覧を返す
 private func replyLanguageCheckMessages(input: ReplyLanguageCheckInput) -> [ExtractedMessage] {

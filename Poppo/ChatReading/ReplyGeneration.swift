@@ -20,7 +20,7 @@ nonisolated struct GeneratedReplyTexts {
 
 /// 返信の文を作るモデルに渡す会話の文。
 /// 発言を画面の上から下の順に、利用者自身の発言には「Me:」、相手の発言には「Them:」を付けて並べる
-/// 相手の発言がある時は、最後に、返信の文を書く言語を名指しする文 (replyLanguageInstruction(messages:)) を足す
+/// 相手の発言の言語を確かに判定できた時だけ、最後に、返信の文を書く言語を名指しする文 (replyLanguageInstruction(messages:)) を足す
 nonisolated func replyPrompt(messages: [ExtractedMessage]) -> String {
     (messages.map { ($0.isFromUser ? "Me: " : "Them: ") + $0.text } + [replyLanguageInstruction(messages: messages)].compactMap { $0 })
         .joined(separator: "\n\n")
@@ -115,11 +115,7 @@ nonisolated struct GeneratedReply {
 /// 翻訳と返信の文を 1 回の呼び出しで作るモデルへの指示の文。返信の文の指示 (replyInstructions(chatPartnerRelationship:)) の後ろに、
 /// 発言を targetLanguage (訳す先の言語) へ訳し、返信の文の意味を targetLanguage で書く指示を足す。どのモデルでも同じ文を使う
 func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?) -> String {
-    // 言語の名前は英語で書く: 指示の文の残りが英語で、端末の言語によってモデルへ渡す文が変わらないようにするため。
-    // 名前を引けない言語では識別子 (BCP 47 の言語コード) を書く: 名前が無くても、モデルが訳す先の言語を見分けられる書き方のため
-    let targetLanguageName =
-        Locale(identifier: "en").localizedString(forIdentifier: targetLanguage.minimalIdentifier)
-        ?? targetLanguage.minimalIdentifier
+    let targetLanguageName = englishLanguageName(language: targetLanguage)
     return replyInstructions(chatPartnerRelationship: chatPartnerRelationship) + "\n" + """
         Also translate every chat message into \(targetLanguageName), one translation for each message, in the same order as the chat. \
         Each message starts with "Me:" or "Them:" and may span several lines; translate those lines together as one message. \
