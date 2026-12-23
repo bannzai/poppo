@@ -106,7 +106,7 @@ final class ScreenCaptureController {
     /// 取り込み中に切り替えられることがあるため、作っておくかを決めるたびに呼ぶ
     private let prefetchesScreenTranslationOverlays: @MainActor () -> Bool
     /// 残す画面の画像と、Poppo のキーボードの板の上の端 (映っていない時は nil) から、端で途切れた発言を切り落とす位置を求める処理
-    /// (cutOffMessageEdges(lines:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
+    /// (cutOffMessageEdges(lines:bottomEdge:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
     private let recognizeCutOffMessageEdges: @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?)
     /// 残した画面 (番号) ごとの、キーボードに渡す画像に切り出した縦の範囲 (画面の高さを 1 とした位置)。
     /// 訳文を重ねた画像を、拡大して見る画像と同じ範囲で切り出すために覚える。残した画面を消す時に捨てる

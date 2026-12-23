@@ -107,7 +107,7 @@ nonisolated func isScreenChangedLargely(previousGrid: [UInt8], previousKeyboardT
 }
 
 /// キーボードに渡す画像に切り出す、画面の縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。
-/// cutOffMessageEdges は、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:) の値。切り落とさない側は nil)、
+/// cutOffMessageEdges は、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:bottomEdge:) の値。切り落とさない側は nil)、
 /// keyboardTopEdge は Poppo のキーボードの板の上の端 (映っていない時は nil。映っている時は、キーボードより上だけを切り出す:
 /// キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
 /// 途切れた発言を切り落とすと残る高さが keyboardScreenImageMinimumHeightRatio より小さくなる時は、発言を切り落とさない

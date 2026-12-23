@@ -89,7 +89,7 @@ nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboard
     linesAboveInputBar(lines: lines, inputBarBottomEdge: keyboardTopEdge, inputBarTopEdge: keyboardTopEdge - inputBarHeightAboveKeyboard)
 }
 
-/// 残す画面の画像 (image) の文字を端末内の Vision で読み、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:) の値) を返す。
+/// 残す画面の画像 (image) の文字を端末内の Vision で読み、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:bottomEdge:) の値) を返す。
 /// keyboardTopEdge は Poppo のキーボードの板の上の端の位置 (映っていない時は nil)。映っている時は、キーボードとそのすぐ上の入力欄の行を除いて求める。
 /// 文字を読めなかった時は、どちらの側も切り落とさない (nil)
 @concurrent nonisolated func recognizeCutOffMessageEdges(image: CGImage, keyboardTopEdge: CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?) {

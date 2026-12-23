@@ -191,14 +191,16 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// 画面の画像から、上の端・下の端で途切れた発言を切り落とす位置 (画像の高さを 1 とした位置) を返す。切り落とさない側は nil。
 /// lines は画面から読んだ行 (Poppo のキーボードが映った画面では、キーボードとそのすぐ上の入力欄の行を除いたもの)。
 /// bottomEdge は、発言の並ぶ範囲の下の端 (キーボードが映っていない画面は chatAreaBottomEdge、映った画面は入力欄の上の端)。
-/// 全体が見えている発言 (extractMessageLines(lines:) が返した発言) の並びより上に、発言として返らなかった行 (上のバーに隠れて途切れた発言の、見えている行) が
-/// ある時は、その一番下の行と、すぐ下の行の間を top として返す (top より上を切り落とす)。並びより下にある時は、その一番上の行と、すぐ上の行の間を bottom として返す。
-/// ただし、並びより下の行の一番下が bottomEdge から離れている時 (cutOffMessageBottomGapLineCount 行ぶんより遠い) は、bottom を返さない:
-/// 下の端で途切れた発言は、見えている行が端のすぐ上まで来る。離れている時は、行の下に文字の無いもの (全体が見えている写真だけの発言と、その見出し) がある。
+/// 途切れた発言の行とみなすのは、全体が見えている発言 (extractMessageLines(lines:) が返した発言) の並びの外にある、
+/// 発言として返らなかった行のうち、発言の並ぶ範囲の端 (上は chatAreaTopEdge、下は bottomEdge) から間を空けずに続く行
+/// (linesContinuingFromEdge)。端から離れた行は途切れた発言とみなさない: 端で途切れた発言は、見えている行が端のすぐ近くまで来る。
+/// 離れた行の先には文字の無いもの (全体が見えている写真だけの発言と、その見出し) がある。
+/// top は、上の端から続く行の一番下の行と、すぐ下の行の間 (top より上を切り落とす)。bottom は、下の端から続く行の一番上の行と、すぐ上の行の間。
+/// どちらも、途切れた行から cutOffMessageEdgeMarginLineCount 行ぶんより遠くへは置かない (すぐ隣の行との間に、文字の無い発言があることがあるため)。
 /// 上のバーと入力欄の段に丸ごと入る行・中央の 1 行 (日付の区切り)・時刻だけの行は、途切れた発言とみなさない。
 /// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
 /// 全体が見えている発言のリンクの見出しと返信先の引用は、その発言の行に数え、切り落とさない。
-/// 発言として返らない行は、途切れた発言のほかにもある (リアクションの数・発言の間の知らせ)。全体が見えている発言の並びの外にあるそれらの行も切り落とす。
+/// 発言として返らない行は、途切れた発言のほかにもある (リアクションの数・発言の間の知らせ)。並びの外で端から続くそれらの行も切り落とす。
 /// 文字の無い発言 (写真・スタンプ) が途切れているかは見分けない
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
     let messageLines = extractMessageLines(lines: lines).flatMap(\.lines)
@@ -208,27 +210,56 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
     let cutOffLines = lines.filter {
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge && !isCentered(line: $0) && !isTimeOnly(text: $0.text)
     }
-    /// 全体が見えている発言の並びより下にある、途切れた発言の行
-    let cutOffLinesBelowMessages = cutOffLines.filter { $0.boundingBox.minY >= messagesBottomEdge }
     return (
-        cutOffLines.map(\.boundingBox.maxY).filter { $0 <= messagesTopEdge }.max().map { cutOffBottomEdge in
-            // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
-            (cutOffBottomEdge + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffBottomEdge }.min() ?? messagesTopEdge)) / 2
-        },
-        // 並びより下の行が、発言の並ぶ範囲の下の端のすぐ上まで来ている時だけ
-        cutOffLinesBelowMessages.max { $0.boundingBox.maxY < $1.boundingBox.maxY }
-            .flatMap { bottomEdge - $0.boundingBox.maxY <= cutOffMessageBottomGapLineCount * $0.boundingBox.height ? cutOffLinesBelowMessages : nil }?
-            .map(\.boundingBox.minY).min().map { cutOffTopEdge in
-            // ?? messagesBottomEdge: すぐ上の行は、途切れた発言とみなさない行か、全体が見えている一番下の発言
-            ((lines.map(\.boundingBox.maxY).filter { $0 <= cutOffTopEdge }.max() ?? messagesBottomEdge) + cutOffTopEdge) / 2
-        }
+        linesContinuingFromEdge(lines: cutOffLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, edge: chatAreaTopEdge, isTopEdge: true)
+            .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
+            .map { cutOffLine in
+                min(
+                    // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
+                    (cutOffLine.boundingBox.maxY + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffLine.boundingBox.maxY }.min() ?? messagesTopEdge)) / 2,
+                    cutOffLine.boundingBox.maxY + cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
+                )
+            },
+        linesContinuingFromEdge(lines: cutOffLines.filter { $0.boundingBox.minY >= messagesBottomEdge }, edge: bottomEdge, isTopEdge: false)
+            .min { $0.boundingBox.minY < $1.boundingBox.minY }
+            .map { cutOffLine in
+                max(
+                    // ?? messagesBottomEdge: すぐ上の行は、途切れた発言とみなさない行か、全体が見えている一番下の発言
+                    ((lines.map(\.boundingBox.maxY).filter { $0 <= cutOffLine.boundingBox.minY }.max() ?? messagesBottomEdge) + cutOffLine.boundingBox.minY) / 2,
+                    cutOffLine.boundingBox.minY - cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
+                )
+            }
     )
 }
 
-/// 下の端で途切れた発言の一番下の行から、発言の並ぶ範囲の下の端までの間として許す、行の高さの数
-// 3: 本文の隠れた見出しは、隠れた本文の 1 行目との行間ぶん (行の高さの 1 倍前後) だけ下の端から離れる。発言の並ぶ範囲の下の端は見積もり
-// (chatAreaBottomEdge・inputBarHeightAboveKeyboard) で、入力欄の実際の上の端と行の高さの 1〜2 倍ずれることがあるため、そのぶんを足した。実機では測っていない
-nonisolated let cutOffMessageBottomGapLineCount: CGFloat = 3
+/// lines のうち、発言の並ぶ範囲の端 (edge。画像の高さを 1 とした位置) から、間を空けずに続く行を返す。isTopEdge は、edge が上の端か (false なら下の端)。
+/// 端に近い行から順に見て、端 (2 行目からは 1 つ前の行) との間が cutOffMessageEdgeGapLineCount 行ぶん以内の行を、間が空くまで取る
+private nonisolated func linesContinuingFromEdge(lines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool) -> [RecognizedTextLine] {
+    lines
+        .sorted { isTopEdge ? $0.boundingBox.minY < $1.boundingBox.minY : $0.boundingBox.maxY > $1.boundingBox.maxY }
+        .reduce(into: (lines: [RecognizedTextLine](), isContinuing: true)) { continuing, line in
+            // ?? edge: 1 行目は、端との間を見る
+            continuing.isContinuing =
+                continuing.isContinuing
+                && (isTopEdge
+                    ? line.boundingBox.minY - (continuing.lines.last?.boundingBox.maxY ?? edge)
+                    : (continuing.lines.last?.boundingBox.minY ?? edge) - line.boundingBox.maxY)
+                    <= cutOffMessageEdgeGapLineCount * line.boundingBox.height
+            if continuing.isContinuing {
+                continuing.lines.append(line)
+            }
+        }
+        .lines
+}
+
+/// 端で途切れた発言の行と、発言の並ぶ範囲の端 (2 行目からは 1 つ前の行) との間として許す、行の高さの数
+// 3: 本文の隠れた見出しは、隠れた本文の 1 行目との行間ぶん (行の高さの 1 倍前後) だけ端から離れる。発言の並ぶ範囲の端は見積もり
+// (chatAreaTopEdge・chatAreaBottomEdge・inputBarHeightAboveKeyboard) で、バーの実際の端と行の高さの 1〜2 倍ずれることがあるため、そのぶんを足した。実機では測っていない
+nonisolated let cutOffMessageEdgeGapLineCount: CGFloat = 3
+
+/// 切り落とす位置を、途切れた発言の行から離してよい間の上限 (行の高さの数)
+// 1.5: 吹き出しの中の文字と吹き出しの縁の間 (行の高さの半分前後) と、吹き出しどうしの間の半分を含めた見積もり。実機では測っていない
+nonisolated let cutOffMessageEdgeMarginLineCount: CGFloat = 1.5
 
 /// 名前と時刻の見出し (text) から、発言した人の名前を読んだままの形 (空白を残す) で返す。見出しでない時と、時刻の前に文字が無い時は nil。
 /// 時刻の前の日の言葉 (「Today at」「hoy a las」「Aujourd'hui à」「今日」等) は名前に入れない
