@@ -3372,6 +3372,13 @@ nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newTe
         translatedTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "Super"],
         sourceLanguageCode: .french
     ),
+    // 画面のほかの発言と別の言語で書かれているが、会話の言語の見込み (0.045) が「ok」(0.066) や「Super」(0.035) と重なり、間違える発言と分けられないもの
+    (
+        shownTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+        newText: "Merci",
+        translatedTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "Merci"],
+        sourceLanguageCode: .english
+    ),
     // 画面のほかの発言と別の言語で書かれた、確かに判定できる発言
     (
         shownTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi"],
@@ -3794,6 +3801,54 @@ func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error
             }
         ) == ["訳: Merci"]
     )
+}
+
+/// 画面の全部からは言語を判定できない時は、画面の全部の判定の方が確かとは扱わないこと
+@Test func screenLanguageIsNotMoreCertainWhenUnknown() {
+    #expect(
+        !isScreenLanguageMoreCertain(
+            newTexts: ["ok"],
+            newLanguage: Locale.Language(identifier: "pl"),
+            screenTexts: ["🎉", "ok"],
+            screenLanguage: nil
+        )
+    )
+}
+
+/// 新しい発言だけから判定した言語で訳せない時 (言語のデータが端末に無い・Translation が対応していない) は、
+/// 画面の全部から判定した言語の見込みがほとんど無い発言 (フランス語の会話の「ok」) も、画面の全部を渡して訳し直すこと
+@Test(arguments: [
+    ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "pl"), target: Locale.Language(identifier: "ja")),
+    .untranslatableLanguage,
+])
+func newTextsInUnavailableLanguageAreTranslatedWithWholeScreen(error: ChatReadingError) async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["ok"],
+            screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"],
+            hasPreviouslyShownText: true,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { _ in throw error },
+            translateScreenTexts: { $0.map { "訳: " + $0 } }
+        ) == ["訳: ok"]
+    )
+}
+
+/// 画面の全部を渡して訳し直しても失敗した時と、前の画面で出した発言が無い時は、
+/// 新しい発言だけの翻訳のエラー (言語のダウンロードの案内に使う) を投げること
+@Test(arguments: [true, false])
+func unavailableLanguageErrorIsKeptWhenWholeScreenIsNotTranslated(hasPreviouslyShownText: Bool) async throws {
+    let error = ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "pl"), target: Locale.Language(identifier: "ja"))
+    await #expect(throws: error) {
+        try await translateNewTexts(
+            untranslatedTexts: ["ok"],
+            screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"],
+            hasPreviouslyShownText: hasPreviouslyShownText,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { _ in throw error },
+            translateScreenTexts: { _ in throw ChatReadingError.incompleteTranslation }
+        )
+    }
 }
 
 /// 画面の全部を渡した翻訳が取り消された時は、取り消しをそのまま投げること
