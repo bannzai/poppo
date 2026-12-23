@@ -1118,24 +1118,25 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
     )
 }
 
-/// 左の吹き出しと同じ段の右の短い吹き出しの返事が、日付の語 (「昨日」) や経った時間 (「2d」) に日付と読めない返事が 1 つ混ざる時と、
-/// すべて、経った時間の形で始まるだけの文 (「2 dogs」)・終わるだけの文 (「Not now」)・1 文字の曜日 (「月」)・「ago」「前」などの無い期間 (「5 min」「2時間」) の時も、
+/// 左の吹き出しと同じ段の右の短い吹き出しの返事に、日付の語 (「昨日」) と経った時間 (「2d」) のほかに日付と読めない返事が 1 つ混ざる時は、
+/// それが経った時間の形で始まるだけの文 (「2 dogs」)・終わるだけの文 (「Not now」)・1 文字の曜日 (「月」)・「ago」「前」などの無い期間 (「5 min」「2時間」) でも、
 /// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
 @Test(arguments: [
-    ["昨日", "了解", "昨日"], ["2d", "10", "3d"], ["2 dogs", "3h OK", "5 days"], ["Not now", "I have 2d", "OK 5m"],
-    ["月", "火", "水"], ["5 min", "1 hr", "10 min"], ["5 min", "2 sem", "3 sem"], ["1年", "2時間", "3日"], ["5分", "2週間", "1か月"],
+    "了解", "10", "2 dogs", "3h OK", "5 days", "Not now", "I have 2d", "OK 5m", "月", "5 min", "1 hr", "2 sem",
+    "30秒", "5分", "2時間", "3日", "2週間", "1か月", "1年", "3日前から", "たった今着いた", "Just now home", "3 days ago OK",
+    "ahora mismo voy", "à l'instant même", "hace mucho", "il y a 2 ans déjà",
 ])
-func bubbleRowsWithDateLikeRepliesAreNotConversationList(replyTexts: [String]) {
+func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
     #expect(
         extractMessages(
-            lines: zip([0.2, 0.35, 0.5], replyTexts).flatMap { minY, replyText in
+            lines: zip([0.2, 0.35, 0.5], ["昨日", replyText, "2d"]).flatMap { minY, rowReplyText in
                 [
                     textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
                     textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
-                    textLine(text: replyText, minX: 0.85, minY: minY, width: 0.08),
+                    textLine(text: rowReplyText, minX: 0.85, minY: minY, width: 0.08),
                 ]
             }
-        ).filter(\.isFromUser).map(\.text) == replyTexts
+        ).filter(\.isFromUser).map(\.text) == ["昨日", replyText, "2d"]
     )
 }
 
@@ -1165,6 +1166,8 @@ func bubbleRowsWithDateLikeRepliesAreNotConversationList(replyTexts: [String]) {
     ["Yesterday", "Mon", "SAT"], ["Ayer", "lunes", "mié."], ["Hier", "lundi", "mar."], ["Aujourd'hui", "Aujourd’hui", "il y a 2 j"],
     ["il y a 5 min", "il y a 3 h", "il y a 1 sem."], ["hoy", "hace 2 d", "hace 1 sem"],
     ["ahora", "ahora mismo", "ayer"], ["maintenant", "à l'instant", "à l’instant"],
+    ["1mo", "1mo ago", "an hour ago"], ["3 days ago", "2 hours ago", "a week ago"], ["30秒前", "1時間前", "3日前"],
+    ["hace 3 días", "hace 2 meses", "hace una hora"], ["il y a 3 jours", "il y a 2 ans", "il y a une heure"],
 ])
 func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
     #expect(
