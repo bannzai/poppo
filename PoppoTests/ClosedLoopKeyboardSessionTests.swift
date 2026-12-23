@@ -49,7 +49,7 @@ nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible 
 private let closedLoopUserName = "Kenji Arai"
 
 /// 最初のチャット (#design-team) の発言。古い順
-private let closedLoopDesignTeamMessages = [
+let closedLoopDesignTeamMessages = [
     ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:42 AM", text: "Can you review the new onboarding flow today?", isFromUser: false),
     ClosedLoopChatMessage(speakerName: "Tobias Lindqvist", timeText: "10:45 AM", text: "Sure, I will take a look after lunch.", isFromUser: false),
     ClosedLoopChatMessage(speakerName: "Mira Solberg", timeText: "10:47 AM", text: "Thanks. The second screen feels crowded to me.", isFromUser: false),

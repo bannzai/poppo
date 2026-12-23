@@ -177,13 +177,35 @@ func poppoKeyboardTopEdgeFindsNoMarkerWithoutPoppoKeyboard(degradation: Keyboard
     }
 }
 
+/// Poppo のキーボードの印の、明るい色 (isOn が true) か暗い色 (false) を CGColor にして返す
+func keyboardMarkerCGColor(isOn: Bool) -> CGColor {
+    let color = isOn ? keyboardMarkerOnColor : keyboardMarkerOffColor
+    return CGColor(srgbRed: color.red / 255, green: color.green / 255, blue: color.blue / 255, alpha: 1)
+}
+
+/// 幅いっぱいの画面を描く context に、Poppo のキーボードの印と同じ横の位置と幅で、色 (colors。左から) を並べて塗る。
+/// y は印の下の端 (CGContext は下の端が原点)、height は印の高さ (どちらも画素)
+func fillKeyboardMarkerShape(context: CGContext, colors: [CGColor], y: CGFloat, height: CGFloat) {
+    for (index, color) in colors.enumerated() {
+        context.setFillColor(color)
+        context.fill(
+            CGRect(
+                x: CGFloat(context.width) * (0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * CGFloat(index) / CGFloat(colors.count)),
+                y: y,
+                width: CGFloat(context.width) * keyboardMarkerWidthRatio / CGFloat(colors.count),
+                height: height
+            )
+        )
+    }
+}
+
 /// 印の 2 色で塗った帯や吹き出しがあっても、印の並びでなければ、印が見つからないこと
 /// (印の明るい色だけの帯・暗い色だけの帯・印と明暗が逆の並び・印の色の吹き出しが並ぶ画面)
 @Test func poppoKeyboardTopEdgeFindsNoMarkerInMarkerColoredShapes() throws {
     let width = 1206
     let height = 2622
-    let onColor = CGColor(srgbRed: keyboardMarkerOnColor.red / 255, green: keyboardMarkerOnColor.green / 255, blue: keyboardMarkerOnColor.blue / 255, alpha: 1)
-    let offColor = CGColor(srgbRed: keyboardMarkerOffColor.red / 255, green: keyboardMarkerOffColor.green / 255, blue: keyboardMarkerOffColor.blue / 255, alpha: 1)
+    let onColor = keyboardMarkerCGColor(isOn: true)
+    let offColor = keyboardMarkerCGColor(isOn: false)
     /// 白い画面に draw で描いた画像を返す
     func image(draw: (CGContext) -> Void) throws -> CGImage {
         let context = try #require(
@@ -206,17 +228,7 @@ func poppoKeyboardTopEdgeFindsNoMarkerWithoutPoppoKeyboard(degradation: Keyboard
     /// 印と同じ位置・同じ大きさに、12 個の色 (colors。左から) を並べた画像を返す
     func markerShapedImage(colors: [CGColor]) throws -> CGImage {
         try image { context in
-            for (index, color) in colors.enumerated() {
-                context.setFillColor(color)
-                context.fill(
-                    CGRect(
-                        x: CGFloat(width) * (0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * CGFloat(index) / CGFloat(colors.count)),
-                        y: 1000,
-                        width: CGFloat(width) * keyboardMarkerWidthRatio / CGFloat(colors.count),
-                        height: 12
-                    )
-                )
-            }
+            fillKeyboardMarkerShape(context: context, colors: colors, y: 1000, height: 12)
         }
     }
     #expect(poppoKeyboardTopEdge(image: try bandImage(color: onColor)) == nil)

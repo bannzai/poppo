@@ -20,19 +20,13 @@ func keyboardMarkerScreenImage(gray: CGFloat, topEdge: CGFloat?) throws -> CGIma
     context.setFillColor(CGColor(srgbRed: gray, green: gray, blue: gray, alpha: 1))
     context.fill(CGRect(x: 0, y: 0, width: width, height: height))
     if let topEdge {
-        for (index, isOn) in keyboardMarkerBits.enumerated() {
-            let color = isOn ? keyboardMarkerOnColor : keyboardMarkerOffColor
-            context.setFillColor(CGColor(srgbRed: color.red / 255, green: color.green / 255, blue: color.blue / 255, alpha: 1))
-            context.fill(
-                CGRect(
-                    x: CGFloat(width) * (0.5 - keyboardMarkerWidthRatio / 2 + keyboardMarkerWidthRatio * CGFloat(index) / CGFloat(keyboardMarkerBits.count)),
-                    // CGContext は下の端が原点。印の高さは 8 画素 (幅 400 の画像での 4 point)
-                    y: CGFloat(height) * (1 - topEdge) - 8,
-                    width: CGFloat(width) * keyboardMarkerWidthRatio / CGFloat(keyboardMarkerBits.count),
-                    height: 8
-                )
-            )
-        }
+        // 印の高さは 8 画素 (幅 400 の画像での 4 point)
+        fillKeyboardMarkerShape(
+            context: context,
+            colors: keyboardMarkerBits.map { keyboardMarkerCGColor(isOn: $0) },
+            y: CGFloat(height) * (1 - topEdge) - 8,
+            height: 8
+        )
     }
     return try #require(context.makeImage())
 }
