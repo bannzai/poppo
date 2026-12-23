@@ -34,7 +34,7 @@ final class ScreenCaptureController {
     /// 取り込みが読み取った時点を履歴に保存した回数 (足した・置き換えた時に 1 増える)。
     /// 一覧と会話の画面は、開いている間に取り込みが履歴を変えた時に読み直すため、この値の変化を見る
     private(set) var readingHistoryRevision = 0
-    /// 取り込みの間の翻訳 (キーボードの「翻訳」の頼み・撮ったスクリーンショット・訳文を重ねる頼みと、訳文を重ねた画像を先に作っておく処理) が、訳す言語が端末に入っていないために最後に失敗した時の、
+    /// 取り込みの間の翻訳 (キーボードの「翻訳」の頼み・撮ったスクリーンショット・訳文を重ねる頼み。訳文を重ねた画像を先に作っておく処理は含めない) が、訳す言語が端末に入っていないために最後に失敗した時の、
     /// 原文の言語 (source) と訳す先の言語 (target)。本体アプリの画面は、この値がある間、言語のダウンロードを促す。
     /// その後に同じ原文の言語を訳せた時・ダウンロードが終わった時 (finishLanguageDownload(source:target:))・次の取り込みが始まった時と、まだ失敗していない時は nil。
     /// 取り込みが終わっても残す (キーボードの案内を見た利用者が、取り込みを止めてから本体アプリを開いてもダウンロードできるようにするため)
@@ -454,8 +454,9 @@ final class ScreenCaptureController {
     /// 「翻訳」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
     /// 訳す先の言語が、前に画像を作った時から選び直されていた時 (本体アプリを起動してから初めて頼まれた時を含む) は、残している画面の
     /// 訳文を重ねた画像をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
-    /// 先に作っておく時 (isPrefetch) も、作る処理は頼まれた時と同じ (訳す言語が端末に無くて訳せなかった時に、本体アプリの画面に
-    /// ダウンロードの案内を出すための記録 missingTranslationLanguages も、頼まれた時と同じに変える: タップされた時に出せない画面を、先に知らせるため)。
+    /// 先に作っておく時 (isPrefetch) も、画像を作る処理は頼まれた時と同じ。ただし、足りない言語の記録 missingTranslationLanguages は変えない
+    /// (利用者が頼んでいない翻訳の成否で、本体アプリの画面のダウンロードの案内を出さない・消さない)。
+    /// 先に作っておく時は、利用者が先に作らない設定にしていれば何も始めない (prefetchesScreenTranslationOverlays)。
     /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・今の言語で作った画像が既にある時は、
     /// 画像も理由も書かない。頼まれた時は、どの時だったかを控え screenTranslationOverlayEvents に足し、先に作っておく時は足さない
     /// (作っている途中の時・画像が既にある時。画面が落ち着くたびに呼ばれ、控えが埋まるため)。
@@ -467,6 +468,10 @@ final class ScreenCaptureController {
     /// 利用者に頼まれた時 (false) は、その画面の作っている途中の処理を、止められない処理に変える
     /// (既に止めた処理は、終わった時に結果を使わず、頼まれた処理として作り直す)
     func handleScreenTranslationOverlayRequest(screenNumber: UInt32, isPrefetch: Bool) {
+        // 先に作っておく処理は、始める時にも設定を確かめる (作り直しで呼ばれた時に、作っている間に利用者が先に作らない設定へ切り替えていることがあるため)
+        guard !isPrefetch || prefetchesScreenTranslationOverlays() else {
+            return
+        }
         if !isPrefetch {
             prefetchingScreenTranslationOverlayNumbers.remove(screenNumber)
         }
@@ -521,7 +526,13 @@ final class ScreenCaptureController {
                     image: image,
                     targetLanguage: targetLanguage,
                     recognizeTextLines: recognizeTextLines,
-                    translateTexts: { try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: $1) }
+                    // 先に作っておく時は、足りない言語の記録 (missingTranslationLanguages) を変えない: 利用者が頼んでいない翻訳で、本体アプリの
+                    // ダウンロードの案内を出したり、チャットごとの言語の頼みが失敗して出ている案内を消したりしないため
+                    translateTexts: {
+                        isPrefetch
+                            ? try await self.translateTexts($0, $1)
+                            : try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: $1)
+                    }
                 ).flatMap {
                     // キーボードが映っているかは、訳文を重ねる前の画面で見る (重ねた後の画像でも印は残るが、元の拡大して見る画像と同じ切り出しにするため)
                     makeKeyboardScreenImage(image: $0, keyboardTopEdge: poppoKeyboardTopEdge(image: image), width: keyboardScreenLargeImageWidth)

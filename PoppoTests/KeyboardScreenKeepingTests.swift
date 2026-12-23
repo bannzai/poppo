@@ -1335,8 +1335,10 @@ func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(olderScreenRequestTiming
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountAfterPrefetch + 1)
 }
 
-/// 先に作っている途中に訳す言語が選び直されて作り直す時も、利用者に頼まれていない画面は、先に作っておく処理 (止められる処理) のまま作り直すこと
-@Test func prefetchRemadeForChangedLanguageStaysPrefetch() async throws {
+/// 先に作っている途中に訳す言語が選び直されて作り直す時も、利用者に頼まれていない画面は、先に作っておく処理 (止められる処理) のまま作り直すこと。
+/// 作っている間に利用者が先に作らない設定へ切り替えていた時 (optsOutBeforeRemake) は、作り直しを始めないこと
+@Test(arguments: [false, true])
+func prefetchRemadeForChangedLanguageStaysPrefetch(optsOutBeforeRemake: Bool) async throws {
     let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
     keeping.recorder.holdsTranslations = true
     keeping.recorder.prefetchesScreenTranslationOverlays = true
@@ -1351,17 +1353,48 @@ func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(olderScreenRequestTiming
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1005,
         image: try keyboardShownScreenImage(gray: 0.5, keyboardGray: 0.2, topEdge: 0.6))
+    keeping.recorder.prefetchesScreenTranslationOverlays = !optsOutBeforeRemake
     keeping.recorder.openTranslations()
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
     #expect(
         keeping.controller.screenTranslationOverlayEvents.map(\.event).sorted { "\($0)" < "\($1)" }
-            == [
-                .remakingForChangedLanguage, .remakingForChangedLanguage, .startedPrefetch, .startedPrefetch, .startedPrefetch, .startedPrefetch,
-                .wroteImage, .wroteImage,
-            ])
-    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]))
-    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]))
+            == [.remakingForChangedLanguage, .remakingForChangedLanguage, .startedPrefetch, .startedPrefetch]
+            + (optsOutBeforeRemake ? [] : [.startedPrefetch, .startedPrefetch, .wroteImage, .wroteImage]))
+    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]) != optsOutBeforeRemake)
+    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]) != optsOutBeforeRemake)
+}
+
+/// 先に作る処理の翻訳が、訳す言語が端末に無くて失敗しても、足りない言語の記録を入れず、訳せても、入っている記録を消さないこと
+/// (記録を変えるのは、利用者に頼まれた時だけ)
+@Test func prefetchDoesNotChangeMissingTranslationLanguages() async throws {
+    let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
+    keeping.recorder.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja"))
+    keeping.recorder.prefetchesScreenTranslationOverlays = true
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1004,
+        image: try keyboardShownScreenImage(gray: 0.5, keyboardGray: 0.2, topEdge: 0.6))
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(
+        keeping.controller.screenTranslationOverlayEvents.map(\.event)
+            == [.startedPrefetch, .startedPrefetch, .wroteFailure(.languageNotInstalled), .wroteFailure(.languageNotInstalled)])
+    #expect(keeping.controller.missingTranslationLanguages == nil)
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: keeping.screenNumbers[2], isPrefetch: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(keeping.controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+
+    keeping.recorder.translationError = nil
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1005,
+        image: try keyboardShownScreenImage(gray: 0.9, keyboardGray: 0.2, topEdge: 0.6))
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(
+        translatedImageExists(
+            directoryURL: keeping.keyboardScreensDirectoryURL,
+            screenNumber: try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number).max())))
+    #expect(keeping.controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
 }
 
 /// 先に作っている途中に、利用者が先に作らない設定に切り替えた時は、もっと新しい画面が残っても、途中の処理を止めず (画像を書き)、新しい画面は始めないこと
