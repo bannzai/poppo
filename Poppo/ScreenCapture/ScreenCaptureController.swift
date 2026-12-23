@@ -1133,6 +1133,8 @@ final class ScreenCaptureController {
                             }
                             var rememberedTranslations =
                                 self.rememberedTranslations ?? RememberedTranslations(readingSelection: readingSelection, targetLanguage: targetLanguage)
+                            // rememberedTranslations を inout で渡している間は、translate の中から読めないため、先に求める
+                            let hasPreviouslyShownText = texts.contains { rememberedTranslations.originalTextsByRecency.contains($0) }
                             let translatedTexts = try await translateReusingRememberedTranslations(
                                 texts: texts,
                                 rememberedTranslations: &rememberedTranslations,
@@ -1141,6 +1143,7 @@ final class ScreenCaptureController {
                                     try await translateNewTexts(
                                         untranslatedTexts: untranslatedTexts,
                                         screenTexts: texts,
+                                        hasPreviouslyShownText: hasPreviouslyShownText,
                                         targetLanguage: targetLanguage,
                                         translate: {
                                             try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)

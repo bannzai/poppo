@@ -3217,49 +3217,87 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
     #expect(controller.diagnostics?.reading.untranslatableCount == 0)
 }
 
-/// screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen に渡す、続けて読む 2 枚の画面の組。
-/// firstTexts は 1 枚目、secondTexts は 2 枚目の画面の発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は 2 枚目の見込みの訳文
+/// screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen に渡す、続けて読む画面の組。
+/// screens は読む順の画面ごとの発言。passedForeignTexts は翻訳に渡る見込みの発言、translatedTexts は最後の画面まで読んだ後に保存されている見込みの訳文、
+/// untranslatableCount は原文の言語を判定できずに読み取りが失敗する見込みの回数
 nonisolated private let newUndetectableMessageScreens:
-    [(firstTexts: [String], secondTexts: [String], passedForeignTexts: [[String]], translatedTexts: [String])] = [
+    [(screens: [[String]], passedForeignTexts: [[String]], translatedTexts: [String], untranslatableCount: Int)] = [
         (
-            firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
-            secondTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+            screens: [
+                ["Are you free this afternoon?", "We could get lunch together at noon"],
+                ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
+            ],
             passedForeignTexts: [
                 ["Are you free this afternoon?", "We could get lunch together at noon"],
                 ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"],
             ],
-            translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"]
+            translatedTexts: ["訳: Are you free this afternoon?", "訳: We could get lunch together at noon", "訳: 🎉🙌😄"],
+            untranslatableCount: 0
         ),
         (
-            firstTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
-            secondTexts: ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
+            screens: [
+                ["Are you free this afternoon?", "We could get lunch together at noon"],
+                ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね", "🎉🙌😄"],
+            ],
             passedForeignTexts: [
                 ["Are you free this afternoon?", "We could get lunch together at noon"],
                 ["Are you free this afternoon?", "🎉🙌😄", "🎉🙌😄"],
             ],
-            translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"]
+            translatedTexts: ["訳: Are you free this afternoon?", "訳: 🎉🙌😄", "了解です。あとで連絡しますね", "訳: 🎉🙌😄"],
+            untranslatableCount: 0
         ),
         (
-            firstTexts: ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
-            secondTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+            screens: [
+                ["Are you free this afternoon?", "了解です。あとで連絡しますね"],
+                ["了解です。あとで連絡しますね", "🎉🙌😄"],
+            ],
             passedForeignTexts: [["Are you free this afternoon?"]],
-            translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"]
+            translatedTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+            untranslatableCount: 0
         ),
         (
-            firstTexts: ["Are you free this afternoon?", "ok"],
-            secondTexts: ["ok", "🎉🙌😄"],
+            screens: [
+                ["Are you free this afternoon?", "ok"],
+                ["ok", "🎉🙌😄"],
+            ],
             passedForeignTexts: [["Are you free this afternoon?", "ok"]],
-            translatedTexts: ["訳: ok", "🎉🙌😄"]
+            translatedTexts: ["訳: ok", "🎉🙌😄"],
+            untranslatableCount: 0
+        ),
+        (
+            screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄"]],
+            passedForeignTexts: [["Are you free this afternoon?"]],
+            translatedTexts: ["🎉🙌😄"],
+            untranslatableCount: 0
+        ),
+        (
+            screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄", "明日の会議は何時からですか"]],
+            passedForeignTexts: [["Are you free this afternoon?"]],
+            translatedTexts: ["🎉🙌😄", "明日の会議は何時からですか"],
+            untranslatableCount: 0
+        ),
+        (
+            screens: [["Are you free this afternoon?", "了解です。あとで連絡しますね"], ["了解です。あとで連絡しますね", "🎉🙌😄"], ["🎉🙌😄"], ["🎉🙌😄", "See you tomorrow at the station"]],
+            passedForeignTexts: [["Are you free this afternoon?"], ["🎉🙌😄", "See you tomorrow at the station"]],
+            translatedTexts: ["訳: 🎉🙌😄", "訳: See you tomorrow at the station"],
+            untranslatableCount: 0
+        ),
+        (
+            screens: [["Are you free this afternoon?"], ["🎉🙌😄"]],
+            passedForeignTexts: [["Are you free this afternoon?"]],
+            translatedTexts: ["訳: Are you free this afternoon?"],
+            untranslatableCount: 1
         ),
     ]
 
 /// 前に訳した原文を控えから使い回す画面に、それだけでは原文の言語を判定できない新しい発言 (絵文字だけ) が増えた時の訳文が、
 /// 控えが無い状態で同じ画面の発言を全部訳した時と同じになること。画面のほかの発言からも言語を判定できない時は、
 /// 読み取りを失敗にせず、新しい発言を訳さずにそのまま訳文にすること。画面のほかの発言が短く、端末に入っていない言語と間違えて判定した時も同じで、
-/// その言語のダウンロードを促さないこと。翻訳の偽物は、英語だけが端末に入っているものとして、ほかの言語では languageNotInstalled を投げる。
+/// その言語のダウンロードを促さないこと。原文のまま出した発言は、それだけが残った画面でも失敗にせず、後の画面で言語を判定できた時に訳すこと。
+/// 前の画面で出した発言が 1 つも無い画面で判定できない時は、失敗と数えて前の読み取り結果を残すこと。翻訳の偽物は、英語だけが端末に入っているものとして、ほかの言語では languageNotInstalled を投げる。
 @Test(arguments: newUndetectableMessageScreens)
 func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
-    firstTexts: [String], secondTexts: [String], passedForeignTexts: [[String]], translatedTexts: [String]
+    screens: [[String]], passedForeignTexts: [[String]], translatedTexts: [String], untranslatableCount: Int
 ) async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -3299,14 +3337,15 @@ func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
     controller.start()
     source.onEvent?(.started)
 
-    reader.lines = leftChatLines(texts: firstTexts)
-    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
-    reader.lines = leftChatLines(texts: secondTexts)
-    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+    for (index, texts) in screens.enumerated() {
+        reader.lines = leftChatLines(texts: texts)
+        await receiveFrame(
+            source: source, controller: controller, receivedAt: 1001 + 3 * Double(index), image: try makeScreenImage(gray: 0.2 + 0.1 * CGFloat(index)))
+    }
 
     #expect(actualPassedForeignTexts == passedForeignTexts)
     #expect(try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText) == translatedTexts)
-    #expect(controller.diagnostics?.reading.untranslatableCount == 0)
+    #expect(controller.diagnostics?.reading.untranslatableCount == untranslatableCount)
     #expect(controller.missingTranslationLanguages == nil)
 }
 
@@ -3575,7 +3614,7 @@ func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) a
     #expect(controller.missingTranslationLanguages == nil)
 }
 
-/// 訳せなかった原文 (nil) は、原文のまま返して控えに足さず、次に同じ原文が映った時にもう一度翻訳に渡すこと
+/// 訳せなかった原文 (nil) は、原文のまま返して控えに訳文を付けずに足し、次に同じ原文が映った時にもう一度翻訳に渡すこと
 @Test func rememberedTranslationsRetryTextsThatCouldNotBeTranslated() async throws {
     var passedTexts: [[String]] = []
     var rememberedTranslations = RememberedTranslations(
@@ -3591,7 +3630,7 @@ func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) a
     }
     #expect(firstTranslatedTexts == ["訳: ok", "🎉"])
     #expect(rememberedTranslations.translatedTexts == ["ok": "訳: ok"])
-    #expect(rememberedTranslations.originalTextsByRecency == ["ok"])
+    #expect(rememberedTranslations.originalTextsByRecency == ["ok", "🎉"])
 
     let secondTranslatedTexts = try await translateReusingRememberedTranslations(
         texts: ["ok", "🎉"], rememberedTranslations: &rememberedTranslations, limit: 200
@@ -3610,6 +3649,7 @@ func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error
         try await translateNewTexts(
             untranslatedTexts: ["🎉🙌😄", "了解です。あとで連絡しますね"],
             screenTexts: ["Are you free this afternoon?", "🎉🙌😄", "了解です。あとで連絡しますね"],
+            hasPreviouslyShownText: true,
             targetLanguage: Locale.Language(identifier: "ja"),
             translate: { texts in
                 Issue.record("新しい発言だけを翻訳に渡した")
@@ -3626,6 +3666,7 @@ func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error
         try await translateNewTexts(
             untranslatedTexts: ["🎉🙌😄"],
             screenTexts: ["Are you free this afternoon?", "🎉🙌😄"],
+            hasPreviouslyShownText: true,
             targetLanguage: Locale.Language(identifier: "ja"),
             translate: { $0 },
             translateScreenTexts: { _ in throw CancellationError() }
@@ -3639,6 +3680,7 @@ func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error
         try await translateNewTexts(
             untranslatedTexts: ["🎉🙌😄"],
             screenTexts: ["了解です。あとで連絡しますね", "🎉🙌😄"],
+            hasPreviouslyShownText: true,
             targetLanguage: Locale.Language(identifier: "ja"),
             translate: { texts in
                 Issue.record("新しい発言だけを翻訳に渡した")
@@ -3649,6 +3691,23 @@ func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error
                 return texts
             }
         ) == [nil]
+    )
+}
+
+/// 前の画面で出した発言が画面に無い時は、原文の言語を判定できない発言でも、そのまま翻訳に渡すこと
+@Test func newTextsArePassedToTranslationWhenNoTextWasPreviouslyShown() async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["🎉🙌😄"],
+            screenTexts: ["🎉🙌😄"],
+            hasPreviouslyShownText: false,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { $0.map { "訳: " + $0 } },
+            translateScreenTexts: { texts in
+                Issue.record("画面の全部を翻訳に渡した")
+                return texts
+            }
+        ) == ["訳: 🎉🙌😄"]
     )
 }
 

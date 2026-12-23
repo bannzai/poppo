@@ -9,11 +9,12 @@ nonisolated struct RememberedTranslations: Equatable {
     let targetLanguage: Locale.Language
     /// 原文ごとの訳文
     var translatedTexts: [String: String] = [:]
-    /// 控えている原文。最後に使った (訳した・使い回した) のが新しいものほど後ろに並ぶ。translatedTexts のキーと同じ原文を 1 つずつ持つ
+    /// 取り込みの間に、発言として訳文と一緒に出した原文。最後に出したのが新しいものほど後ろに並び、同じ原文は 1 つだけ持つ。
+    /// translatedTexts のキーを全部含む。translatedTexts に無い原文は、訳せずに原文のまま出したもの
     var originalTextsByRecency: [String] = []
 }
 
-/// 取り込みの間に控えておく訳文の数の上限。超えた時は、最後に使ったのが古い原文から捨てる。
+/// 取り込みの間に控えておく原文 (訳せなかった原文を含む) の数の上限。超えた時は、最後に出したのが古い原文から捨てる。
 // 200: 1 つの画面に映る発言は、試すケースの録画 (PoppoTests/CaptureVideoSamples/capture-video-samples.json) で多くて 10 前後のため、
 // 20 画面ぶんほど遡ってスクロールしても使い回せる。1 つの発言の原文と訳文は数百バイトで、200 組でも数十〜数百 KB にとどまり、
 // 背面で動く本体アプリのメモリを圧迫しない (owner の「メモリに乗る量には限界がある」への上限。https://github.com/bannzai/poppo/issues/126 )
@@ -21,9 +22,9 @@ nonisolated let rememberedTranslationLimit = 200
 
 /// 原文 (texts) の訳文を texts と同じ順で返す。控え (rememberedTranslations) にある原文は控えの訳文を使い回し、無い原文だけを
 /// 重ねずに 1 回 translate に渡す (全部控えにある時は translate を呼ばない)。
-/// 新しく訳した原文と使い回した原文を、最後に使ったものとして控えに足し、控えが limit を超えた分は最後に使ったのが古い原文から捨てる。
-/// translate は、渡した原文の訳文を同じ順・同じ数で返す。訳せなかった原文は nil にする。nil の原文は、原文のまま訳文として返し、控えには足さない
-/// (後の画面でほかの発言から言語を判定できた時に、訳し直すため)。
+/// texts の原文を、最後に出したものとして控えに足し、控えが limit を超えた分は最後に出したのが古い原文から捨てる。
+/// translate は、渡した原文の訳文を同じ順・同じ数で返す。訳せなかった原文は nil にする。nil の原文は、原文のまま訳文として返し、控えには訳文を付けずに足す
+/// (次に映った時も translate に渡り、ほかの発言から言語を判定できた時に訳し直せるようにするため)。
 /// translate が返した訳文の数が渡した原文の数と合わない時は、控えを変えずに ChatReadingError.incompleteTranslation を投げる。
 /// translate が投げたエラーはそのまま投げ、その時も控えを変えない
 func translateReusingRememberedTranslations(
@@ -42,7 +43,7 @@ func translateReusingRememberedTranslations(
         throw ChatReadingError.incompleteTranslation
     }
     let translatedTexts = zip(untranslatedTexts, newTranslatedTexts).reduce(into: rememberedTranslations.translatedTexts) { $0[$1.0] = $1.1 }
-    let usedOriginalTexts = texts.reduce(into: [String]()) { if translatedTexts[$1] != nil, !$0.contains($1) { $0.append($1) } }
+    let usedOriginalTexts = texts.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
     let originalTextsByRecency = Array((rememberedTranslations.originalTextsByRecency.filter { !usedOriginalTexts.contains($0) } + usedOriginalTexts).suffix(limit))
     rememberedTranslations.originalTextsByRecency = originalTextsByRecency
     rememberedTranslations.translatedTexts = translatedTexts.filter { originalTextsByRecency.contains($0.key) }
@@ -51,22 +52,24 @@ func translateReusingRememberedTranslations(
     return texts.map { translatedTexts[$0] ?? $0 }
 }
 
-/// 画面の発言の原文 (screenTexts) のうち、控えに無い原文 (untranslatedTexts。screenTexts の一部で、重ならない) の targetLanguage への訳文を、
-/// untranslatedTexts と同じ順で返す。訳せなかった原文は nil にする:
-/// - untranslatedTexts だけで原文の言語を判定できる時と、控えから使い回す発言が画面に無い時は、untranslatedTexts だけを translate に渡す。translate が投げたエラーはそのまま投げる
-/// - 控えから使い回す発言が画面にあり、untranslatedTexts がどれも targetLanguage で書かれている時は、どちらの翻訳も呼ばずにそのまま返す
+/// 画面の発言の原文 (screenTexts) のうち、控えに訳文が無い原文 (untranslatedTexts。screenTexts の一部で、重ならない) の targetLanguage への訳文を、
+/// untranslatedTexts と同じ順で返す。訳せなかった原文は nil にする。
+/// hasPreviouslyShownText は、同じ取り込みの前の画面で出した原文 (原文のまま出したものを含む) が screenTexts にあるか:
+/// - untranslatedTexts だけで原文の言語を判定できる時と、hasPreviouslyShownText が false の時は、untranslatedTexts だけを translate に渡す。translate が投げたエラーはそのまま投げる
+/// - hasPreviouslyShownText が true で、untranslatedTexts がどれも targetLanguage で書かれている時は、どちらの翻訳も呼ばずにそのまま返す
 /// - targetLanguage で書かれていない原文があり、untranslatedTexts だけでは判定できず (絵文字だけ等)、画面の発言の全部からは判定できる時は、screenTexts を全部 translateScreenTexts に渡し、untranslatedTexts の訳文だけを返す
 /// - 画面の発言の全部からも判定できない時と、translateScreenTexts が失敗した時 (短い発言だけの画面で言語を間違えて判定し、その言語が端末に入っていない等) は、
-///   targetLanguage で書かれた原文はそのまま、ほかの原文は nil で返す。失敗にすると、使い回せる訳文があるのに読み取りの全体が失敗するため。CancellationError だけはそのまま投げる
+///   targetLanguage で書かれた原文はそのまま、ほかの原文は nil で返す。失敗にすると、前の画面では出せていた発言があるのに読み取りの全体が失敗するため。CancellationError だけはそのまま投げる
 /// translate と translateScreenTexts は、渡した原文の訳文を同じ順・同じ数で返す処理
 func translateNewTexts(
     untranslatedTexts: [String],
     screenTexts: [String],
+    hasPreviouslyShownText: Bool,
     targetLanguage: Locale.Language,
     translate: @MainActor ([String]) async throws -> [String],
     translateScreenTexts: @MainActor ([String]) async throws -> [String]
 ) async throws -> [String?] {
-    guard untranslatedTexts.count < Set(screenTexts).count,
+    guard hasPreviouslyShownText,
         detectSourceLanguage(texts: untranslatedTexts.filter { !isWritten(text: $0, language: targetLanguage) }, targetLanguage: targetLanguage) == nil
     else {
         return try await translate(untranslatedTexts)
