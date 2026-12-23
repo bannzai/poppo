@@ -197,21 +197,25 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// 離れた行の先には文字の無いもの (全体が見えている写真だけの発言と、その見出し) がある。
 /// top は、上の端から続く行の一番下の行と、すぐ下の行の間 (top より上を切り落とす)。bottom は、下の端から続く行の一番上の行と、すぐ上の行の間。
 /// どちらも、途切れた行から cutOffMessageEdgeMarginLineCount 行ぶんより遠くへは置かない (すぐ隣の行との間に、文字の無い発言があることがあるため)。
-/// 上のバーと入力欄の段に丸ごと入る行・中央の 1 行 (日付の区切り)・時刻だけの行は、途切れた発言とみなさない。
+/// 上のバーと入力欄の段に丸ごと入る行・中央の 1 行 (日付の区切り)・時刻だけの行・システムのキーボードの行・リアクションの数に似た短い行
+/// (全体が見えている発言の最後の短い行「5pm」も、見出しの画面では発言の行として返らないため) は、途切れた発言とみなさない。
+/// システムのキーボードが映った画面は、bottomEdge (chatAreaBottomEdge) がキーボードの中に来るため、下は切り落とされない。
 /// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
 /// 全体が見えている発言のリンクの見出しと返信先の引用は、その発言の行に数え、切り落とさない。
-/// 発言として返らない行は、途切れた発言のほかにもある (リアクションの数・発言の間の知らせ)。並びの外で端から続くそれらの行も切り落とす。
+/// 発言として返らない行は、途切れた発言のほかにもある (発言の間の知らせ・入力欄から上へ伸びた書きかけの文)。並びの外で端から続くそれらの行も切り落とす。
 /// 文字の無い発言 (写真・スタンプ) が途切れているかは見分けない
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
     let messageLines = extractMessageLines(lines: lines).flatMap(\.lines)
     guard let messagesTopEdge = messageLines.map(\.boundingBox.minY).min(), let messagesBottomEdge = messageLines.map(\.boundingBox.maxY).max() else {
         return (nil, nil)
     }
-    let cutOffLines = lines.filter {
+    /// 途切れた発言の行の候補: システムのキーボードの行を除いた、発言の並ぶ範囲にかかる行 (全体が見えている発言の行を含む)
+    let cutOffCandidateLines = linesAboveKeyboard(lines: lines).filter {
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge && !isCentered(line: $0) && !isTimeOnly(text: $0.text)
+            && !isReactionCount(text: $0.text)
     }
     return (
-        linesContinuingFromEdge(lines: cutOffLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, edge: chatAreaTopEdge, isTopEdge: true)
+        linesContinuingFromEdge(lines: cutOffCandidateLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, edge: chatAreaTopEdge, isTopEdge: true)
             .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
             .map { cutOffLine in
                 min(
@@ -220,7 +224,7 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
                     cutOffLine.boundingBox.maxY + cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
                 )
             },
-        linesContinuingFromEdge(lines: cutOffLines.filter { $0.boundingBox.minY >= messagesBottomEdge }, edge: bottomEdge, isTopEdge: false)
+        linesContinuingFromEdge(lines: cutOffCandidateLines.filter { $0.boundingBox.minY >= messagesBottomEdge }, edge: bottomEdge, isTopEdge: false)
             .min { $0.boundingBox.minY < $1.boundingBox.minY }
             .map { cutOffLine in
                 max(
