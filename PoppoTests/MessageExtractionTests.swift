@@ -1141,9 +1141,9 @@ func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
     )
 }
 
-/// 左の吹き出しと同じ段の右の返事がすべて日付と読めても、右に寄った吹き出しの返事がほかに 1 つあれば (同じ段に左の吹き出しが無い時、続きの行の無い左の吹き出しがある時、幅の広い時)、
+/// 左の吹き出しと同じ段の右の返事がすべて日付と読めても、右に寄った吹き出しの返事がほかに 1 つあれば (同じ段に左の吹き出しが無い時、続きの行の無い左の吹き出しがある時、1 文字で幅の狭い時、幅の広い時)、
 /// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
-@Test(arguments: [("OK", 0.85, 0.08, false), ("OK", 0.85, 0.08, true), ("See you at the station", 0.5, 0.43, false)])
+@Test(arguments: [("OK", 0.85, 0.08, false), ("OK", 0.85, 0.08, true), ("I", 0.915, 0.015, false), ("See you at the station", 0.5, 0.43, false)])
 func bubbleRowsWithAnotherRightReplyAreNotConversationList(replyText: String, replyMinX: Double, replyWidth: Double, hasLeftBubbleBeside: Bool) {
     #expect(
         extractMessages(

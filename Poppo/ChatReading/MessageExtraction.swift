@@ -763,7 +763,7 @@ private nonisolated func isRightBubbleReply(line: RecognizedTextLine, lines: [Re
     // 文字を含むこと: 一覧の日付の下に出る未読の数 (「3」「99+」) を返事とみなさないため。
     // 同じ段の左の行に続かないこと: 一覧の最後の発言が 2 つに分かれて読まれた右の部分を返事とみなさないため
     line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= 0.9 && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
-        && !lines.contains { isInSameRow(line: $0, otherLine: line) && continuesRowHorizontally(leftLine: $0, line: line) }
+        && !lines.contains { $0.boundingBox.minX < line.boundingBox.minX && isInSameRow(line: $0, otherLine: line) && continuesRowHorizontally(leftLine: $0, line: line) }
 }
 
 /// 文字の全体が、時刻や日付として読めるか。端末の言語によらず、見本の画面の 4 つの言語 (英語・日本語・スペイン語・フランス語) の
