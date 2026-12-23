@@ -20,8 +20,8 @@ nonisolated struct RememberedTranslations: Equatable {
 // 背面で動く本体アプリのメモリを圧迫しない (owner の「メモリに乗る量には限界がある」への上限。https://github.com/bannzai/poppo/issues/126 )
 nonisolated let rememberedTranslationLimit = 200
 
-/// 原文 (texts) の訳文を texts と同じ順で返す。控え (rememberedTranslations) にある原文は控えの訳文を使い回し、無い原文だけを
-/// 重ねずに 1 回 translate に渡す (全部控えにある時は translate を呼ばない)。
+/// 原文 (texts) の訳文を texts と同じ順で返す。控え (rememberedTranslations) に訳文がある原文はその訳文を使い回し、訳文が無い原文だけを
+/// 重ねずに 1 回 translate に渡す (全部の訳文が控えにある時は translate を呼ばない)。
 /// texts の原文を、最後に出したものとして控えに足し、控えが limit を超えた分は最後に出したのが古い原文から捨てる。
 /// translate は、渡した原文の訳文を同じ順・同じ数で返す。訳せなかった原文は nil にする。nil の原文は、原文のまま訳文として返し、控えには訳文を付けずに足す
 /// (次に映った時も translate に渡り、ほかの発言から言語を判定できた時に訳し直せるようにするため)。
