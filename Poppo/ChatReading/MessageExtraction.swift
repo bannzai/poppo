@@ -754,7 +754,16 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
         // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
         && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
             || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
-            || entries.allSatisfy { isDateText(text: $0.dateLine.text) })
+            || (entries.allSatisfy { isDateText(text: $0.dateLine.text) } && !lines.contains { isRightBubbleReply(line: $0, lines: lines) }))
+}
+
+/// 行が、右に寄った吹き出しの、日付と読めない返事か。返事の一部が日付の語 (「2d」) と読めるチャットを、日付の並ぶ一覧と分けるために使う
+private nonisolated func isRightBubbleReply(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。0.9 は conversationListDateLine の日付の右端と同じ値。
+    // 文字を含むこと: 一覧の日付の下に出る未読の数 (「3」「99+」) を返事とみなさないため。
+    // 同じ段の左の行に続かないこと: 一覧の最後の発言が 2 つに分かれて読まれた右の部分を返事とみなさないため
+    line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= 0.9 && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
+        && !lines.contains { isInSameRow(line: $0, otherLine: line) && continuesRowHorizontally(leftLine: $0, line: line) }
 }
 
 /// 文字の全体が、時刻や日付として読めるか。端末の言語によらず、見本の画面の 4 つの言語 (英語・日本語・スペイン語・フランス語) の

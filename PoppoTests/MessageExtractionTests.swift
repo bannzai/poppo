@@ -1141,6 +1141,41 @@ func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
     )
 }
 
+/// 左の吹き出しと同じ段の右の返事がすべて日付と読めても、右に寄った吹き出しの返事がほかに 1 つあれば (同じ段に左の吹き出しが無い時、続きの行の無い左の吹き出しがある時、幅の広い時)、
+/// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
+@Test(arguments: [("OK", 0.85, 0.08, false), ("OK", 0.85, 0.08, true), ("See you at the station", 0.5, 0.43, false)])
+func bubbleRowsWithAnotherRightReplyAreNotConversationList(replyText: String, replyMinX: Double, replyWidth: Double, hasLeftBubbleBeside: Bool) {
+    #expect(
+        extractMessages(
+            lines: zip([0.2, 0.35, 0.5], ["2d", "3d", "5d"]).flatMap { minY, rowReplyText in
+                [
+                    textLine(text: "Are you coming", minX: 0.15, minY: minY, width: 0.3),
+                    textLine(text: "to the party tonight?", minX: 0.15, minY: minY + 0.024, width: 0.4),
+                    textLine(text: rowReplyText, minX: 0.85, minY: minY, width: 0.08),
+                ]
+            } + [textLine(text: replyText, minX: replyMinX, minY: 0.65, width: replyWidth)]
+                + (hasLeftBubbleBeside ? [textLine(text: "Great", minX: 0.15, minY: 0.65, width: 0.1)] : [])
+        ).filter(\.isFromUser).map(\.text) == ["2d", "3d", "5d", replyText]
+    )
+}
+
+/// 日付の右端が画面の端から少し離れている一覧で、日付の下に未読の数が出ている時と、最後の発言の右の部分が分かれて読まれた時も、発言を 1 つも返さないこと
+@Test(arguments: [("Can you review", 0.4, "3", 0.88, 0.04), ("Can you review", 0.4, "99+", 0.86, 0.06), ("Can you review the mockups", 0.4, "before Friday?", 0.62, 0.3)])
+func conversationListWithTextBelowDatesGivesNoMessages(previewText: String, previewWidth: Double, rightText: String, rightMinX: Double, rightWidth: Double) {
+    #expect(
+        extractMessages(
+            lines: zip([0.19, 0.28, 0.37], ["2d", "昨日", "Mon"]).flatMap { minY, dateText in
+                [
+                    textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: 0.25),
+                    textLine(text: dateText, minX: 0.79, minY: minY, width: 0.13),
+                    textLine(text: previewText, minX: 0.2, minY: minY + 0.024, width: previewWidth),
+                    textLine(text: rightText, minX: rightMinX, minY: minY + 0.024, width: rightWidth),
+                ]
+            }
+        ).isEmpty
+    )
+}
+
 /// 日付の右端がすべて画面の端に寄っている一覧 (右端 0.955) は、日付と読める行が 1 つも無くても、トークの一覧の画面とみなして発言を 1 つも返さないこと
 @Test func conversationListWithUnreadableDatesAtScreenEdgeGivesNoMessages() {
     #expect(
