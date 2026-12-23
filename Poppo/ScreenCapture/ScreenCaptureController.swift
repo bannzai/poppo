@@ -823,13 +823,6 @@ final class ScreenCaptureController {
             return
         }
         let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
-        defer {
-            // Poppo のキーボードが映っている間だけ、訳文を重ねた画像を先に作る (owner の決定: キーボードが出てから始める)。
-            // defer: この先のどの分岐 (落ち着いていない・前に残した画面と変わらない・新しく残した) の後でも、残してある画面で始めるため
-            if keyboardTopEdge != nil {
-                prefetchScreenTranslationOverlays()
-            }
-        }
         let previousScreenSample = lastScreenSample
         lastScreenSample = (grid, keyboardTopEdge)
         guard let previousScreenSample,
@@ -842,6 +835,14 @@ final class ScreenCaptureController {
         else {
             scheduleScreenSample()
             return
+        }
+        defer {
+            // Poppo のキーボードが映っている間だけ、訳文を重ねた画像を先に作る (owner の決定: キーボードが出てから始める)。
+            // defer: 画面が落ち着いた後の、この先のどちらの分岐 (前に残した画面と変わらない・新しく残した) の後でも、残してある画面で始めるため。
+            // 落ち着く前には始めない (キーボードが出た直後の画面がこの後に残ると、先に始めた古い画面の処理を止めることになるため)
+            if keyboardTopEdge != nil {
+                prefetchScreenTranslationOverlays()
+            }
         }
         if let lastKeptScreen,
             !isScreenChangedLargely(
