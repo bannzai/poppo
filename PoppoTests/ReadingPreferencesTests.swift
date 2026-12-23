@@ -273,3 +273,15 @@ func selectedChatPartnerRelationshipIsKeptAfterSaving(chatPartnerRelationship: C
     }
     #expect(generationCallCount == 0)
 }
+
+/// 訳文を重ねた画像を先に作っておくかは、利用者が切り替えていない時は既定 (先に作る)、切り替えた後は保存した値であること
+@Test func prefetchesScreenTranslationOverlaysIsDefaultUntilSaved() throws {
+    let suiteName = "ReadingPreferencesTests-\(UUID().uuidString)"
+    #expect(prefetchesScreenTranslationOverlays(userDefaults: try #require(UserDefaults(suiteName: suiteName))) == prefetchesScreenTranslationOverlaysByDefault)
+    #expect(prefetchesScreenTranslationOverlaysByDefault)
+
+    try #require(UserDefaults(suiteName: suiteName)).set(false, forKey: prefetchesScreenTranslationOverlaysUserDefaultsKey)
+    #expect(!prefetchesScreenTranslationOverlays(userDefaults: try #require(UserDefaults(suiteName: suiteName))))
+
+    try #require(UserDefaults(suiteName: suiteName)).removePersistentDomain(forName: suiteName)
+}

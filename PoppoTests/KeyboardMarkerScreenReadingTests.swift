@@ -75,6 +75,7 @@ private func makeKeyboardMarkerScreenReadingController(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { recorder.chatReadingMethod },
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { image, _, _, _ in
             recorder.imageInputHeights.append(image.height)
             return ([TranslatedMessage(originalText: "Are you free today?", translatedText: "今日空いてる？")], [], nil)

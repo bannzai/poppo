@@ -595,6 +595,8 @@ func runClosedLoopSession(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         selectedChatReadingMethod: { .textRecognition },
+        // false: この再現は、キーボードの「翻訳」の頼みで読んだ結果を確かめる。先に作る処理が足す文字の読み取りと翻訳で、読んだ回数の記録を変えないため
+        prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     guard let firstStep = steps.first else {

@@ -41,22 +41,22 @@
         }
       }
     },
-    "All text on your screen including other apps is read while capturing\n\nThe video and the screens read stay on this device for 14 days and never leave it" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取り込み中は他のアプリを含む画面全体の文字を読み取ります\n\n動画と読み取った画面はこの端末に14日間残り外へは送りません"
-          }
-        }
-      }
-    },
     "All" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "すべて"
+          }
+        }
+      }
+    },
+    "All text on your screen including other apps is read while capturing\n\nThe video and the screens read stay on this device for 14 days and never leave it" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取り込み中は他のアプリを含む画面全体の文字を読み取ります\n\n動画と読み取った画面はこの端末に14日間残り外へは送りません"
           }
         }
       }
@@ -1237,6 +1237,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "訳す言語"
+          }
+        }
+      }
+    },
+    "Translate keyboard screens ahead" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードの画像を先に訳しておく"
           }
         }
       }

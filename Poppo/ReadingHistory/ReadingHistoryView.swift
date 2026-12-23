@@ -5,7 +5,7 @@ import SwiftUI
 /// 一覧の上に、「すべて」と、一覧に並ぶチャットのアイコンと名前のタブを横に並べる。チャットのタブを選ぶと、
 /// 一覧の代わりにそのチャットの会話の画面を同じ場所に出し、「すべて」を選ぶと一覧に戻る (始めは「すべて」。選んだタブは保存しない)。
 /// 検索欄に文字を入れると、タブを出さずに、当たる時点を新しい順に並べる。
-/// 右上のメニューから、チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる
+/// 右上のメニューから、チャットを自分で足すこと、セクションを作る・消すこと、キーボードに並ぶ画面の訳文を先に作っておくかの切り替えと、履歴を全部消すことができる
 /// (チャットのタブを見せている間は、代わりにそのチャットのメニューが出る)。
 /// 開いた時と前面に戻った時に、残す期間を過ぎた記録を消してから読み直す。開いている間に取り込みが時点を保存した時は、消さずに読み直す
 struct ReadingHistoryView: View {
@@ -35,6 +35,9 @@ struct ReadingHistoryView: View {
     @State private var isConfirmingDeleteAll = false
     /// チャットを足す画面を出しているか
     @State private var isAddingChat = false
+    /// キーボードに並ぶ画面の、訳文を重ねた画像を、利用者が画像をタップする前に作っておくか (prefetchesScreenTranslationOverlays(userDefaults:) が読む値)
+    @AppStorage(prefetchesScreenTranslationOverlaysUserDefaultsKey) private var prefetchesScreenTranslationOverlays =
+        prefetchesScreenTranslationOverlaysByDefault
     /// 直前の操作 (チャットを足す・セクションを作る・消す・全部消す) が失敗したか
     @State private var failedToChangeReadingHistory = false
 
@@ -215,7 +218,7 @@ struct ReadingHistoryView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 右上のメニュー。チャットを自分で足すこと、セクションを作る・消すことと、履歴を全部消すことができる
+    /// 右上のメニュー。チャットを自分で足すこと、セクションを作る・消すこと、キーボードに並ぶ画面の訳文を先に作っておくかの切り替えと、履歴を全部消すことができる
     private var historyMenu: some View {
         Menu {
             Button {
@@ -247,6 +250,11 @@ struct ReadingHistoryView: View {
                     Label("Delete section", systemImage: "folder.badge.minus")
                 }
             }
+            Toggle(isOn: $prefetchesScreenTranslationOverlays) {
+                // ja: キーボードの画像を先に訳しておく
+                Label("Translate keyboard screens ahead", systemImage: "bolt")
+            }
+            .accessibilityIdentifier("reading_history_prefetch_screen_translation_overlays")
             Button(role: .destructive) {
                 isConfirmingDeleteAll = true
             } label: {
