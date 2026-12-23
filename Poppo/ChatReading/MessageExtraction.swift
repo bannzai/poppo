@@ -759,7 +759,8 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
 
 /// 行が、右に寄った吹き出しの、日付と読めない返事か。返事の一部が日付の語 (「2d」) と読めるチャットを、日付の並ぶ一覧と分けるために使う
 private nonisolated func isRightBubbleReply(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。0.9 は conversationListDateLine の日付の右端と同じ値。
+    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。0.9 は conversationListDateLine の日付の右端と同じ値:
+    // 右の吹き出しの右端はそろうため、日付と読めた返事と同じく右の端に届く行だけを返事とみなし、一覧の右寄りのタブなどの文字を返事とみなさないため。
     // 文字を含むこと: 一覧の日付の下に出る未読の数 (「3」「99+」) を返事とみなさないため。
     // 同じ段の左の行に続かないこと: 一覧の最後の発言が 2 つに分かれて読まれた右の部分を返事とみなさないため
     line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= 0.9 && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
@@ -778,7 +779,7 @@ private nonisolated func isDateText(text: String) -> Bool {
             of:
                 #/
                 \d+\s?([smhdwyj]|mo)
-                |(\d+\s?|an?\s)\p{L}+\s?ago|just\snow
+                |(\d+\s?|an?\s)([smhdwy]|mo|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?|wks?|weeks?|months?|yrs?|years?)\sago|just\snow
                 |\d+\s?(秒|分|時間|日|週間|[かヶカヵケ]月|年)前|たった今
                 |hace\s(\d+|una?)\s?([smhd]|seg|min|sem|segundos?|minutos?|horas?|días?|semanas?|mes(es)?|años?)\.?|ahora\smismo
                 |il\sy\sa\s(\d+|une?)\s?([smhj]|min|sem|secondes?|minutes?|heures?|jours?|semaines?|mois|ans?)\.?|à\sl['’]instant
