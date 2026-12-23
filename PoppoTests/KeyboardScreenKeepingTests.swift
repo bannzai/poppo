@@ -34,31 +34,26 @@ private final class KeyboardScreenKeepingRecorder {
     }
 }
 
-/// 画面を残す場所を持つ controller を作り、取り込みを始めて、つないだもの一式と一緒に返す。時計は基準の時刻から 1000 秒で始める。
-/// keepsScreens が false の時は、画面を残す場所を controller に渡さない (返す 2 つの場所には、何も置かれない)。
-/// readingHistoryDirectoryURL は読み取った時点を残す場所 (nil なら残さない)、waitForScreenSampleInterval は画面が落ち着いたかを確かめる間隔を待つ処理。
+/// 偽物の取り込みの実体 (source)・読む処理の記録 (recorder)・時計 (clock) をつないだ、取り込みを始める前の controller を返す。
+/// keyboardScreensDirectoryURL と captureScreensDirectoryURL は画面を残す 2 つの場所で、nil の場所は無いものとして渡す。
 /// 翻訳は recorder の translationError を投げるか、原文の頭に「訳: 」を付けた文を返し、返信案は作らない
-private func startKeyboardScreenKeeping(
-    keepsScreens: Bool,
+private func makeKeyboardScreenKeepingController(
+    source: FakeScreenCaptureSource,
+    recorder: KeyboardScreenKeepingRecorder,
+    clock: TestClock,
+    latestReadingFileURL: URL,
+    keyboardScreensDirectoryURL: URL?,
+    captureScreensDirectoryURL: URL?,
     readingHistoryDirectoryURL: URL?,
     waitForScreenSampleInterval: @escaping @MainActor () async -> Void
-) -> (
-    source: FakeScreenCaptureSource, recorder: KeyboardScreenKeepingRecorder, clock: TestClock, controller: ScreenCaptureController,
-    latestReadingFileURL: URL, keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL
-) {
-    let source = FakeScreenCaptureSource()
-    let recorder = KeyboardScreenKeepingRecorder()
-    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
-    let latestReadingFileURL = temporaryFileURL()
-    let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
-    let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
-    let controller = ScreenCaptureController(
+) -> ScreenCaptureController {
+    ScreenCaptureController(
         makeSource: { source },
         latestReadingFileURL: latestReadingFileURL,
         keyboardCaptureStatusFileURL: nil,
         keyboardChatsFileURL: nil,
-        keyboardScreensDirectoryURL: keepsScreens ? keyboardScreensDirectoryURL : nil,
-        captureScreensDirectoryURL: keepsScreens ? captureScreensDirectoryURL : nil,
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: captureScreensDirectoryURL,
         waitForScreenSampleInterval: waitForScreenSampleInterval,
         diagnosticsFileURL: nil,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
@@ -79,6 +74,36 @@ private func startKeyboardScreenKeeping(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         readChatFromImage: { _, _, _, _ in ([], [], nil) }
+    )
+}
+
+/// 画面を残す場所を持つ controller を作り、取り込みを始めて、つないだもの一式と一緒に返す。時計は基準の時刻から 1000 秒で始める。
+/// keepsScreens が false の時は、画面を残す場所を controller に渡さない (返す 2 つの場所には、何も置かれない)。
+/// readingHistoryDirectoryURL は読み取った時点を残す場所 (nil なら残さない)、waitForScreenSampleInterval は画面が落ち着いたかを確かめる間隔を待つ処理。
+/// 読む処理・翻訳・返信案は makeKeyboardScreenKeepingController と同じ
+private func startKeyboardScreenKeeping(
+    keepsScreens: Bool,
+    readingHistoryDirectoryURL: URL?,
+    waitForScreenSampleInterval: @escaping @MainActor () async -> Void
+) -> (
+    source: FakeScreenCaptureSource, recorder: KeyboardScreenKeepingRecorder, clock: TestClock, controller: ScreenCaptureController,
+    latestReadingFileURL: URL, keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL
+) {
+    let source = FakeScreenCaptureSource()
+    let recorder = KeyboardScreenKeepingRecorder()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let latestReadingFileURL = temporaryFileURL()
+    let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
+    let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
+    let controller = makeKeyboardScreenKeepingController(
+        source: source,
+        recorder: recorder,
+        clock: clock,
+        latestReadingFileURL: latestReadingFileURL,
+        keyboardScreensDirectoryURL: keepsScreens ? keyboardScreensDirectoryURL : nil,
+        captureScreensDirectoryURL: keepsScreens ? captureScreensDirectoryURL : nil,
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+        waitForScreenSampleInterval: waitForScreenSampleInterval
     )
     controller.start()
     source.onEvent?(.started)
@@ -1080,12 +1105,72 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     #expect(keeping.controller.screenTranslationOverlayEvents.allSatisfy { $0.event == .ignoredUnknownScreen })
 }
 
-/// 画面を残す場所が無い controller は、取り込み中に訳文を重ねた画像を頼まれても始めず、控えに、始めなかったことを足すこと
-@Test func screenTranslationOverlayRequestIsIgnoredWithoutScreenDirectories() {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: false, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+/// 画面を残す 2 つの場所のうち片方でも無い controller は、取り込み中に訳文を重ねた画像を頼まれても始めず、控えに、始めなかったことを足すこと
+@Test(arguments: [(false, false), (true, false), (false, true)])
+func screenTranslationOverlayRequestIsIgnoredWithoutScreenDirectories(hasKeyboardScreensDirectory: Bool, hasCaptureScreensDirectory: Bool) {
+    let source = FakeScreenCaptureSource()
+    let controller = makeKeyboardScreenKeepingController(
+        source: source,
+        recorder: KeyboardScreenKeepingRecorder(),
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        keyboardScreensDirectoryURL: hasKeyboardScreensDirectory ? temporaryFileURL() : nil,
+        captureScreensDirectoryURL: hasCaptureScreensDirectory ? temporaryFileURL() : nil,
+        readingHistoryDirectoryURL: nil,
+        waitForScreenSampleInterval: {}
+    )
+    controller.start()
+    source.onEvent?(.started)
+    #expect(controller.status == .capturing)
 
-    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: 1)
+    controller.handleScreenTranslationOverlayRequest(screenNumber: 1)
 
-    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.ignoredNotCapturing])
-    #expect(keeping.controller.screenTranslationOverlayTasks.isEmpty)
+    #expect(controller.screenTranslationOverlayEvents.map(\.event) == [.ignoredNotCapturing])
+    #expect(controller.screenTranslationOverlayTasks.isEmpty)
+}
+
+/// 訳文を重ねた画像を作れず、キーボードと共有する場所に理由も書けなかった時は、控えに、書けなかったことを、作れなかった理由と一緒に足すこと
+@Test func screenTranslationOverlayRequestRecordsFailureToWriteReason() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: []]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    // 元の大きさの画面は別の場所 (captureScreensDirectoryURL) から読むため、書けなくしても画面の読み取りまでは進む
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
+    }
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .failedToWriteFailure(.noMessages)])
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber) == nil)
+}
+
+/// 訳文を重ねた画像を作れたのに書けなかった時は、理由 (failed) をキーボードと共有する場所に書き、控えに足すこと。
+/// 書けるようになってからもう一度頼まれた時は、画像を書くこと
+@Test func screenTranslationOverlayRequestWritesFailureWhenImageCannotBeWritten() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    let translatedImageFileURL = keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber)
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    // 頼む前に置くと、画像が既にあるものとして始めないため、作り始めた後に置く。画像のファイルはディレクトリを置き換えられず、画像だけが書けない
+    try FileManager.default.createDirectory(at: translatedImageFileURL, withIntermediateDirectories: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .wroteFailure(.failed)])
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber)?.reason == .failed)
+
+    try FileManager.default.removeItem(at: translatedImageFileURL)
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.suffix(2).map(\.event) == [.started, .wroteImage])
+    #expect(imageFileSize(fileURL: translatedImageFileURL) != nil)
 }
