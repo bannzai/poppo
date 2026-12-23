@@ -69,7 +69,7 @@ let closedLoopKeyboardTopInset: CGFloat = 18
 /// キーボードの板の下に、システムが置く帯 (次のキーボードへ切り替えるキーと音声入力のキーの行) の高さ (point)
 let closedLoopKeyboardDockHeight: CGFloat = 75
 
-/// 再現する端末の画面。チャットアプリに似せた画面と、出ている時は Poppo のキーボード
+/// 再現する端末の画面。チャットアプリに似せた画面と、出ている時は screen.keyboard の種類のキーボード (Poppo のキーボードか、システムのキーボード)
 struct ClosedLoopDeviceScreenView: View {
     /// 描く画面の状態
     let screen: ClosedLoopScreen
