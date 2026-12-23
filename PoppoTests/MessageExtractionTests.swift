@@ -1122,7 +1122,7 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
 /// それが経った時間の形で始まるだけの文 (「2 dogs」)・終わるだけの文 (「Not now」)・1 文字の曜日 (「月」)・「ago」「前」などの無い期間 (「5 min」「2時間」) でも、
 /// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
 @Test(arguments: [
-    "了解", "10", "2 dogs", "3h OK", "5 days", "Not now", "I have 2d", "OK 5m", "月", "5 min", "1 hr", "2 sem",
+    "了解", "10", "2 dogs", "3h OK", "5 days", "Not now", "I have 2d", "OK 5m", "30s later", "月", "5 min", "1 hr", "2 sem",
     "30秒", "5分", "2時間", "3日", "2週間", "1か月", "1年", "3日前から", "たった今着いた", "Just now home", "3 days ago OK",
     "ahora mismo voy", "à l'instant même", "hace mucho", "il y a 2 ans déjà",
     "long ago", "apago", "hace un frío", "il y a un souci",
@@ -1169,6 +1169,9 @@ func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
     ["ahora", "ahora mismo", "ayer"], ["maintenant", "à l'instant", "à l’instant"],
     ["1mo", "1mo ago", "an hour ago"], ["3 days ago", "2 hours ago", "a week ago"], ["30秒前", "1時間前", "3日前"],
     ["hace 3 días", "hace 2 meses", "hace una hora"], ["il y a 3 jours", "il y a 2 ans", "il y a une heure"],
+    ["30s", "45 s", "1ケ月前"], ["hace 5 s", "hace 5 m", "hace 5 h"], ["hace 5 seg", "hace 5 min", "hace 10 segundos"],
+    ["hace 5 minutos", "hace 2 semanas", "hace un año"], ["il y a 5 s", "il y a 5 m", "il y a 10 secondes"],
+    ["il y a 5 minutes", "il y a 2 semaines", "il y a 2 mois"], ["il y a un an", "il y a une seconde", "il y a 1 heure"],
 ])
 func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
     #expect(

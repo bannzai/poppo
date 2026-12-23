@@ -768,7 +768,7 @@ private nonisolated func isDateText(text: String) -> Bool {
         || text.wholeMatch(
             of:
                 #/
-                \d+\s?([mhdwyj]|mo)
+                \d+\s?([smhdwyj]|mo)
                 |(\d+\s?|an?\s)\p{L}+\s?ago|just\snow
                 |\d+\s?(秒|分|時間|日|週間|[かヶカヵケ]月|年)前|たった今
                 |hace\s(\d+|una?)\s?([smhd]|seg|min|sem|segundos?|minutos?|horas?|días?|semanas?|mes(es)?|años?)\.?|ahora\smismo
