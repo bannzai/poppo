@@ -1122,9 +1122,7 @@ struct DebugKeyboardCoverageRows: View {
         LabeledContent {
             Text(
                 verbatim: debugKeyboardCoverageText(
-                    point: coverageDiagnostics?.lastCoverage.flatMap { keyboardCoverage in
-                        keyboardCoverage.screenHeight.flatMap { screenHeight in keyboardCoverage.keyboardTopY.map { screenHeight - $0 } }
-                    }
+                    point: coverageDiagnostics?.lastCoverage.flatMap(debugKeyboardCoveredHeight(keyboardCoverage:))
                 )
             )
         } label: {
@@ -1152,6 +1150,11 @@ struct DebugKeyboardCoverageRows: View {
     }
 }
 
+/// キーボードが画面を覆う高さ (画面の高さ − キーボードの上端) を point で返す。どちらかを測れなかった時は nil
+func debugKeyboardCoveredHeight(keyboardCoverage: KeyboardCoverage) -> Double? {
+    keyboardCoverage.screenHeight.flatMap { screenHeight in keyboardCoverage.keyboardTopY.map { screenHeight - $0 } }
+}
+
 /// 覆う範囲の 1 つの値 (point) を開発者メニューに出す文にして返す。値が無い時は「なし」
 private func debugKeyboardCoverageText(point: Double?) -> String {
     point.map { "\($0.formatted(.number.precision(.fractionLength(1)))) pt" } ?? "なし"
@@ -1160,7 +1163,7 @@ private func debugKeyboardCoverageText(point: Double?) -> String {
 /// 覆う範囲の合図を最後に受け取った時の、状態の値の読み取りの結果を開発者メニューに出す文にして返す。
 /// 読めた時は状態の値を 16 進で、読めなかった時は読み取りの status を出す (値を取り出せなかった時に、キーボードが値を置けていない (0) のか、値が壊れているのかを見分けるため)。
 /// 最後の合図が、キーボードが値を置けなかった合図だった時は、そのことを出す (置けなかった回数は、後で置けた時にも残るよう別の行に出す)
-private func debugKeyboardCoverageStateText(coverageDiagnostics: KeyboardCoverageDiagnostics?) -> String {
+func debugKeyboardCoverageStateText(coverageDiagnostics: KeyboardCoverageDiagnostics?) -> String {
     guard let coverageDiagnostics else {
         return "なし"
     }

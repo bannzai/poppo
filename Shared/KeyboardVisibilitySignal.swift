@@ -136,3 +136,12 @@ func registerDarwinNotificationStateToken(notificationName: String) -> Int32? {
 func setDarwinNotificationState(notifyToken: Int32, state: UInt64) -> UInt32 {
     notify_set_state(notifyToken, state)
 }
+
+/// notifyToken の Darwin notification の状態の値を読み、notify_get_state の結果の status と、読んだ値を返す。
+/// 読めなかった時の値は nil (0 を返すと、一度も値を置いていない状態と見分けられないため)
+func readDarwinNotificationState(notifyToken: Int32) -> (status: UInt32, state: UInt64?) {
+    var state: UInt64 = 0
+    let status = notify_get_state(notifyToken, &state)
+    // UInt32(...): notify_get_state は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+    return (status: status, state: status == UInt32(NOTIFY_STATUS_OK) ? state : nil)
+}

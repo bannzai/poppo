@@ -412,3 +412,78 @@ func waitForKeyboardVisibilityDiagnostics(recorder: KeyboardVisibilityRecorder, 
 @Test func keyboardCoverageDiagnosticsWithoutSignalIsNotStateNotSet() {
     #expect(KeyboardCoverageDiagnostics().lastStateWasNotSet == false)
 }
+
+/// 状態の値を読めた時は OK の status と置いた値を返し、取り消した token で読めなかった時は OK 以外の status を返して値を nil にすること
+@Test func readDarwinNotificationStateReturnsNilStateOnFailure() throws {
+    let notifyToken = try #require(registerDarwinNotificationStateToken(notificationName: uniqueKeyboardCoverageNotificationName()))
+    setDarwinNotificationState(notifyToken: notifyToken, state: 7)
+    let succeededReadResult = readDarwinNotificationState(notifyToken: notifyToken)
+    #expect(succeededReadResult.status == UInt32(NOTIFY_STATUS_OK))
+    #expect(succeededReadResult.state == 7)
+
+    notify_cancel(notifyToken)
+    let failedReadResult = readDarwinNotificationState(notifyToken: notifyToken)
+    #expect(failedReadResult.status != UInt32(NOTIFY_STATUS_OK))
+    #expect(failedReadResult.state == nil)
+}
+
+/// 状態の値を読めなかった覆う範囲の合図は、受け取った回数と失敗した status を残し、前に読んだ値を今回の値として残さず、
+/// キーボードが値を置けなかった合図とは扱わないこと。その記録を保存すること
+@Test func keyboardVisibilityRecorderRecordsCoverageReadFailure() {
+    let fileURL = temporaryFileURL()
+    let recorder = KeyboardVisibilityRecorder(
+        fileURL: fileURL,
+        notificationName: uniqueKeyboardVisibilityNotificationName(),
+        coverageNotificationName: uniqueKeyboardCoverageNotificationName(),
+        coverageStateNotSetNotificationName: uniqueKeyboardCoverageNotificationName(),
+        now: { Date(timeIntervalSinceReferenceDate: 1000) }
+    )
+    recorder.recordCoverage(
+        readStatus: UInt32(NOTIFY_STATUS_OK),
+        state: KeyboardCoverage(keyboardTopY: 526, viewHeight: 216, windowHeight: 300, screenHeight: 874).packedState
+    )
+
+    recorder.recordCoverage(readStatus: UInt32(NOTIFY_STATUS_INVALID_TOKEN), state: nil)
+
+    #expect(
+        recorder.diagnostics.coverage
+            == KeyboardCoverageDiagnostics(
+                receivedCount: 2,
+                lastReceivedAt: Date(timeIntervalSinceReferenceDate: 1000),
+                lastReadStatus: UInt32(NOTIFY_STATUS_INVALID_TOKEN),
+                lastState: nil,
+                stateNotSetCount: 0
+            )
+    )
+    #expect(recorder.diagnostics.coverage?.lastCoverage == nil)
+    #expect(recorder.diagnostics.coverage?.lastStateWasNotSet == false)
+    #expect(loadKeyboardVisibilityDiagnostics(fileURL: fileURL) == recorder.diagnostics)
+}
+
+#if DEBUG
+/// 開発者メニューの「状態の値の読み取り」の文は、受け取っていない・読めた (16 進)・読めなかった (status)・キーボードが値を置けなかったを見分けられること
+@Test func debugKeyboardCoverageStateTextDistinguishesReadResults() {
+    #expect(debugKeyboardCoverageStateText(coverageDiagnostics: nil) == "なし")
+
+    var coverageDiagnostics = KeyboardCoverageDiagnostics()
+    coverageDiagnostics.record(date: Date(timeIntervalSinceReferenceDate: 1), readStatus: 0, state: 0xD48_0D48_2224)
+    #expect(debugKeyboardCoverageStateText(coverageDiagnostics: coverageDiagnostics) == "0xD480D482224")
+
+    coverageDiagnostics.record(date: Date(timeIntervalSinceReferenceDate: 2), readStatus: 0, state: 0)
+    #expect(debugKeyboardCoverageStateText(coverageDiagnostics: coverageDiagnostics) == "0x0")
+
+    coverageDiagnostics.record(date: Date(timeIntervalSinceReferenceDate: 3), readStatus: 2, state: nil)
+    #expect(debugKeyboardCoverageStateText(coverageDiagnostics: coverageDiagnostics) == "読めない (status 2)")
+
+    coverageDiagnostics.recordStateNotSet(date: Date(timeIntervalSinceReferenceDate: 4))
+    #expect(debugKeyboardCoverageStateText(coverageDiagnostics: coverageDiagnostics) == "キーボードが値を置けなかった")
+}
+
+/// 開発者メニューの「覆う高さ」は画面の高さから上端を引いた値で、どちらかを測れなかった時は値が無いこと
+@Test func debugKeyboardCoveredHeightSubtractsTopFromScreenHeight() {
+    #expect(debugKeyboardCoveredHeight(keyboardCoverage: KeyboardCoverage(keyboardTopY: 526.5, viewHeight: 216, windowHeight: 300, screenHeight: 874)) == 347.5)
+    #expect(debugKeyboardCoveredHeight(keyboardCoverage: KeyboardCoverage(keyboardTopY: 0, viewHeight: 216, windowHeight: 300, screenHeight: 874)) == 874)
+    #expect(debugKeyboardCoveredHeight(keyboardCoverage: KeyboardCoverage(keyboardTopY: nil, viewHeight: 216, windowHeight: 300, screenHeight: 874)) == nil)
+    #expect(debugKeyboardCoveredHeight(keyboardCoverage: KeyboardCoverage(keyboardTopY: 526.5, viewHeight: 216, windowHeight: 300, screenHeight: nil)) == nil)
+}
+#endif

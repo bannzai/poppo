@@ -211,10 +211,9 @@ final class KeyboardVisibilityRecorder {
         var coverageNotifyToken: Int32 = 0
         // status: 上の合図の登録と同じ理由で変数に置く
         let coverageStatus = notify_register_dispatch(coverageNotificationName, &coverageNotifyToken, DispatchQueue.main) { [weak self] notifyToken in
-            var state: UInt64 = 0
-            let readStatus = notify_get_state(notifyToken, &state)
             MainActor.assumeIsolated {
-                self?.recordCoverage(readStatus: readStatus, state: readStatus == UInt32(NOTIFY_STATUS_OK) ? state : nil)
+                let readResult = readDarwinNotificationState(notifyToken: notifyToken)
+                self?.recordCoverage(readStatus: readResult.status, state: readResult.state)
             }
         }
         if coverageStatus == UInt32(NOTIFY_STATUS_OK) {
