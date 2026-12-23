@@ -3393,6 +3393,13 @@ nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newTe
         translatedTexts: ["Sounds good"],
         sourceLanguageCode: .english
     ),
+    // 画面のほかの発言と別の言語で書かれた文。ドイツ語の見込みもある (0.013) が、英語と確かに判定できる (0.976)
+    (
+        shownTexts: ["Hast du heute Nachmittag Zeit?", "Wir könnten mittags zusammen essen"],
+        newText: "I will be late, sorry",
+        translatedTexts: ["I will be late, sorry"],
+        sourceLanguageCode: .english
+    ),
     // 確からしさは低い (0.85) が、画面の全部から判定した言語と同じ発言
     (
         shownTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
@@ -3403,7 +3410,7 @@ nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newTe
 ]
 
 /// 前に訳した発言がある画面に新しい発言が増えた時、画面の全部からは別の言語と判定でき、新しい発言だけで見てもその言語の見込みがある時は
-/// 画面の全部をその言語として訳し、その言語の見込みがほとんど無い時と、どちらの判定も同じ言語の時は、新しい発言だけを訳すこと
+/// 画面の全部をその言語として訳し、その言語の見込みがほとんど無い時と、新しい発言だけで確かに判定できる時と、どちらの判定も同じ言語の時は、新しい発言だけを訳すこと
 @Test(arguments: newMessageSourceLanguages)
 func screenReadingChoosesSourceLanguageOfNewMessages(
     shownTexts: [String], newText: String, translatedTexts: [String], sourceLanguageCode: Locale.LanguageCode
@@ -3885,6 +3892,23 @@ func newTextsInUnavailableLanguageAreTranslatedWithWholeScreen(error: ChatReadin
             translate: { _ in throw error },
             translateScreenTexts: { $0.map { "訳: " + $0 } }
         ) == ["訳: ok"]
+    )
+}
+
+/// 新しい発言だけから確かに別の言語と判定しても (フランス語の会話の「Non」は 0.929 でイタリア語)、その言語で訳せず、
+/// 画面の全部から判定した言語の見込みもある (0.043) 時は、画面の全部を渡して訳し直すこと
+@Test func certainNewTextsInUnavailableLanguageAreTranslatedWithWholeScreenWhenScreenLanguageIsPlausible() async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["Non"],
+            screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "Non"],
+            hasPreviouslyShownText: true,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { _ in
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "it"), target: Locale.Language(identifier: "ja"))
+            },
+            translateScreenTexts: { $0.map { "訳: " + $0 } }
+        ) == ["訳: Non"]
     )
 }
 
