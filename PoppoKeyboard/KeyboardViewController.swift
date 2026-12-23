@@ -8,8 +8,8 @@ final class KeyboardViewController: UIInputViewController {
     private var hostingController: UIHostingController<KeyboardView>?
     /// 覆う範囲を渡す Darwin notification の状態の値を置くための token。最初に送る時に 1 回だけ登録する。登録できなかった時は nil のまま
     private var keyboardCoverageNotifyToken: Int32?
-    /// 今の表示で最後に送った覆う範囲。同じ値を送り直さないために持つ。引っ込んだ時に nil に戻し、出るたびに最低 1 回は送る
-    private var lastPostedKeyboardCoverage: KeyboardCoverage?
+    /// 測った覆う範囲を送るかを、view の出入りの時点ごとに決める状態。同じ値を送り直さないために持つ
+    private var keyboardCoverageSignalGate = KeyboardCoverageSignalGate()
     /// keyboardShownSignalInterval 秒ごとに、出入りの合図を決める状態 (keyboardVisibilitySignalGate) に .tick を渡す timer。
     /// viewWillAppear で作り、viewDidDisappear で止める。画面に出ない表示の間も動くが、出ている合図 (KeyboardVisibilityEvent.shown) を送るのは画面に出ている時だけ。
     /// viewWillAppear より前と viewDidDisappear の後は nil
@@ -113,7 +113,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         postKeyboardVisibilitySignalIfNeeded(moment: .didAppear)
-        postKeyboardCoverageIfChanged()
+        postKeyboardCoverageIfNeeded(moment: .didAppear)
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -121,17 +121,13 @@ final class KeyboardViewController: UIInputViewController {
         keyboardShownSignalTimer?.invalidate()
         keyboardShownSignalTimer = nil
         postKeyboardVisibilitySignalIfNeeded(moment: .didDisappear)
-        lastPostedKeyboardCoverage = nil
+        postKeyboardCoverageIfNeeded(moment: .didDisappear)
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         postKeyboardVisibilitySignalIfNeeded(moment: .layout)
-        // 出ている間にキーボードの高さが変わった時 (画面の向きの変更等) にも送る。window に載る前のレイアウトでは送らない
-        guard view.window != nil, lastPostedKeyboardCoverage != nil else {
-            return
-        }
-        postKeyboardCoverageIfChanged()
+        postKeyboardCoverageIfNeeded(moment: .layout)
     }
 
     override func viewWillLayoutSubviews() {
@@ -161,14 +157,20 @@ final class KeyboardViewController: UIInputViewController {
         postDarwinNotification(notificationName: keyboardVisibilityEvent.darwinNotificationName)
     }
 
-    /// キーボードが画面を覆う範囲を測り、今の表示で最後に送った値と違う時だけ、Darwin notification の状態の値に置いて本体アプリへの合図を送る。
+    /// view の出入りの時点 (moment) で、キーボードが画面を覆う範囲を測り、送ると決まった時だけ (KeyboardCoverageSignalGate)、
+    /// Darwin notification の状態の値に置いて本体アプリへの合図を送る。
     /// 状態の値を置けなかった時は、置けなかったことを表す別の名前の合図を送る (本体アプリの診断の記録で、合図は届いたが値を置けなかったことを見分けるため。
     /// 同じ名前で送ると、本体アプリは前に置けた古い値を今回の値として読む)。
     /// 受け取って記録するのは開発者メニューのあるビルドの本体アプリだけのため、送るのも DEBUG の条件でコンパイルしたビルドだけにする
-    private func postKeyboardCoverageIfChanged() {
+    private func postKeyboardCoverageIfNeeded(moment: KeyboardViewLifecycleMoment) {
         #if DEBUG
-        let keyboardCoverage = measureKeyboardCoverage()
-        guard keyboardCoverage != lastPostedKeyboardCoverage else {
+        guard
+            let keyboardCoverage = keyboardCoverageSignalGate.coverageToPost(
+                moment: moment,
+                isInWindow: view.window != nil,
+                keyboardCoverage: measureKeyboardCoverage()
+            )
+        else {
             return
         }
         if keyboardCoverageNotifyToken == nil {
@@ -181,7 +183,6 @@ final class KeyboardViewController: UIInputViewController {
                 }
             )
         )
-        lastPostedKeyboardCoverage = keyboardCoverage
         #endif
     }
 
