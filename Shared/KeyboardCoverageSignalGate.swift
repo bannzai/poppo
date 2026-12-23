@@ -2,7 +2,8 @@
 /// 1 回の表示の間に同じ値を送り直さず、出るたびに最低 1 回は送るために持つ
 struct KeyboardCoverageSignalGate: Equatable {
     /// 今の表示で最後に送ると決めた覆う範囲。今の表示でまだ送っていない時と、引っ込んだ後は nil。
-    /// viewDidDisappear 無しで次の表示が始まることがあるため、viewWillAppear でも nil に戻す
+    /// viewDidDisappear 無しで次の表示が始まる並びは観測していないが、起きないと書いた一次情報も確かめていないため、
+    /// KeyboardVisibilitySignalGate の出入りの合図と同じく、起きても次の表示を新しい表示として扱えるよう、viewWillAppear でも nil に戻す
     private(set) var lastPostedKeyboardCoverage: KeyboardCoverage?
 
     /// 時点 (moment) で、view が window に載っているか (isInWindow) と測った覆う範囲 (keyboardCoverage) を受け取り、送る覆う範囲を返して、
