@@ -1140,26 +1140,30 @@ final class ScreenCaptureController {
                                 rememberedTranslations: &rememberedTranslations,
                                 limit: rememberedTranslationLimit,
                                 translate: { untranslatedTexts in
-                                    try await translateNewTexts(
-                                        untranslatedTexts: untranslatedTexts,
-                                        screenTexts: texts,
-                                        hasPreviouslyShownText: hasPreviouslyShownText,
-                                        targetLanguage: targetLanguage,
-                                        translate: {
-                                            try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
-                                        },
-                                        // 失敗しても新しい発言をそのまま使って読み取りを続けるため、言語のダウンロードを促す状態 (missingTranslationLanguages) は、訳せた時だけ変える
-                                        translateScreenTexts: { screenTexts in
-                                            let translatedScreenTexts = try await self.translateTexts(screenTexts, targetLanguage)
-                                            self.updateMissingTranslationLanguages(
-                                                captureCount: captureCount,
-                                                texts: screenTexts,
-                                                targetLanguage: targetLanguage,
-                                                translationError: nil
-                                            )
-                                            return translatedScreenTexts
-                                        }
-                                    )
+                                    do {
+                                        return try await translateNewTexts(
+                                            untranslatedTexts: untranslatedTexts,
+                                            screenTexts: texts,
+                                            hasPreviouslyShownText: hasPreviouslyShownText,
+                                            targetLanguage: targetLanguage,
+                                            translate: {
+                                                try await self.translateResolvingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
+                                            },
+                                            translateScreenTexts: {
+                                                try await self.translateResolvingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
+                                            }
+                                        )
+                                    } catch {
+                                        // 新しい発言だけの翻訳が失敗しても、画面の全部で訳し直せれば読み取りは続くため、
+                                        // 言語のダウンロードを促すのは、訳し直しを含めて失敗した時だけにする
+                                        self.updateMissingTranslationLanguages(
+                                            captureCount: captureCount,
+                                            texts: untranslatedTexts,
+                                            targetLanguage: targetLanguage,
+                                            translationError: error
+                                        )
+                                        throw error
+                                    }
                                 }
                             )
                             // 訳している間に取り込みが終わった (始め直した・対象を選び直した) 時は、次の取り込みに前の取り込みの訳文を残さない
@@ -1298,13 +1302,19 @@ final class ScreenCaptureController {
     /// 訳せたか・どのエラーで失敗したかで missingTranslationLanguages を変える (updateMissingTranslationLanguages)。captureCount は、訳す頼みを受けた時の取り込みの回
     private func translateUpdatingMissingLanguages(captureCount: Int, texts: [String], targetLanguage: Locale.Language) async throws -> [String] {
         do {
-            let translatedTexts = try await translateTexts(texts, targetLanguage)
-            updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: nil)
-            return translatedTexts
+            return try await translateResolvingMissingLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage)
         } catch {
             updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: error)
             throw error
         }
+    }
+
+    /// texts を targetLanguage へ translateTexts で訳して返す。translateTexts が投げたエラーはそのまま投げ、missingTranslationLanguages を変えない。
+    /// 訳せた時は、同じ原文の言語の missingTranslationLanguages を nil に戻す (updateMissingTranslationLanguages)。captureCount は、訳す頼みを受けた時の取り込みの回
+    private func translateResolvingMissingLanguages(captureCount: Int, texts: [String], targetLanguage: Locale.Language) async throws -> [String] {
+        let translatedTexts = try await translateTexts(texts, targetLanguage)
+        updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: nil)
+        return translatedTexts
     }
 
     /// texts を targetLanguage へ訳した結果で missingTranslationLanguages を変える。translationError は訳せなかった理由 (nil は訳せた)。
