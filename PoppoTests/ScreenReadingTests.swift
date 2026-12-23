@@ -3903,11 +3903,28 @@ func newTextsInUnavailableLanguageAreTranslatedWithWholeScreen(error: ChatReadin
     }
 }
 
-/// 前の画面で出した発言が無い時 (フランス語の会話の「ok」) と、画面の全部からも同じ言語と判定した時 (英語の会話の「Thanks!」) は、
+/// 前の画面で出した発言が無い時 (フランス語の会話の「ok」) と、画面の全部からも同じ言語と判定した時 (英語の会話の「Thanks!」) と、
+/// 新しい発言が確かに別の言語の文の時 (発言が 4 つあるフランス語の会話の英語の文と、英語の会話のスペイン語の文) は、
 /// 言語のデータが端末に無くても、画面の全部で訳し直さずにそのエラーを投げること
 @Test(arguments: [
     (screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"], newText: "ok", hasPreviouslyShownText: false),
     (screenTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "Thanks!"], newText: "Thanks!", hasPreviouslyShownText: true),
+    (
+        screenTexts: [
+            "Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "J'ai trouvé un bon restaurant près de la gare",
+            "Dis-moi à quelle heure ça te va", "Sounds good, see you at noon then",
+        ],
+        newText: "Sounds good, see you at noon then",
+        hasPreviouslyShownText: true
+    ),
+    (
+        screenTexts: [
+            "Are you free this afternoon?", "We could grab lunch together at noon", "I found a nice place near the station",
+            "Let me know what time works for you", "¿Dónde estás ahora?",
+        ],
+        newText: "¿Dónde estás ahora?",
+        hasPreviouslyShownText: true
+    ),
 ])
 func unavailableLanguageIsNotRetranslatedWhenScreenLanguageIsNotPreferred(
     screenTexts: [String], newText: String, hasPreviouslyShownText: Bool
