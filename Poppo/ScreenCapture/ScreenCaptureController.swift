@@ -933,7 +933,7 @@ final class ScreenCaptureController {
                     captureScreensDirectoryURL: captureScreensDirectoryURL
                 )
                 keyboardScreenImageVerticalRanges[keyboardScreen.number] = verticalRange
-                keyboardScreenImageVerticalRanges = keyboardScreenImageVerticalRanges.filter { range in keyboardScreens.contains { $0.number == range.key } }
+                keyboardScreenImageVerticalRanges = keyboardScreenImageVerticalRanges.filter { screenNumber, _ in keyboardScreens.contains { $0.number == screenNumber } }
                 lastKeptScreen = (grid, keyboardTopEdge)
             } catch {
                 // 空: 書けなかった画面は残さない (書きかけの画像は saveKeyboardScreen が消している)

@@ -96,7 +96,11 @@ nonisolated func linesAboveKeyboardTopEdge(lines: [RecognizedTextLine], keyboard
     guard let recognizedLines = try? await recognizeTextLines(image: image) else {
         return (nil, nil)
     }
-    return cutOffMessageEdges(lines: keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines)
+    // ?? recognizedLines・?? chatAreaBottomEdge: キーボードが映っていない画面は、読んだ行のすべてと、入力欄の段の上の端
+    return cutOffMessageEdges(
+        lines: keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines,
+        bottomEdge: keyboardTopEdge.map { imageBottomEdgeAboveKeyboard(lines: recognizedLines, keyboardTopEdge: $0) } ?? chatAreaBottomEdge
+    )
 }
 
 /// 画像をモデルに直接渡す読み取りで、Poppo のキーボードが映った画面から切り出す範囲の下の端 (画像の高さを 1 とした位置) を返す。

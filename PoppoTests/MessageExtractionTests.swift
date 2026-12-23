@@ -1664,7 +1664,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     ]
     #expect(extractMessages(lines: lines).map(\.text) == ["Are you free today?", "Sure, what do you need?"])
 
-    let edges = cutOffMessageEdges(lines: lines)
+    let edges = cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge)
 
     // 途切れた行の下端 0.144 と、全体が見えている一番上の発言の上端 0.2 の中間
     #expect(abs(try #require(edges.top) - 0.172) < 0.0001)
@@ -1685,7 +1685,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     ]
     #expect(extractMessages(lines: lines).map(\.text) == ["Alice 10:42\nAre you free today?", "Bob 10:43\nSure, what do you need?"])
 
-    let edges = cutOffMessageEdges(lines: lines)
+    let edges = cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge)
 
     #expect(edges.top == nil)
     // 一番下の発言の下端 0.344 と、本文の隠れた見出しの上端 0.86 の中間
@@ -1699,11 +1699,11 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         textLine(text: "Today", minX: 0.45, minY: 0.14, width: 0.1),
         textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
         textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
-    ])
+    ], bottomEdge: chatAreaBottomEdge)
     #expect(edges.top == nil)
     #expect(edges.bottom == nil)
 
-    let emptyEdges = cutOffMessageEdges(lines: [])
+    let emptyEdges = cutOffMessageEdges(lines: [], bottomEdge: chatAreaBottomEdge)
     #expect(emptyEdges.top == nil)
     #expect(emptyEdges.bottom == nil)
 }
@@ -1715,7 +1715,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         textLine(text: "Today", minX: 0.45, minY: 0.18, width: 0.1),
         textLine(text: "Are you free today?", minX: 0.08, minY: 0.24, width: 0.5),
         textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
-    ])
+    ], bottomEdge: chatAreaBottomEdge)
 
     // 途切れた行の下端 0.144 と、日付の区切りの上端 0.18 の中間
     #expect(abs(try #require(edges.top) - 0.162) < 0.0001)
@@ -1746,7 +1746,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         textLine(text: "https://example.com/plan", minX: 0.08, minY: 0.3, width: 0.6),
         textLine(text: "Trip plan", minX: 0.105, minY: 0.33, width: 0.4),
         textLine(text: "example.com", minX: 0.105, minY: 0.355, width: 0.3),
-    ])
+    ], bottomEdge: chatAreaBottomEdge)
     #expect(linkPreviewEdges.top == nil)
     #expect(linkPreviewEdges.bottom == nil)
 
@@ -1754,7 +1754,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         textLine(text: "Shall we meet at noon", minX: 0.105, minY: 0.2, width: 0.4),
         textLine(text: "Yes that works for me", minX: 0.08, minY: 0.23, width: 0.5),
         textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
-    ])
+    ], bottomEdge: chatAreaBottomEdge)
     #expect(quoteEdges.top == nil)
     #expect(quoteEdges.bottom == nil)
 }
@@ -1767,7 +1767,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
         textLine(text: "10:43", minX: 0.8, minY: 0.34, width: 0.08),
         textLine(text: "Message", minX: 0.1, minY: 0.93, width: 0.2),
-    ])
+    ], bottomEdge: chatAreaBottomEdge)
 
     #expect(edges.top == nil)
     #expect(edges.bottom == nil)
@@ -1783,11 +1783,28 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
         textLine(text: "10:44", minX: 0.8, minY: 0.5, width: 0.08),
         textLine(text: "Alice 10:45", minX: 0.15, minY: 0.86, width: 0.3),
-    ])
+    ], bottomEdge: chatAreaBottomEdge)
 
     // 途切れた行の下端 0.144 と、一番上の発言の上端 0.2 の中間
     #expect(abs(try #require(edges.top) - 0.172) < 0.0001)
     // 時刻だけの行の下端 0.52 と、本文の隠れた見出しの上端 0.86 の中間
     #expect(abs(try #require(edges.bottom) - 0.69) < 0.0001)
+}
+
+/// 並びより下の、発言として返らなかった行 (本文の無い見出し) が、発言の並ぶ範囲の下の端から離れている時は、下を切り落とさないこと
+/// (見出しの下に、全体が見えている写真だけの発言がある)。同じ行でも、下の端がその行のすぐ下にある時 (Poppo のキーボードが出ている) は切り落とすこと
+@Test func cutOffMessageEdgesKeepsHeaderAwayFromBottomEdge() throws {
+    let lines = [
+        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
+        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
+        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
+        textLine(text: "Alice 10:44", minX: 0.15, minY: 0.5, width: 0.3),
+    ]
+
+    #expect(cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge).bottom == nil)
+    // 見出しの下端 0.52 から下の端 0.57 までは、行の高さ 0.02 の 3 倍より近い
+    #expect(abs(try #require(cutOffMessageEdges(lines: lines, bottomEdge: 0.57).bottom) - 0.422) < 0.0001)
+    #expect(cutOffMessageEdges(lines: lines, bottomEdge: 0.6).bottom == nil)
 }
 

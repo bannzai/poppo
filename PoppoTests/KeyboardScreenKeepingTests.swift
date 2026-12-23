@@ -28,8 +28,12 @@ private final class KeyboardScreenKeepingRecorder {
     /// 待たせている、切り落とす位置を求める処理を再開する処理。待たせた順
     private(set) var heldCutOffMessageEdgeContinuations: [CheckedContinuation<Void, Never>] = []
 
-    /// holdsCutOffMessageEdges が true の時は openCutOffMessageEdges() が呼ばれるまで待ってから、cutOffMessageEdges を返す
-    func recognizeCutOffMessageEdges() async -> (top: CGFloat?, bottom: CGFloat?) {
+    /// 切り落とす位置を求める処理に渡された、Poppo のキーボードの板の上の端。渡された順
+    private(set) var cutOffMessageEdgeKeyboardTopEdges: [CGFloat?] = []
+
+    /// keyboardTopEdge を控え、holdsCutOffMessageEdges が true の時は openCutOffMessageEdges() が呼ばれるまで待ってから、cutOffMessageEdges を返す
+    func recognizeCutOffMessageEdges(keyboardTopEdge: CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?) {
+        cutOffMessageEdgeKeyboardTopEdges.append(keyboardTopEdge)
         if holdsCutOffMessageEdges {
             await withCheckedContinuation { heldCutOffMessageEdgeContinuations.append($0) }
         }
@@ -128,7 +132,7 @@ private func makeKeyboardScreenKeepingController(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { recorder.prefetchesScreenTranslationOverlays },
-        recognizeCutOffMessageEdges: { _, _ in await recorder.recognizeCutOffMessageEdges() },
+        recognizeCutOffMessageEdges: { _, keyboardTopEdge in await recorder.recognizeCutOffMessageEdges(keyboardTopEdge: keyboardTopEdge) },
         readChatFromImage: { _, _, _, _ in ([], [], nil) }
     )
 }
@@ -361,6 +365,15 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
     #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
+}
+
+/// 切り落とす位置を求める処理には、残す画面に映った Poppo のキーボードの板の上の端を渡すこと (映っていない画面は nil)
+@Test func screenKeepingPassesKeyboardTopEdgeToCutOffMessageEdgeRecognition() async throws {
+    let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
+
+    #expect(keeping.recorder.cutOffMessageEdgeKeyboardTopEdges.count == 3)
+    #expect(keeping.recorder.cutOffMessageEdgeKeyboardTopEdges.prefix(2).allSatisfy { $0 == nil })
+    #expect(abs(try #require(keeping.recorder.cutOffMessageEdgeKeyboardTopEdges[2]) - 0.6) < 0.02)
 }
 
 /// 取り込みを続けたまま、画面を残している途中 (切り落とす位置を求めている間) に履歴を全部消した時は、その画面を残さないこと
