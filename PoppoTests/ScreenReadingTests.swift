@@ -3359,7 +3359,7 @@ nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newTe
         translatedTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "ok"],
         sourceLanguageCode: .english
     ),
-    // 新しい発言だけではインドネシア語と判定される。間違える発言のうち、測った中で確からしさが最も高い (0.86)
+    // 新しい発言だけではインドネシア語と判定される。間違える判定でも確からしさは高い (0.86)
     (
         shownTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
         newText: "See ya",
@@ -3379,11 +3379,11 @@ nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newTe
         translatedTexts: ["Sounds good, see you at noon then"],
         sourceLanguageCode: .english
     ),
-    // 画面のほかの発言と別の言語で書かれた短い発言のうち、確かに判定できる (0.97) もの。画面の全部からはフランス語 (1.00) と判定される
+    // 画面のほかの発言と別の言語で書かれた短い発言。判定の確からしさは「See ya」を間違える時とほぼ同じ (0.87) だが、フランス語の見込みはほとんど無い (0.002)
     (
         shownTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi"],
-        newText: "How about tomorrow?",
-        translatedTexts: ["How about tomorrow?"],
+        newText: "Sounds good",
+        translatedTexts: ["Sounds good"],
         sourceLanguageCode: .english
     ),
     // 確からしさは低い (0.85) が、画面の全部から判定した言語と同じ発言
@@ -3395,8 +3395,8 @@ nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newTe
     ),
 ]
 
-/// 前に訳した発言がある画面に新しい発言が増えた時、新しい発言だけでは言語を確かに判定できず、画面の全部からは別の言語と判定できる時は
-/// 画面の全部をその言語として訳し、新しい発言だけで確かに判定できる時と、どちらの判定も同じ言語の時は、新しい発言だけを訳すこと
+/// 前に訳した発言がある画面に新しい発言が増えた時、画面の全部からは別の言語と判定でき、新しい発言だけで見てもその言語の見込みがある時は
+/// 画面の全部をその言語として訳し、その言語の見込みがほとんど無い時と、どちらの判定も同じ言語の時は、新しい発言だけを訳すこと
 @Test(arguments: newMessageSourceLanguages)
 func screenReadingChoosesSourceLanguageOfNewMessages(
     shownTexts: [String], newText: String, translatedTexts: [String], sourceLanguageCode: Locale.LanguageCode

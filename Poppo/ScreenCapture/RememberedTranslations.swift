@@ -52,16 +52,29 @@ func translateReusingRememberedTranslations(
     return texts.map { translatedTexts[$0] ?? $0 }
 }
 
-/// 新しい発言だけから判定した言語を、画面の発言の全部から判定した言語と比べずに使う、判定の確からしさの下限。
-// 0.9: 2026-12-23 に Mac の NLLanguageRecognizer で測った、英語の会話で間違える短い発言の確からしさ (「See ya」はインドネシア語 0.86、「np」はポーランド語 0.79、
-// 「ok」はポーランド語 0.29) より高く、フランス語の会話の中の英語の発言 (「How about tomorrow?」は 0.97、「Sounds good, see you at noon then」は 1.00) より低い値
-nonisolated let certainLanguageConfidence = 0.9
+/// 新しい発言だけから別の言語と判定した時に、画面の発言の全部から判定した言語で書かれている見込みもあるとみなす、その言語の確からしさの下限。
+// 0.01: 2026-12-23 に Mac の NLLanguageRecognizer で測った、会話と同じ言語の短い発言を間違えて判定した時の、会話の言語の確からしさ (英語の会話の「See ya」は 0.073、「ok」は 0.066、
+// フランス語の会話の「Super」は 0.035) より低く、フランス語の会話の中の英語の発言のフランス語の確からしさ (「Good morning」は 0.006、「Sounds good」は 0.002) より高い値
+nonisolated let plausibleLanguageConfidence = 0.01
+
+/// 新しい発言 (newTexts) だけから判定した言語 (newLanguage) が、間違えている見込みか。
+/// 画面の発言の全部 (screenTexts) から判定した言語 (screenLanguage) が newLanguage と違い、その判定が newLanguage の判定より確かで、
+/// 新しい発言だけで見ても screenLanguage の確からしさが plausibleLanguageConfidence 以上ある時に true を返す。screenLanguage が nil (判定できない) の時は false を返す
+nonisolated func isMisdetectionLikely(
+    newTexts: [String], newLanguage: Locale.Language, screenTexts: [String], screenLanguage: Locale.Language?
+) -> Bool {
+    guard let screenLanguage, screenLanguage != newLanguage else {
+        return false
+    }
+    return languageConfidence(texts: newTexts, language: screenLanguage) >= plausibleLanguageConfidence
+        && languageConfidence(texts: screenTexts, language: screenLanguage) > languageConfidence(texts: newTexts, language: newLanguage)
+}
 
 /// 画面の発言の原文 (screenTexts) のうち、控えに訳文が無い原文 (untranslatedTexts。screenTexts の一部で、重ならない) の targetLanguage への訳文を、
 /// untranslatedTexts と同じ順で返す。訳せなかった原文は nil にする。
 /// hasPreviouslyShownText は、同じ取り込みの前の画面で出した原文 (原文のまま出したものを含む) が screenTexts にあるか:
 /// - hasPreviouslyShownText が false の時と、untranslatedTexts だけで原文の言語を判定でき、下の「間違えている見込み」に当たらない時は、untranslatedTexts だけを translate に渡す。translate が投げたエラーはそのまま投げる
-/// - 「間違えている見込み」は、untranslatedTexts だけの判定の確からしさが certainLanguageConfidence より低く、画面の発言の全部からはそれより確かに別の言語と判定できること (英語の会話に「ok」が増えた時等)
+/// - 「間違えている見込み」は、isMisdetectionLikely が true を返すこと (英語の会話に「ok」が増えた時等)
 /// - hasPreviouslyShownText が true で、untranslatedTexts がどれも targetLanguage で書かれている時は、どちらの翻訳も呼ばずにそのまま返す
 /// - targetLanguage で書かれていない原文があり、untranslatedTexts だけでは判定できない (絵文字だけ等) か間違えている見込みで、画面の発言の全部からは判定できる時は、screenTexts を全部 translateScreenTexts に渡し、untranslatedTexts の訳文だけを返す
 /// - 画面の発言の全部からも判定できない時と、translateScreenTexts が失敗した時 (短い発言だけの画面で言語を間違えて判定し、その言語が端末に入っていない等) は、
@@ -80,9 +93,10 @@ func translateNewTexts(
     let untranslatedLanguage = detectSourceLanguage(texts: foreignUntranslatedTexts, targetLanguage: targetLanguage)
     let screenLanguage = detectSourceLanguage(texts: foreignScreenTexts, targetLanguage: targetLanguage)
     guard hasPreviouslyShownText,
-        untranslatedLanguage == nil
-            || (screenLanguage != nil && screenLanguage != untranslatedLanguage
-                && languageConfidence(texts: foreignUntranslatedTexts) < min(certainLanguageConfidence, languageConfidence(texts: foreignScreenTexts)))
+        untranslatedLanguage.map({
+            isMisdetectionLikely(newTexts: foreignUntranslatedTexts, newLanguage: $0, screenTexts: foreignScreenTexts, screenLanguage: screenLanguage)
+            // true: 新しい発言だけでは言語を判定できない時も、画面の発言の全部から判定した言語で訳すため
+        }) ?? true
     else {
         return try await translate(untranslatedTexts)
     }
