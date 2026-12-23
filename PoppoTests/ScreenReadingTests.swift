@@ -3348,6 +3348,109 @@ func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
     #expect(controller.missingTranslationLanguages == nil)
 }
 
+/// screenReadingChoosesSourceLanguageOfNewMessages に渡す、続けて読む 2 つの画面の組。
+/// shownTexts は 1 つ目の画面の発言で、2 つ目の画面ではその下に newText が増える。
+/// translatedTexts は 2 つ目の画面で翻訳に渡る見込みの発言、sourceLanguageCode はその時に原文の言語として渡る見込みの言語
+nonisolated private let newMessageSourceLanguages: [(shownTexts: [String], newText: String, translatedTexts: [String], sourceLanguageCode: Locale.LanguageCode)] = [
+    // 新しい発言だけではポーランド語と判定される
+    (
+        shownTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+        newText: "ok",
+        translatedTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "ok"],
+        sourceLanguageCode: .english
+    ),
+    // 新しい発言だけではインドネシア語と判定される。間違える発言のうち、測った中で確からしさが最も高い (0.86)
+    (
+        shownTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+        newText: "See ya",
+        translatedTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "See ya"],
+        sourceLanguageCode: .english
+    ),
+    (
+        shownTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi"],
+        newText: "Super",
+        translatedTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "Super"],
+        sourceLanguageCode: .french
+    ),
+    // 画面のほかの発言と別の言語で書かれた、確かに判定できる発言
+    (
+        shownTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi"],
+        newText: "Sounds good, see you at noon then",
+        translatedTexts: ["Sounds good, see you at noon then"],
+        sourceLanguageCode: .english
+    ),
+    // 画面のほかの発言と別の言語で書かれた短い発言のうち、確かに判定できる (0.97) もの。画面の全部からはフランス語 (1.00) と判定される
+    (
+        shownTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi"],
+        newText: "How about tomorrow?",
+        translatedTexts: ["How about tomorrow?"],
+        sourceLanguageCode: .english
+    ),
+    // 確からしさは低い (0.85) が、画面の全部から判定した言語と同じ発言
+    (
+        shownTexts: ["Are you free this afternoon?", "We could get lunch together at noon"],
+        newText: "Thanks!",
+        translatedTexts: ["Thanks!"],
+        sourceLanguageCode: .english
+    ),
+]
+
+/// 前に訳した発言がある画面に新しい発言が増えた時、新しい発言だけでは言語を確かに判定できず、画面の全部からは別の言語と判定できる時は
+/// 画面の全部をその言語として訳し、新しい発言だけで確かに判定できる時と、どちらの判定も同じ言語の時は、新しい発言だけを訳すこと
+@Test(arguments: newMessageSourceLanguages)
+func screenReadingChoosesSourceLanguageOfNewMessages(
+    shownTexts: [String], newText: String, translatedTexts: [String], sourceLanguageCode: Locale.LanguageCode
+) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    var passedForeignTexts: [[String]] = []
+    var passedSourceLanguageCodes: [Locale.LanguageCode?] = []
+    let latestReadingFileURL = temporaryFileURL()
+    let controller = ScreenCaptureController(
+        makeSource: { source },
+        latestReadingFileURL: latestReadingFileURL,
+        keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        waitForScreenSampleInterval: {},
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil,
+        now: { Date(timeIntervalSinceReferenceDate: 1000) },
+        recognizeTextLines: { _ in try reader.recognizeTextLines() },
+        translateTexts: { texts, targetLanguage in
+            try await translateForeignTexts(texts: texts, targetLanguage: targetLanguage) { foreignTexts, sourceLanguage in
+                passedForeignTexts.append(foreignTexts)
+                passedSourceLanguageCodes.append(sourceLanguage.languageCode)
+                return foreignTexts.map { "訳: " + $0 }
+            }
+        },
+        selectedReplyModel: { .onDevice },
+        canGenerateReplies: { _ in false },
+        generateReplyTexts: { _, _, _ in [] },
+        selectedTranslationMethod: { .translationFramework },
+        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        selectedChatPartnerRelationship: { nil },
+        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        selectedChatReadingMethod: { .textRecognition },
+        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: shownTexts)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+    reader.lines = leftChatLines(texts: shownTexts + [newText])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+
+    #expect(passedForeignTexts == [shownTexts, translatedTexts])
+    #expect(passedSourceLanguageCodes.last == sourceLanguageCode)
+    #expect(
+        try #require(loadLatestReading(fileURL: latestReadingFileURL)).messages.map(\.translatedText)
+            == (shownTexts + [newText]).map { "訳: " + $0 }
+    )
+}
+
 /// 控えから使い回す発言が無い最初の画面で、どの発言からも原文の言語を判定できない時 (絵文字だけ・どれも訳す先の言語) は、
 /// 発言を翻訳に渡して訳せない言語と数え、原文をそのまま訳文にした読み取り結果を保存しないこと
 @Test(arguments: [["🎉🙌😄"], ["明日の会議は何時からですか", "了解です。あとで連絡しますね"]])
@@ -3656,6 +3759,40 @@ func newTextsAreLeftUntranslatedWhenWholeScreenTranslationFails(error: any Error
             },
             translateScreenTexts: { _ in throw error }
         ) == [nil, "了解です。あとで連絡しますね"]
+    )
+}
+
+/// 新しい発言だけでは別の言語と間違えて判定し、画面の全部を渡した翻訳が失敗した時も、読み取りを失敗にせず、訳せなかったもの (nil) として返すこと
+@Test func misdetectedNewTextsAreLeftUntranslatedWhenWholeScreenTranslationFails() async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["ok"],
+            screenTexts: ["Are you free this afternoon?", "ok"],
+            hasPreviouslyShownText: true,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { texts in
+                Issue.record("新しい発言だけを翻訳に渡した")
+                return texts
+            },
+            translateScreenTexts: { _ in throw ChatReadingError.incompleteTranslation }
+        ) == [nil]
+    )
+}
+
+/// 画面の全部から判定した言語の方が確からしさが低い時 (画面のほかの発言も短い時) は、新しい発言だけを翻訳に渡すこと
+@Test func newTextsArePassedToTranslationWhenWholeScreenIsLessCertain() async throws {
+    #expect(
+        try await translateNewTexts(
+            untranslatedTexts: ["Merci"],
+            screenTexts: ["Hi", "Merci"],
+            hasPreviouslyShownText: true,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { $0.map { "訳: " + $0 } },
+            translateScreenTexts: { texts in
+                Issue.record("画面の全部を翻訳に渡した")
+                return texts
+            }
+        ) == ["訳: Merci"]
     )
 }
 
