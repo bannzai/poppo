@@ -196,6 +196,7 @@ private func makeScreenReadingController(
         },
         selectedChatReadingMethod: { reader.chatReadingMethod },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { try reader.readChatFromImage(replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
     )
 }
@@ -1472,6 +1473,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3128,6 +3130,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3200,6 +3203,7 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3336,6 +3340,7 @@ func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3453,6 +3458,7 @@ func screenReadingChoosesSourceLanguageOfNewMessages(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3506,6 +3512,7 @@ func screenReadingCountsUntranslatableWhenNoMessagesAreRemembered(texts: [String
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
@@ -3775,6 +3782,7 @@ func screenReadingAsksForMissingLanguageOnlyWhenWholeScreenRetranslationFails(is
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()

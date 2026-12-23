@@ -1652,3 +1652,84 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(messages.map(\.speakerName) == ["Aiko Brandt", nil, "Sam Rivera"])
     #expect(extractMessages(lines: Array(labeledBubbles.prefix(2))).map(\.speakerName) == [nil, nil])
 }
+
+/// 上のバーのすぐ下で途切れた発言 (発言として返らない行) がある画面は、その行と、全体が見えている一番上の発言の間を、切り落とす位置 (top) として返すこと。
+/// 並びの下に返らなかった行が無ければ、下 (bottom) は切り落とさないこと
+@Test func cutOffMessageEdgesGivesTopEdgeBelowMessageCutOffAtTop() throws {
+    let lines = [
+        // 上のバー (chatAreaTopEdge 0.12) のすぐ下: 上端との間 0.004 が行の高さの半分 (0.01) より小さく、端で途切れた発言として返らない
+        textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
+        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
+    ]
+    #expect(extractMessages(lines: lines).map(\.text) == ["Are you free today?", "Sure, what do you need?"])
+
+    let edges = cutOffMessageEdges(lines: lines)
+
+    // 途切れた行の下端 0.144 と、全体が見えている一番上の発言の上端 0.2 の中間
+    #expect(abs(try #require(edges.top) - 0.172) < 0.0001)
+    #expect(edges.bottom == nil)
+}
+
+/// 全体が見えている発言の並びの下に、発言として返らなかった行 (見出しの画面で、本文が入力欄に隠れた一番下の見出し) がある画面は、
+/// 一番下の発言とその行の間を、切り落とす位置 (bottom) として返すこと。上のバーの行 (チャットの名前) は途切れた発言とみなさず、上は切り落とさないこと
+@Test func cutOffMessageEdgesGivesBottomEdgeAboveHeaderWithoutBody() throws {
+    let lines = [
+        textLine(text: "general", minX: 0.4, minY: 0.06, width: 0.2),
+        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
+        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
+        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
+        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
+        textLine(text: "Alice 10:44", minX: 0.15, minY: 0.86, width: 0.3),
+    ]
+    #expect(extractMessages(lines: lines).map(\.text) == ["Alice 10:42\nAre you free today?", "Bob 10:43\nSure, what do you need?"])
+
+    let edges = cutOffMessageEdges(lines: lines)
+
+    #expect(edges.top == nil)
+    // 一番下の発言の下端 0.344 と、本文の隠れた見出しの上端 0.86 の中間
+    #expect(abs(try #require(edges.bottom) - 0.602) < 0.0001)
+}
+
+/// 発言がすべて全体まで見えている画面と、発言の無い画面は、どちらの側も切り落とさないこと。
+/// 並びの上の中央の 1 行 (日付の区切り) は、途切れた発言とみなさないこと
+@Test func cutOffMessageEdgesGivesNoEdgeWithoutCutOffMessage() {
+    let edges = cutOffMessageEdges(lines: [
+        textLine(text: "Today", minX: 0.45, minY: 0.14, width: 0.1),
+        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
+    ])
+    #expect(edges.top == nil)
+    #expect(edges.bottom == nil)
+
+    let emptyEdges = cutOffMessageEdges(lines: [])
+    #expect(emptyEdges.top == nil)
+    #expect(emptyEdges.bottom == nil)
+}
+
+/// 途切れた発言と全体が見えている一番上の発言の間に、途切れた発言とみなさない行 (日付の区切り) がある時は、途切れた行とその行の間で切り落とすこと (区切りを残す)
+@Test func cutOffMessageEdgesKeepsDateSeparatorBelowCutOffMessage() throws {
+    let edges = cutOffMessageEdges(lines: [
+        textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
+        textLine(text: "Today", minX: 0.45, minY: 0.18, width: 0.1),
+        textLine(text: "Are you free today?", minX: 0.08, minY: 0.24, width: 0.5),
+        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
+    ])
+
+    // 途切れた行の下端 0.144 と、日付の区切りの上端 0.18 の中間
+    #expect(abs(try #require(edges.top) - 0.162) < 0.0001)
+    #expect(edges.bottom == nil)
+}
+
+/// 吹き出しの上の名前だけの行から名前を付けた発言は、発言が占める行の先頭にその名前の行が入ること (名前の行を、途切れた発言として切り落とさないため)
+@Test func extractMessageLinesIncludesSpeakerNameLabelLine() {
+    let messageLines = extractMessageLines(lines: [
+        textLine(text: "Alice", minX: 0.15, minY: 0.2, width: 0.1, height: 0.015),
+        textLine(text: "Are you free today?", minX: 0.15, minY: 0.222, width: 0.5),
+        textLine(text: "Bob", minX: 0.15, minY: 0.3, width: 0.08, height: 0.015),
+        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.322, width: 0.5),
+    ])
+
+    #expect(messageLines.map(\.message.speakerName) == ["Alice", "Bob"])
+    #expect(messageLines.map { $0.lines.map(\.text) } == [["Alice", "Are you free today?"], ["Bob", "Sure, what do you need?"]])
+}

@@ -105,16 +105,36 @@ nonisolated func isScreenChangedLargely(previousGrid: [UInt8], previousKeyboardT
     ) >= screenLargeChangeRatio
 }
 
-/// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。keyboardTopEdge は Poppo のキーボードの板の上の端
-/// (画面の高さを 1 とした位置。映っていない時は nil) で、映っている時はキーボードより上だけを切り出す
-/// (キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
+/// キーボードに渡す画像に切り出す、画面の縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。
+/// cutOffMessageEdges は、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:) の値。切り落とさない側は nil)、
+/// keyboardTopEdge は Poppo のキーボードの板の上の端 (映っていない時は nil。映っている時は、キーボードより上だけを切り出す:
+/// キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
+/// 途切れた発言を切り落とすと残る高さが keyboardScreenImageMinimumHeightRatio より小さくなる時は、発言を切り落とさない
+nonisolated func keyboardScreenImageVerticalRange(cutOffMessageEdges: (top: CGFloat?, bottom: CGFloat?), keyboardTopEdge: CGFloat?) -> ClosedRange<CGFloat> {
+    // ?? 0・?? 1: 切り落とす位置の無い側と、キーボードが映っていない画面は、画面の端まで
+    let topEdge = cutOffMessageEdges.top ?? 0
+    let bottomEdge = min(cutOffMessageEdges.bottom ?? 1, keyboardTopEdge ?? 1)
+    return bottomEdge - topEdge >= keyboardScreenImageMinimumHeightRatio ? topEdge...bottomEdge : 0...max(0, keyboardTopEdge ?? 1)
+}
+
+/// 途切れた発言を切り落とした後に、キーボードに渡す画像に残す高さの下限 (画面の高さを 1 とした値)
+// 0.15: キーボードに並ぶ小さい画像は幅をそろえるため、残る高さが小さいと細い帯になり、何の画面かが見えずタップもしにくい。
+// 短い発言 2〜3 個ぶん (1 行の吹き出しは画面の高さの約 5%) を目安にした見積もりで、実機では測っていない
+nonisolated let keyboardScreenImageMinimumHeightRatio: CGFloat = 0.15
+
+/// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
+/// (keyboardScreenImageVerticalRange(cutOffMessageEdges:keyboardTopEdge:) の値。画面の高さを 1 とした、上の端と下の端)。
 /// 幅を width (画素。小さい画像は keyboardScreenThumbnailWidth、拡大して見る画像は keyboardScreenLargeImageWidth) にそろえ、縦横比は保つ。作れない時は nil
-nonisolated func makeKeyboardScreenImage(image: CGImage, keyboardTopEdge: CGFloat?, width: Int) -> CGImage? {
-    // ?? image: キーボードが映っていない時と、切り出せなかった時は、画面の全体を縮める
+nonisolated func makeKeyboardScreenImage(image: CGImage, verticalRange: ClosedRange<CGFloat>, width: Int) -> CGImage? {
+    // ?? image: 切り出せなかった時は、画面の全体を縮める
     let croppedImage =
-        keyboardTopEdge.flatMap {
-            image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: max(1, Int($0 * CGFloat(image.height)))))
-        } ?? image
+        image.cropping(
+            to: CGRect(
+                x: 0,
+                y: Int(verticalRange.lowerBound * CGFloat(image.height)),
+                width: image.width,
+                height: max(1, Int(verticalRange.upperBound * CGFloat(image.height)) - Int(verticalRange.lowerBound * CGFloat(image.height)))
+            )) ?? image
     guard croppedImage.width > 0,
         let context = CGContext(
             data: nil,

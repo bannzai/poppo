@@ -1009,8 +1009,8 @@ struct DebugMenuView: View {
             try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL())
             _ = try DebugSampleChat.allCases.enumerated().reduce(into: [KeyboardScreen]()) { screens, sampleChat in
                 let image = try debugSampleChatScreenImage(sampleChat: sampleChat.element)
-                guard let thumbnail = makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth),
-                    let largeImage = makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenLargeImageWidth)
+                guard let thumbnail = makeKeyboardScreenImage(image: image, verticalRange: 0...1, width: keyboardScreenThumbnailWidth),
+                    let largeImage = makeKeyboardScreenImage(image: image, verticalRange: 0...1, width: keyboardScreenLargeImageWidth)
                 else {
                     throw CocoaError(.fileWriteUnknown)
                 }

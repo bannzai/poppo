@@ -14,7 +14,13 @@ nonisolated struct ExtractedMessage: Sendable, Equatable {
     var speakerName: String? = nil
 }
 
-/// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。
+/// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに 1 つ返す。発言に含めない行と返さない発言は extractMessageLines(lines:) と同じ
+nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessage] {
+    extractMessageLines(lines: lines).map(\.message)
+}
+
+/// 画像から読んだ行を、チャットの発言にまとめる。画面の上から下の順に、発言ごとに、発言 (message) と、その発言が画面で占める行
+/// (lines。上から下の順。吹き出しの上の名前だけの行から名前を付けた発言は、その名前の行が先頭に入る) の組を 1 つ返す。
 /// 次の行は発言に含めない: 時刻だけの行、「既読」、時刻のすぐ上に積まれた短い印 (吹き出しの横の既読の印。言語を問わない)、
 /// スレッドの返信の数、アイコンの丸を読んだ大きな 1〜2 文字、画面の中央に 1 行だけある行 (日付の区切り等)、キーボードとそのすぐ上の入力欄の行、
 /// 行の末尾の編集済みの印、吹き出しの上の名前だけの行 (同じ左端に 2 つ以上ある時)、入力欄のすぐ上の iOS の「AutoFill」のボタンの行。
@@ -30,7 +36,7 @@ nonisolated struct ExtractedMessage: Sendable, Equatable {
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
 /// リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
-nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [ExtractedMessage] {
+nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(message: ExtractedMessage, lines: [RecognizedTextLine])] {
     let linesAboveKeyboard = linesAboveKeyboard(lines: allLines)
     // キーボードが出ていない画面でも、書きかけの文で入力欄が 2 行以上に伸びていると、伸びたぶんの行が入力欄の段 (chatAreaBottomEdge より下) より上に出る。
     // 入力欄の段の行から上へ、行の間を詰めて続く行を除く (キーボードが出ている時は、linesAboveKeyboard(lines:) と linesAboveKeyboardTopEdge が同じことをする)
@@ -130,13 +136,13 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         .map { $0.filter { !speakerNameLabels.contains($0.offset) && !attachedLines.contains($0.offset) } }
         .filter { !$0.isEmpty }
     // 吹き出しの上の名前だけの行は、引用を除く前の発言の 1 行目のすぐ上で探す: 引用を除いた後の 1 行目のすぐ上は引用の行になり、名前の行が見つからないため。
-    // 引用を除いた後の 1 行目の rowLines の添字から、その発言の名前を引く。名前の行が指すのは、すぐ下の吹き出しだけ
-    let labeledSpeakerNames = [Int: String](
+    // 引用を除いた後の 1 行目の rowLines の添字から、その発言の名前の行を引く。名前の行が指すのは、すぐ下の吹き出しだけ
+    let speakerNameLabelLines = [Int: RecognizedTextLine](
         uniqueKeysWithValues: groupedMessageLines.compactMap { group in
             speakerNameLabels.contains(group[0].offset - 1)
                 ? (
                     group[group.count - linesRemovingQuoteAboveReply(messageLines: group.map(\.element)).count].offset,
-                    rowLines[group[0].offset - 1].text.trimmingCharacters(in: .whitespaces)
+                    rowLines[group[0].offset - 1]
                 )
                 : nil
         }
@@ -153,17 +159,55 @@ nonisolated func extractMessages(lines allLines: [RecognizedTextLine]) -> [Extra
         // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
         // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
         .filter { !($0.count == 1 && isCentered(line: $0[0])) }
-        .map {
-            ExtractedMessage(
-                text: $0.map(\.text).joined(separator: "\n"),
-                isFromUser: isShiftedRight(lines: $0),
-                // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
-                speakerName: isHeaded || (showsHeaderNames && isHeaderLine(line: $0[0]))
-                    ? (isHeaderLine(line: $0[0]) ? messageHeaderSpeakerName(text: $0[0].text) : nil)
-                    : rowLines.firstIndex { [firstLine = $0[0]] in $0.text == firstLine.text && $0.boundingBox == firstLine.boundingBox }
-                        .flatMap { labeledSpeakerNames[$0] }
+        .map { messageLines in
+            /// 見出しから名前を付ける発言か (吹き出しの上の名前だけの行を探さない)
+            let isNamedByHeader = isHeaded || (showsHeaderNames && isHeaderLine(line: messageLines[0]))
+            /// 吹き出しの上の名前だけの行。無い発言は nil
+            let speakerNameLabelLine =
+                isNamedByHeader
+                ? nil
+                : rowLines.firstIndex { $0.text == messageLines[0].text && $0.boundingBox == messageLines[0].boundingBox }
+                    .flatMap { speakerNameLabelLines[$0] }
+            return (
+                ExtractedMessage(
+                    text: messageLines.map(\.text).joined(separator: "\n"),
+                    isFromUser: isShiftedRight(lines: messageLines),
+                    // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
+                    speakerName: isNamedByHeader
+                        ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
+                        : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
+                ),
+                (speakerNameLabelLine.map { [$0] } ?? []) + messageLines
             )
         }
+}
+
+/// 画面の画像から、上の端・下の端で途切れた発言を切り落とす位置 (画像の高さを 1 とした位置) を返す。切り落とさない側は nil。
+/// lines は画面から読んだ行 (Poppo のキーボードが映った画面では、キーボードとそのすぐ上の入力欄の行を除いたもの)。
+/// 全体が見えている発言 (extractMessageLines(lines:) が返した発言) の並びより上に、発言として返らなかった行 (上のバーに隠れて途切れた発言の、見えている行) が
+/// ある時は、その一番下の行と、すぐ下の行の間を top として返す (top より上を切り落とす)。並びより下にある時は、その一番上の行と、すぐ上の行の間を bottom として返す。
+/// 上のバーと入力欄の段に丸ごと入る行・中央の 1 行 (日付の区切り)・時刻だけの行は、途切れた発言とみなさない。
+/// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
+/// 発言として返らない行は、途切れた発言のほかにもある (リアクションの数・リンクの見出し・発言の間の知らせ)。全体が見えている発言の並びの外にあるそれらの行も切り落とす。
+/// 文字の無い発言 (写真・スタンプ) が途切れているかは見分けない
+nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine]) -> (top: CGFloat?, bottom: CGFloat?) {
+    let messageLines = extractMessageLines(lines: lines).flatMap(\.lines)
+    guard let messagesTopEdge = messageLines.map(\.boundingBox.minY).min(), let messagesBottomEdge = messageLines.map(\.boundingBox.maxY).max() else {
+        return (nil, nil)
+    }
+    let cutOffLines = lines.filter {
+        $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge && !isCentered(line: $0) && !isTimeOnly(text: $0.text)
+    }
+    return (
+        cutOffLines.map(\.boundingBox.maxY).filter { $0 <= messagesTopEdge }.max().map { cutOffBottomEdge in
+            // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
+            (cutOffBottomEdge + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffBottomEdge }.min() ?? messagesTopEdge)) / 2
+        },
+        cutOffLines.map(\.boundingBox.minY).filter { $0 >= messagesBottomEdge }.min().map { cutOffTopEdge in
+            // ?? messagesBottomEdge: すぐ上の行は、途切れた発言とみなさない行か、全体が見えている一番下の発言
+            ((lines.map(\.boundingBox.maxY).filter { $0 <= cutOffTopEdge }.max() ?? messagesBottomEdge) + cutOffTopEdge) / 2
+        }
+    )
 }
 
 /// 名前と時刻の見出し (text) から、発言した人の名前を読んだままの形 (空白を残す) で返す。見出しでない時と、時刻の前に文字が無い時は nil。

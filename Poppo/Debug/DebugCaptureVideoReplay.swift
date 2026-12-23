@@ -223,6 +223,7 @@ func replayCaptureVideo(
         selectedChatReadingMethod: { .textRecognition },
         // false: この経路は画面を残す場所を渡さず、キーボードに並べる画面を残さないため、先に作る画面が無い
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     /// 今の controller と控えから、録画を流した結果を作って返す

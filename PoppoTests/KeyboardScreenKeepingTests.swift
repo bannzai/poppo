@@ -21,6 +21,29 @@ private final class KeyboardScreenKeepingRecorder {
     var targetLanguage = Locale.Language(identifier: "ja")
     /// 訳文を重ねた画像を、利用者に頼まれる前に作っておくか (controller が、作っておくかを決めるたびに読む)
     var prefetchesScreenTranslationOverlays = false
+    /// 残す画面から求めた、途切れた発言を切り落とす位置 (controller が、画面を残すたびに読む)。どちらも nil の時は切り落とさない
+    var cutOffMessageEdges: (top: CGFloat?, bottom: CGFloat?) = (nil, nil)
+    /// 切り落とす位置を求める処理を、openCutOffMessageEdges() が呼ばれるまで待たせるか (画面を残している途中の状態を作るため)
+    var holdsCutOffMessageEdges = false
+    /// 待たせている、切り落とす位置を求める処理を再開する処理。待たせた順
+    private(set) var heldCutOffMessageEdges: [CheckedContinuation<Void, Never>] = []
+
+    /// holdsCutOffMessageEdges が true の時は openCutOffMessageEdges() が呼ばれるまで待ってから、cutOffMessageEdges を返す
+    func recognizeCutOffMessageEdges() async -> (top: CGFloat?, bottom: CGFloat?) {
+        if holdsCutOffMessageEdges {
+            await withCheckedContinuation { heldCutOffMessageEdges.append($0) }
+        }
+        return cutOffMessageEdges
+    }
+
+    /// 待たせている、切り落とす位置を求める処理をすべて再開し、この後の処理は待たせない
+    func openCutOffMessageEdges() {
+        holdsCutOffMessageEdges = false
+        for heldCutOffMessageEdge in heldCutOffMessageEdges {
+            heldCutOffMessageEdge.resume()
+        }
+        heldCutOffMessageEdges = []
+    }
     /// 止められた処理の翻訳が、エラーを投げるか (本物の翻訳が取り消しに応じるかは分かっていないため、両方を確かめる)
     var translationsRespondToCancellation = true
     /// 翻訳を、openTranslations() が呼ばれるまで待たせるか (訳文を重ねた画像を作っている途中の状態を作るため)
@@ -105,6 +128,7 @@ private func makeKeyboardScreenKeepingController(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { recorder.prefetchesScreenTranslationOverlays },
+        recognizeCutOffMessageEdges: { _, _ in await recorder.recognizeCutOffMessageEdges() },
         readChatFromImage: { _, _, _, _ in ([], [], nil) }
     )
 }
@@ -288,6 +312,76 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     CGImageSourceCreateWithURL(fileURL as CFURL, nil)
         .flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
         .map { CGSize(width: $0.width, height: $0.height) }
+}
+
+/// 残す画面に、途切れた発言を切り落とす位置がある時は、小さい画像と拡大して見る画像をその範囲だけにし、元の大きさの画面は切り落とさないこと。
+/// 訳文を重ねた画像も、拡大して見る画像と同じ範囲で作ること
+@Test func screenKeepingCutsOffMessagesFromKeyboardImagesAndTranslatedImage() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [50: chatScreenLines(messages: [("Are you free today?", false)])]
+    // 画面 (240×520) の上から 25% と下から 25% を切り落とす
+    keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
+
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 50))
+
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001])
+    #expect(
+        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 130))
+    #expect(
+        imageFileSize(fileURL: keyboardScreenLargeImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
+            == CGSize(width: 804, height: 871))
+    #expect(
+        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.captureScreensDirectoryURL, number: 1001)) == CGSize(width: 240, height: 520))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: 1001, isPrefetch: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(
+        imageFileSize(fileURL: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
+            == CGSize(width: 804, height: 871))
+}
+
+/// 画面を残している途中 (切り落とす位置を求めている間) に取り込みが終わった時は、その画面を残さないこと
+@Test func screenKeepingDropsScreenWhenCaptureStopsWhileRecognizingCutOffMessageEdges() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    let image = try plainScreenImage(luminance: 50)
+    keeping.source.onFrameImage?(keeping.clock.now) { image }
+    while keeping.recorder.heldCutOffMessageEdges.isEmpty {
+        await Task.yield()
+    }
+
+    // 取り込みを止めると controller は予約を手放すため、残している途中の処理を先に控えて、終わるまで待つ
+    let screenKeepingTask = try #require(keeping.controller.screenKeepingTask)
+    keeping.controller.stop()
+    keeping.recorder.openCutOffMessageEdges()
+    await screenKeepingTask.value
+
+    #expect(keeping.controller.keyboardScreens.isEmpty)
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
+}
+
+/// 画面を残している途中 (切り落とす位置を求めている間) に届いた映像も、残し終えた後に確かめて、大きく変わっていれば残すこと
+@Test func screenKeepingSamplesFrameReceivedWhileRecognizingCutOffMessageEdges() async throws {
+    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    let firstImage = try plainScreenImage(luminance: 50)
+    keeping.source.onFrameImage?(keeping.clock.now) { firstImage }
+    while keeping.recorder.heldCutOffMessageEdges.isEmpty {
+        await Task.yield()
+    }
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1002)
+    let secondImage = try plainScreenImage(luminance: 200)
+    keeping.source.onFrameImage?(keeping.clock.now) { secondImage }
+
+    keeping.recorder.openCutOffMessageEdges()
+    await waitUntilScreenSamplesFinish(controller: keeping.controller)
+
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001, 1002])
 }
 
 /// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、拡大して見る画像と、元の大きさの画面)。
@@ -1062,6 +1156,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in ([], [], nil) }
     )
     controller.start()

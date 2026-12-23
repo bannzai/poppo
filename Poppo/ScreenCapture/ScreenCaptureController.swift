@@ -105,6 +105,12 @@ final class ScreenCaptureController {
     /// キーボードに並ぶ画面の、訳文を重ねた画像を、利用者が画像をタップする前に作っておくか (prefetchScreenTranslationOverlays) を返す処理。
     /// 取り込み中に切り替えられることがあるため、作っておくかを決めるたびに呼ぶ
     private let prefetchesScreenTranslationOverlays: @MainActor () -> Bool
+    /// 残す画面の画像と、Poppo のキーボードの板の上の端 (映っていない時は nil) から、端で途切れた発言を切り落とす位置を求める処理
+    /// (cutOffMessageEdges(lines:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
+    private let recognizeCutOffMessageEdges: @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?)
+    /// 残した画面 (番号) ごとの、キーボードに渡す画像に切り出した縦の範囲 (画面の高さを 1 とした位置)。
+    /// 訳文を重ねた画像を、拡大して見る画像と同じ範囲で切り出すために覚える。残した画面を消す時に捨てる
+    private var keyboardScreenImageVerticalRanges: [UInt32: ClosedRange<CGFloat>] = [:]
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調の返信案を作る処理
     /// (読み取りの方法が imageInput の時に使う)。
     /// 返す replyTranslationError は、返信案が空になった時の、返信の文を訳せなかった理由 (readChat(image:...) と同じ)
@@ -216,6 +222,7 @@ final class ScreenCaptureController {
             ),
         selectedChatReadingMethod: @escaping @MainActor () -> ChatReadingMethod,
         prefetchesScreenTranslationOverlays: @escaping @MainActor () -> Bool,
+        recognizeCutOffMessageEdges: @escaping @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?),
         readChatFromImage: @escaping @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
     ) {
         self.selectedReplyModel = selectedReplyModel
@@ -239,6 +246,7 @@ final class ScreenCaptureController {
         self.generateTranslationsAndReplies = generateTranslationsAndReplies
         self.selectedChatReadingMethod = selectedChatReadingMethod
         self.prefetchesScreenTranslationOverlays = prefetchesScreenTranslationOverlays
+        self.recognizeCutOffMessageEdges = recognizeCutOffMessageEdges
         self.readChatFromImage = readChatFromImage
         diagnostics = diagnosticsFileURL.flatMap { loadScreenCaptureDiagnostics(fileURL: $0) }
         deleteLatestReadingWhileNotCapturing()
@@ -535,9 +543,15 @@ final class ScreenCaptureController {
                         try await self.translateForScreenTranslationOverlay(screenNumber: screenNumber, captureCount: captureCount, texts: $0, targetLanguage: $1)
                     }
                 ).flatMap {
-                    // キーボードが映っているかは、訳文を重ねる前の画面で見る (重ねた後の画像でも印は残るが、元の拡大して見る画像と同じ切り出しにするため)
-                    makeKeyboardScreenImage(image: $0, keyboardTopEdge: poppoKeyboardTopEdge(image: image), width: keyboardScreenLargeImageWidth)
-                        .map { .success($0) } ?? .failure(.failed)
+                    // 元の拡大して見る画像と同じ範囲で切り出す。?? : 範囲を覚えていない画面 (訳している間に消された画面) は、切り落とす位置の無い範囲にする
+                    // (この後、一覧に無い画面の結果は書かない)
+                    makeKeyboardScreenImage(
+                        image: $0,
+                        verticalRange: keyboardScreenImageVerticalRanges[screenNumber]
+                            ?? keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: poppoKeyboardTopEdge(image: image)),
+                        width: keyboardScreenLargeImageWidth
+                    )
+                    .map { .success($0) } ?? .failure(.failed)
                 }
             } else {
                 result = .failure(.failed)
@@ -800,6 +814,7 @@ final class ScreenCaptureController {
         screenKeepingTask?.cancel()
         screenKeepingTask = nil
         keyboardScreens = []
+        keyboardScreenImageVerticalRanges = [:]
         lastKeptScreen = nil
         lastScreenSample = nil
         guard let keyboardScreensDirectoryURL, let captureScreensDirectoryURL else {
@@ -815,7 +830,8 @@ final class ScreenCaptureController {
     }
 
     /// 映像を受け取るたびに呼び、画面が落ち着いたかを確かめる (sampleLatestFrame(captureCount:)) のを、間隔 (waitForScreenSampleInterval) の後に 1 回だけ予約する。
-    /// 既に予約してある時と、画面を残す場所が無い時は何もしない
+    /// 既に予約してある時 (確かめている途中・画面を残している途中を含む) と、画面を残す場所が無い時は何もしない。
+    /// 確かめた結果、確かめ直す時 (sampleLatestFrame(captureCount:) が true を返した) は、続けて次の 1 回を予約する
     private func scheduleScreenSample() {
         guard screenKeepingTask == nil, keyboardScreensDirectoryURL != nil, captureScreensDirectoryURL != nil else {
             return
@@ -825,31 +841,43 @@ final class ScreenCaptureController {
             guard !Task.isCancelled else {
                 return
             }
+            let samplesAgain = await self.sampleLatestFrame(captureCount: captureCount)
+            // 残した画面を消した時 (forgetKeyboardScreens()) は、予約は消した側が片付けていて、次の予約が入っていることもあるため、触らない
+            guard !Task.isCancelled else {
+                return
+            }
             self.screenKeepingTask = nil
-            self.sampleLatestFrame(captureCount: captureCount)
+            if samplesAgain {
+                self.scheduleScreenSample()
+            }
         }
     }
 
     /// 最後に受け取った映像 (latestFrame) を、間隔を空けて前に見た画面 (lastScreenSample) と比べ、大きく変わっていなければ落ち着いた画面とみなす。
     /// 落ち着いた画面は、前に残した画面 (lastKeptScreen) から大きく変わっている時 (isScreenChangedLargely) と、まだ 1 枚も残していない時に、
-    /// キーボードに並べる画面として残す。まだ落ち着いていない (前に見た画面が無い・大きく変わっている) 時は、次の映像が届かなくても確かめ直すよう予約する
-    /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため)。captureCount は、確かめるのを予約した時の取り込みの回。
+    /// キーボードに並べる画面として残す。確かめ直す時は true を返す: まだ落ち着いていない (前に見た画面が無い・大きく変わっている) 時
+    /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため、次の映像が届かなくても確かめ直す) と、
+    /// 画面を残している間に次の映像が届いた時 (その映像の予約は、残している途中のため入っていない)。captureCount は、確かめるのを予約した時の取り込みの回。
     /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像と拡大して見る画像もキーボードより上だけにする。
+    /// 小さい画像と拡大して見る画像は、上の端・下の端で途切れた発言も切り落とす (owner の決定 2026-12-24。切り落とす位置は、画面の文字を読んで求める:
+    /// recognizeCutOffMessageEdges。読んでいる間に取り込みが終わった時・残した画面が消された時は残さない)。元の大きさの画面は切り落とさない (「翻訳」で読む時に、上のバーのチャットの名前も読むため)。
     /// 取り込みの回が変わった時・映像が無い時・画像にできない時は残さない。
     /// 書けなかった時は残さず、次に落ち着いた画面で残し直す (前に残した画面と比べるため、大きく変わったままなら残る)。
-    /// 残した画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
+    /// 残すと決めた画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
     /// 前に書いてから captureVideoFrameInterval 秒経たずに届いた画面を書かないままにすると、その位置に前の別の画面が映るため)。
     /// 前の画面を符号化している途中で書けなかった時は、受け取られるまで待って書く (appendToCaptureVideoWaitingForWriter(image:receivedAt:)。
     /// 待つ時間を過ぎた時と、待っている間に後の画面が先に書かれた時は書かれず、その画面を受け取った時刻で読んだ時点には動画の中の位置を持たせない:
     /// captureVideoRecordingPosition(captureRecording:recorder:shownAt:)。待つ時間を過ぎた画面が最後の映像のままなら、
-    /// 翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直す)
-    private func sampleLatestFrame(captureCount: Int) {
-        guard isCapturing(captureCount: captureCount), let latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
+    /// 翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直す)。
+    /// Poppo のキーボードが映っている画面が落ち着いた時は、残すかどうかが決まった後 (残す時は残した後) に、訳文を重ねた画像を先に作る
+    /// (owner の決定: キーボードが出てから始める。落ち着く前には始めない: キーボードが出た直後の画面がこの後に残ると、先に始めた古い画面の処理を止めることになるため)
+    private func sampleLatestFrame(captureCount: Int) async -> Bool {
+        guard isCapturing(captureCount: captureCount), let sampledFrame = latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする
-            let image = try? latestFrame.makeImage(),
+            let image = try? sampledFrame.makeImage(),
             let grid = screenLuminanceGrid(image: image)
         else {
-            return
+            return false
         }
         let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
         let previousScreenSample = lastScreenSample
@@ -862,16 +890,7 @@ final class ScreenCaptureController {
                 keyboardTopEdge: keyboardTopEdge
             )
         else {
-            scheduleScreenSample()
-            return
-        }
-        defer {
-            // Poppo のキーボードが映っている間だけ、訳文を重ねた画像を先に作る (owner の決定: キーボードが出てから始める)。
-            // defer: 画面が落ち着いた後の、この先のどちらの分岐 (前に残した画面と変わらない・新しく残した) の後でも、残してある画面で始めるため。
-            // 落ち着く前には始めない (キーボードが出た直後の画面がこの後に残ると、先に始めた古い画面の処理を止めることになるため)
-            if keyboardTopEdge != nil {
-                prefetchScreenTranslationOverlays()
-            }
+            return true
         }
         if let lastKeptScreen,
             !isScreenChangedLargely(
@@ -881,37 +900,51 @@ final class ScreenCaptureController {
                 keyboardTopEdge: keyboardTopEdge
             )
         {
-            return
-        }
-        guard let thumbnail = makeKeyboardScreenImage(image: image, keyboardTopEdge: keyboardTopEdge, width: keyboardScreenThumbnailWidth),
-            let largeImage = makeKeyboardScreenImage(image: image, keyboardTopEdge: keyboardTopEdge, width: keyboardScreenLargeImageWidth)
-        else {
-            return
-        }
-        let keyboardScreen = KeyboardScreen(
-            number: keyboardScreenNumber(capturedAt: latestFrame.receivedAt, previousNumber: lastKeyboardScreenNumber),
-            capturedAt: latestFrame.receivedAt
-        )
-        lastKeyboardScreenNumber = keyboardScreen.number
-        do {
-            keyboardScreens = try saveKeyboardScreen(
-                keyboardScreen: keyboardScreen,
-                image: image,
-                thumbnail: thumbnail,
-                largeImage: largeImage,
-                screens: keyboardScreens,
-                keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
-                captureScreensDirectoryURL: captureScreensDirectoryURL
-            )
-            lastKeptScreen = (grid, keyboardTopEdge)
-            appendLatestFrameImageToCaptureVideoIfNotAppended(image: image, receivedAt: latestFrame.receivedAt)
-            if !latestFrameAppendedToCaptureVideo {
-                appendToCaptureVideoWaitingForWriter(image: image, receivedAt: latestFrame.receivedAt)
-                latestFrameAppendedToCaptureVideo = true
+            if keyboardTopEdge != nil {
+                prefetchScreenTranslationOverlays()
             }
-        } catch {
-            // 空: 書けなかった画面は残さない (書きかけの画像は saveKeyboardScreen が消している)
+            return false
         }
+        // 動画には、文字を読む前に書く: 読んでいる間に次の映像が届くと、最後の映像が動画に書いてあるかの控え (latestFrameAppendedToCaptureVideo) がその映像のものに替わるため
+        appendLatestFrameImageToCaptureVideoIfNotAppended(image: image, receivedAt: sampledFrame.receivedAt)
+        if !latestFrameAppendedToCaptureVideo {
+            appendToCaptureVideoWaitingForWriter(image: image, receivedAt: sampledFrame.receivedAt)
+            latestFrameAppendedToCaptureVideo = true
+        }
+        let verticalRange = keyboardScreenImageVerticalRange(
+            cutOffMessageEdges: await recognizeCutOffMessageEdges(image, keyboardTopEdge), keyboardTopEdge: keyboardTopEdge)
+        guard !Task.isCancelled, isCapturing(captureCount: captureCount) else {
+            return false
+        }
+        if let thumbnail = makeKeyboardScreenImage(image: image, verticalRange: verticalRange, width: keyboardScreenThumbnailWidth),
+            let largeImage = makeKeyboardScreenImage(image: image, verticalRange: verticalRange, width: keyboardScreenLargeImageWidth)
+        {
+            let keyboardScreen = KeyboardScreen(
+                number: keyboardScreenNumber(capturedAt: sampledFrame.receivedAt, previousNumber: lastKeyboardScreenNumber),
+                capturedAt: sampledFrame.receivedAt
+            )
+            lastKeyboardScreenNumber = keyboardScreen.number
+            do {
+                keyboardScreens = try saveKeyboardScreen(
+                    keyboardScreen: keyboardScreen,
+                    image: image,
+                    thumbnail: thumbnail,
+                    largeImage: largeImage,
+                    screens: keyboardScreens,
+                    keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+                    captureScreensDirectoryURL: captureScreensDirectoryURL
+                )
+                keyboardScreenImageVerticalRanges[keyboardScreen.number] = verticalRange
+                keyboardScreenImageVerticalRanges = keyboardScreenImageVerticalRanges.filter { range in keyboardScreens.contains { $0.number == range.key } }
+                lastKeptScreen = (grid, keyboardTopEdge)
+            } catch {
+                // 空: 書けなかった画面は残さない (書きかけの画像は saveKeyboardScreen が消している)
+            }
+        }
+        if keyboardTopEdge != nil {
+            prefetchScreenTranslationOverlays()
+        }
+        return latestFrame?.receivedAt != sampledFrame.receivedAt
     }
 
     /// 本体アプリの画面の状態 (scenePhase) が変わった時に呼ぶ。取り込み中に変わった時は、診断の記録 (scenePhaseChanges) に足して保存する。

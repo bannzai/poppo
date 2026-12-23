@@ -152,6 +152,7 @@ final class DebugKeyboardTranslationSession {
             selectedChatReadingMethod: { .textRecognition },
             // false: 開発用の確認は、頼まれた時に作ることだけを確かめる (流す画面に Poppo のキーボードの印が映らず、先に作る処理は始まらない)
             prefetchesScreenTranslationOverlays: { false },
+            recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
             readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
         )
         controller.start()
