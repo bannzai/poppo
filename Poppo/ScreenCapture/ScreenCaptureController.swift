@@ -1145,8 +1145,17 @@ final class ScreenCaptureController {
                                         translate: {
                                             try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: targetLanguage)
                                         },
-                                        // 失敗しても新しい発言をそのまま使って読み取りを続けるため、言語のダウンロードを促す状態 (missingTranslationLanguages) を変えない
-                                        translateScreenTexts: { try await self.translateTexts($0, targetLanguage) }
+                                        // 失敗しても新しい発言をそのまま使って読み取りを続けるため、言語のダウンロードを促す状態 (missingTranslationLanguages) は、訳せた時だけ変える
+                                        translateScreenTexts: { screenTexts in
+                                            let translatedScreenTexts = try await self.translateTexts(screenTexts, targetLanguage)
+                                            self.updateMissingTranslationLanguages(
+                                                captureCount: captureCount,
+                                                texts: screenTexts,
+                                                targetLanguage: targetLanguage,
+                                                translationError: nil
+                                            )
+                                            return translatedScreenTexts
+                                        }
                                     )
                                 }
                             )

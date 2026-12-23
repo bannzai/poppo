@@ -54,7 +54,8 @@ func translateReusingRememberedTranslations(
 /// 画面の発言の原文 (screenTexts) のうち、控えに無い原文 (untranslatedTexts。screenTexts の一部で、重ならない) の targetLanguage への訳文を、
 /// untranslatedTexts と同じ順で返す。訳せなかった原文は nil にする:
 /// - untranslatedTexts だけで原文の言語を判定できる時と、控えから使い回す発言が画面に無い時は、untranslatedTexts だけを translate に渡す。translate が投げたエラーはそのまま投げる
-/// - untranslatedTexts だけでは判定できず (絵文字だけ等)、画面の発言の全部からは判定できる時は、screenTexts を全部 translateScreenTexts に渡し、untranslatedTexts の訳文だけを返す
+/// - 控えから使い回す発言が画面にあり、untranslatedTexts がどれも targetLanguage で書かれている時は、どちらの翻訳も呼ばずにそのまま返す
+/// - targetLanguage で書かれていない原文があり、untranslatedTexts だけでは判定できず (絵文字だけ等)、画面の発言の全部からは判定できる時は、screenTexts を全部 translateScreenTexts に渡し、untranslatedTexts の訳文だけを返す
 /// - 画面の発言の全部からも判定できない時と、translateScreenTexts が失敗した時 (短い発言だけの画面で言語を間違えて判定し、その言語が端末に入っていない等) は、
 ///   targetLanguage で書かれた原文はそのまま、ほかの原文は nil で返す。失敗にすると、使い回せる訳文があるのに読み取りの全体が失敗するため。CancellationError だけはそのまま投げる
 /// translate と translateScreenTexts は、渡した原文の訳文を同じ順・同じ数で返す処理

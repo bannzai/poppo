@@ -3541,6 +3541,40 @@ func screenReadingTranslatesRememberedMessagesAgainAfterChange(change: String) a
     #expect(rememberedTranslations == initialRememberedTranslations)
 }
 
+/// 言語が端末に入っていないために訳せなかった後、控えから使い回す発言と絵文字だけの新しい発言の画面の全部を訳せた時も、
+/// 同じ原文の言語のダウンロードを促す状態を nil に戻すこと。返信の文の翻訳でも戻るため、返信案を作れない状態で確かめる
+@Test func screenReadingClearsMissingLanguagesWhenWholeScreenIsTranslated() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.availableReplyModels = []
+    let controller = makeScreenReadingController(
+        source: source,
+        reader: reader,
+        clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)),
+        latestReadingFileURL: temporaryFileURL(),
+        diagnosticsFileURL: nil
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    reader.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"),
+        target: Locale.Language(identifier: "ja")
+    )
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "Let me know what time works for you"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.3))
+    #expect(controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+
+    reader.translationError = nil
+    reader.lines = leftChatLines(texts: ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"])
+    await receiveFrame(source: source, controller: controller, receivedAt: 1007, image: try makeScreenImage(gray: 0.4))
+    #expect(reader.translatedTexts.last == ["Are you free this afternoon?", "We could get lunch together at noon", "🎉🙌😄"])
+    #expect(controller.missingTranslationLanguages == nil)
+}
+
 /// 訳せなかった原文 (nil) は、原文のまま返して控えに足さず、次に同じ原文が映った時にもう一度翻訳に渡すこと
 @Test func rememberedTranslationsRetryTextsThatCouldNotBeTranslated() async throws {
     var passedTexts: [[String]] = []
