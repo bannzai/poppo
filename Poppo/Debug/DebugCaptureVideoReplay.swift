@@ -221,6 +221,7 @@ func replayCaptureVideo(
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
+        // false: 開発用の確認は、頼まれた時に作ることだけを確かめる (流す画面に Poppo のキーボードの印が映らず、先に作る処理は始まらない)
         prefetchesScreenTranslationOverlays: { false },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )

@@ -17,6 +17,8 @@ private final class KeyboardScreenKeepingRecorder {
     var failingLuminances: Set<Int> = []
     /// 翻訳が投げるエラー。nil の時は、渡された文の頭に「訳: 」を付けて返す
     var translationError: (any Error)?
+    /// アプリ全体で訳す先として選ばれている言語 (controller が、訳すたびに読む)
+    var targetLanguage = Locale.Language(identifier: "ja")
     /// 訳文を重ねた画像を、利用者に頼まれる前に作っておくか (controller が、作っておくかを決めるたびに読む)
     var prefetchesScreenTranslationOverlays = false
     /// 翻訳を、openTranslations() が呼ばれるまで待たせるか (訳文を重ねた画像を作っている途中の状態を作るため)
@@ -94,7 +96,7 @@ private func makeKeyboardScreenKeepingController(
         canGenerateReplies: { _ in false },
         generateReplyTexts: { _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
-        selectedTargetLanguage: { Locale.Language(identifier: "ja") },
+        selectedTargetLanguage: { recorder.targetLanguage },
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
@@ -1331,4 +1333,60 @@ func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(olderScreenRequestTiming
     keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: keeping.screenNumbers[2], isPrefetch: false)
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
     #expect(keeping.recorder.recognizedLuminances.count == recognitionCountAfterPrefetch + 1)
+}
+
+/// 先に作っている途中に訳す言語が選び直されて作り直す時も、利用者に頼まれていない画面は、先に作っておく処理 (止められる処理) のまま作り直すこと
+@Test func prefetchRemadeForChangedLanguageStaysPrefetch() async throws {
+    let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
+    keeping.recorder.holdsTranslations = true
+    keeping.recorder.prefetchesScreenTranslationOverlays = true
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1004,
+        image: try keyboardShownScreenImage(gray: 0.5, keyboardGray: 0.2, topEdge: 0.6))
+    while keeping.recorder.heldTranslations.count < 2 {
+        await Task.yield()
+    }
+
+    keeping.recorder.targetLanguage = Locale.Language(identifier: "ko")
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1005,
+        image: try keyboardShownScreenImage(gray: 0.5, keyboardGray: 0.2, topEdge: 0.6))
+    keeping.recorder.openTranslations()
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(
+        keeping.controller.screenTranslationOverlayEvents.map(\.event).sorted { "\($0)" < "\($1)" }
+            == [
+                .remakingForChangedLanguage, .remakingForChangedLanguage, .startedPrefetch, .startedPrefetch, .startedPrefetch, .startedPrefetch,
+                .wroteImage, .wroteImage,
+            ])
+    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]))
+    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]))
+}
+
+/// 先に作っている途中に、利用者が先に作らない設定に切り替えた時は、もっと新しい画面が残っても、途中の処理を止めず (画像を書き)、新しい画面は始めないこと
+@Test func optingOutWhilePrefetchingDoesNotStopRunningPrefetches() async throws {
+    let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
+    keeping.recorder.holdsTranslations = true
+    keeping.recorder.prefetchesScreenTranslationOverlays = true
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1004,
+        image: try keyboardShownScreenImage(gray: 0.5, keyboardGray: 0.2, topEdge: 0.6))
+    while keeping.recorder.heldTranslations.count < 2 {
+        await Task.yield()
+    }
+
+    keeping.recorder.prefetchesScreenTranslationOverlays = false
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1005,
+        image: try keyboardShownScreenImage(gray: 0.9, keyboardGray: 0.2, topEdge: 0.6))
+    keeping.recorder.openTranslations()
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    let newestScreenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number).max())
+    #expect(newestScreenNumber > keeping.screenNumbers[2])
+    #expect(!translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: newestScreenNumber))
+    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]))
+    #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]))
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.startedPrefetch, .startedPrefetch, .wroteImage, .wroteImage])
 }
