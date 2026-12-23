@@ -83,6 +83,8 @@ private func makeKeyboardScreenKeepingController(
         recognizeTextLines: { try recorder.recognizeTextLines(image: $0) },
         translateTexts: { texts, _ in
             await recorder.waitIfHoldingTranslations()
+            // 止められた処理では、本物の翻訳が取り消しに応じた時と同じくエラーを投げる
+            try Task.checkCancellation()
             if let translationError = recorder.translationError {
                 throw translationError
             }
@@ -1257,10 +1259,12 @@ private func translatedImageExists(directoryURL: URL, screenNumber: UInt32) -> B
     #expect(keeping.screenNumbers.allSatisfy { !translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: $0) })
 }
 
-/// 先に作っている途中に、もっと新しい画面が残ると、新しい方から 2 枚に入らなくなった画面の処理を止めて何も書かず、新しい画面を作ること。
-/// 止める前に利用者に頼まれた画面は、止めずに作ること
-@Test(arguments: [false, true])
-func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(isOlderScreenRequestedByUser: Bool) async throws {
+/// 先に作っている途中に、もっと新しい画面が残ると、新しい方から 2 枚に入らなくなった画面の処理を止めて何も書かず、新しい画面を作ること
+/// (先に作る処理が始めなかったことは、控えに足さない)。
+/// 止める前に利用者に頼まれた画面は、止めずに作ること。止めた後、その処理が終わる前に利用者に頼まれた画面は、止めた処理の結果を使わずに作り直すこと。
+/// olderScreenRequestTiming は、2 枚から外れる画面を利用者が頼む時 (0: 頼まない、1: 止める前、2: 止めた後で処理が終わる前)
+@Test(arguments: [0, 1, 2])
+func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(olderScreenRequestTiming: Int) async throws {
     let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
     keeping.recorder.holdsTranslations = true
     keeping.recorder.prefetchesScreenTranslationOverlays = true
@@ -1270,7 +1274,7 @@ func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(isOlderScreenRequestedBy
     while keeping.recorder.heldTranslations.count < 2 {
         await Task.yield()
     }
-    if isOlderScreenRequestedByUser {
+    if olderScreenRequestTiming == 1 {
         keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: keeping.screenNumbers[1], isPrefetch: false)
     }
 
@@ -1280,6 +1284,9 @@ func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(isOlderScreenRequestedBy
     while keeping.recorder.heldTranslations.count < 3 {
         await Task.yield()
     }
+    if olderScreenRequestTiming == 2 {
+        keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: keeping.screenNumbers[1], isPrefetch: false)
+    }
     keeping.recorder.openTranslations()
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
@@ -1288,11 +1295,17 @@ func newerKeptScreenStopsPrefetchOfScreenOutOfNewestTwo(isOlderScreenRequestedBy
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: newestScreenNumber))
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]))
     #expect(
-        translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]) == isOlderScreenRequestedByUser)
+        translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1])
+            == (olderScreenRequestTiming != 0))
+    #expect(loadKeyboardScreenTranslationFailure(directoryURL: keeping.keyboardScreensDirectoryURL, number: keeping.screenNumbers[1]) == nil)
     #expect(
         keeping.controller.screenTranslationOverlayEvents.contains {
             $0.screenNumber == keeping.screenNumbers[1] && $0.event == .droppedPrefetchForNewerScreen
-        } != isOlderScreenRequestedByUser)
+        } == (olderScreenRequestTiming == 0))
+    // 始めなかったこと (ignoredAlreadyMaking) を控えるのは、利用者に頼まれた時だけ (この中では、作っている途中の画面を頼んだ 1 回)
+    #expect(
+        keeping.controller.screenTranslationOverlayEvents.filter { $0.event == .ignoredAlreadyMaking }.map(\.screenNumber)
+            == (olderScreenRequestTiming == 0 ? [] : [keeping.screenNumbers[1]]))
 }
 
 /// 先に作って作れなかった画面 (文字が無い) は、画面がもう一度落ち着いても読み直さず、利用者に頼まれた時は作り直すこと
