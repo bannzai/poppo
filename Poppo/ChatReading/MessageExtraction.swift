@@ -750,19 +750,44 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
         // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
         // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
         // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」「1.12.26」) の行が 1 つでもあるか、
-        // すべての行が日付と読める (「Yesterday」「Dec 1」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
+        // すべての行が日付と読める (「Yesterday」「Dec 1」「2d」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
         // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
         && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
             || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
             || entries.allSatisfy { isDateText(text: $0.dateLine.text) })
 }
 
-/// 文字の全体が、時刻や日付として読めるか
+/// 文字の全体が、時刻や日付として読めるか。端末の言語によらず、見本の画面の 4 つの言語 (英語・日本語・スペイン語・フランス語) の
+/// 日の語・曜日と、「2d」「3時間前」のような経った時間も日付と読む
 private nonisolated func isDateText(text: String) -> Bool {
     // NSDataDetector が読める言語は端末の言語の設定で変わる。実測 (macOS 27) では、言語を英語にすると「Yesterday」「Tuesday」「Dec 1」は日付と読み、
-    // 「昨日」「12月1日」は読まなかった。「OK」「10」「了解」は、日本語でも英語でも読まなかった
+    // 「昨日」「12月1日」は読まなかった。「OK」「10」「了解」は、日本語でも英語でも読まなかった。「2d」「2日前」「Mon」「Just now」は、どちらでも読まなかった
     let textRange = NSRange(text.startIndex..., in: text)
-    return (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
+    // 日本語の経った時間に「前」を求めるのは、「1年」「2時間」のような返事が並ぶチャットを一覧とみなさないため
+    return conversationListDateWords.contains(normalizedDateWord(text: text))
+        || text.wholeMatch(of: #/((hace|il y a)\s)?\d+\s?(s|m|h|d|w|y|j|min|hr|mo|sem)\.?(\s?ago)?|\d+\s?(秒|分|時間|日|週間|か月|ヶ月|年)前|(just\s)?now|たった今/#.ignoresCase()) != nil
+        || (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
+}
+
+/// トークの一覧の日付に出る、今日・昨日・一昨日と曜日 (略記を含む) の語。normalizedDateWord(text:) でそろえた形で持つ
+private nonisolated let conversationListDateWords: Set<String> = Set(
+    ["en", "ja", "es", "fr"].flatMap { languageIdentifier in
+        let locale = Locale(identifier: languageIdentifier)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let dayFormatter = RelativeDateTimeFormatter()
+        dayFormatter.locale = locale
+        dayFormatter.dateTimeStyle = .named
+        return calendar.weekdaySymbols + calendar.shortWeekdaySymbols + (-2...0).map { dayFormatter.localizedString(from: DateComponents(day: $0)) }
+    }
+    .map { normalizedDateWord(text: $0) }
+    // 1 文字の曜日 (「月」「火」) は、1 文字の返事と分けられないため除く
+    .filter { $0.count > 1 }
+)
+
+/// 日付の語を、大文字と小文字・略記の「.」 (「lun.」)・アポストロフィの形の違いを無くした形にして返す
+private nonisolated func normalizedDateWord(text: String) -> String {
+    text.lowercased().replacing("’", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: "."))
 }
 
 /// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
