@@ -790,14 +790,17 @@ private nonisolated func isDateText(text: String) -> Bool {
 
 /// トークの一覧の日付に出る、今・今日・昨日・一昨日と曜日 (略記を含む) の語。normalizedDateWord(text:) でそろえた形で持つ
 private nonisolated let conversationListDateWords: Set<String> = Set(
-    ["en", "ja", "es", "fr"].flatMap { languageIdentifier in
+    // closure の引数と返す型を書いているのは、書かないと型の検査が時間切れになるため (CodeQL のビルドで実際に失敗した)
+    ["en", "ja", "es", "fr"].flatMap { (languageIdentifier: String) -> [String] in
         let locale = Locale(identifier: languageIdentifier)
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = locale
         let dayFormatter = RelativeDateTimeFormatter()
         dayFormatter.locale = locale
         dayFormatter.dateTimeStyle = .named
-        return calendar.weekdaySymbols + calendar.shortWeekdaySymbols + ((-2...0).map { DateComponents(day: $0) } + [DateComponents(second: 0)]).map { dayFormatter.localizedString(from: $0) }
+        return calendar.weekdaySymbols + calendar.shortWeekdaySymbols
+            + [DateComponents(day: -2), DateComponents(day: -1), DateComponents(day: 0), DateComponents(second: 0)]
+            .map { (dateComponents: DateComponents) -> String in dayFormatter.localizedString(from: dateComponents) }
     }
     .map { normalizedDateWord(text: $0) }
     // 1 文字の語 (「月」「火」「今」) は、1 文字の返事と分けられないため除く
