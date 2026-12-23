@@ -3834,19 +3834,41 @@ func newTextsInUnavailableLanguageAreTranslatedWithWholeScreen(error: ChatReadin
     )
 }
 
-/// 画面の全部を渡して訳し直しても失敗した時と、前の画面で出した発言が無い時は、
-/// 新しい発言だけの翻訳のエラー (言語のダウンロードの案内に使う) を投げること
-@Test(arguments: [true, false])
-func unavailableLanguageErrorIsKeptWhenWholeScreenIsNotTranslated(hasPreviouslyShownText: Bool) async throws {
+/// 画面の全部を渡して訳し直しても失敗した時は、新しい発言だけの翻訳のエラー (言語のダウンロードの案内に使う) を投げること
+@Test func unavailableLanguageErrorIsKeptWhenWholeScreenIsNotTranslated() async {
     let error = ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "pl"), target: Locale.Language(identifier: "ja"))
     await #expect(throws: error) {
         try await translateNewTexts(
             untranslatedTexts: ["ok"],
             screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"],
-            hasPreviouslyShownText: hasPreviouslyShownText,
+            hasPreviouslyShownText: true,
             targetLanguage: Locale.Language(identifier: "ja"),
             translate: { _ in throw error },
             translateScreenTexts: { _ in throw ChatReadingError.incompleteTranslation }
+        )
+    }
+}
+
+/// 前の画面で出した発言が無い時 (フランス語の会話の「ok」) と、画面の全部からも同じ言語と判定した時 (英語の会話の「Thanks!」) は、
+/// 言語のデータが端末に無くても、画面の全部で訳し直さずにそのエラーを投げること
+@Test(arguments: [
+    (screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"], newText: "ok", hasPreviouslyShownText: false),
+    (screenTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "Thanks!"], newText: "Thanks!", hasPreviouslyShownText: true),
+])
+func unavailableLanguageIsNotRetranslatedWhenScreenLanguageIsNotPreferred(
+    screenTexts: [String], newText: String, hasPreviouslyShownText: Bool
+) async {
+    await #expect(throws: ChatReadingError.untranslatableLanguage) {
+        try await translateNewTexts(
+            untranslatedTexts: [newText],
+            screenTexts: screenTexts,
+            hasPreviouslyShownText: hasPreviouslyShownText,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            translate: { _ in throw ChatReadingError.untranslatableLanguage },
+            translateScreenTexts: { texts in
+                Issue.record("画面の全部を翻訳に渡した")
+                return texts
+            }
         )
     }
 }
