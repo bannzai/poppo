@@ -454,8 +454,8 @@ final class ScreenCaptureController {
     /// 「翻訳」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
     /// 訳す先の言語が、前に画像を作った時から選び直されていた時 (本体アプリを起動してから初めて頼まれた時を含む) は、残している画面の
     /// 訳文を重ねた画像をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
-    /// 先に作っておく時 (isPrefetch) も、画像を作る処理は頼まれた時と同じ。ただし、足りない言語の記録 missingTranslationLanguages は変えない
-    /// (利用者が頼んでいない翻訳の成否で、本体アプリの画面のダウンロードの案内を出さない・消さない)。
+    /// 先に作っておく時 (isPrefetch) も、画像を作る処理は頼まれた時と同じ。ただし、足りない言語の記録 missingTranslationLanguages は、
+    /// 訳し終えるまでに利用者に頼まれなかった時は変えない (translateForScreenTranslationOverlay)。
     /// 先に作っておく時は、利用者が先に作らない設定にしていれば何も始めない (prefetchesScreenTranslationOverlays)。
     /// 取り込み中でない時・その番号の画面を残していない時・その画面の画像を作っている途中の時・今の言語で作った画像が既にある時は、
     /// 画像も理由も書かない。頼まれた時は、どの時だったかを控え screenTranslationOverlayEvents に足し、先に作っておく時は足さない
@@ -526,12 +526,8 @@ final class ScreenCaptureController {
                     image: image,
                     targetLanguage: targetLanguage,
                     recognizeTextLines: recognizeTextLines,
-                    // 先に作っておく時は、足りない言語の記録 (missingTranslationLanguages) を変えない: 利用者が頼んでいない翻訳で、本体アプリの
-                    // ダウンロードの案内を出したり、チャットごとの言語の頼みが失敗して出ている案内を消したりしないため
                     translateTexts: {
-                        isPrefetch
-                            ? try await self.translateTexts($0, $1)
-                            : try await self.translateUpdatingMissingLanguages(captureCount: captureCount, texts: $0, targetLanguage: $1)
+                        try await self.translateForScreenTranslationOverlay(screenNumber: screenNumber, captureCount: captureCount, texts: $0, targetLanguage: $1)
                     }
                 ).flatMap {
                     // キーボードが映っているかは、訳文を重ねる前の画面で見る (重ねた後の画像でも印は残るが、元の拡大して見る画像と同じ切り出しにするため)
@@ -1379,6 +1375,28 @@ final class ScreenCaptureController {
             translationError: reading.replyTranslationError
         )
         return .success((reading.messages, reading.replySuggestions))
+    }
+
+    /// 番号 screenNumber の画面の訳文を重ねた画像のために、texts を targetLanguage へ translateTexts で訳して返す。translateTexts が投げたエラーはそのまま投げる。
+    /// 訳し終えた (か失敗した) 時に、その画面の処理が利用者に頼まれたものなら、訳せたか・どのエラーで失敗したかで missingTranslationLanguages を変える
+    /// (updateMissingTranslationLanguages)。先に作っておく処理のまま (prefetchingScreenTranslationOverlayNumbers にある) なら変えない:
+    /// 利用者が頼んでいない翻訳で、本体アプリのダウンロードの案内を出したり、チャットごとの言語の頼みが失敗して出ている案内を消したりしないため。
+    /// 訳し終えた時に見るのは、訳している間に利用者に頼まれると、先に作っておく処理が頼まれた処理に変わるため。captureCount は、作り始めた時の取り込みの回
+    private func translateForScreenTranslationOverlay(
+        screenNumber: UInt32, captureCount: Int, texts: [String], targetLanguage: Locale.Language
+    ) async throws -> [String] {
+        do {
+            let translatedTexts = try await translateTexts(texts, targetLanguage)
+            if !prefetchingScreenTranslationOverlayNumbers.contains(screenNumber) {
+                updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: nil)
+            }
+            return translatedTexts
+        } catch {
+            if !prefetchingScreenTranslationOverlayNumbers.contains(screenNumber) {
+                updateMissingTranslationLanguages(captureCount: captureCount, texts: texts, targetLanguage: targetLanguage, translationError: error)
+            }
+            throw error
+        }
     }
 
     /// texts を targetLanguage へ translateTexts で訳して返す。translateTexts が投げたエラーはそのまま投げる。

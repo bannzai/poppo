@@ -1423,3 +1423,27 @@ func prefetchRemadeForChangedLanguageStaysPrefetch(optsOutBeforeRemake: Bool) as
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]))
     #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.startedPrefetch, .startedPrefetch, .wroteImage, .wroteImage])
 }
+
+/// 先に作っている途中の画面を利用者が頼んだ時は、その翻訳が、訳す言語が端末に無くて失敗すると、足りない言語の記録を入れること
+/// (頼まれていない画面の失敗では入れない)
+@Test func userRequestDuringPrefetchRecordsMissingTranslationLanguages() async throws {
+    let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
+    keeping.recorder.holdsTranslations = true
+    keeping.recorder.translationError = ChatReadingError.languageNotInstalled(
+        source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja"))
+    keeping.recorder.prefetchesScreenTranslationOverlays = true
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1004,
+        image: try keyboardShownScreenImage(gray: 0.5, keyboardGray: 0.2, topEdge: 0.6))
+    while keeping.recorder.heldTranslations.count < 2 {
+        await Task.yield()
+    }
+    #expect(keeping.controller.missingTranslationLanguages == nil)
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: keeping.screenNumbers[2], isPrefetch: false)
+    keeping.recorder.openTranslations()
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.missingTranslationLanguages?.source == Locale.Language(identifier: "en"))
+    #expect(keeping.controller.missingTranslationLanguages?.target == Locale.Language(identifier: "ja"))
+}
