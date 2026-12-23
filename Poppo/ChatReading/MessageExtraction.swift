@@ -765,11 +765,11 @@ private nonisolated func isDateText(text: String) -> Bool {
     let textRange = NSRange(text.startIndex..., in: text)
     // 単位が 1 文字の略記 (「2d」) でない経った時間に「ago」「前」などを求めるのは、「5 min」「2時間」のような返事が並ぶチャットを一覧とみなさないため
     return conversationListDateWords.contains(normalizedDateWord(text: text))
-        || text.wholeMatch(of: #/\d+\s?[mhdwyj]|\d+\s?([mhdwy]|min|hr)\s?ago|(hace|il y a)\s\d+\s?([hdj]|min|sem)\.?|\d+\s?(分|時間|日|週間|か月|年)前|(just\s)?now|たった今/#.ignoresCase()) != nil
+        || text.wholeMatch(of: #/\d+\s?[mhdwyj]|\d+\s?([mhdwy]|min|hr)\s?ago|(hace|il y a)\s\d+\s?([hdj]|min|sem)\.?|\d+\s?(分|時間|日|週間|[かヶカヵケ]月|年)前|just\snow|たった今|ahora mismo|à l['’]instant/#.ignoresCase()) != nil
         || (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
 }
 
-/// トークの一覧の日付に出る、今日・昨日・一昨日と曜日 (略記を含む) の語。normalizedDateWord(text:) でそろえた形で持つ
+/// トークの一覧の日付に出る、今・今日・昨日・一昨日と曜日 (略記を含む) の語。normalizedDateWord(text:) でそろえた形で持つ
 private nonisolated let conversationListDateWords: Set<String> = Set(
     ["en", "ja", "es", "fr"].flatMap { languageIdentifier in
         let locale = Locale(identifier: languageIdentifier)
@@ -778,10 +778,10 @@ private nonisolated let conversationListDateWords: Set<String> = Set(
         let dayFormatter = RelativeDateTimeFormatter()
         dayFormatter.locale = locale
         dayFormatter.dateTimeStyle = .named
-        return calendar.weekdaySymbols + calendar.shortWeekdaySymbols + (-2...0).map { dayFormatter.localizedString(from: DateComponents(day: $0)) }
+        return calendar.weekdaySymbols + calendar.shortWeekdaySymbols + ((-2...0).map { DateComponents(day: $0) } + [DateComponents(second: 0)]).map { dayFormatter.localizedString(from: $0) }
     }
     .map { normalizedDateWord(text: $0) }
-    // 1 文字の曜日 (「月」「火」) は、1 文字の返事と分けられないため除く
+    // 1 文字の語 (「月」「火」「今」) は、1 文字の返事と分けられないため除く
     .filter { $0.count > 1 }
 )
 

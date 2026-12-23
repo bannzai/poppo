@@ -1123,7 +1123,7 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
 /// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
 @Test(arguments: [
     ["昨日", "了解", "昨日"], ["2d", "10", "3d"], ["2 dogs", "3h OK", "5 days"], ["Not now", "I have 2d", "OK 5m"],
-    ["月", "火", "水"], ["5 min", "1 hr", "2 sem"], ["1年", "2時間", "3日"], ["5分", "2週間", "1か月"],
+    ["月", "火", "水"], ["5 min", "1 hr", "10 min"], ["5 min", "2 sem", "3 sem"], ["1年", "2時間", "3日"], ["5分", "2週間", "1か月"],
 ])
 func bubbleRowsWithDateLikeRepliesAreNotConversationList(replyTexts: [String]) {
     #expect(
@@ -1161,9 +1161,10 @@ func bubbleRowsWithDateLikeRepliesAreNotConversationList(replyTexts: [String]) {
     ["Yesterday", "Tuesday", "Monday"], ["Dec 1", "Nov 30", "Nov 29"],
     ["昨日", "昨日", "昨日"], ["今日", "一昨日", "月曜日"], ["2d", "3d", "5d"], ["5m", "2h", "1w"], ["1y", "2 j", "now"],
     ["Just now", "5 min ago", "1 hr ago"], ["2h ago", "3d ago", "1w ago"], ["30m ago", "1y ago", "2D"],
-    ["たった今", "3時間前", "2日前"], ["5分前", "2週間前", "1か月前"], ["1年前", "昨日", "2 日前"],
+    ["たった今", "3時間前", "2日前"], ["5分前", "2週間前", "1か月前"], ["1年前", "昨日", "2 日前"], ["1ヶ月前", "1カ月前", "1ヵ月前"],
     ["Yesterday", "Mon", "SAT"], ["Ayer", "lunes", "mié."], ["Hier", "lundi", "mar."], ["Aujourd'hui", "Aujourd’hui", "il y a 2 j"],
     ["il y a 5 min", "il y a 3 h", "il y a 1 sem."], ["hoy", "hace 2 d", "hace 1 sem"],
+    ["ahora", "ahora mismo", "ayer"], ["maintenant", "à l'instant", "à l’instant"],
 ])
 func conversationListWithInsetDatesGivesNoMessages(dateTexts: [String]) {
     #expect(
