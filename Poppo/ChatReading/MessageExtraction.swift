@@ -765,7 +765,16 @@ private nonisolated func isDateText(text: String) -> Bool {
     let textRange = NSRange(text.startIndex..., in: text)
     // 短い略記 (「2d」「1mo」) でない経った時間に「ago」「前」などを求めるのは、「5 min」「2時間」のような返事が並ぶチャットを一覧とみなさないため
     return conversationListDateWords.contains(normalizedDateWord(text: text))
-        || text.wholeMatch(of: #/\d+\s?([mhdwyj]|mo)|(\d+|an?)\s?\p{L}+\s?ago|(hace|il y a)\s(\d+|une?|una)\s?\p{L}+\.?|\d+\s?(秒|分|時間|日|週間|[かヶカヵケ]月|年)前|just\snow|たった今|ahora mismo|à l['’]instant/#.ignoresCase()) != nil
+        || text.wholeMatch(
+            of:
+                #/
+                \d+\s?([mhdwyj]|mo)
+                |(\d+\s?|an?\s)\p{L}+\s?ago|just\snow
+                |\d+\s?(秒|分|時間|日|週間|[かヶカヵケ]月|年)前|たった今
+                |hace\s(\d+|una?)\s?([smhd]|seg|min|sem|segundos?|minutos?|horas?|días?|semanas?|mes(es)?|años?)\.?|ahora\smismo
+                |il\sy\sa\s(\d+|une?)\s?([smhj]|min|sem|secondes?|minutes?|heures?|jours?|semaines?|mois|ans?)\.?|à\sl['’]instant
+            /#.ignoresCase()
+        ) != nil
         || (try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue))?.firstMatch(in: text, range: textRange)?.range == textRange
 }
 

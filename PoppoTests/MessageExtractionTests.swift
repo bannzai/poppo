@@ -1125,6 +1125,7 @@ func bubbleRowsWithOneDateWordOrOneEdgeRightLineAreNotConversationList(replyText
     "了解", "10", "2 dogs", "3h OK", "5 days", "Not now", "I have 2d", "OK 5m", "月", "5 min", "1 hr", "2 sem",
     "30秒", "5分", "2時間", "3日", "2週間", "1か月", "1年", "3日前から", "たった今着いた", "Just now home", "3 days ago OK",
     "ahora mismo voy", "à l'instant même", "hace mucho", "il y a 2 ans déjà",
+    "long ago", "apago", "hace un frío", "il y a un souci",
 ])
 func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
     #expect(
