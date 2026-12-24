@@ -751,15 +751,20 @@ nonisolated let sameRowMaxGap: CGFloat = 0.06
 // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
 nonisolated let sameMessageMaxGapRatio: CGFloat = 1.0
 
+/// グループのチャットの吹き出しの上に出る発言した人の名前の行とみなす高さの上限 (吹き出しの本文の行の高さに対する倍率)。
+/// isGroupSpeakerName(line:previousLine:lines:) は名前のすぐ上の吹き出し、speakerNameLabelIndices(lines:) はすぐ下の吹き出しの本文と比べる
+// 0.85: 名前の字は本文より小さい。グループの吹き出しの見本 4 本の文字の行の正解では、名前の行の高さは本文の行の 0.74 倍だった
+// (見本: capture-video-case-group-bubble-group-*.mp4 の idealLines。CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
+private nonisolated let speakerNameMaxHeightRatio: CGFloat = 0.85
+
 /// 吹き出しの画面で、line が、グループのチャットの吹き出しの上に出る発言した人の名前 (「早瀬 陸」) か。
 /// 名前は本文より小さい字で、すぐ上の吹き出し (previousLine) の下に行の高さより狭い間で来るため、行間だけでは前の吹き出しの続きと見分けられない。
 /// 本文より低く、すぐ下に、名前より少し右から始まる高い行 (名前の下の吹き出しの本文) が続く行を名前とみなす
 private nonisolated func isGroupSpeakerName(line: RecognizedTextLine, previousLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.85: 名前の字は本文より小さい。グループの吹き出しの見本 4 本の文字の行の正解では、名前の行の高さは本文の行の 0.74 倍だった。
-    // 0.01...0.04: 吹き出しの本文は、名前より吹き出しの余白ぶん右から始まる (同じ見本で 2%)。吹き出しの中で低く読まれた短い行 (「nueva」) は、
+    // 0.01...0.04: 吹き出しの本文は、名前より吹き出しの余白ぶん右から始まる (speakerNameMaxHeightRatio と同じ見本で 2%)。吹き出しの中で低く読まれた短い行 (「nueva」) は、
     // 下の行と左端がそろう (スクロールの録画の Vision の読み取りで 0%) ため、名前とみなさない
     // (見本: capture-video-case-group-bubble-group-*.mp4 の idealLines。CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
-    line.boundingBox.height < 0.85 * previousLine.boundingBox.height
+    line.boundingBox.height < speakerNameMaxHeightRatio * previousLine.boundingBox.height
         && lines.contains {
             $0.boundingBox.minY > line.boundingBox.midY
                 && $0.boundingBox.minY - line.boundingBox.maxY < sameMessageMaxGapRatio * max(line.boundingBox.height, $0.boundingBox.height)
@@ -773,13 +778,12 @@ private nonisolated func isGroupSpeakerName(line: RecognizedTextLine, previousLi
 /// (1 つだけの時は、たまたま低く読まれて左端がずれた 1 行の発言かもしれないため残す)。lines は、段をつないで上から下に並べた行
 private nonisolated func speakerNameLabelIndices(lines: [RecognizedTextLine]) -> Set<Int> {
     let candidateIndices = lines.indices.dropLast().filter { index in
-        // 0.85: 名前の字は本文より小さい (isGroupSpeakerName(line:previousLine:lines:) と同じ値を、すぐ上の吹き出しではなく下の吹き出しの本文と比べる。
-        // 画面の一番上の名前の行には、すぐ上の吹き出しが無いため)。
+        // すぐ上の吹き出しではなく下の吹き出しの本文と比べるのは、画面の一番上の名前の行には、すぐ上の吹き出しが無いため。
         // 0.015〜0.04: 名前の行は吹き出しの枠の左端に、吹き出しの文は枠の内側の余白ぶん右に置かれる。実測では文の左端は名前より画面の幅の 1.8〜2.7% 右で、
         // 同じ側の吹き出しの文どうしの左端のずれは 1% 以内だった。
         // 2.0: 名前の行と吹き出しの文の間は、実測では低い方の行の高さの 1.3〜1.6 倍だった。離れた発言を名前の行の下の吹き出しとみなさないための値。
         // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-group-bubble-group-*.mp4 の 4 本)
-        lines[index].boundingBox.height < 0.85 * lines[index + 1].boundingBox.height
+        lines[index].boundingBox.height < speakerNameMaxHeightRatio * lines[index + 1].boundingBox.height
             && (0.015...0.04).contains(lines[index + 1].boundingBox.minX - lines[index].boundingBox.minX)
             && (0...2.0 * min(lines[index].boundingBox.height, lines[index + 1].boundingBox.height))
                 .contains(lines[index + 1].boundingBox.minY - lines[index].boundingBox.maxY)
@@ -869,6 +873,12 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     return linesAboveInputBar(lines: lines, inputBarBottomEdge: topKeyRowTopEdge, inputBarTopEdge: topKeyRowTopEdge - 2 * keyRowPitch)
 }
 
+/// 2 つの段の間を、キーの段の間隔の整数倍とみなす差の上限 (段の間隔に対する倍率)。topKeyRowTopEdge(keyRowTopEdges:keyRowPitch:lines:) と
+/// keyboardTopEdge(keyRowTopEdges:keyRowPitch:) に使う
+// 0.25: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった (linesAboveKeyboard(lines:) のコメントの 4 本)。
+// Vision の枠のぶれを見て広めにとる
+private nonisolated let keyRowPitchTolerance: CGFloat = 0.25
+
 /// キーボードのキーの 1 段目の上端 (画像の高さを 1 とした位置) を返す。keyRowTopEdges は、上から下に並んだ、キーの段として読めた段の上端で、1 つ以上ある。
 /// lines は画面から読んだすべての行。
 /// キーの段として読めた一番上の段が 1 段目とは限らない: Vision はキーの文字を一部しか読まないことがあり、1 段目で読めた文字が 2 つ以下だと、
@@ -884,8 +894,7 @@ private nonisolated func topKeyRowTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch
         .map(\.topEdge)
     // 2 段まで: 文字のキーは 3 段 (日本語のかな入力は 4 段) で、キーの段として 2 段以上読めた後に、読めていない段は多くて 2 段
     return (0..<2).reduce(keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)) { topEdge, _ in
-        // 段の間隔との差が 0.25 倍以内: keyboardTopEdge(keyRowTopEdges:keyRowPitch:) がキーの段の並びを見る時と同じ幅
-        singleLetterRowTopEdges.first { abs((topEdge - $0) / keyRowPitch - 1) <= 0.25 } ?? topEdge
+        singleLetterRowTopEdges.first { abs((topEdge - $0) / keyRowPitch - 1) <= keyRowPitchTolerance } ?? topEdge
     }
 }
 
@@ -895,11 +904,11 @@ private nonisolated func keyboardTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch:
     let bottomRowTopEdge = keyRowTopEdges[keyRowTopEdges.count - 1]
     return zip(keyRowTopEdges.reversed(), keyRowTopEdges.reversed().dropFirst())
         .prefix { lowerRowTopEdge, upperRowTopEdge in
-            // 段の間隔の整数倍との差が 0.25 倍以内: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった
-            // (linesAboveKeyboard(lines:) のコメントの 4 本)。Vision の枠のぶれを見て広めにとり、間の段を読み落とした間 (2〜3 段ぶん) も同じキーボードの段とみなす。
+            // 段の間隔の整数倍と比べるのは、間の段を読み落とした間 (2〜3 段ぶん) も同じキーボードの段とみなすため。
             // 一番下の段から 3 段ぶんまで: 文字のキーは 3 段 (数字の段があれば 4 段) で、それより上の 1 文字の語が並んだ行は発言とみなすため
-            abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded()) <= 0.25
-                && (0.75...3.25).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
+            abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded())
+                <= keyRowPitchTolerance
+                && (1 - keyRowPitchTolerance...3 + keyRowPitchTolerance).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
         }
         .last?.1 ?? bottomRowTopEdge
 }
@@ -936,6 +945,7 @@ private nonisolated func showsIconGrid(lines: [RecognizedTextLine]) -> Bool {
 
 /// 行が、トークの一覧の画面 (相手の名前の右端に時刻や日付があり、下に最後の発言が 1〜2 行だけ出る項目が並ぶ) のものか。
 /// 時刻や日付の行の右端が吹き出しの文の届かない所まで画面の端に寄っているか、行の文字が時刻や日付と読める時だけ、一覧とみなす。
+/// 右端でも、数字の並んだ時刻や日付の形でも見分けられない時は、すべての行が日付と読めても、日付と読めない右の吹き出しの返事が 1 つでもあれば一覧とみなさない。
 /// チャットでない画面の文字を発言として返さないために使う
 private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> Bool {
     let entries = lines.compactMap { nameLine in
@@ -948,7 +958,8 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
         // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
         // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
         // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」「1.12.26」) の行が 1 つでもあるか、
-        // すべての行が日付と読める (「Yesterday」「Dec 1」「2d」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
+        // すべての行が日付と読め (「Yesterday」「Dec 1」「2d」)、日付と読めない右の吹き出しの返事が 1 つも無い時に一覧とみなす。
+        // 「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
         // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
         && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
             || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
@@ -957,11 +968,12 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
 
 /// 行が、右に寄った吹き出しの、日付と読めない返事か。返事の一部が日付の語 (「2d」) と読めるチャットを、日付の並ぶ一覧と分けるために使う
 private nonisolated func isRightBubbleReply(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。0.9 は conversationListDateLine の日付の右端と同じ値:
-    // 右の吹き出しの右端はそろうため、日付と読めた返事と同じく右の端に届く行だけを返事とみなし、一覧の右寄りのタブなどの文字を返事とみなさないため。
+    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。
+    // 日付の右端と同じ値 (conversationListDateRightEdge) で見ること: 右の吹き出しの右端はそろうため、日付と読めた返事と同じく右の端に届く行だけを返事とみなし、
+    // 一覧の右寄りのタブなどの文字を返事とみなさないため。
     // 文字を含むこと: 一覧の日付の下に出る未読の数 (「3」「99+」) を返事とみなさないため。
     // 同じ段の左の行に続かないこと: 一覧の最後の発言が 2 つに分かれて読まれた右の部分を返事とみなさないため
-    line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= 0.9 && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
+    line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= conversationListDateRightEdge && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
         && !lines.contains { $0.boundingBox.minX < line.boundingBox.minX && isInSameRow(line: $0, otherLine: line) && continuesRowHorizontally(leftLine: $0, line: line) }
 }
 
@@ -1010,6 +1022,12 @@ private nonisolated func normalizedDateWord(text: String) -> String {
     text.lowercased().replacing("’", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: "."))
 }
 
+/// トークの一覧の時刻や日付とみなす行の、右端の下限 (画像の幅を 1 とした位置)。右端がこれより左の行は、画面の右の端に届いていないとみなす
+// 0.9: 時刻や日付は画面の右端に寄せて置かれる。実測では右端は 0.963 だった。吹き出しの横の送信時刻 (実測では右端は 0.897 以下) と分けるための値。
+// 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4 と
+// capture-video-case-group-bubble-group-english.mp4)
+private nonisolated let conversationListDateRightEdge: CGFloat = 0.9
+
 /// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
 /// 名前の行は項目の最初の行で、下に最後の発言の行が続き、上には続く行が無い。lines は、発言の並ぶ範囲の行
 private nonisolated func conversationListDateLine(nameLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> RecognizedTextLine? {
@@ -1019,13 +1037,10 @@ private nonisolated func conversationListDateLine(nameLine: RecognizedTextLine, 
         return nil
     }
     return lines.first { dateLine in
-        // 0.9: 時刻や日付は画面の右端に寄せて置かれる。実測では右端は 0.963 だった。吹き出しの横の送信時刻 (実測では右端は 0.897 以下) と分けるための値。
         // continuesRow の許す間より離れていること: 名前のすぐ右に時刻が出る見出し (Slack・Discord) を項目とみなさないため。
-        // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4 と
-        // capture-video-case-group-bubble-group-english.mp4)
-        // 0.2: 時刻や日付は短い。実測では幅は 0.117〜0.160 だった (「12/1/26」「Yesterday」)。左の吹き出しと同じ段にある右の吹き出しの文を、
-        // 項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、1 つの項目だけを見るここでは文字で見分けない)
-        isInSameRow(line: nameLine, otherLine: dateLine) && dateLine.boundingBox.maxX >= 0.9 && dateLine.boundingBox.width <= 0.2
+        // 0.2: 時刻や日付は短い。conversationListDateRightEdge と同じ録画の実測では幅は 0.117〜0.160 だった (「12/1/26」「Yesterday」)。
+        // 左の吹き出しと同じ段にある右の吹き出しの文を、項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、1 つの項目だけを見るここでは文字で見分けない)
+        isInSameRow(line: nameLine, otherLine: dateLine) && dateLine.boundingBox.maxX >= conversationListDateRightEdge && dateLine.boundingBox.width <= 0.2
             && dateLine.boundingBox.minX > nameLine.boundingBox.maxX && !continuesRowHorizontally(leftLine: nameLine, line: dateLine)
     }
 }
