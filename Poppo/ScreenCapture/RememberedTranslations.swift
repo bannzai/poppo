@@ -108,13 +108,12 @@ func translateNewTexts(
         screenLanguage.map { languageConfidence(texts: foreignUntranslatedTexts, language: $0) >= plausibleLanguageConfidence } == true
     let isNewLanguageCertain =
         untranslatedLanguage.map { languageConfidence(texts: foreignUntranslatedTexts, language: $0) >= certainLanguageConfidence } == true
-    let isMisdetectionLikely = isScreenLanguagePreferred && isScreenLanguagePlausible && !isNewLanguageCertain
     /// screenTexts を全部 translateScreenTexts に渡し、untranslatedTexts の訳文だけを同じ順で返す。translateScreenTexts が投げたエラーはそのまま投げる
     func translateWithScreenTexts() async throws -> [String?] {
         let translatedScreenTexts = Dictionary(zip(screenTexts, try await translateScreenTexts(screenTexts)), uniquingKeysWith: { first, _ in first })
         return untranslatedTexts.map { translatedScreenTexts[$0] }
     }
-    guard hasPreviouslyShownText, untranslatedLanguage == nil || isMisdetectionLikely else {
+    guard hasPreviouslyShownText, untranslatedLanguage == nil || (isScreenLanguagePreferred && isScreenLanguagePlausible && !isNewLanguageCertain) else {
         do {
             return try await translate(untranslatedTexts)
         } catch let error as ChatReadingError
