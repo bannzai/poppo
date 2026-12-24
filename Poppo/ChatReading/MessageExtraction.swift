@@ -213,6 +213,7 @@ nonisolated func extractMessageLinesWithLayout(lines allLines: [RecognizedTextLi
 /// 1 つの発言ぶんで止めるのは、発言として返らなかった行に、全体が見えている発言の行も混ざるため (発言の抜き出しは、端に近い発言や読み違えた発言を返さないことがある)。
 /// top は、上の端から続く行の一番下の行と、すぐ下の行の間 (top より上を切り落とす)。bottom は、下の端から続く行の一番上の行と、すぐ上の行の間。
 /// どちらも、途切れた行から cutOffMessageEdgeMarginLineCount 行ぶんより遠くへは置かない (すぐ隣の行との間に、文字の無い発言があることがあるため)。
+/// 上の端では、吹き出しの横の既読の印を除いた行で 1 つの発言ぶんをたどる (印は発言の行の間に挟まって並び、左端がそろわないため)。印のほかに途切れた行が無い時は、印の行を途切れた発言の行とみなす。
 /// 上のバーと入力欄の段に丸ごと入る行・中央の行 (日付の区切り。左端のそろった行がすぐ上か下にある、折り返した発言の行は除く)・時刻だけの行・システムのキーボードの行・リアクションの数に似た短い行
 /// (全体が見えている発言の最後の短い行「5pm」も、見出しの画面では発言の行として返らないため) は、途切れた発言とみなさない。
 /// システムのキーボードが映った画面は、bottomEdge (chatAreaBottomEdge) がキーボードの中に来るため、下は切り落とされない。
@@ -249,22 +250,29 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
             && (isMessageHeader(text: line.text)
                 || lines.contains { $0.boundingBox.minX >= line.boundingBox.maxX && isInSameRow(line: line, otherLine: $0) && isMessageHeader(text: $0.text) })
     }
-    return (
+    /// 途切れた発言の行の候補 (candidateLines) のうち、上の端で途切れた 1 つの発言の行
+    func cutOffLinesFromTopEdge(candidateLines: [RecognizedTextLine]) -> [RecognizedTextLine] {
         cutOffMessageLinesFromEdge(
-            lines: cutOffCandidateLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, chatAreaLines: cutOffCandidateLines, edge: chatAreaTopEdge, isTopEdge: true,
-            isHeaderRow: isHeaderRow
+            lines: candidateLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, chatAreaLines: cutOffCandidateLines, edge: chatAreaTopEdge, isTopEdge: true,
+            isHeaded: isHeaded, isHeaderRow: isHeaderRow
         )
-        .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
-        .map { cutOffLine in
-            min(
-                // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
-                (cutOffLine.boundingBox.maxY + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffLine.boundingBox.maxY }.min() ?? messagesTopEdge)) / 2,
-                cutOffLine.boundingBox.maxY + cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
-            )
-        },
+    }
+    let cutOffTopLines = cutOffLinesFromTopEdge(
+        candidateLines: cutOffCandidateLines.filter { !isReadReceipt(text: $0.text) && !isMarkStackedOnTime(line: $0, lines: lines) })
+    return (
+        // 既読の印を除くと途切れた発言の行が無い画面 (吹き出しの文がバーに隠れ、横の印だけが見えている) は、印を含めてたどる
+        (cutOffTopLines.isEmpty ? cutOffLinesFromTopEdge(candidateLines: cutOffCandidateLines) : cutOffTopLines)
+            .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
+            .map { cutOffLine in
+                min(
+                    // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
+                    (cutOffLine.boundingBox.maxY + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffLine.boundingBox.maxY }.min() ?? messagesTopEdge)) / 2,
+                    cutOffLine.boundingBox.maxY + cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
+                )
+            },
         cutOffMessageLinesFromEdge(
             lines: cutOffCandidateLines.filter { $0.boundingBox.minY >= messagesBottomEdge }, chatAreaLines: cutOffCandidateLines, edge: bottomEdge, isTopEdge: false,
-            isHeaderRow: isHeaderRow
+            isHeaded: isHeaded, isHeaderRow: isHeaderRow
         )
         .min { $0.boundingBox.minY < $1.boundingBox.minY }
         .map { cutOffLine in
@@ -279,16 +287,19 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
 
 /// lines のうち、発言の並ぶ範囲の端 (edge。画像の高さを 1 とした位置) で途切れた 1 つの発言の行を返す。isTopEdge は、edge が上の端か (false なら下の端)。
 /// chatAreaLines は、発言の並ぶ範囲の行 (全体が見えている発言の行を含む。隠れかけた行かを、隣の行の高さと比べて決めるのに使う)。
+/// isHeaded は、見出しの画面 (extractMessageLinesWithLayout(lines:) の isHeaded) か。
 /// isHeaderRow は、行が名前と時刻の見出しの段にあるかを返す (見出しの無い画面では、どの行にも false)。
 /// 端に一番近い行と端との間が cutOffMessageEdgeGapLineCount 行ぶんより空いている時は、空を返す。
 /// 上の端: 端に一番近い行から下へ、同じ発言の続きの行を、見出しの段の行の手前まで取る。端に一番近い行が見出しの段で、バーに隠れかけていない時は空
 /// (見出しから始まる発言は、上が途切れていない)。隠れかけた見出し (画面の内側のすぐ隣の行の高さの cutOffClippedLineHeightRatio 倍より低く読まれた行) は、途切れた発言の行として取る。
+/// 見出しの画面で、上の端をまたぐ行より左から始まる行がすぐ下にある時は、またぐ行を、バーに半分隠れて読み違えた見出しの時刻とみなし、すぐ下の行を同じ発言の本文として取る。
 /// 下の端: 端に一番近い行が、見出しの段の行 (本文が隠れた見出し。すぐ上に行間を空けずに見出しの段の行がある時は、時刻で終わる本文の行とみなして空を返す) か、
 /// 隠れかけて低く読まれた行の時だけ取る
 /// (端のすぐ上で終わる本文の行は、全体が見えている一番新しい発言の最後の行かもしれないため、切り落とさない)。
 /// 低く読まれた行は、その行だけを返す (上の行と同じ発言かは決められない)。本文の隠れた見出しは、その見出しの行だけを返す (見出しは発言の始まり)
 private nonisolated func cutOffMessageLinesFromEdge(
-    lines: [RecognizedTextLine], chatAreaLines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool, isHeaderRow: (RecognizedTextLine) -> Bool
+    lines: [RecognizedTextLine], chatAreaLines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool, isHeaded: Bool,
+    isHeaderRow: (RecognizedTextLine) -> Bool
 ) -> [RecognizedTextLine] {
     let linesFromEdge = lines.sorted { isTopEdge ? $0.boundingBox.minY < $1.boundingBox.minY : $0.boundingBox.maxY > $1.boundingBox.maxY }
     guard let nearestLine = linesFromEdge.first,
@@ -328,10 +339,12 @@ private nonisolated func cutOffMessageLinesFromEdge(
         }
     }
     /// 上下に並ぶ 2 行 (upperLine が上) が、同じ発言の続きか。見出しの段の行のすぐ下の行は、左端がそろっていなくても続きとする (同じ段に名前と時刻が並ぶため)。
+    /// 上の端をまたぐ行 (バーに半分隠れて読み違えた見出しの時刻) と、それより左から始まるすぐ下の行 (本文) も、左端がそろっていなくても続きとする。
     /// continuesMessage(previousLine:line:isHeaded:) は使わない: 見出しの段かどうかを、この画面の見出しの判定 (isHeaderRow) で決めるため
     func continues(upperLine: RecognizedTextLine, lowerLine: RecognizedTextLine) -> Bool {
         lowerLine.boundingBox.minY - upperLine.boundingBox.maxY < sameMessageMaxGapRatio * max(upperLine.boundingBox.height, lowerLine.boundingBox.height)
-            && (isHeaderRow(upperLine) || abs(lowerLine.boundingBox.minX - upperLine.boundingBox.minX) <= sameMessageMaxLeftEdgeGap)
+            && (isHeaderRow(upperLine) || abs(lowerLine.boundingBox.minX - upperLine.boundingBox.minX) <= sameMessageMaxLeftEdgeGap
+                || (isHeaded && isTopEdge && upperLine.boundingBox.minY < edge && lowerLine.boundingBox.minX < upperLine.boundingBox.minX))
     }
     return linesFromEdge.dropFirst().reduce(into: (lines: [nearestLine], isContinuing: true)) { continuing, line in
         continuing.isContinuing =
