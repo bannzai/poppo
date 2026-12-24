@@ -212,7 +212,19 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// (発言の抜き出しと同じく、途切れているとみなす)。下の端で、本文の途中の行の間で途切れた発言 (見えている最後の行が、全体が見えている発言の最後の行と見分けられないため、切り落とさない)
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
     let messages = extractMessageLines(lines: lines)
-    let messageLines = messages.flatMap(\.lines)
+    /// 名前と時刻の見出しから始まる発言が 2 つ以上返った画面か (全員の発言が左に並ぶ画面)
+    // 2: 発言の抜き出しが、見出しの画面とみなす見出しの数と同じ
+    let isHeaded = messages.filter { isMessageHeader(text: $0.lines[0].text) && $0.message.speakerName != nil }.count >= 2
+    /// 全体が見えている発言の行。見出しの画面で、一番下の発言の最後の行が下の端に隠れかけて低く読まれている時 (すぐ上の行の高さの
+    /// cutOffClippedLineHeightRatio 倍より低い) は、その発言を除く (発言の抜き出しは、隠れかけた行までを発言として返す)。
+    /// 吹き出しの画面では除かない: 発言の下の時刻や既読の印の小さい文字の行と、隠れかけた行を高さで見分けられないため
+    let messageLines = messages.enumerated().filter { index, message in
+        !(isHeaded && index == messages.count - 1 && message.lines.count >= 3
+            && bottomEdge - message.lines[message.lines.count - 1].boundingBox.maxY
+                <= cutOffMessageEdgeGapLineCount * message.lines[message.lines.count - 1].boundingBox.height
+            && message.lines[message.lines.count - 1].boundingBox.height
+                < cutOffClippedLineHeightRatio * message.lines[message.lines.count - 2].boundingBox.height)
+    }.flatMap(\.element.lines)
     guard let messagesTopEdge = messageLines.map(\.boundingBox.minY).min(), let messagesBottomEdge = messageLines.map(\.boundingBox.maxY).max() else {
         return (nil, nil)
     }
@@ -231,9 +243,6 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
                     && $0.boundingBox.minY < line.boundingBox.maxY + line.boundingBox.height
             }
     }
-    /// 名前と時刻の見出しから始まる発言が 2 つ以上返った画面か (全員の発言が左に並ぶ画面)
-    // 2: 発言の抜き出しが、見出しの画面とみなす見出しの数と同じ
-    let isHeaded = messages.filter { isMessageHeader(text: $0.lines[0].text) && $0.message.speakerName != nil }.count >= 2
     /// 見出しの画面で、行が名前と時刻の見出しの段にあるか (時刻で終わる行か、同じ段の右に時刻で終わる行がある名前の行)
     func isHeaderRow(line: RecognizedTextLine) -> Bool {
         isHeaded
@@ -279,7 +288,7 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
 /// (見出しから始まる発言は、上が途切れていない)。隠れかけた見出し (画面の内側のすぐ隣の行の高さの cutOffClippedLineHeightRatio 倍より低く読まれた行) は、途切れた発言の行として取る。
 /// 下の端: 端に一番近い行が、見出しの段の行 (本文が隠れた見出し) か、隠れかけて低く読まれた行の時だけ取る
 /// (端のすぐ上で終わる本文の行は、全体が見えている一番新しい発言の最後の行かもしれないため、切り落とさない)。
-/// 低く読まれた行は、その行だけを返す (上の行と同じ発言かは決められない)。ほかは、端に一番近い行から上へ、同じ発言の続きの行を、見出しの段の行まで取る
+/// 低く読まれた行は、すぐ上に行間を空けずに続く行が無ければ、その行だけを返す (上の行と同じ発言かは決められない)。ほかは、端に一番近い行から上へ、同じ発言の続きの行を、見出しの段の行まで取る
 private nonisolated func cutOffMessageLinesFromEdge(
     lines: [RecognizedTextLine], chatAreaLines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool, isHeaderRow: (RecognizedTextLine) -> Bool
 ) -> [RecognizedTextLine] {
@@ -308,7 +317,9 @@ private nonisolated func cutOffMessageLinesFromEdge(
         guard isHeaderRow(nearestLine) || isNearestLineClipped else {
             return []
         }
-        if isNearestLineClipped {
+        // 低く読まれた行のすぐ上に、行間を空けずに続く行が無い時は、その行だけを返す (上の行と同じ発言かは決められない)
+        // 0.5: 同じ発言の中の行間の実測 (sameMessageMaxGapRatio の説明の 0.84 倍以下) より狭くし、別の発言の行を続きとみなさないようにした見積もり
+        if isNearestLineClipped, linesFromEdge.count < 2 || nearestLine.boundingBox.minY - linesFromEdge[1].boundingBox.maxY > 0.5 * linesFromEdge[1].boundingBox.height {
             return [nearestLine]
         }
     }
