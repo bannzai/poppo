@@ -602,9 +602,9 @@ private func compareCutOffCrop(
 /// 試すケースの録画の、文字の行の正解がある映像ごとに、途切れた発言を切り落とす位置を求め、キーボードに並べる画像に切り出す範囲が、
 /// 全体が映っていた発言の行を 1 つも切り落とさないこと。一部だけが映っていた発言の行が範囲に残った数は、出力に書くだけにする
 /// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)。
-/// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる行が切り落とされた映像は、見分けられないと決めた形のため、その映像の全体を数えない
+/// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる行が切り落とされた映像は、見分けられないと決めた形のため、上の端で失った行を数えない (下の端で失った行は数える)
 /// (cutOffMessageEdges(lines:bottomEdge:) の document コメント。出力には ambiguousTop として書く)。
-/// 既読の印 (「Read」) のような、発言の文にたまたま入る 4 文字以下の行は数えない
+/// 既読の印 (「Read」) の行は、発言の文にたまたま入るため数えない
 @Test(arguments: chatReadingCaseFileNames())
 func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String) throws {
     let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
@@ -624,10 +624,14 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
                 $0.boundingBox.minY >= chatAreaTopEdge && $0.boundingBox.minY - chatAreaTopEdge < 0.5 * $0.boundingBox.height
                     && $0.boundingBox.maxY <= verticalRange.lowerBound
             }
-        // 4: 既読の印 (「Read」) の文字の数。発言の文 (「…already…」) にたまたま入る
-        let lostLineTexts = comparison.lostWholeMessageLineTexts.filter { $0.count > 4 }
+        // 既読の印 (「Read」) は、発言の文 (「…already…」) にたまたま入る
+        let lostLineTexts = comparison.lostWholeMessageLineTexts.filter { $0 != "Read" }
         return (
-            isLost: !lostLineTexts.isEmpty && !hasAmbiguousTopLine,
+            // 上の端で見分けない形がある映像は、上を切り落とさなかったとして比べ直し、下の端で失った行だけを数える
+            isLost: hasAmbiguousTopLine
+                ? compareCutOffCrop(lines: lines, verticalRange: 0...verticalRange.upperBound, checkpoint: checkpoint, sample: sample)
+                    .lostWholeMessageLineTexts.contains { $0 != "Read" }
+                : !lostLineTexts.isEmpty,
             text:
                 "[cut-off-crop] path=ideal file=\(videoFileName) seconds=\(checkpoint.seconds) range=\(verticalRange.lowerBound)...\(verticalRange.upperBound) ambiguousTop=\(hasAmbiguousTopLine) lost=\(lostLineTexts) keptCutOff=\(comparison.keptCutOffMessageLineTexts)"
         )
