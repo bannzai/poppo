@@ -908,7 +908,7 @@ private nonisolated func keyboardTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch:
             // 一番下の段から 3 段ぶんまで: 文字のキーは 3 段 (数字の段があれば 4 段) で、それより上の 1 文字の語が並んだ行は発言とみなすため
             abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded())
                 <= keyRowPitchTolerance
-                && (0.75...3.25).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
+                && (1 - keyRowPitchTolerance...3 + keyRowPitchTolerance).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
         }
         .last?.1 ?? bottomRowTopEdge
 }
