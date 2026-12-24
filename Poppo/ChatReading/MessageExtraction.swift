@@ -936,6 +936,7 @@ private nonisolated func showsIconGrid(lines: [RecognizedTextLine]) -> Bool {
 
 /// 行が、トークの一覧の画面 (相手の名前の右端に時刻や日付があり、下に最後の発言が 1〜2 行だけ出る項目が並ぶ) のものか。
 /// 時刻や日付の行の右端が吹き出しの文の届かない所まで画面の端に寄っているか、行の文字が時刻や日付と読める時だけ、一覧とみなす。
+/// 右端でも、数字の並んだ時刻や日付の形でも見分けられない時は、すべての行が日付と読めても、日付と読めない右の吹き出しの返事が 1 つでもあれば一覧とみなさない。
 /// チャットでない画面の文字を発言として返さないために使う
 private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> Bool {
     let entries = lines.compactMap { nameLine in
@@ -948,7 +949,8 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
         // 0.95: 吹き出しの文は、枠の余白ぶん画面の端から離れる。録画の見本の文字の行の正解 (CaptureVideoSamples/capture-video-samples.json の idealLines) では、
         // 右の吹き出しの文の右端は 0.940 以下、一覧の日付の右端は 0.960 だった。
         // 日付の右に山形の印が並ぶなどで右端が 0.95 に届かない一覧は、時刻か日付の形 (「9:18 AM」「12/1/26」「12月1日」「1.12.26」) の行が 1 つでもあるか、
-        // すべての行が日付と読める (「Yesterday」「Dec 1」「2d」) 時に一覧とみなす。「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
+        // すべての行が日付と読め (「Yesterday」「Dec 1」「2d」)、日付と読めない右の吹き出しの返事が 1 つも無い時に一覧とみなす。
+        // 「.」が 1 つだけの数字は、「1.5」のような返事と分けられないため日付の形に入れない。
         // 日付と読めることをすべての行に求めるのは、返事が「Today」のような日付の語の時に、残りの返事で吹き出しと分けるため
         && (entries.allSatisfy { $0.dateLine.boundingBox.maxX >= 0.95 }
             || entries.contains { $0.dateLine.text.contains(#/\d\s?[:\/月]\s?\d|\d\s?\.\s?\d+\s?\.\s?\d/#) }
@@ -957,11 +959,12 @@ private nonisolated func showsConversationList(lines: [RecognizedTextLine]) -> B
 
 /// 行が、右に寄った吹き出しの、日付と読めない返事か。返事の一部が日付の語 (「2d」) と読めるチャットを、日付の並ぶ一覧と分けるために使う
 private nonisolated func isRightBubbleReply(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。0.9 は conversationListDateLine の日付の右端と同じ値:
-    // 右の吹き出しの右端はそろうため、日付と読めた返事と同じく右の端に届く行だけを返事とみなし、一覧の右寄りのタブなどの文字を返事とみなさないため。
+    // 0.5: 一覧の名前と最後の発言は画面の左から始まるため、右の半分から始まる行だけを見る。
+    // 日付の右端と同じ値 (conversationListDateRightEdge) で見ること: 右の吹き出しの右端はそろうため、日付と読めた返事と同じく右の端に届く行だけを返事とみなし、
+    // 一覧の右寄りのタブなどの文字を返事とみなさないため。
     // 文字を含むこと: 一覧の日付の下に出る未読の数 (「3」「99+」) を返事とみなさないため。
     // 同じ段の左の行に続かないこと: 一覧の最後の発言が 2 つに分かれて読まれた右の部分を返事とみなさないため
-    line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= 0.9 && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
+    line.boundingBox.minX >= 0.5 && line.boundingBox.maxX >= conversationListDateRightEdge && line.text.contains(where: \.isLetter) && !isDateText(text: line.text)
         && !lines.contains { $0.boundingBox.minX < line.boundingBox.minX && isInSameRow(line: $0, otherLine: line) && continuesRowHorizontally(leftLine: $0, line: line) }
 }
 
@@ -1010,6 +1013,12 @@ private nonisolated func normalizedDateWord(text: String) -> String {
     text.lowercased().replacing("’", with: "'").trimmingCharacters(in: CharacterSet(charactersIn: "."))
 }
 
+/// トークの一覧の時刻や日付とみなす行の、右端の下限 (画像の幅を 1 とした位置)。右端がこれより左の行は、画面の右の端に届いていないとみなす
+// 0.9: 時刻や日付は画面の右端に寄せて置かれる。実測では右端は 0.963 だった。吹き出しの横の送信時刻 (実測では右端は 0.897 以下) と分けるための値。
+// 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4 と
+// capture-video-case-group-bubble-group-english.mp4)
+private nonisolated let conversationListDateRightEdge: CGFloat = 0.9
+
 /// 行がトークの一覧の項目の名前の行なら、同じ段の右端にある時刻や日付の行を返す。そうでなければ nil を返す。
 /// 名前の行は項目の最初の行で、下に最後の発言の行が続き、上には続く行が無い。lines は、発言の並ぶ範囲の行
 private nonisolated func conversationListDateLine(nameLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> RecognizedTextLine? {
@@ -1019,13 +1028,10 @@ private nonisolated func conversationListDateLine(nameLine: RecognizedTextLine, 
         return nil
     }
     return lines.first { dateLine in
-        // 0.9: 時刻や日付は画面の右端に寄せて置かれる。実測では右端は 0.963 だった。吹き出しの横の送信時刻 (実測では右端は 0.897 以下) と分けるための値。
         // continuesRow の許す間より離れていること: 名前のすぐ右に時刻が出る見出し (Slack・Discord) を項目とみなさないため。
-        // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-chat-list-english.mp4 と
-        // capture-video-case-group-bubble-group-english.mp4)
-        // 0.2: 時刻や日付は短い。実測では幅は 0.117〜0.160 だった (「12/1/26」「Yesterday」)。左の吹き出しと同じ段にある右の吹き出しの文を、
-        // 項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、1 つの項目だけを見るここでは文字で見分けない)
-        isInSameRow(line: nameLine, otherLine: dateLine) && dateLine.boundingBox.maxX >= 0.9 && dateLine.boundingBox.width <= 0.2
+        // 0.2: 時刻や日付は短い。conversationListDateRightEdge と同じ録画の実測では幅は 0.117〜0.160 だった (「12/1/26」「Yesterday」)。
+        // 左の吹き出しと同じ段にある右の吹き出しの文を、項目の日付とみなさないための値 (日付の書き方は言語ごとに違うため、1 つの項目だけを見るここでは文字で見分けない)
+        isInSameRow(line: nameLine, otherLine: dateLine) && dateLine.boundingBox.maxX >= conversationListDateRightEdge && dateLine.boundingBox.width <= 0.2
             && dateLine.boundingBox.minX > nameLine.boundingBox.maxX && !continuesRowHorizontally(leftLine: nameLine, line: dateLine)
     }
 }
