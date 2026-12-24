@@ -37,7 +37,15 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
 /// リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
-nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(message: ExtractedMessage, lines: [RecognizedTextLine])] {
+nonisolated func extractMessageLines(lines: [RecognizedTextLine]) -> [(message: ExtractedMessage, lines: [RecognizedTextLine])] {
+    extractMessageLinesWithLayout(lines: lines).messages
+}
+
+/// extractMessageLines(lines:) の発言と行の組 (messages) に、その画面を見出しの画面 (名前と時刻の見出しが 2 つ以上あり、全員の発言が左に並ぶ画面) と
+/// みなしたか (isHeaded) を添えて返す。見出しは、端に近いため発言として返さなかったものも数える
+nonisolated func extractMessageLinesWithLayout(lines allLines: [RecognizedTextLine]) -> (
+    isHeaded: Bool, messages: [(message: ExtractedMessage, lines: [RecognizedTextLine])]
+) {
     let linesAboveKeyboard = linesAboveKeyboard(lines: allLines)
     // キーボードが出ていない画面でも、書きかけの文で入力欄が 2 行以上に伸びていると、伸びたぶんの行が入力欄の段 (chatAreaBottomEdge より下) より上に出る。
     // 入力欄の段の行から上へ、行の間を詰めて続く行を除く (キーボードが出ている時は、linesAboveKeyboard(lines:) と linesAboveKeyboardTopEdge が同じことをする)
@@ -45,7 +53,7 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
     let lines = linesNotContinuingDraft(lines: linesAboveKeyboard.filter { $0.boundingBox.minY < chatAreaBottomEdge }, inputBarLines: inputBarAreaLines) + inputBarAreaLines
     guard !showsIconGrid(lines: lines.filter { isInsideChatArea(line: $0) }), !showsConversationList(lines: lines.filter { isInsideChatArea(line: $0) })
     else {
-        return []
+        return (false, [])
     }
     /// 下の帯にかかり、それより下の段に入力欄の段の行が無い行か。入力欄の文言そのものかもしれず、発言に入れない
     func isBottomEdgeLineWithoutInputBarTextBelow(line: RecognizedTextLine) -> Bool {
@@ -158,47 +166,51 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
     let messagesWithoutTypingNotice = messagesRemovingTypingNotice(messages: messageLines)
-    return (isHeaded ? headedMessageLines(messageLines: messagesWithoutTypingNotice) : messagesWithoutTypingNotice)
-        .filter { !($0.count == 1 && isNotice(line: $0[0], isHeaded: isHeaded, timeLines: timeLines)) }
-        // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
-        // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
-        .filter { !($0.count == 1 && isCentered(line: $0[0])) }
-        .map { messageLines in
-            /// 見出しから名前を付ける発言か (吹き出しの上の名前だけの行を探さない)
-            let isNamedByHeader = isHeaded || (showsHeaderNames && isHeaderLine(line: messageLines[0]))
-            /// line が、この発言の 1 行目か
-            func isFirstMessageLine(line: RecognizedTextLine) -> Bool {
-                line.text == messageLines[0].text && line.boundingBox == messageLines[0].boundingBox
+    return (
+        isHeaded,
+        (isHeaded ? headedMessageLines(messageLines: messagesWithoutTypingNotice) : messagesWithoutTypingNotice)
+            .filter { !($0.count == 1 && isNotice(line: $0[0], isHeaded: isHeaded, timeLines: timeLines)) }
+            // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
+            // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
+            .filter { !($0.count == 1 && isCentered(line: $0[0])) }
+            .map { messageLines in
+                /// 見出しから名前を付ける発言か (吹き出しの上の名前だけの行を探さない)
+                let isNamedByHeader = isHeaded || (showsHeaderNames && isHeaderLine(line: messageLines[0]))
+                /// line が、この発言の 1 行目か
+                func isFirstMessageLine(line: RecognizedTextLine) -> Bool {
+                    line.text == messageLines[0].text && line.boundingBox == messageLines[0].boundingBox
+                }
+                /// 吹き出しの上の名前だけの行。無い発言は nil
+                let speakerNameLabelLine = isNamedByHeader ? nil : rowLines.firstIndex { isFirstMessageLine(line: $0) }.flatMap { speakerNameLabelLines[$0] }
+                return (
+                    ExtractedMessage(
+                        text: messageLines.map(\.text).joined(separator: "\n"),
+                        isFromUser: isShiftedRight(lines: messageLines),
+                        // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
+                        speakerName: isNamedByHeader
+                            ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
+                            : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
+                    ),
+                    // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ後に続くリンクの見出し (別の発言にまとまったもの) も足す (すぐ前の行は足さない: 前の発言の URL の見出しのことがある)
+                    (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }).map { group in
+                        (speakerNameLabelLine.map { label in group.contains { $0.element.boundingBox == label.boundingBox } ? [] : [label] } ?? [])
+                            + group.map(\.element)
+                            + rowLines.indices[(group[group.count - 1].offset + 1)...].prefix { attachedLines.contains($0) }.map { rowLines[$0] }
+                        // ?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
+                    } ?? messageLines
+                )
             }
-            /// 吹き出しの上の名前だけの行。無い発言は nil
-            let speakerNameLabelLine = isNamedByHeader ? nil : rowLines.firstIndex { isFirstMessageLine(line: $0) }.flatMap { speakerNameLabelLines[$0] }
-            return (
-                ExtractedMessage(
-                    text: messageLines.map(\.text).joined(separator: "\n"),
-                    isFromUser: isShiftedRight(lines: messageLines),
-                    // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
-                    speakerName: isNamedByHeader
-                        ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
-                        : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
-                ),
-                // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ後に続くリンクの見出し (別の発言にまとまったもの) も足す (すぐ前の行は足さない: 前の発言の URL の見出しのことがある)
-                (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }).map { group in
-                    (speakerNameLabelLine.map { label in group.contains { $0.element.boundingBox == label.boundingBox } ? [] : [label] } ?? [])
-                        + group.map(\.element)
-                        + rowLines.indices[(group[group.count - 1].offset + 1)...].prefix { attachedLines.contains($0) }.map { rowLines[$0] }
-                    // ?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
-                } ?? messageLines
-            )
-        }
+    )
 }
 
 /// 画面の画像から、上の端・下の端で途切れた発言を切り落とす位置 (画像の高さを 1 とした位置) を返す。切り落とさない側は nil。
 /// lines は画面から読んだ行 (Poppo のキーボードが映った画面では、キーボードとそのすぐ上の入力欄の行を除いたもの)。
 /// bottomEdge は、発言の並ぶ範囲の下の端 (キーボードが映っていない画面は chatAreaBottomEdge、映った画面は入力欄の上の端)。
-/// 途切れた発言の行とみなすのは、全体が見えている発言 (extractMessageLines(lines:) が返した発言) の並びの外にある、
-/// 発言として返らなかった行のうち、発言の並ぶ範囲の端 (上は chatAreaTopEdge、下は bottomEdge) から間を空けずに続く行
-/// (linesContinuingFromEdge)。端から離れた行は途切れた発言とみなさない: 端で途切れた発言は、見えている行が端のすぐ近くまで来る。
+/// 途切れた発言の行とみなすのは、全体が見えている発言 (extractMessageLines(lines:) が返した発言) の並びの外にある、発言として返らなかった行のうち、
+/// 発言の並ぶ範囲の端 (上は chatAreaTopEdge、下は bottomEdge) のすぐ近くから始まる、1 つの発言ぶんの行 (cutOffMessageLinesFromEdge)。
+/// 端から離れた行は途切れた発言とみなさない: 端で途切れた発言は、見えている行が端のすぐ近くまで来る。
 /// 離れた行の先には文字の無いもの (全体が見えている写真だけの発言と、その見出し) がある。
+/// 1 つの発言ぶんで止めるのは、発言として返らなかった行に、全体が見えている発言の行も混ざるため (発言の抜き出しは、端に近い発言や読み違えた発言を返さないことがある)。
 /// top は、上の端から続く行の一番下の行と、すぐ下の行の間 (top より上を切り落とす)。bottom は、下の端から続く行の一番上の行と、すぐ上の行の間。
 /// どちらも、途切れた行から cutOffMessageEdgeMarginLineCount 行ぶんより遠くへは置かない (すぐ隣の行との間に、文字の無い発言があることがあるため)。
 /// 上のバーと入力欄の段に丸ごと入る行・中央の行 (日付の区切り。左端のそろった行がすぐ上か下にある、折り返した発言の行は除く)・時刻だけの行・システムのキーボードの行・リアクションの数に似た短い行
@@ -206,14 +218,17 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// システムのキーボードが映った画面は、bottomEdge (chatAreaBottomEdge) がキーボードの中に来るため、下は切り落とされない。
 /// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
 /// 全体が見えている発言のリンクの見出しと返信先の引用は、その発言の行に数え、切り落とさない。
-/// 発言として返らない行は、途切れた発言のほかにもある (発言の間の知らせ・入力欄から上へ伸びた書きかけの文)。並びの外で端から続くそれらの行も切り落とす。
-/// 文字の無い発言 (写真・スタンプ) が途切れているかは見分けない
+/// 発言として返らない行は、途切れた発言のほかにもある (発言の間の知らせ)。並びの外で上の端から続くそれらの行も切り落とす。
+/// 見分けないもの: 文字の無い発言 (写真・スタンプ) が途切れているか。見出しの画面の上の端で、時刻で終わる本文の行から始まる途切れた発言 (見出しと見分けられず、残る)。
+/// 上の端で途切れた発言の、時刻で終わる 2 行目からの本文の行 (見出しと見分けられず、その行から下が残る)。上の端で途切れた URL の発言の、行の高さより離れたリンクの見出し (残る)。
+/// 下の端をまたぐ、2 行以上の本文の最後の時刻で終わる行 (本文の隠れた見出しと見分けられず、その 1 行を切り落とす。発言の抜き出しも、この発言を途切れた発言として返さない)。吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる発言が途切れているか
+/// (発言の抜き出しと同じく、途切れているとみなす)。下の端で、本文の途中の行の間で途切れた発言 (見えている最後の行が、全体が見えている発言の最後の行と見分けられないため、切り落とさない)
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
-    let messageLines = extractMessageLines(lines: lines).flatMap(\.lines)
+    let (isHeaded, messages) = extractMessageLinesWithLayout(lines: lines)
+    let messageLines = messages.flatMap(\.lines)
     guard let messagesTopEdge = messageLines.map(\.boundingBox.minY).min(), let messagesBottomEdge = messageLines.map(\.boundingBox.maxY).max() else {
         return (nil, nil)
     }
-    /// 途切れた発言の行の候補: システムのキーボードの行を除いた、発言の並ぶ範囲にかかる行 (全体が見えている発言の行を含む)
     /// システムのキーボードの行を除いた、発言の並ぶ範囲にかかる行のうち、時刻だけの行とリアクションの数に似た短い行を除いた行
     let chatAreaTextLines = linesAboveKeyboard(lines: lines).filter {
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge && !isTimeOnly(text: $0.text) && !isReactionCount(text: $0.text)
@@ -223,55 +238,125 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
         !isCentered(line: line)
             || chatAreaTextLines.contains {
                 $0.boundingBox != line.boundingBox
-                    // 0.04: 発言の行をまとめる時 (continuesMessage) に、同じ発言の行の左端のずれとして許す幅と同じ
-                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= 0.04
+                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= sameMessageMaxLeftEdgeGap
                     && $0.boundingBox.maxY > line.boundingBox.minY - line.boundingBox.height
                     && $0.boundingBox.minY < line.boundingBox.maxY + line.boundingBox.height
             }
     }
+    /// 見出しの画面で、行が名前と時刻の見出しの段にあるか (時刻で終わる行か、同じ段の右に時刻で終わる行がある名前の行)
+    func isHeaderRow(line: RecognizedTextLine) -> Bool {
+        isHeaded
+            && (isMessageHeader(text: line.text)
+                || lines.contains { $0.boundingBox.minX >= line.boundingBox.maxX && isInSameRow(line: line, otherLine: $0) && isMessageHeader(text: $0.text) })
+    }
     return (
-        linesContinuingFromEdge(lines: cutOffCandidateLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, edge: chatAreaTopEdge, isTopEdge: true)
-            .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
-            .map { cutOffLine in
-                min(
-                    // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
-                    (cutOffLine.boundingBox.maxY + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffLine.boundingBox.maxY }.min() ?? messagesTopEdge)) / 2,
-                    cutOffLine.boundingBox.maxY + cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
-                )
-            },
-        linesContinuingFromEdge(lines: cutOffCandidateLines.filter { $0.boundingBox.minY >= messagesBottomEdge }, edge: bottomEdge, isTopEdge: false)
-            .min { $0.boundingBox.minY < $1.boundingBox.minY }
-            .map { cutOffLine in
-                max(
-                    // ?? messagesBottomEdge: すぐ上の行は、途切れた発言とみなさない行か、全体が見えている一番下の発言
-                    ((lines.map(\.boundingBox.maxY).filter { $0 <= cutOffLine.boundingBox.minY }.max() ?? messagesBottomEdge) + cutOffLine.boundingBox.minY) / 2,
-                    cutOffLine.boundingBox.minY - cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
-                )
-            }
+        cutOffMessageLinesFromEdge(
+            lines: cutOffCandidateLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, chatAreaLines: cutOffCandidateLines, edge: chatAreaTopEdge, isTopEdge: true,
+            isHeaderRow: isHeaderRow
+        )
+        .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
+        .map { cutOffLine in
+            min(
+                // ?? messagesTopEdge: すぐ下の行は、途切れた発言とみなさない行 (日付の区切り) か、全体が見えている一番上の発言
+                (cutOffLine.boundingBox.maxY + (lines.map(\.boundingBox.minY).filter { $0 >= cutOffLine.boundingBox.maxY }.min() ?? messagesTopEdge)) / 2,
+                cutOffLine.boundingBox.maxY + cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
+            )
+        },
+        cutOffMessageLinesFromEdge(
+            lines: cutOffCandidateLines.filter { $0.boundingBox.minY >= messagesBottomEdge }, chatAreaLines: cutOffCandidateLines, edge: bottomEdge, isTopEdge: false,
+            isHeaderRow: isHeaderRow
+        )
+        .min { $0.boundingBox.minY < $1.boundingBox.minY }
+        .map { cutOffLine in
+            max(
+                // ?? messagesBottomEdge: すぐ上の行は、途切れた発言とみなさない行か、全体が見えている一番下の発言
+                ((lines.map(\.boundingBox.maxY).filter { $0 <= cutOffLine.boundingBox.minY }.max() ?? messagesBottomEdge) + cutOffLine.boundingBox.minY) / 2,
+                cutOffLine.boundingBox.minY - cutOffMessageEdgeMarginLineCount * cutOffLine.boundingBox.height
+            )
+        }
     )
 }
 
-/// lines のうち、発言の並ぶ範囲の端 (edge。画像の高さを 1 とした位置) から、間を空けずに続く行を返す。isTopEdge は、edge が上の端か (false なら下の端)。
-/// 端に近い行から順に見て、端 (2 行目からは 1 つ前の行) との間が cutOffMessageEdgeGapLineCount 行ぶん以内の行を、間が空くまで取る
-private nonisolated func linesContinuingFromEdge(lines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool) -> [RecognizedTextLine] {
-    lines
-        .sorted { isTopEdge ? $0.boundingBox.minY < $1.boundingBox.minY : $0.boundingBox.maxY > $1.boundingBox.maxY }
-        .reduce(into: (lines: [RecognizedTextLine](), isContinuing: true)) { continuing, line in
-            // ?? edge: 1 行目は、端との間を見る
-            continuing.isContinuing =
-                continuing.isContinuing
-                && (isTopEdge
-                    ? line.boundingBox.minY - (continuing.lines.last?.boundingBox.maxY ?? edge)
-                    : (continuing.lines.last?.boundingBox.minY ?? edge) - line.boundingBox.maxY)
-                    <= cutOffMessageEdgeGapLineCount * line.boundingBox.height
-            if continuing.isContinuing {
-                continuing.lines.append(line)
-            }
+/// lines のうち、発言の並ぶ範囲の端 (edge。画像の高さを 1 とした位置) で途切れた 1 つの発言の行を返す。isTopEdge は、edge が上の端か (false なら下の端)。
+/// chatAreaLines は、発言の並ぶ範囲の行 (全体が見えている発言の行を含む。隠れかけた行かを、隣の行の高さと比べて決めるのに使う)。
+/// isHeaderRow は、行が名前と時刻の見出しの段にあるかを返す (見出しの無い画面では、どの行にも false)。
+/// 端に一番近い行と端との間が cutOffMessageEdgeGapLineCount 行ぶんより空いている時は、空を返す。
+/// 上の端: 端に一番近い行から下へ、同じ発言の続きの行を、見出しの段の行の手前まで取る。端に一番近い行が見出しの段で、バーに隠れかけていない時は空
+/// (見出しから始まる発言は、上が途切れていない)。隠れかけた見出し (画面の内側のすぐ隣の行の高さの cutOffClippedLineHeightRatio 倍より低く読まれた行) は、途切れた発言の行として取る。
+/// 下の端: 端に一番近い行が、見出しの段の行 (本文が隠れた見出し。すぐ上に行間を空けずに見出しの段の行がある時は、時刻で終わる本文の行とみなして空を返す) か、
+/// 隠れかけて低く読まれた行の時だけ取る
+/// (端のすぐ上で終わる本文の行は、全体が見えている一番新しい発言の最後の行かもしれないため、切り落とさない)。
+/// 低く読まれた行は、その行だけを返す (上の行と同じ発言かは決められない)。本文の隠れた見出しは、その見出しの行だけを返す (見出しは発言の始まり)
+private nonisolated func cutOffMessageLinesFromEdge(
+    lines: [RecognizedTextLine], chatAreaLines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool, isHeaderRow: (RecognizedTextLine) -> Bool
+) -> [RecognizedTextLine] {
+    let linesFromEdge = lines.sorted { isTopEdge ? $0.boundingBox.minY < $1.boundingBox.minY : $0.boundingBox.maxY > $1.boundingBox.maxY }
+    guard let nearestLine = linesFromEdge.first,
+        (isTopEdge ? nearestLine.boundingBox.minY - edge : edge - nearestLine.boundingBox.maxY) <= cutOffMessageEdgeGapLineCount * nearestLine.boundingBox.height
+    else {
+        return []
+    }
+    /// 端に一番近い行が、バーに隠れかけて低く読まれた行か (画面の内側のすぐ隣の行より低い)
+    let isNearestLineClipped =
+        chatAreaLines
+        .filter { isTopEdge ? $0.boundingBox.minY >= nearestLine.boundingBox.maxY : $0.boundingBox.maxY <= nearestLine.boundingBox.minY }
+        .min {
+            abs($0.boundingBox.midY - nearestLine.boundingBox.midY) < abs($1.boundingBox.midY - nearestLine.boundingBox.midY)
         }
-        .lines
+        .map { nearestLine.boundingBox.height < cutOffClippedLineHeightRatio * $0.boundingBox.height } == true
+    if isTopEdge {
+        // 見出しから始まる発言は、見出しが隠れかけていなければ、上が途切れていない
+        guard !isHeaderRow(nearestLine) || isNearestLineClipped else {
+            return []
+        }
+    } else {
+        // 下の端のすぐ上で終わる本文の行 (文字の枠が端の見積もりを少しまたぐ行を含む) は、全体が見えている一番新しい発言の最後の行かもしれない。
+        // 途切れていると分かる時だけ切り落とす
+        guard isHeaderRow(nearestLine) || isNearestLineClipped else {
+            return []
+        }
+        // 見出しの段の行のすぐ上の行も見出しの段の時は、時刻で終わる本文の行 (「See you at 11:00」) で、全体が見えている発言の最後の行かもしれない
+        if !isNearestLineClipped, linesFromEdge.count >= 2, !isInSameRow(line: nearestLine, otherLine: linesFromEdge[1]), isHeaderRow(linesFromEdge[1]),
+            nearestLine.boundingBox.minY - linesFromEdge[1].boundingBox.maxY
+                < sameMessageMaxGapRatio * max(nearestLine.boundingBox.height, linesFromEdge[1].boundingBox.height)
+        {
+            return []
+        }
+        // 低く読まれた行は、その行だけを返す: 短い小文字だけの行は隠れていなくても低く読まれるため、上の行まで取ると、全体が見えている発言を失うことがある
+        if isNearestLineClipped {
+            return [nearestLine]
+        }
+    }
+    /// 上下に並ぶ 2 行 (upperLine が上) が、同じ発言の続きか。見出しの段の行のすぐ下の行は、左端がそろっていなくても続きとする (同じ段に名前と時刻が並ぶため)。
+    /// continuesMessage(previousLine:line:isHeaded:) は使わない: 見出しの段かどうかを、この画面の見出しの判定 (isHeaderRow) で決めるため
+    func continues(upperLine: RecognizedTextLine, lowerLine: RecognizedTextLine) -> Bool {
+        lowerLine.boundingBox.minY - upperLine.boundingBox.maxY < sameMessageMaxGapRatio * max(upperLine.boundingBox.height, lowerLine.boundingBox.height)
+            && (isHeaderRow(upperLine) || abs(lowerLine.boundingBox.minX - upperLine.boundingBox.minX) <= sameMessageMaxLeftEdgeGap)
+    }
+    return linesFromEdge.dropFirst().reduce(into: (lines: [nearestLine], isContinuing: true)) { continuing, line in
+        continuing.isContinuing =
+            continuing.isContinuing
+            && (isTopEdge
+                ? !isHeaderRow(line) && continues(upperLine: continuing.lines[continuing.lines.count - 1], lowerLine: line)
+                : !isHeaderRow(continuing.lines[continuing.lines.count - 1])
+                    && continues(upperLine: line, lowerLine: continuing.lines[continuing.lines.count - 1]))
+        if continuing.isContinuing {
+            continuing.lines.append(line)
+        }
+    }
+    .lines
 }
 
-/// 端で途切れた発言の行と、発言の並ぶ範囲の端 (2 行目からは 1 つ前の行) との間として許す、行の高さの数
+/// 同じ発言の行の左端のずれとして許す幅 (画面の幅を 1 とした値)
+// 0.04: 同じ発言の行は左端がそろうため、文字認識の枠のぶれとして画面の幅の 4% までを同じ左端とみなす。見積もりで、実際のスクリーンショットでは測っていない
+nonisolated let sameMessageMaxLeftEdgeGap: CGFloat = 0.04
+
+/// バーに隠れかけて、文字の一部だけが読まれた行とみなす、隣の行の高さに対する高さの割合の上限
+// 0.7: 見本の録画を Vision で読んだ実測 (2026-12-24、手元の Mac の simulator) で、入力欄に隠れかけた見出しの行の高さは 0.011、すぐ上の本文の行は 0.023 だった (約 0.5 倍)。
+// 同じ大きさの文字の行の高さのぶれ (同じ実測で 0.017〜0.023。約 0.75 倍) とは分ける
+nonisolated let cutOffClippedLineHeightRatio: CGFloat = 0.7
+
+/// 端で途切れた発言の、端に一番近い行と、発言の並ぶ範囲の端との間として許す、行の高さの数
 // 3: 本文の隠れた見出しは、隠れた本文の 1 行目との行間ぶん (行の高さの 1 倍前後) だけ端から離れる。発言の並ぶ範囲の端は見積もり
 // (chatAreaTopEdge・chatAreaBottomEdge・inputBarHeightAboveKeyboard) で、バーの実際の端と行の高さの 1〜2 倍ずれることがあるため、そのぶんを足した。実機では測っていない
 nonisolated let cutOffMessageEdgeGapLineCount: CGFloat = 3
@@ -725,10 +810,9 @@ nonisolated func continuesRow(leftLine: RecognizedTextLine, line: RecognizedText
 /// 見出しのある画面では、見出しのすぐ下の本文を、左端がそろっていなくても見出しの続きとする (アイコンの読み方で見出しの左端がずれるため)
 nonisolated func continuesMessage(previousLine: RecognizedTextLine, line: RecognizedTextLine, isHeaded: Bool) -> Bool {
     // 高い方の行の高さと比べるのは、吹き出しの短い 2 行目 (「grano.」) の枠が低く読まれ、低い方と比べると同じ発言を分けてしまうため。
-    // 0.04: 同じ発言の行は左端がそろうため、文字認識の枠のぶれとして画面の幅の 4% までを同じ左端とみなす。見積もりで、実際のスクリーンショットでは測っていない
     line.boundingBox.minY - previousLine.boundingBox.maxY < sameMessageMaxGapRatio * max(previousLine.boundingBox.height, line.boundingBox.height)
         && ((isHeaded && isMessageHeader(text: previousLine.text))
-            || abs(line.boundingBox.minX - previousLine.boundingBox.minX) <= 0.04)
+            || abs(line.boundingBox.minX - previousLine.boundingBox.minX) <= sameMessageMaxLeftEdgeGap)
 }
 
 /// 1 つの発言の行が、画面の右に寄っているか。吹き出しで並ぶチャットでは、利用者自身の発言が右に寄る
