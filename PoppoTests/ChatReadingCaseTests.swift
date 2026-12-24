@@ -620,6 +620,7 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
         let hasAmbiguousTopLine =
             videoFileName.contains("bubble")
             && lines.contains {
+                // 0.5: 発言の抜き出しが、上の端で途切れた発言とみなす近さ (isAwayFromChatAreaEdges) と同じ
                 $0.boundingBox.minY >= chatAreaTopEdge && $0.boundingBox.minY - chatAreaTopEdge < 0.5 * $0.boundingBox.height
                     && $0.boundingBox.maxY <= verticalRange.lowerBound
             }
@@ -659,6 +660,7 @@ func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async thr
     imageGenerator.appliesPreferredTrackTransform = true
     // 4: 1 つの録画の中で、スクロールの位置の違う映像を見比べられる数。53 本で 200 枚ほどになり、1 枚ずつ目で見られる
     for checkpoint in stride(from: 0, to: cutOffCheckpoints.count, by: max(1, cutOffCheckpoints.count / 4)).prefix(4).map({ cutOffCheckpoints[$0] }) {
+        // 600: 動画の時刻の刻みとして AVFoundation でよく使われる値 (24・30・60 コマのどれでも割り切れる)。同じファイルのほかの読み出しと同じ
         let image = try await imageGenerator.image(at: CMTime(seconds: checkpoint.seconds, preferredTimescale: 600)).image
         let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
         let recognizedLines = try await recognizeTextLines(image: image)

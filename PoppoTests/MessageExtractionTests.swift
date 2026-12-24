@@ -2030,3 +2030,20 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                     ], bottomEdge: chatAreaBottomEdge
                 ).top) - 0.179) < 0.0001)
 }
+
+/// 見出しの画面で、全体が見えている発言として返るのが 1 つだけの時 (一番上は上の端に近く、一番下は本文の隠れた見出し) も、
+/// 上の端の見出しから始まる発言を切り落とさず、本文の隠れた一番下の見出しは切り落とすこと
+@Test func cutOffMessageEdgesTreatsScreenWithOneReturnedHeadedMessageAsHeaded() throws {
+    let edges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "Alice 10:42", minX: 0.15, minY: 0.125, width: 0.3),
+            textLine(text: "Are you free today?", minX: 0.15, minY: 0.149, width: 0.5),
+            textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
+            textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
+            textLine(text: "Carol 10:44", minX: 0.15, minY: 0.86, width: 0.3),
+        ], bottomEdge: chatAreaBottomEdge)
+
+    #expect(edges.top == nil)
+    // 本文の隠れた見出しの上端 0.86 から、行の高さ 0.02 の 1.5 倍だけ上
+    #expect(abs(try #require(edges.bottom) - 0.83) < 0.0001)
+}

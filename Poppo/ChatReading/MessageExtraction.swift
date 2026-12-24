@@ -37,7 +37,15 @@ nonisolated func extractMessages(lines: [RecognizedTextLine]) -> [ExtractedMessa
 /// 見出しが見えていない一番上の本文 (見出しが上の帯に隠れている)、本文が見えていない一番下の見出し、本文の無い見出し (同じ名前の見出しが本文付きで画面にある時)、
 /// リアクションの数、発言の下の返信の数も返さない。
 /// 利用者自身の発言は左右の位置で見分けるため、全員の発言が左に並ぶ画面では、すべて相手の発言として返す
-nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(message: ExtractedMessage, lines: [RecognizedTextLine])] {
+nonisolated func extractMessageLines(lines: [RecognizedTextLine]) -> [(message: ExtractedMessage, lines: [RecognizedTextLine])] {
+    extractMessageLinesWithLayout(lines: lines).messages
+}
+
+/// extractMessageLines(lines:) の発言と行の組 (messages) に、その画面を見出しの画面 (名前と時刻の見出しが 2 つ以上あり、全員の発言が左に並ぶ画面) と
+/// みなしたか (isHeaded) を添えて返す。見出しは、端に近いため発言として返さなかったものも数える
+nonisolated func extractMessageLinesWithLayout(lines allLines: [RecognizedTextLine]) -> (
+    isHeaded: Bool, messages: [(message: ExtractedMessage, lines: [RecognizedTextLine])]
+) {
     let linesAboveKeyboard = linesAboveKeyboard(lines: allLines)
     // キーボードが出ていない画面でも、書きかけの文で入力欄が 2 行以上に伸びていると、伸びたぶんの行が入力欄の段 (chatAreaBottomEdge より下) より上に出る。
     // 入力欄の段の行から上へ、行の間を詰めて続く行を除く (キーボードが出ている時は、linesAboveKeyboard(lines:) と linesAboveKeyboardTopEdge が同じことをする)
@@ -45,7 +53,7 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
     let lines = linesNotContinuingDraft(lines: linesAboveKeyboard.filter { $0.boundingBox.minY < chatAreaBottomEdge }, inputBarLines: inputBarAreaLines) + inputBarAreaLines
     guard !showsIconGrid(lines: lines.filter { isInsideChatArea(line: $0) }), !showsConversationList(lines: lines.filter { isInsideChatArea(line: $0) })
     else {
-        return []
+        return (false, [])
     }
     /// 下の帯にかかり、それより下の段に入力欄の段の行が無い行か。入力欄の文言そのものかもしれず、発言に入れない
     func isBottomEdgeLineWithoutInputBarTextBelow(line: RecognizedTextLine) -> Bool {
@@ -158,38 +166,41 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
         .filter { isAwayFromChatAreaEdges(messageLines: $0) }
     // 入力中の知らせは、見出しだけの一番下の発言を除く前に除く: 本文の隠れた一番下の見出しのすぐ下に出ると、その見出しの本文としてまとまるため
     let messagesWithoutTypingNotice = messagesRemovingTypingNotice(messages: messageLines)
-    return (isHeaded ? headedMessageLines(messageLines: messagesWithoutTypingNotice) : messagesWithoutTypingNotice)
-        .filter { !($0.count == 1 && isNotice(line: $0[0], isHeaded: isHeaded, timeLines: timeLines)) }
-        // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
-        // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
-        .filter { !($0.count == 1 && isCentered(line: $0[0])) }
-        .map { messageLines in
-            /// 見出しから名前を付ける発言か (吹き出しの上の名前だけの行を探さない)
-            let isNamedByHeader = isHeaded || (showsHeaderNames && isHeaderLine(line: messageLines[0]))
-            /// line が、この発言の 1 行目か
-            func isFirstMessageLine(line: RecognizedTextLine) -> Bool {
-                line.text == messageLines[0].text && line.boundingBox == messageLines[0].boundingBox
+    return (
+        isHeaded,
+        (isHeaded ? headedMessageLines(messageLines: messagesWithoutTypingNotice) : messagesWithoutTypingNotice)
+            .filter { !($0.count == 1 && isNotice(line: $0[0], isHeaded: isHeaded, timeLines: timeLines)) }
+            // 中央にあるかは、段をつなぎ発言にまとめた後で見る: 名前の右の時刻や、右に寄った吹き出しの短い 2 行目は、
+            // その行だけを見ると中央に来ることがあるため (見本の「hoy a las 18:15」の中心のずれは 0.3% 以内だった。CI の実測は isCentered(line:) のコメント)
+            .filter { !($0.count == 1 && isCentered(line: $0[0])) }
+            .map { messageLines in
+                /// 見出しから名前を付ける発言か (吹き出しの上の名前だけの行を探さない)
+                let isNamedByHeader = isHeaded || (showsHeaderNames && isHeaderLine(line: messageLines[0]))
+                /// line が、この発言の 1 行目か
+                func isFirstMessageLine(line: RecognizedTextLine) -> Bool {
+                    line.text == messageLines[0].text && line.boundingBox == messageLines[0].boundingBox
+                }
+                /// 吹き出しの上の名前だけの行。無い発言は nil
+                let speakerNameLabelLine = isNamedByHeader ? nil : rowLines.firstIndex { isFirstMessageLine(line: $0) }.flatMap { speakerNameLabelLines[$0] }
+                return (
+                    ExtractedMessage(
+                        text: messageLines.map(\.text).joined(separator: "\n"),
+                        isFromUser: isShiftedRight(lines: messageLines),
+                        // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
+                        speakerName: isNamedByHeader
+                            ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
+                            : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
+                    ),
+                    // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ後に続くリンクの見出し (別の発言にまとまったもの) も足す (すぐ前の行は足さない: 前の発言の URL の見出しのことがある)
+                    (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }).map { group in
+                        (speakerNameLabelLine.map { label in group.contains { $0.element.boundingBox == label.boundingBox } ? [] : [label] } ?? [])
+                            + group.map(\.element)
+                            + rowLines.indices[(group[group.count - 1].offset + 1)...].prefix { attachedLines.contains($0) }.map { rowLines[$0] }
+                        // ?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
+                    } ?? messageLines
+                )
             }
-            /// 吹き出しの上の名前だけの行。無い発言は nil
-            let speakerNameLabelLine = isNamedByHeader ? nil : rowLines.firstIndex { isFirstMessageLine(line: $0) }.flatMap { speakerNameLabelLines[$0] }
-            return (
-                ExtractedMessage(
-                    text: messageLines.map(\.text).joined(separator: "\n"),
-                    isFromUser: isShiftedRight(lines: messageLines),
-                    // 見出しの画面で、見出しでない行から始まる発言 (前後の発言から離れて読まれた、時刻で終わる本文の行) は、名前を付けない
-                    speakerName: isNamedByHeader
-                        ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
-                        : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
-                ),
-                // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ後に続くリンクの見出し (別の発言にまとまったもの) も足す (すぐ前の行は足さない: 前の発言の URL の見出しのことがある)
-                (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }).map { group in
-                    (speakerNameLabelLine.map { label in group.contains { $0.element.boundingBox == label.boundingBox } ? [] : [label] } ?? [])
-                        + group.map(\.element)
-                        + rowLines.indices[(group[group.count - 1].offset + 1)...].prefix { attachedLines.contains($0) }.map { rowLines[$0] }
-                    // ?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
-                } ?? messageLines
-            )
-        }
+    )
 }
 
 /// 画面の画像から、上の端・下の端で途切れた発言を切り落とす位置 (画像の高さを 1 とした位置) を返す。切り落とさない側は nil。
@@ -211,10 +222,7 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// 見分けないもの: 文字の無い発言 (写真・スタンプ) が途切れているか。吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる発言が途切れているか
 /// (発言の抜き出しと同じく、途切れているとみなす)。下の端で、本文の途中の行の間で途切れた発言 (見えている最後の行が、全体が見えている発言の最後の行と見分けられないため、切り落とさない)
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
-    let messages = extractMessageLines(lines: lines)
-    /// 名前と時刻の見出しから始まる発言が 2 つ以上返った画面か (全員の発言が左に並ぶ画面)
-    // 2: 発言の抜き出しが、見出しの画面とみなす見出しの数と同じ
-    let isHeaded = messages.filter { isMessageHeader(text: $0.lines[0].text) && $0.message.speakerName != nil }.count >= 2
+    let (isHeaded, messages) = extractMessageLinesWithLayout(lines: lines)
     let messageLines = messages.flatMap(\.lines)
     guard let messagesTopEdge = messageLines.map(\.boundingBox.minY).min(), let messagesBottomEdge = messageLines.map(\.boundingBox.maxY).max() else {
         return (nil, nil)
