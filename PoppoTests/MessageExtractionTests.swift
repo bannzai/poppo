@@ -1695,11 +1695,12 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
 /// 発言がすべて全体まで見えている画面と、発言の無い画面は、どちらの側も切り落とさないこと。
 /// 並びの上の中央の 1 行 (日付の区切り) は、途切れた発言とみなさないこと
 @Test func cutOffMessageEdgesGivesNoEdgeWithoutCutOffMessage() {
-    let edges = cutOffMessageEdges(lines: [
-        textLine(text: "Today", minX: 0.45, minY: 0.14, width: 0.1),
-        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
-        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
-    ], bottomEdge: chatAreaBottomEdge)
+    let edges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "Today", minX: 0.45, minY: 0.14, width: 0.1),
+            textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+            textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
+        ], bottomEdge: chatAreaBottomEdge)
     #expect(edges.top == nil)
     #expect(edges.bottom == nil)
 
@@ -1710,12 +1711,13 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
 
 /// 途切れた発言と全体が見えている一番上の発言の間に、途切れた発言とみなさない行 (日付の区切り) がある時は、途切れた行とその行の間で切り落とすこと (区切りを残す)
 @Test func cutOffMessageEdgesKeepsDateSeparatorBelowCutOffMessage() throws {
-    let edges = cutOffMessageEdges(lines: [
-        textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
-        textLine(text: "Today", minX: 0.45, minY: 0.18, width: 0.1),
-        textLine(text: "Are you free today?", minX: 0.08, minY: 0.24, width: 0.5),
-        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
-    ], bottomEdge: chatAreaBottomEdge)
+    let edges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
+            textLine(text: "Today", minX: 0.45, minY: 0.18, width: 0.1),
+            textLine(text: "Are you free today?", minX: 0.08, minY: 0.24, width: 0.5),
+            textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
+        ], bottomEdge: chatAreaBottomEdge)
 
     // 途切れた行の下端 0.144 と、日付の区切りの上端 0.18 の中間
     #expect(abs(try #require(edges.top) - 0.162) < 0.0001)
@@ -1741,33 +1743,36 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
 
 /// 全体が見えている発言のリンクの見出し (URL のすぐ下の題と配信元) と、返信先の引用は、途切れた発言とみなさず、切り落とさないこと
 @Test func cutOffMessageEdgesKeepsLinkPreviewAndQuoteOfWholeMessages() {
-    let linkPreviewEdges = cutOffMessageEdges(lines: [
-        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
-        textLine(text: "https://example.com/plan", minX: 0.08, minY: 0.3, width: 0.6),
-        textLine(text: "Trip plan", minX: 0.105, minY: 0.33, width: 0.4),
-        textLine(text: "example.com", minX: 0.105, minY: 0.355, width: 0.3),
-    ], bottomEdge: chatAreaBottomEdge)
+    let linkPreviewEdges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+            textLine(text: "https://example.com/plan", minX: 0.08, minY: 0.3, width: 0.6),
+            textLine(text: "Trip plan", minX: 0.105, minY: 0.33, width: 0.4),
+            textLine(text: "example.com", minX: 0.105, minY: 0.355, width: 0.3),
+        ], bottomEdge: chatAreaBottomEdge)
     #expect(linkPreviewEdges.top == nil)
     #expect(linkPreviewEdges.bottom == nil)
 
-    let quoteEdges = cutOffMessageEdges(lines: [
-        textLine(text: "Shall we meet at noon", minX: 0.105, minY: 0.2, width: 0.4),
-        textLine(text: "Yes that works for me", minX: 0.08, minY: 0.23, width: 0.5),
-        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
-    ], bottomEdge: chatAreaBottomEdge)
+    let quoteEdges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "Shall we meet at noon", minX: 0.105, minY: 0.2, width: 0.4),
+            textLine(text: "Yes that works for me", minX: 0.08, minY: 0.23, width: 0.5),
+            textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
+        ], bottomEdge: chatAreaBottomEdge)
     #expect(quoteEdges.top == nil)
     #expect(quoteEdges.bottom == nil)
 }
 
 /// 入力欄の段に丸ごと入る行 (入力欄の文言) と、並びの外の時刻だけの行は、途切れた発言とみなさないこと
 @Test func cutOffMessageEdgesIgnoresInputBarLineAndTimeOnlyLine() {
-    let edges = cutOffMessageEdges(lines: [
-        textLine(text: "10:41", minX: 0.8, minY: 0.15, width: 0.08),
-        textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
-        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
-        textLine(text: "10:43", minX: 0.8, minY: 0.34, width: 0.08),
-        textLine(text: "Message", minX: 0.1, minY: 0.93, width: 0.2),
-    ], bottomEdge: chatAreaBottomEdge)
+    let edges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "10:41", minX: 0.8, minY: 0.15, width: 0.08),
+            textLine(text: "Are you free today?", minX: 0.08, minY: 0.2, width: 0.5),
+            textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.28, width: 0.37),
+            textLine(text: "10:43", minX: 0.8, minY: 0.34, width: 0.08),
+            textLine(text: "Message", minX: 0.1, minY: 0.93, width: 0.2),
+        ], bottomEdge: chatAreaBottomEdge)
 
     #expect(edges.top == nil)
     #expect(edges.bottom == nil)
@@ -1775,15 +1780,16 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
 
 /// 上と下の両方に途切れた発言がある画面は、両方の位置を返すこと。下は、途切れた行のすぐ上の行 (途切れた発言とみなさない時刻だけの行) より下で切り落とすこと
 @Test func cutOffMessageEdgesGivesBothEdgesAndKeepsTimeLineAboveCutOffMessage() throws {
-    let edges = cutOffMessageEdges(lines: [
-        textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
-        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
-        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
-        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
-        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
-        textLine(text: "10:44", minX: 0.8, minY: 0.5, width: 0.08),
-        textLine(text: "Alice 10:45", minX: 0.15, minY: 0.86, width: 0.3),
-    ], bottomEdge: chatAreaBottomEdge)
+    let edges = cutOffMessageEdges(
+        lines: [
+            textLine(text: "and then we can talk", minX: 0.08, minY: 0.124, width: 0.5),
+            textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
+            textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
+            textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
+            textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
+            textLine(text: "10:44", minX: 0.8, minY: 0.5, width: 0.08),
+            textLine(text: "Alice 10:45", minX: 0.15, minY: 0.86, width: 0.3),
+        ], bottomEdge: chatAreaBottomEdge)
 
     // 途切れた行の下端 0.144 と、一番上の発言の上端 0.2 の中間
     #expect(abs(try #require(edges.top) - 0.172) < 0.0001)
@@ -1813,11 +1819,11 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(
         cutOffMessageEdges(
             lines: [
-        textLine(text: "Alice 10:40", minX: 0.15, minY: 0.2, width: 0.3),
-        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.55, width: 0.3),
-        textLine(text: "Are you free today?", minX: 0.15, minY: 0.574, width: 0.5),
-        textLine(text: "Alice 10:44", minX: 0.15, minY: 0.65, width: 0.3),
-        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.674, width: 0.5),
+                textLine(text: "Alice 10:40", minX: 0.15, minY: 0.2, width: 0.3),
+                textLine(text: "Bob 10:43", minX: 0.15, minY: 0.55, width: 0.3),
+                textLine(text: "Are you free today?", minX: 0.15, minY: 0.574, width: 0.5),
+                textLine(text: "Alice 10:44", minX: 0.15, minY: 0.65, width: 0.3),
+                textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.674, width: 0.5),
             ], bottomEdge: chatAreaBottomEdge
         ).top == nil)
 }
@@ -1828,16 +1834,16 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(
         abs(
             try #require(
-        cutOffMessageEdges(
-            lines: [
-        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
-        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
-        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
-        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
-        textLine(text: "Alice 10:44", minX: 0.15, minY: 0.45, width: 0.3),
-        textLine(text: "Bob 10:45", minX: 0.15, minY: 0.86, width: 0.3),
-            ], bottomEdge: chatAreaBottomEdge
-        ).bottom) - 0.83) < 0.0001)
+                cutOffMessageEdges(
+                    lines: [
+                        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
+                        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
+                        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.3, width: 0.3),
+                        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.324, width: 0.5),
+                        textLine(text: "Alice 10:44", minX: 0.15, minY: 0.45, width: 0.3),
+                        textLine(text: "Bob 10:45", minX: 0.15, minY: 0.86, width: 0.3),
+                    ], bottomEdge: chatAreaBottomEdge
+                ).bottom) - 0.83) < 0.0001)
 }
 
 /// 見出しの画面で、全体が見えている一番下の発言の最後の短い行 (リアクションの数に似た「5pm」) は、途切れた発言とみなさず、下を切り落とさないこと
@@ -1862,17 +1868,17 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         abs(
             try #require(
                 cutOffMessageEdges(
-        lines: [
-            // 見出しが上のバーに隠れた本文の 4 行。4 行目の上端 0.202 は、上の端 0.12 から行の高さ 0.02 の 3 倍より離れている
-            textLine(text: "and then we can talk about", minX: 0.15, minY: 0.124, width: 0.6),
-            textLine(text: "the plan for next week and", minX: 0.15, minY: 0.15, width: 0.6),
-            textLine(text: "the trip to the mountains", minX: 0.15, minY: 0.176, width: 0.6),
-            textLine(text: "with everyone else", minX: 0.15, minY: 0.202, width: 0.4),
-            textLine(text: "Alice 10:42", minX: 0.15, minY: 0.3, width: 0.3),
-            textLine(text: "Are you free today?", minX: 0.15, minY: 0.324, width: 0.5),
-            textLine(text: "Bob 10:43", minX: 0.15, minY: 0.4, width: 0.3),
-            textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.424, width: 0.5),
-        ], bottomEdge: chatAreaBottomEdge
+                    lines: [
+                        // 見出しが上のバーに隠れた本文の 4 行。4 行目の上端 0.202 は、上の端 0.12 から行の高さ 0.02 の 3 倍より離れている
+                        textLine(text: "and then we can talk about", minX: 0.15, minY: 0.124, width: 0.6),
+                        textLine(text: "the plan for next week and", minX: 0.15, minY: 0.15, width: 0.6),
+                        textLine(text: "the trip to the mountains", minX: 0.15, minY: 0.176, width: 0.6),
+                        textLine(text: "with everyone else", minX: 0.15, minY: 0.202, width: 0.4),
+                        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.3, width: 0.3),
+                        textLine(text: "Are you free today?", minX: 0.15, minY: 0.324, width: 0.5),
+                        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.4, width: 0.3),
+                        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.424, width: 0.5),
+                    ], bottomEdge: chatAreaBottomEdge
                 ).top) - 0.252) < 0.0001)
 }
 
@@ -1883,13 +1889,13 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
         abs(
             try #require(
                 cutOffMessageEdges(
-        lines: [
-            textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
-            textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
-            textLine(text: "Bob 10:43", minX: 0.15, minY: 0.796, width: 0.3),
-            textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.82, width: 0.5),
-            textLine(text: "Alice 10:44", minX: 0.15, minY: 0.86, width: 0.3),
-        ], bottomEdge: chatAreaBottomEdge
+                    lines: [
+                        textLine(text: "Alice 10:42", minX: 0.15, minY: 0.2, width: 0.3),
+                        textLine(text: "Are you free today?", minX: 0.15, minY: 0.224, width: 0.5),
+                        textLine(text: "Bob 10:43", minX: 0.15, minY: 0.796, width: 0.3),
+                        textLine(text: "Sure, what do you need?", minX: 0.15, minY: 0.82, width: 0.5),
+                        textLine(text: "Alice 10:44", minX: 0.15, minY: 0.86, width: 0.3),
+                    ], bottomEdge: chatAreaBottomEdge
                 ).bottom) - 0.85) < 0.0001)
 }
 
@@ -1908,4 +1914,3 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                     ], bottomEdge: chatAreaBottomEdge
                 ).top) - 0.2) < 0.0001)
 }
-

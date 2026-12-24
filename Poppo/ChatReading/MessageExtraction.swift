@@ -181,9 +181,14 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
                         ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
                         : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
                 ),
-                // ?? []: 名前の行の無い発言は足さない。?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
-                (speakerNameLabelLine.map { [$0] } ?? [])
-                    + (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }?.map(\.element) ?? messageLines)
+                // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ前後に続くリンクの見出し・引用 (別の発言にまとまったもの) も足す
+                (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }).map { group in
+                    (speakerNameLabelLine.map { label in group.contains { $0.element.boundingBox == label.boundingBox } ? [] : [label] } ?? [])
+                        + rowLines.indices[..<group[0].offset].reversed().prefix { attachedLines.contains($0) }.reversed().map { rowLines[$0] }
+                        + group.map(\.element)
+                        + rowLines.indices[(group[group.count - 1].offset + 1)...].prefix { attachedLines.contains($0) }.map { rowLines[$0] }
+                    // ?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
+                } ?? messageLines
             )
         }
 }
@@ -219,8 +224,8 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
         !isCentered(line: line)
             || chatAreaTextLines.contains {
                 $0.boundingBox != line.boundingBox
-                    // 0.02: 同じ発言の行の左端のずれとして許す幅。発言の右寄せを見分ける幅 (画面の幅の数 %) より小さい見積もりで、実機では測っていない
-                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= 0.02
+                    // 0.04: 発言の行をまとめる時 (continuesMessage) に、同じ発言の行の左端のずれとして許す幅と同じ
+                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= 0.04
                     && $0.boundingBox.maxY > line.boundingBox.minY - line.boundingBox.height
                     && $0.boundingBox.minY < line.boundingBox.maxY + line.boundingBox.height
             }
