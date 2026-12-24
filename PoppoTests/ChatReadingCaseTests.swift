@@ -604,7 +604,7 @@ private func compareCutOffCrop(
 /// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)。
 /// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる全体の発言を切り落とすのは、見分けられないと決めた形のため数えない
 /// (cutOffMessageEdges(lines:bottomEdge:) の document コメント。出力には ambiguousTop として書く)。
-/// 既読の印 (「Read」) のような、発言の文にたまたま入る短い行は、発言の行と同じ段に無い時は数えない
+/// 既読の印 (「Read」) のような、発言の文にたまたま入る 4 文字以下の行は数えない
 @Test(arguments: chatReadingCaseFileNames())
 func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String) throws {
     let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
@@ -634,6 +634,7 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
     let report = reportLines.map(\.text).joined(separator: "\n")
     print(report)
 
+    #expect(!reportLines.isEmpty)
     #expect(!reportLines.contains { $0.isLost }, Comment(rawValue: report))
 }
 
@@ -643,6 +644,7 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
 /// (xcodebuild には TEST_RUNNER_POPPO_CUT_OFF_CROPS_DIR で渡す)。1 つの録画につき、一部だけが映っていた発言のある映像から、間を空けて 4 枚までを選ぶ
 @Test(
     .enabled(if: ProcessInfo.processInfo.environment["POPPO_CUT_OFF_CROPS_DIR"] != nil),
+    // 5 分: 1 つの録画で 4 枚の映像を読む。手元の Mac の simulator の実測 (2026-12-24) は、53 本の合計で 3 分ほど
     .timeLimit(.minutes(5)),
     arguments: chatReadingCaseFileNames()
 )
@@ -667,9 +669,11 @@ func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async thr
             lines: keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines,
             verticalRange: verticalRange, checkpoint: checkpoint, sample: sample)
         let imageFileName = "\(videoFileName.replacing(".mp4", with: ""))-\(String(format: "%05.1f", checkpoint.seconds)).jpg"
+        // 480: チャットの文字を目で読める大きさで、100 枚を超えても別のモデルに続けて見せられる軽さ (1 枚 50KB 前後)
         let outputSize = CGSize(width: 480, height: 480 * CGFloat(image.height) / CGFloat(image.width))
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
+        // 0.7・0.45: 文字が読める画質と、塗った下の文字が透けて読める濃さ (書き出した画像を目で見て決めた)
         try UIGraphicsImageRenderer(size: outputSize, format: format).jpegData(withCompressionQuality: 0.7) { context in
             UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: outputSize))
             UIColor.systemRed.withAlphaComponent(0.45).setFill()

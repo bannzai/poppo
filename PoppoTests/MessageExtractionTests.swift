@@ -1977,23 +1977,56 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                 ).bottom) - 0.8805) < 0.0001)
 }
 
-/// 見出しの画面で、一番下の発言の最後の行が入力欄に隠れかけて低く読まれている時は、その発言を見出しから切り落とすこと
-@Test func cutOffMessageEdgesCutsHeadedMessageWithClippedLastLine() throws {
+/// 見出しの画面で、全体が見えている一番下の発言の、短い最後の行が低く読まれていても (小文字だけの短い行は、隠れていなくても低く読まれる)、
+/// その発言を切り落とさないこと
+@Test func cutOffMessageEdgesKeepsWholeHeadedMessageWithLowShortLastLine() {
+    #expect(
+        cutOffMessageEdges(
+            lines: [
+                textLine(text: "Jonas Pike 6:05 PM", minX: 0.173, minY: 0.2, width: 0.5),
+                textLine(text: "Great, let us meet at eight then.", minX: 0.173, minY: 0.226, width: 0.59),
+                textLine(text: "Aiko Brandt 6:07 PM", minX: 0.173, minY: 0.3, width: 0.5),
+                textLine(text: "Should we book the cabin or camp?", minX: 0.173, minY: 0.326, width: 0.69),
+                textLine(text: "Sam Rivera 6:09 PM", minX: 0.173, minY: 0.794, width: 0.5),
+                textLine(text: "Camping sounds more fun, see you", minX: 0.173, minY: 0.82, width: 0.69, height: 0.022),
+                textLine(text: "soon", minX: 0.173, minY: 0.85, width: 0.1, height: 0.013),
+                textLine(text: "Message #lake-trip", minX: 0.061, minY: 0.924, width: 0.38),
+            ], bottomEdge: chatAreaBottomEdge
+        ).bottom == nil)
+}
+
+/// 見出しの画面で、下の端をまたぐ普通の高さの本文の行で終わる発言は、切り落とさないこと
+/// (全体が見えている一番新しい発言の最後の行と見分けられないため、途切れた発言が残る方を選ぶ)
+@Test func cutOffMessageEdgesKeepsBodyLineAtBottomEdge() {
+    #expect(
+        cutOffMessageEdges(
+            lines: [
+                textLine(text: "Jonas Pike 6:05 PM", minX: 0.173, minY: 0.2, width: 0.5),
+                textLine(text: "Great, let us meet at eight then.", minX: 0.173, minY: 0.226, width: 0.59),
+                textLine(text: "Aiko Brandt 6:07 PM", minX: 0.173, minY: 0.3, width: 0.5),
+                textLine(text: "Should we book the cabin or camp?", minX: 0.173, minY: 0.326, width: 0.69),
+                textLine(text: "Sam Rivera 6:09 PM", minX: 0.173, minY: 0.81, width: 0.5),
+                textLine(text: "Let us do a final check on Friday at", minX: 0.173, minY: 0.836, width: 0.7),
+                textLine(text: "nine in the evening to confirm the", minX: 0.173, minY: 0.862, width: 0.7),
+                textLine(text: "time, the shopping, and who brings", minX: 0.173, minY: 0.888, width: 0.7),
+                textLine(text: "Message #lake-trip", minX: 0.061, minY: 0.93, width: 0.38),
+            ], bottomEdge: chatAreaBottomEdge
+        ).bottom == nil)
+}
+
+/// 見出しの画面で、上のバーに隠れかけて低く読まれた見出しから始まる発言は、途切れた発言として、次の見出しの手前まで切り落とすこと
+@Test func cutOffMessageEdgesCutsHeadedMessageWithClippedHeaderAtTop() throws {
     #expect(
         abs(
             try #require(
                 cutOffMessageEdges(
                     lines: [
-                        textLine(text: "Jonas Pike 6:05 PM", minX: 0.173, minY: 0.2, width: 0.5),
-                        textLine(text: "Great, let us meet at eight then.", minX: 0.173, minY: 0.226, width: 0.59),
-                        textLine(text: "Aiko Brandt 6:07 PM", minX: 0.173, minY: 0.3, width: 0.5),
-                        textLine(text: "Should we book the cabin or camp?", minX: 0.173, minY: 0.326, width: 0.69),
-                        textLine(text: "Sam Rivera 5:58 PM", minX: 0.173, minY: 0.79, width: 0.5),
-                        textLine(text: "Let us do a final check on Friday at nine in", minX: 0.173, minY: 0.815, width: 0.785),
-                        textLine(text: "the evening to confirm the time, the", minX: 0.168, minY: 0.838, width: 0.692, height: 0.022),
-                        textLine(text: "shopping, and who brings what, so", minX: 0.168, minY: 0.864, width: 0.678, height: 0.022),
-                        textLine(text: "nohodv fordets the tent noles adain like", minX: 0.173, minY: 0.888, width: 0.762, height: 0.015),
-                        textLine(text: "Message #lake-trip", minX: 0.061, minY: 0.924, width: 0.38),
+                        textLine(text: "Sam Rivera 6:02 PM", minX: 0.159, minY: 0.114, width: 0.364, height: 0.013),
+                        textLine(text: "Nice, I will check the parking too.", minX: 0.159, minY: 0.138, width: 0.561),
+                        textLine(text: "Aiko Brandt 6:02 PM", minX: 0.159, minY: 0.2, width: 0.37),
+                        textLine(text: "Yes! I already packed the tent.", minX: 0.159, minY: 0.226, width: 0.55),
+                        textLine(text: "Jonas Pike 6:05 PM", minX: 0.159, minY: 0.3, width: 0.36),
+                        textLine(text: "Great, let us meet at eight then.", minX: 0.159, minY: 0.326, width: 0.59),
                     ], bottomEdge: chatAreaBottomEdge
-                ).bottom) - 0.76) < 0.0001)
+                ).top) - 0.179) < 0.0001)
 }
