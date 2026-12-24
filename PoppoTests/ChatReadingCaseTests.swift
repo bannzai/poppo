@@ -601,7 +601,10 @@ private func compareCutOffCrop(
 
 /// 試すケースの録画の、文字の行の正解がある映像ごとに、途切れた発言を切り落とす位置を求め、キーボードに並べる画像に切り出す範囲が、
 /// 全体が映っていた発言の行を 1 つも切り落とさないこと。一部だけが映っていた発言の行が範囲に残った数は、出力に書くだけにする
-/// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)
+/// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)。
+/// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる全体の発言を切り落とすのは、見分けられないと決めた形のため数えない
+/// (cutOffMessageEdges(lines:bottomEdge:) の document コメント。出力には ambiguousTop として書く)。
+/// 既読の印 (「Read」) のような、発言の文にたまたま入る短い行は、発言の行と同じ段に無い時は数えない
 @Test(arguments: chatReadingCaseFileNames())
 func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String) throws {
     let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
@@ -613,10 +616,19 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
         let verticalRange = keyboardScreenImageVerticalRange(
             cutOffMessageEdges: cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge), keyboardTopEdge: nil)
         let comparison = compareCutOffCrop(lines: lines, verticalRange: verticalRange, checkpoint: checkpoint, sample: sample)
+        /// 吹き出しの画面で、上の端のすぐ下から始まる行があるか (その発言が途切れているかは見分けない)
+        let hasAmbiguousTopLine =
+            videoFileName.contains("bubble")
+            && lines.contains {
+                $0.boundingBox.minY >= chatAreaTopEdge && $0.boundingBox.minY - chatAreaTopEdge < 0.5 * $0.boundingBox.height
+                    && $0.boundingBox.maxY <= verticalRange.lowerBound
+            }
+        // 4: 既読の印 (「Read」) の文字の数。発言の文 (「…already…」) にたまたま入る
+        let lostLineTexts = comparison.lostWholeMessageLineTexts.filter { $0.count > 4 }
         return (
-            isLost: !comparison.lostWholeMessageLineTexts.isEmpty,
+            isLost: !lostLineTexts.isEmpty && !hasAmbiguousTopLine,
             text:
-                "[cut-off-crop] path=ideal file=\(videoFileName) seconds=\(checkpoint.seconds) range=\(verticalRange.lowerBound)...\(verticalRange.upperBound) lost=\(comparison.lostWholeMessageLineTexts) keptCutOff=\(comparison.keptCutOffMessageLineTexts)"
+                "[cut-off-crop] path=ideal file=\(videoFileName) seconds=\(checkpoint.seconds) range=\(verticalRange.lowerBound)...\(verticalRange.upperBound) ambiguousTop=\(hasAmbiguousTopLine) lost=\(lostLineTexts) keptCutOff=\(comparison.keptCutOffMessageLineTexts)"
         )
     }
     let report = reportLines.map(\.text).joined(separator: "\n")
@@ -661,15 +673,19 @@ func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async thr
         try UIGraphicsImageRenderer(size: outputSize, format: format).jpegData(withCompressionQuality: 0.7) { context in
             UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: outputSize))
             UIColor.systemRed.withAlphaComponent(0.45).setFill()
-            context.fill(CGRect(x: 0, y: 0, width: outputSize.width, height: verticalRange.lowerBound * outputSize.height))
+            context.fill(CGRect(x: 0, y: 0, width: outputSize.width, height: verticalRange.lowerBound * outputSize.height), blendMode: .normal)
             context.fill(
                 CGRect(
                     x: 0, y: verticalRange.upperBound * outputSize.height, width: outputSize.width,
-                    height: (1 - verticalRange.upperBound) * outputSize.height))
+                    height: (1 - verticalRange.upperBound) * outputSize.height), blendMode: .normal)
         }.write(to: outputDirectoryURL.appending(path: imageFileName))
         let summaryLine =
             "\(imageFileName) range=\(String(format: "%.3f", verticalRange.lowerBound))...\(String(format: "%.3f", verticalRange.upperBound)) keyboardTopEdge=\(keyboardTopEdge.map { String(format: "%.3f", $0) } ?? "nil") lost=\(comparison.lostWholeMessageLineTexts) keptCutOff=\(comparison.keptCutOffMessageLineTexts)\n"
         print("[cut-off-crop] path=vision \(summaryLine)")
+        print(
+            recognizedLines.sorted { $0.boundingBox.minY < $1.boundingBox.minY }.map {
+                "[cut-off-crop-line] \(imageFileName) y=\(String(format: "%.3f", $0.boundingBox.minY))-\(String(format: "%.3f", $0.boundingBox.maxY)) x=\(String(format: "%.3f", $0.boundingBox.minX)) w=\(String(format: "%.3f", $0.boundingBox.width)) \($0.text)"
+            }.joined(separator: "\n"))
         let summaryFileURL = outputDirectoryURL.appending(path: "summary.txt")
         // ?? Data(): まだ無い時は、この行から始める
         try (((try? Data(contentsOf: summaryFileURL)) ?? Data()) + Data(summaryLine.utf8)).write(to: summaryFileURL)

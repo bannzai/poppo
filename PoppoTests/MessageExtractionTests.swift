@@ -1915,7 +1915,8 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                 ).top) - 0.2) < 0.0001)
 }
 
-/// 上の端で途切れた URL の発言のリンクの見出しは、すぐ下の発言の行に数えず、途切れた発言と一緒に切り落とすこと
+/// 上の端で途切れた URL の発言のリンクの見出しは、すぐ下の発言の行に数えないこと (切り落とすのは、途切れた URL の行まで。
+/// 見出しは URL の行から行の高さより離れていて、同じ発言の続きかを行の位置からは決められないため残る)
 @Test func cutOffMessageEdgesCutsLinkPreviewOfCutOffURLMessage() throws {
     #expect(
         abs(
@@ -1926,5 +1927,52 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                         textLine(text: "Trip plan", minX: 0.105, minY: 0.174, width: 0.4),
                         textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.24, width: 0.37),
                     ], bottomEdge: chatAreaBottomEdge
-                ).top) - 0.217) < 0.0001)
+                ).top) - 0.159) < 0.0001)
+}
+
+/// 見出しの画面で、上の端のすぐ下が見出しから始まる発言 (発言の抜き出しが、端に近いため返さなかった全体の発言) は、途切れた発言とみなさず、上を切り落とさないこと
+@Test func cutOffMessageEdgesKeepsHeadedMessageStartingAtTopEdge() {
+    #expect(
+        cutOffMessageEdges(
+            lines: [
+                textLine(text: "Mateo Ruiz 18:02", minX: 0.173, minY: 0.118, width: 0.469),
+                textLine(text: "Ya tengo la tienda preparada.", minX: 0.173, minY: 0.145, width: 0.635),
+                textLine(text: "Clara Vidal 18:04", minX: 0.173, minY: 0.215, width: 0.465),
+                textLine(text: "Contad conmigo.", minX: 0.173, minY: 0.242, width: 0.328),
+                textLine(text: "Lucia Ferrer 18:05", minX: 0.173, minY: 0.302, width: 0.488),
+                textLine(text: "Genial, quedamos a las ocho entonces.", minX: 0.173, minY: 0.329, width: 0.75),
+            ], bottomEdge: chatAreaBottomEdge
+        ).top == nil)
+}
+
+/// 見出しの画面で、下の端で途切れた見出しのすぐ上に、発言として返らなかった全体の発言 (見出しと本文) がある時は、途切れた見出しだけを切り落とすこと。
+/// 下の端に隠れかけて低く読まれた行 (すぐ上の行の高さの 0.7 倍より低い) も、その行だけを切り落とすこと
+@Test func cutOffMessageEdgesCutsOnlyOneMessageAtBottomEdge() throws {
+    let wholeMessageLines = [
+        textLine(text: "Jonas Pike 6:05 PM", minX: 0.173, minY: 0.2, width: 0.5),
+        textLine(text: "Great, let us meet at eight then.", minX: 0.173, minY: 0.226, width: 0.59),
+        textLine(text: "Aiko Brandt 6:07 PM", minX: 0.173, minY: 0.3, width: 0.5),
+        textLine(text: "Should we book the cabin or camp?", minX: 0.173, minY: 0.326, width: 0.69),
+        // 下の帯にかかる行のすぐ上のため、発言の抜き出しが返さない全体の発言
+        textLine(text: "Sam Rivera 6:09 PM", minX: 0.173, minY: 0.823, width: 0.5),
+        textLine(text: "Camping sounds more fun to me.", minX: 0.173, minY: 0.849, width: 0.65),
+    ]
+    let inputBarLine = textLine(text: "Message #lake-trip", minX: 0.061, minY: 0.924, width: 0.38)
+
+    // 全体の発言の本文の下端 0.869 と、途切れた見出しの上端 0.886 の中間
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: wholeMessageLines + [textLine(text: "Jonas Pike 6:10 PM", minX: 0.173, minY: 0.886, width: 0.5, height: 0.016), inputBarLine],
+                    bottomEdge: chatAreaBottomEdge
+                ).bottom) - 0.8775) < 0.0001)
+    // 全体の発言の本文の下端 0.869 と、低く読まれた行の上端 0.892 の中間
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: wholeMessageLines + [textLine(text: "lanne Dilen", minX: 0.168, minY: 0.892, width: 0.2, height: 0.011), inputBarLine],
+                    bottomEdge: chatAreaBottomEdge
+                ).bottom) - 0.8805) < 0.0001)
 }
