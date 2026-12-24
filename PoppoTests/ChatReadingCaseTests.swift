@@ -1,7 +1,9 @@
 #if DEBUG
+import AVFoundation
 import CoreGraphics
 import Foundation
 import Testing
+import UIKit
 
 @testable import Poppo
 
@@ -560,6 +562,118 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
             sample: comparisonTestSample(messages: comparisonTestMessages + [secondNoraMessage])
         ).mergedOriginalTexts == [mergedText]
     )
+}
+
+// MARK: - キーボードに並べる画像から、途切れた発言を切り落とす位置
+
+/// 1 つの映像で、キーボードに並べる画像に切り出す範囲を、その時の正解 (全体が映っていた発言・一部だけが映っていた発言) と比べた結果
+struct CutOffCropComparison {
+    /// 全体が映っていた発言の行のうち、切り出す範囲の外に出た (切り落とされた) 行の文
+    let lostWholeMessageLineTexts: [String]
+    /// 一部だけが映っていた発言の行のうち、切り出す範囲の中に残った行の文
+    let keptCutOffMessageLineTexts: [String]
+}
+
+/// 画面から読んだ行 (lines) と、キーボードに並べる画像に切り出す縦の範囲 (verticalRange) を、その映像の正解 (checkpoint) と比べる。
+/// 行がどの発言のものかは、行の文が発言の文に入っているかで決める (comparableText でそろえた 4 文字以上の行だけを見る。
+/// 全体が映っていた発言と一部だけが映っていた発言の両方に入る文の行は、どちらのものか決められないため数えない)
+private func compareCutOffCrop(
+    lines: [RecognizedTextLine], verticalRange: ClosedRange<CGFloat>, checkpoint: CaptureVideoSampleCheckpoint, sample: CaptureVideoSample
+) -> CutOffCropComparison {
+    let wholeMessageTexts = checkpoint.fullyShownMessageIndices.map { comparableText(text: sample.messages[$0].text) }
+    let cutOffMessageTexts = checkpoint.partlyShownMessageIndices.map { comparableText(text: sample.messages[$0].text) }
+    /// 行の文が、発言の文 (texts) のどれかに入っているか
+    func belongs(line: RecognizedTextLine, texts: [String]) -> Bool {
+        // 4: 短い行 (「OK」・時刻) は、別の発言の文にもたまたま入るため見ない
+        comparableText(text: line.text).count >= 4 && texts.contains { $0.contains(comparableText(text: line.text)) }
+    }
+    return CutOffCropComparison(
+        lostWholeMessageLineTexts: lines.filter {
+            belongs(line: $0, texts: wholeMessageTexts) && !belongs(line: $0, texts: cutOffMessageTexts)
+                && ($0.boundingBox.minY < verticalRange.lowerBound || $0.boundingBox.maxY > verticalRange.upperBound)
+        }.map(\.text),
+        keptCutOffMessageLineTexts: lines.filter {
+            belongs(line: $0, texts: cutOffMessageTexts) && !belongs(line: $0, texts: wholeMessageTexts)
+                && verticalRange.contains($0.boundingBox.midY)
+        }.map(\.text)
+    )
+}
+
+/// 試すケースの録画の、文字の行の正解がある映像ごとに、途切れた発言を切り落とす位置を求め、キーボードに並べる画像に切り出す範囲が、
+/// 全体が映っていた発言の行を 1 つも切り落とさないこと。一部だけが映っていた発言の行が範囲に残った数は、出力に書くだけにする
+/// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)
+@Test(arguments: chatReadingCaseFileNames())
+func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String) throws {
+    let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
+    let reportLines = try #require(sample.checkpoints).filter { $0.idealLines != nil }.map { checkpoint in
+        // filter で idealLines のある映像だけにしているため、空になることは無い
+        let lines = (checkpoint.idealLines ?? []).map {
+            RecognizedTextLine(text: $0.text, boundingBox: CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height))
+        }
+        let verticalRange = keyboardScreenImageVerticalRange(
+            cutOffMessageEdges: cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge), keyboardTopEdge: nil)
+        let comparison = compareCutOffCrop(lines: lines, verticalRange: verticalRange, checkpoint: checkpoint, sample: sample)
+        return (
+            isLost: !comparison.lostWholeMessageLineTexts.isEmpty,
+            text:
+                "[cut-off-crop] path=ideal file=\(videoFileName) seconds=\(checkpoint.seconds) range=\(verticalRange.lowerBound)...\(verticalRange.upperBound) lost=\(comparison.lostWholeMessageLineTexts) keptCutOff=\(comparison.keptCutOffMessageLineTexts)"
+        )
+    }
+    let report = reportLines.map(\.text).joined(separator: "\n")
+    print(report)
+
+    #expect(!reportLines.contains { $0.isLost }, Comment(rawValue: report))
+}
+
+/// 試すケースの録画の映像を本物の Vision で読み、キーボードに並べる画像に切り出す範囲を画像に描いて、環境変数 POPPO_CUT_OFF_CROPS_DIR のディレクトリに書き出す
+/// (切り落とす部分を赤く塗った、幅 480 画素の JPEG。ファイル名は 録画の名前-秒.jpg)。同じディレクトリの summary.txt に、映像ごとの範囲と、正解と比べた結果を 1 行ずつ足す。
+/// 人か別のモデルが画像を見て、切り落とす位置が発言の区切りに合うかを確かめるための書き出しで、環境変数がある時だけ流す
+/// (xcodebuild には TEST_RUNNER_POPPO_CUT_OFF_CROPS_DIR で渡す)。1 つの録画につき、一部だけが映っていた発言のある映像から、間を空けて 4 枚までを選ぶ
+@Test(
+    .enabled(if: ProcessInfo.processInfo.environment["POPPO_CUT_OFF_CROPS_DIR"] != nil),
+    .timeLimit(.minutes(5)),
+    arguments: chatReadingCaseFileNames()
+)
+func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async throws {
+    let outputDirectoryURL = URL(filePath: try #require(ProcessInfo.processInfo.environment["POPPO_CUT_OFF_CROPS_DIR"]))
+    try FileManager.default.createDirectory(at: outputDirectoryURL, withIntermediateDirectories: true)
+    let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
+    let cutOffCheckpoints = try #require(sample.checkpoints).filter { !$0.partlyShownMessageIndices.isEmpty }
+    let imageGenerator = AVAssetImageGenerator(asset: AVURLAsset(url: try captureVideoSampleFileURL(fileName: videoFileName)))
+    imageGenerator.requestedTimeToleranceBefore = .zero
+    imageGenerator.requestedTimeToleranceAfter = .zero
+    imageGenerator.appliesPreferredTrackTransform = true
+    // 4: 1 つの録画の中で、スクロールの位置の違う映像を見比べられる数。53 本で 200 枚ほどになり、1 枚ずつ目で見られる
+    for checkpoint in stride(from: 0, to: cutOffCheckpoints.count, by: max(1, cutOffCheckpoints.count / 4)).prefix(4).map({ cutOffCheckpoints[$0] }) {
+        let image = try await imageGenerator.image(at: CMTime(seconds: checkpoint.seconds, preferredTimescale: 600)).image
+        let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
+        let recognizedLines = try await recognizeTextLines(image: image)
+        let verticalRange = keyboardScreenImageVerticalRange(
+            cutOffMessageEdges: await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: keyboardTopEdge), keyboardTopEdge: keyboardTopEdge)
+        let comparison = compareCutOffCrop(
+            // ?? recognizedLines: キーボードが映っていない画面は、読んだ行のすべて
+            lines: keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines,
+            verticalRange: verticalRange, checkpoint: checkpoint, sample: sample)
+        let imageFileName = "\(videoFileName.replacing(".mp4", with: ""))-\(String(format: "%05.1f", checkpoint.seconds)).jpg"
+        let outputSize = CGSize(width: 480, height: 480 * CGFloat(image.height) / CGFloat(image.width))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        try UIGraphicsImageRenderer(size: outputSize, format: format).jpegData(withCompressionQuality: 0.7) { context in
+            UIImage(cgImage: image).draw(in: CGRect(origin: .zero, size: outputSize))
+            UIColor.systemRed.withAlphaComponent(0.45).setFill()
+            context.fill(CGRect(x: 0, y: 0, width: outputSize.width, height: verticalRange.lowerBound * outputSize.height))
+            context.fill(
+                CGRect(
+                    x: 0, y: verticalRange.upperBound * outputSize.height, width: outputSize.width,
+                    height: (1 - verticalRange.upperBound) * outputSize.height))
+        }.write(to: outputDirectoryURL.appending(path: imageFileName))
+        let summaryLine =
+            "\(imageFileName) range=\(String(format: "%.3f", verticalRange.lowerBound))...\(String(format: "%.3f", verticalRange.upperBound)) keyboardTopEdge=\(keyboardTopEdge.map { String(format: "%.3f", $0) } ?? "nil") lost=\(comparison.lostWholeMessageLineTexts) keptCutOff=\(comparison.keptCutOffMessageLineTexts)\n"
+        print("[cut-off-crop] path=vision \(summaryLine)")
+        let summaryFileURL = outputDirectoryURL.appending(path: "summary.txt")
+        // ?? Data(): まだ無い時は、この行から始める
+        try (((try? Data(contentsOf: summaryFileURL)) ?? Data()) + Data(summaryLine.utf8)).write(to: summaryFileURL)
+    }
 }
 #endif
 
