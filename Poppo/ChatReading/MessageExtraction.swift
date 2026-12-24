@@ -751,15 +751,20 @@ nonisolated let sameRowMaxGap: CGFloat = 0.06
 // (CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
 nonisolated let sameMessageMaxGapRatio: CGFloat = 1.0
 
+/// グループのチャットの吹き出しの上に出る発言した人の名前の行とみなす高さの上限 (吹き出しの本文の行の高さに対する倍率)。
+/// isGroupSpeakerName(line:previousLine:lines:) は名前のすぐ上の吹き出し、speakerNameLabelIndices(lines:) はすぐ下の吹き出しの本文と比べる
+// 0.85: 名前の字は本文より小さい。グループの吹き出しの見本 4 本の文字の行の正解では、名前の行の高さは本文の行の 0.74 倍だった
+// (見本: capture-video-case-group-bubble-group-*.mp4 の idealLines。CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
+private nonisolated let speakerNameMaxHeightRatio: CGFloat = 0.85
+
 /// 吹き出しの画面で、line が、グループのチャットの吹き出しの上に出る発言した人の名前 (「早瀬 陸」) か。
 /// 名前は本文より小さい字で、すぐ上の吹き出し (previousLine) の下に行の高さより狭い間で来るため、行間だけでは前の吹き出しの続きと見分けられない。
 /// 本文より低く、すぐ下に、名前より少し右から始まる高い行 (名前の下の吹き出しの本文) が続く行を名前とみなす
 private nonisolated func isGroupSpeakerName(line: RecognizedTextLine, previousLine: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
-    // 0.85: 名前の字は本文より小さい。グループの吹き出しの見本 4 本の文字の行の正解では、名前の行の高さは本文の行の 0.74 倍だった。
-    // 0.01...0.04: 吹き出しの本文は、名前より吹き出しの余白ぶん右から始まる (同じ見本で 2%)。吹き出しの中で低く読まれた短い行 (「nueva」) は、
+    // 0.01...0.04: 吹き出しの本文は、名前より吹き出しの余白ぶん右から始まる (speakerNameMaxHeightRatio と同じ見本で 2%)。吹き出しの中で低く読まれた短い行 (「nueva」) は、
     // 下の行と左端がそろう (スクロールの録画の Vision の読み取りで 0%) ため、名前とみなさない
     // (見本: capture-video-case-group-bubble-group-*.mp4 の idealLines。CI の実測: https://github.com/bannzai/poppo/actions/runs/47491012214 )
-    line.boundingBox.height < 0.85 * previousLine.boundingBox.height
+    line.boundingBox.height < speakerNameMaxHeightRatio * previousLine.boundingBox.height
         && lines.contains {
             $0.boundingBox.minY > line.boundingBox.midY
                 && $0.boundingBox.minY - line.boundingBox.maxY < sameMessageMaxGapRatio * max(line.boundingBox.height, $0.boundingBox.height)
@@ -773,13 +778,12 @@ private nonisolated func isGroupSpeakerName(line: RecognizedTextLine, previousLi
 /// (1 つだけの時は、たまたま低く読まれて左端がずれた 1 行の発言かもしれないため残す)。lines は、段をつないで上から下に並べた行
 private nonisolated func speakerNameLabelIndices(lines: [RecognizedTextLine]) -> Set<Int> {
     let candidateIndices = lines.indices.dropLast().filter { index in
-        // 0.85: 名前の字は本文より小さい (isGroupSpeakerName(line:previousLine:lines:) と同じ値を、すぐ上の吹き出しではなく下の吹き出しの本文と比べる。
-        // 画面の一番上の名前の行には、すぐ上の吹き出しが無いため)。
+        // すぐ上の吹き出しではなく下の吹き出しの本文と比べるのは、画面の一番上の名前の行には、すぐ上の吹き出しが無いため。
         // 0.015〜0.04: 名前の行は吹き出しの枠の左端に、吹き出しの文は枠の内側の余白ぶん右に置かれる。実測では文の左端は名前より画面の幅の 1.8〜2.7% 右で、
         // 同じ側の吹き出しの文どうしの左端のずれは 1% 以内だった。
         // 2.0: 名前の行と吹き出しの文の間は、実測では低い方の行の高さの 1.3〜1.6 倍だった。離れた発言を名前の行の下の吹き出しとみなさないための値。
         // 実測は試すケースの録画を Vision で読んだ行 ( https://github.com/bannzai/poppo/actions/runs/47616081332 の capture-video-case-group-bubble-group-*.mp4 の 4 本)
-        lines[index].boundingBox.height < 0.85 * lines[index + 1].boundingBox.height
+        lines[index].boundingBox.height < speakerNameMaxHeightRatio * lines[index + 1].boundingBox.height
             && (0.015...0.04).contains(lines[index + 1].boundingBox.minX - lines[index].boundingBox.minX)
             && (0...2.0 * min(lines[index].boundingBox.height, lines[index + 1].boundingBox.height))
                 .contains(lines[index + 1].boundingBox.minY - lines[index].boundingBox.maxY)
@@ -869,6 +873,12 @@ private nonisolated func linesAboveKeyboard(lines: [RecognizedTextLine]) -> [Rec
     return linesAboveInputBar(lines: lines, inputBarBottomEdge: topKeyRowTopEdge, inputBarTopEdge: topKeyRowTopEdge - 2 * keyRowPitch)
 }
 
+/// 2 つの段の間を、キーの段の間隔の整数倍とみなす差の上限 (段の間隔に対する倍率)。topKeyRowTopEdge(keyRowTopEdges:keyRowPitch:lines:) と
+/// keyboardTopEdge(keyRowTopEdges:keyRowPitch:) に使う
+// 0.25: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった (linesAboveKeyboard(lines:) のコメントの 4 本)。
+// Vision の枠のぶれを見て広めにとる
+private nonisolated let keyRowPitchTolerance: CGFloat = 0.25
+
 /// キーボードのキーの 1 段目の上端 (画像の高さを 1 とした位置) を返す。keyRowTopEdges は、上から下に並んだ、キーの段として読めた段の上端で、1 つ以上ある。
 /// lines は画面から読んだすべての行。
 /// キーの段として読めた一番上の段が 1 段目とは限らない: Vision はキーの文字を一部しか読まないことがあり、1 段目で読めた文字が 2 つ以下だと、
@@ -884,8 +894,7 @@ private nonisolated func topKeyRowTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch
         .map(\.topEdge)
     // 2 段まで: 文字のキーは 3 段 (日本語のかな入力は 4 段) で、キーの段として 2 段以上読めた後に、読めていない段は多くて 2 段
     return (0..<2).reduce(keyboardTopEdge(keyRowTopEdges: keyRowTopEdges, keyRowPitch: keyRowPitch)) { topEdge, _ in
-        // 段の間隔との差が 0.25 倍以内: keyboardTopEdge(keyRowTopEdges:keyRowPitch:) がキーの段の並びを見る時と同じ幅
-        singleLetterRowTopEdges.first { abs((topEdge - $0) / keyRowPitch - 1) <= 0.25 } ?? topEdge
+        singleLetterRowTopEdges.first { abs((topEdge - $0) / keyRowPitch - 1) <= keyRowPitchTolerance } ?? topEdge
     }
 }
 
@@ -895,10 +904,10 @@ private nonisolated func keyboardTopEdge(keyRowTopEdges: [CGFloat], keyRowPitch:
     let bottomRowTopEdge = keyRowTopEdges[keyRowTopEdges.count - 1]
     return zip(keyRowTopEdges.reversed(), keyRowTopEdges.reversed().dropFirst())
         .prefix { lowerRowTopEdge, upperRowTopEdge in
-            // 段の間隔の整数倍との差が 0.25 倍以内: 実測では、キーの段の間隔はどの段の間も 0.0625 で、ずれは 0.001 以内だった
-            // (linesAboveKeyboard(lines:) のコメントの 4 本)。Vision の枠のぶれを見て広めにとり、間の段を読み落とした間 (2〜3 段ぶん) も同じキーボードの段とみなす。
+            // 段の間隔の整数倍と比べるのは、間の段を読み落とした間 (2〜3 段ぶん) も同じキーボードの段とみなすため。
             // 一番下の段から 3 段ぶんまで: 文字のキーは 3 段 (数字の段があれば 4 段) で、それより上の 1 文字の語が並んだ行は発言とみなすため
-            abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded()) <= 0.25
+            abs((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch - ((lowerRowTopEdge - upperRowTopEdge) / keyRowPitch).rounded())
+                <= keyRowPitchTolerance
                 && (0.75...3.25).contains((bottomRowTopEdge - upperRowTopEdge) / keyRowPitch)
         }
         .last?.1 ?? bottomRowTopEdge
