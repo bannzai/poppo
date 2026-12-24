@@ -153,7 +153,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let image = try splitGrayImage(gray: 0.8, lowerGray: 0.8, splitRatio: 1)
-    let thumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth))
+    let thumbnail = try #require(makeKeyboardScreenImage(image: image, verticalRange: 0...1, width: keyboardScreenThumbnailWidth))
     var screens: [KeyboardScreen] = []
     // 上限より 1 枚多く、1 秒おきに残す
     for index in 0...keyboardScreenCountLimit {
@@ -222,8 +222,8 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
 @Test func makeKeyboardScreenImageKeepsAspectRatioAndCropsAboveKeyboard() throws {
     let image = try splitGrayImage(gray: 0.9, lowerGray: 0.1, splitRatio: 0.5)
 
-    let wholeThumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth))
-    let croppedThumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: 0.5, width: keyboardScreenThumbnailWidth))
+    let wholeThumbnail = try #require(makeKeyboardScreenImage(image: image, verticalRange: 0...1, width: keyboardScreenThumbnailWidth))
+    let croppedThumbnail = try #require(makeKeyboardScreenImage(image: image, verticalRange: 0...0.5, width: keyboardScreenThumbnailWidth))
 
     #expect(wholeThumbnail.width == keyboardScreenThumbnailWidth)
     #expect(wholeThumbnail.height == 260)
@@ -233,10 +233,38 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(try #require(screenLuminanceGrid(image: croppedThumbnail)).allSatisfy { $0 > 200 })
     #expect(try #require(screenLuminanceGrid(image: wholeThumbnail)).contains { $0 < 50 })
 
-    let croppedLargeImage = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: 0.5, width: keyboardScreenLargeImageWidth))
+    let croppedLargeImage = try #require(makeKeyboardScreenImage(image: image, verticalRange: 0...0.5, width: keyboardScreenLargeImageWidth))
     #expect(croppedLargeImage.width == keyboardScreenLargeImageWidth)
     #expect(croppedLargeImage.height == 130 * keyboardScreenLargeImageWidth / keyboardScreenThumbnailWidth)
     #expect(try #require(screenLuminanceGrid(image: croppedLargeImage)).allSatisfy { $0 > 200 })
+}
+
+/// キーボードに渡す画像は、渡した縦の範囲だけを切り出すこと (上の端も切り落とす)
+@Test func makeKeyboardScreenImageCropsVerticalRange() throws {
+    // 上から 30% は明るく、その下は暗い画面
+    let lowerThumbnail = try #require(
+        makeKeyboardScreenImage(image: try splitGrayImage(gray: 0.9, lowerGray: 0.1, splitRatio: 0.3), verticalRange: 0.5...1, width: keyboardScreenThumbnailWidth))
+
+    #expect(lowerThumbnail.width == keyboardScreenThumbnailWidth)
+    #expect(lowerThumbnail.height == 130)
+    // 切り出した画像には、上の明るい部分が入らない (どの升も暗い)
+    #expect(try #require(screenLuminanceGrid(image: lowerThumbnail)).allSatisfy { $0 < 50 })
+}
+
+/// キーボードに渡す画像に切り出す範囲は、途切れた発言を切り落とす位置があればその位置から、無い側は画面の端 (Poppo のキーボードが映っていればその上の端) までにすること。
+/// 切り落とすと残る高さが下限 (keyboardScreenImageMinimumHeightRatio) より小さくなる時は、発言を切り落とさないこと
+@Test func keyboardScreenImageVerticalRangeCutsOffMessagesUnlessTooShort() {
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: 0.6) == 0...0.6)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: nil) == 0.2...1)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, 0.5), keyboardTopEdge: 0.6) == 0.2...0.5)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: 0.6) == 0.2...0.6)
+    // 残る高さ 0.1 が下限 0.25 より小さい: 発言を切り落とさず、キーボードより上の全体にする
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.4), keyboardTopEdge: 0.6) == 0...0.6)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.6), keyboardTopEdge: nil) == 0.3...0.6)
+    // 残る高さが下限ちょうど
+    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.25, 0.5), keyboardTopEdge: nil) == 0.25...0.5)
 }
 
 /// 画面が大きく変わったかは、Poppo のキーボードが映っている時、2 つの画面のどちらでもキーボードより上にある部分だけで決めること
@@ -394,7 +422,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let captureScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
     let image = try splitGrayImage(gray: 0.8, lowerGray: 0.8, splitRatio: 1)
-    let thumbnail = try #require(makeKeyboardScreenImage(image: image, keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth))
+    let thumbnail = try #require(makeKeyboardScreenImage(image: image, verticalRange: 0...1, width: keyboardScreenThumbnailWidth))
     let screens = try saveKeyboardScreen(
         keyboardScreen: keyboardScreen(number: 1001, capturedAt: 1001),
         image: image,
@@ -775,7 +803,7 @@ private let screenChangeTestReading = LatestReading(
 @MainActor @Test func drawnScreenChangeRatios() async throws {
     let now = Date(timeIntervalSinceReferenceDate: 1060)
     let keptScreens = [KeyboardScreen(number: 1, capturedAt: now), KeyboardScreen(number: 2, capturedAt: now)]
-    let keptScreenThumbnail = UIImage(cgImage: try #require(makeKeyboardScreenImage(image: try splitGrayImage(gray: 0.9, lowerGray: 0.4, splitRatio: 0.3), keyboardTopEdge: nil, width: keyboardScreenThumbnailWidth)))
+    let keptScreenThumbnail = UIImage(cgImage: try #require(makeKeyboardScreenImage(image: try splitGrayImage(gray: 0.9, lowerGray: 0.4, splitRatio: 0.3), verticalRange: 0...1, width: keyboardScreenThumbnailWidth)))
     let renderer = ClosedLoopFrameRenderer(
         screen: ClosedLoopScreen(
             chatTitle: "#design-team", layout: .thread, messages: Array(screenChangeTestMessages.prefix(4)), draftText: "", keyboard: nil, isDarkMode: false

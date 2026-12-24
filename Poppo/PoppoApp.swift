@@ -134,6 +134,7 @@ func makeOnDeviceScreenCaptureController(
         },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
         prefetchesScreenTranslationOverlays: { prefetchesScreenTranslationOverlays(userDefaults: .standard) },
+        recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
         readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
     )
 }

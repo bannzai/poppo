@@ -141,3 +141,33 @@ private func chatScreenSampleGivesRecordedSpeakerNamePerMessage(sample: ChatScre
         sample.speakerNameKnownIssue != nil
     }
 }
+
+/// 見本の画像を Vision の実物で読んで求めた、途切れた発言を切り落とす位置 (recognizeCutOffMessageEdges) が、読んだ行から求めた位置と同じで、
+/// 全体が見えている発言の行を切り落とさないこと。Poppo のキーボードの板の上の端を画面の中ほど (0.5) として渡した時は、
+/// キーボードとそのすぐ上の入力欄の行を除いた行と、入力欄の上の端から求めた位置と同じになること
+@Test(.timeLimit(.minutes(1)), arguments: try chatScreenSamples())
+private func chatScreenSampleCutOffMessageEdgesKeepWholeMessages(sample: ChatScreenSample) async throws {
+    let image = try #require(UIImage(data: try chatScreenSampleData(fileName: sample.imageFileName))?.cgImage)
+    let lines = try await recognizeTextLines(image: image)
+    let messageLineBoxes = extractMessageLines(lines: lines).flatMap(\.lines).map(\.boundingBox)
+
+    let edges = await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: nil)
+
+    let expectedEdges = cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge)
+    #expect(edges.top == expectedEdges.top)
+    #expect(edges.bottom == expectedEdges.bottom)
+    if let top = edges.top {
+        #expect(messageLineBoxes.allSatisfy { $0.minY >= top })
+    }
+    if let bottom = edges.bottom {
+        #expect(messageLineBoxes.allSatisfy { $0.maxY <= bottom })
+    }
+
+    let edgesAboveKeyboard = await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: 0.5)
+    let expectedEdgesAboveKeyboard = cutOffMessageEdges(
+        lines: linesAboveKeyboardTopEdge(lines: lines, keyboardTopEdge: 0.5),
+        bottomEdge: imageBottomEdgeAboveKeyboard(lines: lines, keyboardTopEdge: 0.5)
+    )
+    #expect(edgesAboveKeyboard.top == expectedEdgesAboveKeyboard.top)
+    #expect(edgesAboveKeyboard.bottom == expectedEdgesAboveKeyboard.bottom)
+}

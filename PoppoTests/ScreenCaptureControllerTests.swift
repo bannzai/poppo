@@ -83,6 +83,7 @@ func makeScreenCaptureController(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 }
@@ -116,6 +117,7 @@ func makeScreenCaptureController(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
@@ -871,6 +873,7 @@ func makeScreenCaptureController(
         generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
+        recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
