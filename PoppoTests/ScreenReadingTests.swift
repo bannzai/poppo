@@ -3911,20 +3911,31 @@ func newTextsInUnavailableLanguageAreTranslatedWithWholeScreen(error: ChatReadin
     )
 }
 
-/// 英語の会話の短い返事を別の言語と判定し、その言語で訳せない時は、英語の見込みがほとんど無くても、画面の全部を渡して訳し直すこと。
-/// 「np」と「np 👍」は判定の確からしさ (0.794) が「See you tomorrow」(0.789) より高いが 1 語だけで、「u ok?」は 2 語だが判定の確からしさが低い (0.714)。
-/// 1 語の発言が 2 つ続けて増えた時 (合わせた判定の確からしさは 0.861) も、語の数は合わせずに発言ごとに数えること
-@Test(arguments: [["np"], ["np 👍"], ["u ok?"], ["np", "haha"]])
-func shortRepliesInUnavailableLanguageAreTranslatedWithWholeScreen(newTexts: [String]) async throws {
+/// 新しい発言の言語の判定が certainLanguageConfidence より低く、その言語で訳せない時は、会話の言語の見込みがほとんど無くても、画面の全部を渡して訳し直すこと。
+/// 英語の会話の砕けた返事 (「np haha」は 0.861 でポーランド語) と、本当に別の言語の短い文 (フランス語の会話の「See you tomorrow」は 0.789 で英語) は判定の確からしさが重なり、
+/// 見分けられない。砕けた返事のために画面の全部の翻訳を失敗させないよう、別の言語の短い文も会話の言語で訳すことを受け入れる
+@Test(arguments: [
+    (conversationTexts: ["Are you free this afternoon?", "We could get lunch together at noon"], newText: "np"),
+    (conversationTexts: ["Are you free this afternoon?", "We could get lunch together at noon"], newText: "u ok?"),
+    (conversationTexts: ["Are you free this afternoon?", "We could get lunch together at noon"], newText: "np haha"),
+    (
+        conversationTexts: [
+            "Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "Nous avons une réunion demain matin",
+            "Je prends le train à huit heures",
+        ],
+        newText: "See you tomorrow"
+    ),
+])
+func uncertainNewTextInUnavailableLanguageIsTranslatedWithWholeScreen(conversationTexts: [String], newText: String) async throws {
     #expect(
         try await translateNewTexts(
-            untranslatedTexts: newTexts,
-            screenTexts: ["Are you free this afternoon?", "We could get lunch together at noon"] + newTexts,
+            untranslatedTexts: [newText],
+            screenTexts: conversationTexts + [newText],
             hasPreviouslyShownText: true,
             targetLanguage: Locale.Language(identifier: "ja"),
             translate: { _ in throw ChatReadingError.untranslatableLanguage },
             translateScreenTexts: { $0.map { "訳: " + $0 } }
-        ) == newTexts.map { "訳: " + $0 }
+        ) == ["訳: " + newText]
     )
 }
 
@@ -3961,8 +3972,7 @@ func shortRepliesInUnavailableLanguageAreTranslatedWithWholeScreen(newTexts: [St
 }
 
 /// 前の画面で出した発言が無い時 (フランス語の会話の「ok」) と、画面の全部からも同じ言語と判定した時 (英語の会話の「Thanks!」) と、
-/// 新しい発言が確かに別の言語の文の時 (発言が 4 つあるフランス語の会話の英語の文と、英語の会話のスペイン語の文) と、
-/// 判定の確からしさは低め (0.789) でも、2 語以上あり、会話の言語の見込みがほとんど無い (0.003) 時 (フランス語の会話の「See you tomorrow」。英語の会話の「Pas mal」は 0.767 と 0.0003) は、
+/// 新しい発言が確かに別の言語の文の時 (発言が 4 つあるフランス語の会話の英語の文と、英語の会話のスペイン語の文) は、
 /// 言語のデータが端末に無くても、画面の全部で訳し直さずにそのエラーを投げること
 @Test(arguments: [
     (screenTexts: ["Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "ok"], newText: "ok", hasPreviouslyShownText: false),
@@ -3983,15 +3993,6 @@ func shortRepliesInUnavailableLanguageAreTranslatedWithWholeScreen(newTexts: [St
         newText: "¿Dónde estás ahora?",
         hasPreviouslyShownText: true
     ),
-    (
-        screenTexts: [
-            "Tu es libre cet après-midi ?", "On pourrait déjeuner ensemble à midi", "Nous avons une réunion demain matin",
-            "Je prends le train à huit heures", "See you tomorrow",
-        ],
-        newText: "See you tomorrow",
-        hasPreviouslyShownText: true
-    ),
-    (screenTexts: ["Are you free this afternoon?", "We could get lunch together at noon", "Pas mal"], newText: "Pas mal", hasPreviouslyShownText: true),
 ])
 func unavailableLanguageIsNotRetranslatedWhenScreenLanguageIsNotPreferred(
     screenTexts: [String], newText: String, hasPreviouslyShownText: Bool

@@ -1,5 +1,4 @@
 import Foundation
-import NaturalLanguage
 
 /// 画面の取り込みの間に訳した発言の原文と訳文の控え。次の画面で同じ原文 (文字が完全に同じもの) を訳し直さずに使い回すために持つ。
 /// 取り込みの間だけメモリに持ち、ファイルに保存しない
@@ -65,22 +64,6 @@ nonisolated let plausibleLanguageConfidence = 0.01
 // 0.9 以上で間違える短い発言もある (フランス語の「Non」は 0.929 でイタリア語) ため、その言語が端末で使えない時は、plausibleLanguageConfidence で画面の全部の言語の見込みを見る
 nonisolated let certainLanguageConfidence = 0.9
 
-/// 2 語以上ある発言を、判定した言語で書かれた語句とみなす、判定の確からしさの下限。画面の全部から判定した言語の見込みがほとんど無い時にだけ使う。
-// 0.75: 2026-12-24 に Mac の NLLanguageRecognizer で、6 つの言語の会話の 2 語以上の砕けた短い返事 236 個を測り、会話の言語の見込みが 0.01 未満で確からしさが 0.9 未満になった
-// 間違いのうち最も高いもの (英語の「u ok?」の 0.714) より高く、別の言語で書かれた語句の判定 (フランス語の「Pas mal」は 0.767、英語の「See you tomorrow」は 0.789) より低い値
-nonisolated let phraseLanguageConfidence = 0.75
-
-/// 文の組 (texts) が language で書かれた語句らしいか。language の確からしさが phraseLanguageConfidence 以上で、文字を含む語が 2 つ以上ある文が 1 つでもある時に true を返す。
-/// 1 語だけの返事は、別の言語と間違えた判定でも確からしさが高い (英語の「np」は 0.794 でポーランド語) ため、文が何個あっても false にする
-nonisolated func isLikelyPhrase(texts: [String], language: Locale.Language) -> Bool {
-    languageConfidence(texts: texts, language: language) >= phraseLanguageConfidence
-        && texts.contains { text in
-            let tokenizer = NLTokenizer(unit: .word)
-            tokenizer.string = text
-            return tokenizer.tokens(for: text.startIndex..<text.endIndex).filter { text[$0].contains(where: \.isLetter) }.count >= 2
-        }
-}
-
 /// 画面の発言の全部 (screenTexts) から判定した言語 (screenLanguage) が、新しい発言 (newTexts) だけから判定した言語 (newLanguage) と違い、
 /// その判定が newLanguage の判定より確かか。screenLanguage が nil (判定できない) の時は false を返す
 nonisolated func isScreenLanguageMoreCertain(
@@ -98,8 +81,7 @@ nonisolated func isScreenLanguageMoreCertain(
 /// - hasPreviouslyShownText が false の時と、untranslatedTexts だけで原文の言語を判定でき、下の「間違えている見込み」に当たらない時は、untranslatedTexts だけを translate に渡す。translate が投げたエラーは、下の訳し直しに当たる時を除いてそのまま投げる
 /// - 「間違えている見込み」は、画面の発言の全部からはより確かに別の言語と判定でき (isScreenLanguageMoreCertain)、untranslatedTexts だけで見てもその言語の確からしさが plausibleLanguageConfidence 以上あり、untranslatedTexts だけからの判定の確からしさが certainLanguageConfidence 未満のこと (英語の会話に「ok」が増えた時等)
 /// - 間違えている見込みに当たらずに translate に渡し、判定した言語が端末に無いか Translation が対応していないために失敗した時も、hasPreviouslyShownText が true で、画面の発言の全部からはより確かに別の言語と判定でき、
-///   untranslatedTexts だけで見てもその別の言語の確からしさが plausibleLanguageConfidence 以上か、untranslatedTexts だけからの判定の確からしさが certainLanguageConfidence 未満で、判定した言語の語句らしくもない (isLikelyPhrase が false) 時は、
-///   screenTexts を全部 translateScreenTexts に渡して訳し直す (フランス語の会話に増えた「ok」をポーランド語と判定した時等)。訳し直しも失敗した時は、translate が投げたエラーを投げる
+///   untranslatedTexts だけからの判定の確からしさが certainLanguageConfidence 未満か、untranslatedTexts だけで見てもその別の言語の確からしさが plausibleLanguageConfidence 以上の時は、screenTexts を全部 translateScreenTexts に渡して訳し直す (フランス語の会話に増えた「ok」をポーランド語と判定した時等)。訳し直しも失敗した時は、translate が投げたエラーを投げる
 /// - hasPreviouslyShownText が true で、untranslatedTexts がどれも targetLanguage で書かれている時は、どちらの翻訳も呼ばずにそのまま返す
 /// - targetLanguage で書かれていない原文があり、untranslatedTexts だけでは判定できない (絵文字だけ等) か間違えている見込みで、画面の発言の全部からは判定できる時は、screenTexts を全部 translateScreenTexts に渡し、untranslatedTexts の訳文だけを返す
 /// - 画面の発言の全部からも判定できない時と、translateScreenTexts が失敗した時 (短い発言だけの画面で言語を間違えて判定し、その言語が端末に入っていない等) は、
@@ -135,10 +117,7 @@ func translateNewTexts(
         do {
             return try await translate(untranslatedTexts)
         } catch let error as ChatReadingError
-            where isScreenLanguagePreferred
-            && (isScreenLanguagePlausible
-                || !(isNewLanguageCertain || untranslatedLanguage.map { isLikelyPhrase(texts: foreignUntranslatedTexts, language: $0) } == true))
-            && isLanguageUnavailable(error: error)
+            where isScreenLanguagePreferred && (isScreenLanguagePlausible || !isNewLanguageCertain) && isLanguageUnavailable(error: error)
         {
             do {
                 return try await translateWithScreenTexts()
