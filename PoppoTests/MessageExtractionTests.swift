@@ -1893,3 +1893,19 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                 ).bottom) - 0.85) < 0.0001)
 }
 
+/// 上の端で途切れた発言の、折り返して中央に来た短い行 (左端が上の行とそろっている) は、日付の区切りとみなさず、途切れた発言と一緒に切り落とすこと
+@Test func cutOffMessageEdgesCutsCenteredWrappedLineOfCutOffMessage() throws {
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: [
+                        textLine(text: "and then we can talk about the plan", minX: 0.3, minY: 0.124, width: 0.6),
+                        // 中心が 0.5 の行
+                        textLine(text: "for next week", minX: 0.3, minY: 0.15, width: 0.4),
+                        textLine(text: "Are you free today?", minX: 0.08, minY: 0.24, width: 0.5),
+                        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.32, width: 0.37),
+                    ], bottomEdge: chatAreaBottomEdge
+                ).top) - 0.2) < 0.0001)
+}
+

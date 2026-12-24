@@ -197,7 +197,7 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
 /// 離れた行の先には文字の無いもの (全体が見えている写真だけの発言と、その見出し) がある。
 /// top は、上の端から続く行の一番下の行と、すぐ下の行の間 (top より上を切り落とす)。bottom は、下の端から続く行の一番上の行と、すぐ上の行の間。
 /// どちらも、途切れた行から cutOffMessageEdgeMarginLineCount 行ぶんより遠くへは置かない (すぐ隣の行との間に、文字の無い発言があることがあるため)。
-/// 上のバーと入力欄の段に丸ごと入る行・中央の 1 行 (日付の区切り)・時刻だけの行・システムのキーボードの行・リアクションの数に似た短い行
+/// 上のバーと入力欄の段に丸ごと入る行・中央の行 (日付の区切り。左端のそろった行がすぐ上か下にある、折り返した発言の行は除く)・時刻だけの行・システムのキーボードの行・リアクションの数に似た短い行
 /// (全体が見えている発言の最後の短い行「5pm」も、見出しの画面では発言の行として返らないため) は、途切れた発言とみなさない。
 /// システムのキーボードが映った画面は、bottomEdge (chatAreaBottomEdge) がキーボードの中に来るため、下は切り落とされない。
 /// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
@@ -210,9 +210,20 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
         return (nil, nil)
     }
     /// 途切れた発言の行の候補: システムのキーボードの行を除いた、発言の並ぶ範囲にかかる行 (全体が見えている発言の行を含む)
-    let cutOffCandidateLines = linesAboveKeyboard(lines: lines).filter {
-        $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge && !isCentered(line: $0) && !isTimeOnly(text: $0.text)
-            && !isReactionCount(text: $0.text)
+    /// システムのキーボードの行を除いた、発言の並ぶ範囲にかかる行のうち、時刻だけの行とリアクションの数に似た短い行を除いた行
+    let chatAreaTextLines = linesAboveKeyboard(lines: lines).filter {
+        $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge && !isTimeOnly(text: $0.text) && !isReactionCount(text: $0.text)
+    }
+    /// 途切れた発言の行の候補 (全体が見えている発言の行を含む)。中央の行は、左端のそろった行がすぐ上か下にある時 (折り返した発言の、中央に来た短い行) だけ入れる
+    let cutOffCandidateLines = chatAreaTextLines.filter { line in
+        !isCentered(line: line)
+            || chatAreaTextLines.contains {
+                $0.boundingBox != line.boundingBox
+                    // 0.02: 同じ発言の行の左端のずれとして許す幅。発言の右寄せを見分ける幅 (画面の幅の数 %) より小さい見積もりで、実機では測っていない
+                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= 0.02
+                    && $0.boundingBox.maxY > line.boundingBox.minY - line.boundingBox.height
+                    && $0.boundingBox.minY < line.boundingBox.maxY + line.boundingBox.height
+            }
     }
     return (
         linesContinuingFromEdge(lines: cutOffCandidateLines.filter { $0.boundingBox.maxY <= messagesTopEdge }, edge: chatAreaTopEdge, isTopEdge: true)
