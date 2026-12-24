@@ -2058,6 +2058,27 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(abs(try #require(topEdge(topLineMinX: 0.1, topLineMinY: 0.115)) - 0.136) < 0.0001)
 }
 
+/// 見出しの画面で、上のバーに半分隠れた見出しの名前と時刻が別々の行に読まれても (時刻を読み違えた時も正しく読んだ時も)、本文を次の見出しの手前まで切り落とすこと
+@Test(arguments: ["louay at u•u2 rIV", "Today at 6:02 PM"])
+func cutOffMessageEdgesCutsBodyBelowClippedNameAndTimeAtTop(timeText: String) throws {
+    // 本文の下端 0.162 と、次の見出しの上端 0.18 の中間
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: [
+                        textLine(text: "Sam Rivera", minX: 0.173, minY: 0.114, width: 0.22, height: 0.013),
+                        textLine(text: timeText, minX: 0.43, minY: 0.115, width: 0.249, height: 0.013),
+                        textLine(text: "Nice, I'll check the parking too.", minX: 0.173, minY: 0.142, width: 0.598),
+                        textLine(text: "Aiko Brandt", minX: 0.173, minY: 0.18, width: 0.238),
+                        textLine(text: "Today at 6:02 PM", minX: 0.434, minY: 0.18, width: 0.258),
+                        textLine(text: "Yes! I already packed the tent.", minX: 0.173, minY: 0.205, width: 0.585),
+                        textLine(text: "Sam Rivera Today at 6:04 PM", minX: 0.168, minY: 0.3, width: 0.52),
+                        textLine(text: "Count me in.", minX: 0.173, minY: 0.325, width: 0.248),
+                    ], bottomEdge: chatAreaBottomEdge
+                ).top) - 0.171) < 0.0001)
+}
+
 /// 吹き出しの画面で、上の端をまたぐ右の吹き出しの行のすぐ下から始まる左の吹き出しの行は、見出しの画面と違い、同じ発言の続きとみなさないこと
 @Test func cutOffMessageEdgesKeepsOtherBubbleBelowLineAcrossTopEdge() throws {
     // またぐ行の下端 0.124 と、すぐ下の吹き出しの上端 0.127 の中間
