@@ -2094,6 +2094,22 @@ func cutOffMessageEdgesCutsBodyBelowClippedNameAndTimeAtTop(timeText: String) th
                 ).top) - 0.1255) < 0.0001)
 }
 
+/// 吹き出しの画面で、上の端をまたぐ右の吹き出しの行と同じ段にある左の吹き出しの行は、見出しの画面と違い、同じ発言の行とみなさず、その吹き出しの続きの行を残すこと
+@Test func cutOffMessageEdgesKeepsOtherBubbleInSameRowAcrossTopEdge() throws {
+    // またぐ行の下端 0.124 と、左の吹き出しの 2 行目の上端 0.127 の中間
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: [
+                        textLine(text: "at the gate then.", minX: 0.55, minY: 0.104, width: 0.37),
+                        textLine(text: "Okay, I will bring", minX: 0.08, minY: 0.105, width: 0.35, height: 0.019),
+                        textLine(text: "the tickets.", minX: 0.08, minY: 0.127, width: 0.25),
+                        textLine(text: "Are you free today?", minX: 0.08, minY: 0.3, width: 0.5),
+                    ], bottomEdge: chatAreaBottomEdge
+                ).top) - 0.1255) < 0.0001)
+}
+
 /// 吹き出しの横の既読の印が、上の端で途切れた発言の行の間か、行より先に来ても、その発言の見えている行をすべて切り落とすこと。
 /// 吹き出しの文がバーに隠れて印だけが見えている時は、印を切り落とすこと
 @Test(arguments: ["Read", "既読"])
