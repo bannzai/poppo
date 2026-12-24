@@ -643,6 +643,16 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
     #expect(!reportLines.contains { $0.isLost }, Comment(rawValue: report))
 }
 
+/// 録画の見本 (fileName) の、seconds 秒の時点の映像
+private func captureVideoSampleImage(fileName: String, seconds: Double) async throws -> CGImage {
+    let imageGenerator = AVAssetImageGenerator(asset: AVURLAsset(url: try captureVideoSampleFileURL(fileName: fileName)))
+    imageGenerator.requestedTimeToleranceBefore = .zero
+    imageGenerator.requestedTimeToleranceAfter = .zero
+    imageGenerator.appliesPreferredTrackTransform = true
+    // 600: 動画の時刻の刻みとして AVFoundation でよく使われる値 (24・30・60 コマのどれでも割り切れる)
+    return try await imageGenerator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+}
+
 /// 上の端で発言が途切れている録画の映像を本物の Vision で読み、キーボードに並べる画像の上の端が、途切れた発言の見えている最後の行 (cutOffLineText を含む行) より下で、
 /// 次の発言の最初の行 (nextLineText を含む行) より上に来ること。
 /// 映像は、既読の印が発言の行の間か先に来る吹き出しの画面と、見出しの時刻が上のバーに半分隠れて読み違えられる暗い画面 ( https://github.com/bannzai/poppo/issues/235 )
@@ -655,23 +665,16 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
     (videoFileName: "capture-video-case-midway-bubble-green-english.mp4", seconds: 0.0, cutOffLineText: "about ten minutes on foot", nextLineText: "Sure, the ticket gate"),
 ])
 func chatReadingCaseVideoCutOffCropStartsAtNextMessage(videoFileName: String, seconds: Double, cutOffLineText: String, nextLineText: String) async throws {
-    let imageGenerator = AVAssetImageGenerator(asset: AVURLAsset(url: try captureVideoSampleFileURL(fileName: videoFileName)))
-    imageGenerator.requestedTimeToleranceBefore = .zero
-    imageGenerator.requestedTimeToleranceAfter = .zero
-    imageGenerator.appliesPreferredTrackTransform = true
-    // 600: 動画の時刻の刻みとして AVFoundation でよく使われる値 (24・30・60 コマのどれでも割り切れる)。同じファイルのほかの読み出しと同じ
-    let image = try await imageGenerator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
+    let image = try await captureVideoSampleImage(fileName: videoFileName, seconds: seconds)
     let lines = try await recognizeTextLines(image: image)
     /// text を含む行のうち、画面の一番上の行
     func topLine(text: String) -> RecognizedTextLine? {
         lines.filter { $0.text.contains(text) }.min { $0.boundingBox.minY < $1.boundingBox.minY }
     }
-    let cutOffLine = try #require(topLine(text: cutOffLineText))
-    let nextLine = try #require(topLine(text: nextLineText))
     let topEdge = try #require(await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: nil).top)
 
-    #expect(topEdge >= cutOffLine.boundingBox.maxY)
-    #expect(topEdge <= nextLine.boundingBox.minY)
+    #expect(topEdge >= (try #require(topLine(text: cutOffLineText))).boundingBox.maxY)
+    #expect(topEdge <= (try #require(topLine(text: nextLineText))).boundingBox.minY)
 }
 
 /// 試すケースの録画の映像を本物の Vision で読み、キーボードに並べる画像に切り出す範囲を画像に描いて、環境変数 POPPO_CUT_OFF_CROPS_DIR のディレクトリに書き出す
@@ -689,14 +692,9 @@ func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async thr
     try FileManager.default.createDirectory(at: outputDirectoryURL, withIntermediateDirectories: true)
     let sample = try #require(try captureVideoSamples().first { $0.videoFileName == videoFileName })
     let cutOffCheckpoints = try #require(sample.checkpoints).filter { !$0.partlyShownMessageIndices.isEmpty }
-    let imageGenerator = AVAssetImageGenerator(asset: AVURLAsset(url: try captureVideoSampleFileURL(fileName: videoFileName)))
-    imageGenerator.requestedTimeToleranceBefore = .zero
-    imageGenerator.requestedTimeToleranceAfter = .zero
-    imageGenerator.appliesPreferredTrackTransform = true
     // 4: 1 つの録画の中で、スクロールの位置の違う映像を見比べられる数。53 本で 200 枚ほどになり、1 枚ずつ目で見られる
     for checkpoint in stride(from: 0, to: cutOffCheckpoints.count, by: max(1, cutOffCheckpoints.count / 4)).prefix(4).map({ cutOffCheckpoints[$0] }) {
-        // 600: 動画の時刻の刻みとして AVFoundation でよく使われる値 (24・30・60 コマのどれでも割り切れる)。同じファイルのほかの読み出しと同じ
-        let image = try await imageGenerator.image(at: CMTime(seconds: checkpoint.seconds, preferredTimescale: 600)).image
+        let image = try await captureVideoSampleImage(fileName: videoFileName, seconds: checkpoint.seconds)
         let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
         let recognizedLines = try await recognizeTextLines(image: image)
         let verticalRange = keyboardScreenImageVerticalRange(

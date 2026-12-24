@@ -213,7 +213,7 @@ nonisolated func extractMessageLinesWithLayout(lines allLines: [RecognizedTextLi
 /// 1 つの発言ぶんで止めるのは、発言として返らなかった行に、全体が見えている発言の行も混ざるため (発言の抜き出しは、端に近い発言や読み違えた発言を返さないことがある)。
 /// top は、上の端から続く行の一番下の行と、すぐ下の行の間 (top より上を切り落とす)。bottom は、下の端から続く行の一番上の行と、すぐ上の行の間。
 /// どちらも、途切れた行から cutOffMessageEdgeMarginLineCount 行ぶんより遠くへは置かない (すぐ隣の行との間に、文字の無い発言があることがあるため)。
-/// 上の端では、吹き出しの横の既読の印を除いた行で 1 つの発言ぶんをたどる (印は発言の行の間に挟まって並び、左端がそろわないため)。印のほかに途切れた行が無い時は、印の行を途切れた発言の行とみなす。
+/// 上の端では、吹き出しの横のアイコンと既読の印を除いた行で 1 つの発言ぶんをたどる (印は発言の行の間に挟まって並び、左端がそろわないため)。印のほかに途切れた行が無い時は、印の行を途切れた発言の行とみなす。
 /// 上のバーと入力欄の段に丸ごと入る行・中央の行 (日付の区切り。左端のそろった行がすぐ上か下にある、折り返した発言の行は除く)・時刻だけの行・システムのキーボードの行・リアクションの数に似た短い行
 /// (全体が見えている発言の最後の短い行「5pm」も、見出しの画面では発言の行として返らないため) は、途切れた発言とみなさない。
 /// システムのキーボードが映った画面は、bottomEdge (chatAreaBottomEdge) がキーボードの中に来るため、下は切り落とされない。
@@ -258,9 +258,11 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
         )
     }
     let cutOffTopLines = cutOffLinesFromTopEdge(
-        candidateLines: cutOffCandidateLines.filter { !isReadReceipt(text: $0.text) && !isMarkStackedOnTime(line: $0, lines: lines) })
+        candidateLines: cutOffCandidateLines.filter {
+            !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isMarkStackedOnTime(line: $0, lines: lines)
+        })
     return (
-        // 既読の印を除くと途切れた発言の行が無い画面 (吹き出しの文がバーに隠れ、横の印だけが見えている) は、印を含めてたどる
+        // アイコンと既読の印を除くと途切れた発言の行が無い画面 (吹き出しの文がバーに隠れ、横の印だけが見えている) は、印を含めてたどる
         (cutOffTopLines.isEmpty ? cutOffLinesFromTopEdge(candidateLines: cutOffCandidateLines) : cutOffTopLines)
             .max { $0.boundingBox.maxY < $1.boundingBox.maxY }
             .map { cutOffLine in

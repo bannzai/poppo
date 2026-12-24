@@ -2118,6 +2118,41 @@ func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptAtTop(readReceiptText: S
                 ])) - 0.137) < 0.0001)
 }
 
+/// 時刻と並んで読まれなかった既読の印と、吹き出しの左のアイコンを読んだ文字が、上の端で途切れた発言の行の間か先に来ても、その発言の見えている行をすべて切り落とすこと
+@Test func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptWithoutTimeAndIconMarkAtTop() throws {
+    /// 途切れた発言の行 (cutOffLines) の下に、全体が見えている 2 つの吹き出しが続く画面の、上を切り落とす位置
+    func topEdge(cutOffLines: [RecognizedTextLine]) -> CGFloat? {
+        cutOffMessageEdges(
+            lines: cutOffLines + [
+                textLine(text: "Sure, the ticket gate works", minX: 0.164, minY: 0.26, width: 0.514),
+                textLine(text: "Great, see you there", minX: 0.5, minY: 0.36, width: 0.42),
+            ], bottomEdge: chatAreaBottomEdge
+        ).top
+    }
+
+    // 時刻の無い既読の印が行の間に挟まる: 最後の行の下端 0.222 と、次の吹き出しの上端 0.26 の中間
+    #expect(
+        abs(
+            try #require(
+                topEdge(cutOffLines: [
+                    textLine(text: "sister is visiting. Could we", minX: 0.364, minY: 0.124, width: 0.5),
+                    textLine(text: "meet at the ticket gate and", minX: 0.364, minY: 0.15, width: 0.514),
+                    textLine(text: "walk there together? It is only", minX: 0.364, minY: 0.176, width: 0.571),
+                    textLine(text: "既読", minX: 0.248, minY: 0.2, width: 0.075, height: 0.011),
+                    textLine(text: "about ten minutes on foot.", minX: 0.364, minY: 0.202, width: 0.509),
+                ])) - 0.241) < 0.0001)
+    // アイコンが行より先に来る: 最後の行の下端 0.192 から、行の高さ 0.022 の 1.5 倍だけ下 (次の吹き出しとの中間 0.226 までは離さない)
+    #expect(
+        abs(
+            try #require(
+                topEdge(cutOffLines: [
+                    textLine(text: "早", minX: 0.04, minY: 0.115, width: 0.07, height: 0.04),
+                    textLine(text: "meet at the ticket gate and", minX: 0.163, minY: 0.118, width: 0.514, height: 0.022),
+                    textLine(text: "walk there together? It is only", minX: 0.163, minY: 0.144, width: 0.571, height: 0.022),
+                    textLine(text: "about ten minutes on foot.", minX: 0.163, minY: 0.17, width: 0.509, height: 0.022),
+                ])) - 0.225) < 0.0001)
+}
+
 /// 見出しの画面で、全体が見えている発言として返るのが 1 つだけの時 (一番上は上の端に近く、一番下は本文の隠れた見出し) も、
 /// 上の端の見出しから始まる発言を切り落とさず、本文の隠れた一番下の見出しは切り落とすこと
 @Test func cutOffMessageEdgesTreatsScreenWithOneReturnedHeadedMessageAsHeaded() throws {
