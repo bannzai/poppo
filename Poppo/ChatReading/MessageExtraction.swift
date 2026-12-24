@@ -286,7 +286,7 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
 /// 下の端: 端に一番近い行が、見出しの段の行 (本文が隠れた見出し。すぐ上に行間を空けずに見出しの段の行がある時は、時刻で終わる本文の行とみなして空を返す) か、
 /// 隠れかけて低く読まれた行の時だけ取る
 /// (端のすぐ上で終わる本文の行は、全体が見えている一番新しい発言の最後の行かもしれないため、切り落とさない)。
-/// 低く読まれた行は、その行だけを返す (上の行と同じ発言かは決められない)。ほかは、端に一番近い行から上へ、同じ発言の続きの行を、見出しの段の行まで取る
+/// 低く読まれた行は、その行だけを返す (上の行と同じ発言かは決められない)。本文の隠れた見出しは、その見出しの行だけを返す (見出しは発言の始まり)
 private nonisolated func cutOffMessageLinesFromEdge(
     lines: [RecognizedTextLine], chatAreaLines: [RecognizedTextLine], edge: CGFloat, isTopEdge: Bool, isHeaderRow: (RecognizedTextLine) -> Bool
 ) -> [RecognizedTextLine] {
