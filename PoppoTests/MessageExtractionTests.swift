@@ -2058,17 +2058,21 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(abs(try #require(topEdge(topLineMinX: 0.1, topLineMinY: 0.115)) - 0.136) < 0.0001)
 }
 
-/// 見出しの画面で、上のバーに半分隠れた見出しの名前と時刻が別々の行に読まれても (時刻を読み違えた時も正しく読んだ時も)、本文を次の見出しの手前まで切り落とすこと
-@Test(arguments: ["louay at u•u2 rIV", "Today at 6:02 PM"])
-func cutOffMessageEdgesCutsBodyBelowClippedNameAndTimeAtTop(timeText: String) throws {
+/// 見出しの画面で、上のバーに半分隠れた見出しの名前と時刻が別々の行に読まれても (時刻を読み違えた時も正しく読んだ時も、読み違えた時刻だけが上の端 0.12 をまたがない時も)、本文を次の見出しの手前まで切り落とすこと
+@Test(arguments: [
+    (timeText: "louay at u•u2 rIV", nameMinY: 0.114, timeMinY: 0.115),
+    (timeText: "Today at 6:02 PM", nameMinY: 0.114, timeMinY: 0.115),
+    (timeText: "louay at u•u2 rIV", nameMinY: 0.118, timeMinY: 0.121),
+])
+func cutOffMessageEdgesCutsBodyBelowClippedNameAndTimeAtTop(timeText: String, nameMinY: CGFloat, timeMinY: CGFloat) throws {
     // 本文の下端 0.162 と、次の見出しの上端 0.18 の中間
     #expect(
         abs(
             try #require(
                 cutOffMessageEdges(
                     lines: [
-                        textLine(text: "Sam Rivera", minX: 0.173, minY: 0.114, width: 0.22, height: 0.013),
-                        textLine(text: timeText, minX: 0.43, minY: 0.115, width: 0.249, height: 0.013),
+                        textLine(text: "Sam Rivera", minX: 0.173, minY: nameMinY, width: 0.22, height: 0.013),
+                        textLine(text: timeText, minX: 0.43, minY: timeMinY, width: 0.249, height: 0.013),
                         textLine(text: "Nice, I'll check the parking too.", minX: 0.173, minY: 0.142, width: 0.598),
                         textLine(text: "Aiko Brandt", minX: 0.173, minY: 0.18, width: 0.238),
                         textLine(text: "Today at 6:02 PM", minX: 0.434, minY: 0.18, width: 0.258),
@@ -2077,6 +2081,23 @@ func cutOffMessageEdgesCutsBodyBelowClippedNameAndTimeAtTop(timeText: String) th
                         textLine(text: "Count me in.", minX: 0.173, minY: 0.325, width: 0.248),
                     ], bottomEdge: chatAreaBottomEdge
                 ).top) - 0.171) < 0.0001)
+}
+
+/// 見出しの画面で、見出しの右に、見出しより少し上から始まる別の文字があっても、その見出しから始まる発言の本文を残すこと
+@Test func cutOffMessageEdgesKeepsBodyBelowHeaderBesideOtherTextAtTop() throws {
+    // 見出しの右の文字の下端 0.133 と、本文の上端 0.146 の中間
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: [
+                        textLine(text: "NEW", minX: 0.88, minY: 0.119, width: 0.07, height: 0.014),
+                        textLine(text: "Aiko Brandt 6:02 PM", minX: 0.173, minY: 0.121, width: 0.5),
+                        textLine(text: "Yes! I already packed the tent.", minX: 0.173, minY: 0.146, width: 0.585),
+                        textLine(text: "Sam Rivera 6:04 PM", minX: 0.173, minY: 0.2, width: 0.5),
+                        textLine(text: "Count me in.", minX: 0.173, minY: 0.225, width: 0.248),
+                    ], bottomEdge: chatAreaBottomEdge
+                ).top) - 0.1395) < 0.0001)
 }
 
 /// 吹き出しの画面で、上の端をまたぐ右の吹き出しの行のすぐ下から始まる左の吹き出しの行は、見出しの画面と違い、同じ発言の続きとみなさないこと

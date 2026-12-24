@@ -295,7 +295,8 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
 /// 上の端: 端に一番近い行から下へ、同じ発言の続きの行を、見出しの段の行の手前まで取る。端に一番近い行が見出しの段で、バーに隠れかけていない時は空
 /// (見出しから始まる発言は、上が途切れていない)。隠れかけた見出し (画面の内側のすぐ隣の行の高さの cutOffClippedLineHeightRatio 倍より低く読まれた行) は、途切れた発言の行として取る。
 /// 見出しの画面で、上の端をまたぐ行より左から始まる行がすぐ下にある時は、またぐ行を、バーに半分隠れて読み違えた見出しの時刻とみなし、すぐ下の行を同じ発言の本文として取る。
-/// 見出しの画面で、端に一番近い行と同じ段の行 (名前と時刻が別々の行に読まれた見出し) は、同じ発言の行として取る。
+/// 見出しの画面で、端に一番近い行と同じ段の行 (名前と時刻が別々の行に読まれた見出し) は、同じ発言の行として取り、本文は、名前と時刻のどちらかの続きなら取る。
+/// 端に一番近い行が見出しの段でない時は、同じ段の見出しを取らない (見出しの右に、見出しより少し上から始まる別の文字がある、全体が見えている発言)。
 /// 下の端: 端に一番近い行が、見出しの段の行 (本文が隠れた見出し。すぐ上に行間を空けずに見出しの段の行がある時は、時刻で終わる本文の行とみなして空を返す) か、
 /// 隠れかけて低く読まれた行の時だけ取る
 /// (端のすぐ上で終わる本文の行は、全体が見えている一番新しい発言の最後の行かもしれないため、切り落とさない)。
@@ -353,8 +354,11 @@ private nonisolated func cutOffMessageLinesFromEdge(
         continuing.isContinuing =
             continuing.isContinuing
             && (isTopEdge
-                ? (isHeaded && isInSameRow(line: nearestLine, otherLine: line))
-                    || (!isHeaderRow(line) && continues(upperLine: continuing.lines[continuing.lines.count - 1], lowerLine: line))
+                ? (isHeaded && isInSameRow(line: nearestLine, otherLine: line) && (isHeaderRow(nearestLine) || !isHeaderRow(line)))
+                    || (!isHeaderRow(line)
+                        && continuing.lines.contains {
+                            isInSameRow(line: $0, otherLine: continuing.lines[continuing.lines.count - 1]) && continues(upperLine: $0, lowerLine: line)
+                        })
                 : !isHeaderRow(continuing.lines[continuing.lines.count - 1])
                     && continues(upperLine: line, lowerLine: continuing.lines[continuing.lines.count - 1]))
         if continuing.isContinuing {
