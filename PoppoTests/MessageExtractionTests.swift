@@ -1917,7 +1917,7 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
 
 /// 上の端で途切れた URL の発言のリンクの見出しは、すぐ下の発言の行に数えないこと (切り落とすのは、途切れた URL の行まで。
 /// 見出しは URL の行から行の高さより離れていて、同じ発言の続きかを行の位置からは決められないため残る)
-@Test func cutOffMessageEdgesCutsLinkPreviewOfCutOffURLMessage() throws {
+@Test func cutOffMessageEdgesKeepsLinkPreviewOfCutOffURLMessage() throws {
     #expect(
         abs(
             try #require(
@@ -2046,4 +2046,20 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
     #expect(edges.top == nil)
     // 本文の隠れた見出しの上端 0.86 から、行の高さ 0.02 の 1.5 倍だけ上
     #expect(abs(try #require(edges.bottom) - 0.83) < 0.0001)
+}
+
+/// 見出しの画面で、見出しのすぐ下の、時刻で終わる本文の行 (見出しと同じ形の文) で終わる一番下の発言は、本文の隠れた見出しとみなさず、切り落とさないこと
+@Test func cutOffMessageEdgesKeepsBodyLineEndingWithTimeAtBottomEdge() {
+    #expect(
+        cutOffMessageEdges(
+            lines: [
+                textLine(text: "Jonas Pike 6:05 PM", minX: 0.173, minY: 0.2, width: 0.5),
+                textLine(text: "Great, let us meet at eight then.", minX: 0.173, minY: 0.226, width: 0.59),
+                textLine(text: "Aiko Brandt 6:07 PM", minX: 0.173, minY: 0.3, width: 0.5),
+                textLine(text: "Should we book the cabin or camp?", minX: 0.173, minY: 0.326, width: 0.69),
+                textLine(text: "Sam Rivera 6:09 PM", minX: 0.173, minY: 0.862, width: 0.5),
+                textLine(text: "See you at 11:00", minX: 0.173, minY: 0.888, width: 0.4),
+                textLine(text: "Message #lake-trip", minX: 0.061, minY: 0.93, width: 0.38),
+            ], bottomEdge: chatAreaBottomEdge
+        ).bottom == nil)
 }

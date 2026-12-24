@@ -219,7 +219,8 @@ nonisolated func extractMessageLinesWithLayout(lines allLines: [RecognizedTextLi
 /// 全体が見えている発言が 1 つも無い画面 (チャットでない画面を含む) は、どちらも nil。
 /// 全体が見えている発言のリンクの見出しと返信先の引用は、その発言の行に数え、切り落とさない。
 /// 発言として返らない行は、途切れた発言のほかにもある (発言の間の知らせ)。並びの外で上の端から続くそれらの行も切り落とす。
-/// 見分けないもの: 文字の無い発言 (写真・スタンプ) が途切れているか。吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる発言が途切れているか
+/// 見分けないもの: 文字の無い発言 (写真・スタンプ) が途切れているか。見出しの画面の上の端で、時刻で終わる本文の行から始まる途切れた発言 (見出しと見分けられず、残る)。
+/// 上の端で途切れた URL の発言の、行の高さより離れたリンクの見出し (残る)。吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる発言が途切れているか
 /// (発言の抜き出しと同じく、途切れているとみなす)。下の端で、本文の途中の行の間で途切れた発言 (見えている最後の行が、全体が見えている発言の最後の行と見分けられないため、切り落とさない)
 nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGFloat) -> (top: CGFloat?, bottom: CGFloat?) {
     let (isHeaded, messages) = extractMessageLinesWithLayout(lines: lines)
@@ -236,8 +237,7 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
         !isCentered(line: line)
             || chatAreaTextLines.contains {
                 $0.boundingBox != line.boundingBox
-                    // 0.04: 発言の行をまとめる時 (continuesMessage) に、同じ発言の行の左端のずれとして許す幅と同じ
-                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= 0.04
+                    && abs($0.boundingBox.minX - line.boundingBox.minX) <= sameMessageMaxLeftEdgeGap
                     && $0.boundingBox.maxY > line.boundingBox.minY - line.boundingBox.height
                     && $0.boundingBox.minY < line.boundingBox.maxY + line.boundingBox.height
             }
@@ -313,6 +313,13 @@ private nonisolated func cutOffMessageLinesFromEdge(
         guard isHeaderRow(nearestLine) || isNearestLineClipped else {
             return []
         }
+        // 見出しの段の行のすぐ上の行も見出しの段の時は、時刻で終わる本文の行 (「See you at 11:00」) で、全体が見えている発言の最後の行かもしれない
+        if !isNearestLineClipped, linesFromEdge.count >= 2, !isInSameRow(line: nearestLine, otherLine: linesFromEdge[1]), isHeaderRow(linesFromEdge[1]),
+            nearestLine.boundingBox.minY - linesFromEdge[1].boundingBox.maxY
+                < sameMessageMaxGapRatio * max(nearestLine.boundingBox.height, linesFromEdge[1].boundingBox.height)
+        {
+            return []
+        }
         // 低く読まれた行は、その行だけを返す: 短い小文字だけの行は隠れていなくても低く読まれるため、上の行まで取ると、全体が見えている発言を失うことがある
         if isNearestLineClipped {
             return [nearestLine]
@@ -322,8 +329,7 @@ private nonisolated func cutOffMessageLinesFromEdge(
     /// continuesMessage(previousLine:line:isHeaded:) は使わない: 見出しの段かどうかを、この画面の見出しの判定 (isHeaderRow) で決めるため
     func continues(upperLine: RecognizedTextLine, lowerLine: RecognizedTextLine) -> Bool {
         lowerLine.boundingBox.minY - upperLine.boundingBox.maxY < sameMessageMaxGapRatio * max(upperLine.boundingBox.height, lowerLine.boundingBox.height)
-            // 0.04: 発言の行をまとめる時 (continuesMessage) に、同じ発言の行の左端のずれとして許す幅と同じ
-            && (isHeaderRow(upperLine) || abs(lowerLine.boundingBox.minX - upperLine.boundingBox.minX) <= 0.04)
+            && (isHeaderRow(upperLine) || abs(lowerLine.boundingBox.minX - upperLine.boundingBox.minX) <= sameMessageMaxLeftEdgeGap)
     }
     return linesFromEdge.dropFirst().reduce(into: (lines: [nearestLine], isContinuing: true)) { continuing, line in
         continuing.isContinuing =
@@ -338,6 +344,10 @@ private nonisolated func cutOffMessageLinesFromEdge(
     }
     .lines
 }
+
+/// 同じ発言の行の左端のずれとして許す幅 (画面の幅を 1 とした値)
+// 0.04: 同じ発言の行は左端がそろうため、文字認識の枠のぶれとして画面の幅の 4% までを同じ左端とみなす。見積もりで、実際のスクリーンショットでは測っていない
+nonisolated let sameMessageMaxLeftEdgeGap: CGFloat = 0.04
 
 /// バーに隠れかけて、文字の一部だけが読まれた行とみなす、隣の行の高さに対する高さの割合の上限
 // 0.7: 見本の録画を Vision で読んだ実測 (2026-12-24、手元の Mac の simulator) で、入力欄に隠れかけた見出しの行の高さは 0.011、すぐ上の本文の行は 0.023 だった (約 0.5 倍)。
@@ -798,10 +808,9 @@ nonisolated func continuesRow(leftLine: RecognizedTextLine, line: RecognizedText
 /// 見出しのある画面では、見出しのすぐ下の本文を、左端がそろっていなくても見出しの続きとする (アイコンの読み方で見出しの左端がずれるため)
 nonisolated func continuesMessage(previousLine: RecognizedTextLine, line: RecognizedTextLine, isHeaded: Bool) -> Bool {
     // 高い方の行の高さと比べるのは、吹き出しの短い 2 行目 (「grano.」) の枠が低く読まれ、低い方と比べると同じ発言を分けてしまうため。
-    // 0.04: 同じ発言の行は左端がそろうため、文字認識の枠のぶれとして画面の幅の 4% までを同じ左端とみなす。見積もりで、実際のスクリーンショットでは測っていない
     line.boundingBox.minY - previousLine.boundingBox.maxY < sameMessageMaxGapRatio * max(previousLine.boundingBox.height, line.boundingBox.height)
         && ((isHeaded && isMessageHeader(text: previousLine.text))
-            || abs(line.boundingBox.minX - previousLine.boundingBox.minX) <= 0.04)
+            || abs(line.boundingBox.minX - previousLine.boundingBox.minX) <= sameMessageMaxLeftEdgeGap)
 }
 
 /// 1 つの発言の行が、画面の右に寄っているか。吹き出しで並ぶチャットでは、利用者自身の発言が右に寄る
