@@ -1914,3 +1914,18 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                     ], bottomEdge: chatAreaBottomEdge
                 ).top) - 0.2) < 0.0001)
 }
+
+/// 上の端で途切れた URL の発言のリンクの見出しは、すぐ下の発言の行に数えず、途切れた発言と一緒に切り落とすこと
+@Test func cutOffMessageEdgesCutsLinkPreviewOfCutOffURLMessage() throws {
+    #expect(
+        abs(
+            try #require(
+                cutOffMessageEdges(
+                    lines: [
+                        textLine(text: "https://example.com/plan", minX: 0.08, minY: 0.124, width: 0.6),
+                        textLine(text: "Trip plan", minX: 0.105, minY: 0.174, width: 0.4),
+                        textLine(text: "Sure, what do you need?", minX: 0.55, minY: 0.24, width: 0.37),
+                    ], bottomEdge: chatAreaBottomEdge
+                ).top) - 0.217) < 0.0001)
+}
+

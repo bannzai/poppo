@@ -181,10 +181,9 @@ nonisolated func extractMessageLines(lines allLines: [RecognizedTextLine]) -> [(
                         ? (isHeaderLine(line: messageLines[0]) ? messageHeaderSpeakerName(text: messageLines[0].text) : nil)
                         : speakerNameLabelLine?.text.trimmingCharacters(in: .whitespaces)
                 ),
-                // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ前後に続くリンクの見出し・引用 (別の発言にまとまったもの) も足す
+                // 名前の行は、発言にまとめた行に入っていない時だけ先頭に足す。まとめた行のすぐ後に続くリンクの見出し (別の発言にまとまったもの) も足す (すぐ前の行は足さない: 前の発言の URL の見出しのことがある)
                 (groupedLines.first { $0.contains { isFirstMessageLine(line: $0.element) } }).map { group in
                     (speakerNameLabelLine.map { label in group.contains { $0.element.boundingBox == label.boundingBox } ? [] : [label] } ?? [])
-                        + rowLines.indices[..<group[0].offset].reversed().prefix { attachedLines.contains($0) }.reversed().map { rowLines[$0] }
                         + group.map(\.element)
                         + rowLines.indices[(group[group.count - 1].offset + 1)...].prefix { attachedLines.contains($0) }.map { rowLines[$0] }
                     // ?? messageLines: まとめた行は発言の 1 行目を必ず含むため使われない
