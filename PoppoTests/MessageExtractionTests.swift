@@ -1928,4 +1928,3 @@ func headerWithoutNameGivesNoSpeakerName(header: String) {
                     ], bottomEdge: chatAreaBottomEdge
                 ).top) - 0.217) < 0.0001)
 }
-
