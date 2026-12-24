@@ -602,7 +602,7 @@ private func compareCutOffCrop(
 /// 試すケースの録画の、文字の行の正解がある映像ごとに、途切れた発言を切り落とす位置を求め、キーボードに並べる画像に切り出す範囲が、
 /// 全体が映っていた発言の行を 1 つも切り落とさないこと。一部だけが映っていた発言の行が範囲に残った数は、出力に書くだけにする
 /// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)。
-/// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる全体の発言を切り落とすのは、見分けられないと決めた形のため数えない
+/// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる行が切り落とされた映像は、見分けられないと決めた形のため、その映像の全体を数えない
 /// (cutOffMessageEdges(lines:bottomEdge:) の document コメント。出力には ambiguousTop として書く)。
 /// 既読の印 (「Read」) のような、発言の文にたまたま入る 4 文字以下の行は数えない
 @Test(arguments: chatReadingCaseFileNames())
@@ -674,6 +674,7 @@ func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async thr
         // 480: チャットの文字を目で読める大きさで、100 枚を超えても別のモデルに続けて見せられる軽さ (1 枚 50KB 前後)
         let outputSize = CGSize(width: 480, height: 480 * CGFloat(image.height) / CGFloat(image.width))
         let format = UIGraphicsImageRendererFormat()
+        // 1: 出力の幅 480 を、端末の画面の倍率を掛けずにそのまま画素の数にする
         format.scale = 1
         // 0.7・0.45: 文字が読める画質と、塗った下の文字が透けて読める濃さ (書き出した画像を目で見て決めた)
         try UIGraphicsImageRenderer(size: outputSize, format: format).jpegData(withCompressionQuality: 0.7) { context in
