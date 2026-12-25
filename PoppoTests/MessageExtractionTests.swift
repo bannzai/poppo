@@ -1141,9 +1141,9 @@ func bubbleRowsWithDateLikeReplyAreNotConversationList(replyText: String) {
     )
 }
 
-/// 左の吹き出しと同じ段の右の返事がすべて日付と読めても、右に寄った吹き出しの返事がほかに 1 つあれば (同じ段に左の吹き出しが無い時、続きの行の無い左の吹き出しがある時、1 文字で幅の狭い時、幅の広い時)、
+/// 左の吹き出しと同じ段の右の返事がすべて日付と読めても、右に寄った吹き出しの返事がほかに 1 つあれば (同じ段に左の吹き出しが無い時、続きの行の無い左の吹き出しがある時、1 文字で幅の狭い時、幅の広い時、右端が画面の幅のちょうど 90% の時)、
 /// トークの一覧の画面とみなさず、すべての返事を利用者の発言として返すこと
-@Test(arguments: [("OK", 0.85, 0.08, false), ("OK", 0.85, 0.08, true), ("I", 0.915, 0.015, false), ("See you at the station", 0.5, 0.43, false)])
+@Test(arguments: [("OK", 0.85, 0.08, false), ("OK", 0.85, 0.08, true), ("I", 0.915, 0.015, false), ("See you at the station", 0.5, 0.43, false), ("See you at the station", 0.5, 0.4, false)])
 func bubbleRowsWithAnotherRightReplyAreNotConversationList(replyText: String, replyMinX: Double, replyWidth: Double, hasLeftBubbleBeside: Bool) {
     #expect(
         extractMessages(
@@ -1172,6 +1172,23 @@ func conversationListWithTextBelowDatesGivesNoMessages(previewText: String, prev
                     textLine(text: rightText, minX: rightMinX, minY: minY + 0.024, width: rightWidth),
                 ]
             }
+        ).isEmpty
+    )
+}
+
+/// 日付の右端が画面の端から少し離れている一覧に、右の端 (画面の幅の 90%) に届かない右寄りの文字 (タブなど) がある時と、右の端に届くが画面の左の半分から始まる文字がある時は、
+/// その文字を右の吹き出しの返事とみなさず、発言を 1 つも返さないこと
+@Test(arguments: [("Unread", 0.6, 0.15), ("Unread", 0.6, 0.29), ("Archived conversations", 0.49, 0.43)])
+func conversationListWithTextOutsideRightReplyAreaGivesNoMessages(otherText: String, otherMinX: Double, otherWidth: Double) {
+    #expect(
+        extractMessages(
+            lines: zip([0.19, 0.28, 0.37], ["2d", "昨日", "Mon"]).flatMap { minY, dateText in
+                [
+                    textLine(text: "Nora Whitfield", minX: 0.2, minY: minY, width: 0.25),
+                    textLine(text: dateText, minX: 0.79, minY: minY, width: 0.13),
+                    textLine(text: "Can you review the mockups?", minX: 0.2, minY: minY + 0.024, width: 0.6),
+                ]
+            } + [textLine(text: otherText, minX: otherMinX, minY: 0.5, width: otherWidth)]
         ).isEmpty
     )
 }
