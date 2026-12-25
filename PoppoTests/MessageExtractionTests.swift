@@ -2148,25 +2148,25 @@ func cutOffMessageEdgesCutsBodyBelowClippedNameAndTimeAtTop(timeText: String, na
                 ).top) - 0.1255) < 0.0001)
 }
 
+/// 途切れた発言の行 (cutOffLines) の下に、全体が見えている 2 つの吹き出しが続く画面の、上を切り落とす位置
+private func cutOffTopEdge(cutOffLines: [RecognizedTextLine]) -> CGFloat? {
+    cutOffMessageEdges(
+        lines: cutOffLines + [
+            textLine(text: "Sure, the ticket gate works", minX: 0.164, minY: 0.26, width: 0.514),
+            textLine(text: "Great, see you there", minX: 0.5, minY: 0.36, width: 0.42),
+        ], bottomEdge: chatAreaBottomEdge
+    ).top
+}
+
 /// 吹き出しの横の既読の印が、上の端で途切れた発言の行の間か、行より先に来ても、その発言の見えている行をすべて切り落とすこと。
 /// 吹き出しの文がバーに隠れて印だけが見えている時は、印を切り落とすこと
 @Test(arguments: ["Read", "既読"])
 func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptAtTop(readReceiptText: String) throws {
-    /// 途切れた発言の行 (cutOffLines) の下に、全体が見えている 2 つの吹き出しが続く画面の、上を切り落とす位置
-    func topEdge(cutOffLines: [RecognizedTextLine]) -> CGFloat? {
-        cutOffMessageEdges(
-            lines: cutOffLines + [
-                textLine(text: "Sure, the ticket gate works", minX: 0.164, minY: 0.26, width: 0.514),
-                textLine(text: "Great, see you there", minX: 0.5, minY: 0.36, width: 0.42),
-            ], bottomEdge: chatAreaBottomEdge
-        ).top
-    }
-
     // 印が行の間に挟まる: 最後の行の下端 0.222 と、次の吹き出しの上端 0.26 の中間
     #expect(
         abs(
             try #require(
-                topEdge(cutOffLines: [
+                cutOffTopEdge(cutOffLines: [
                     textLine(text: "sister is visiting. Could we", minX: 0.364, minY: 0.124, width: 0.5),
                     textLine(text: "meet at the ticket gate and", minX: 0.364, minY: 0.15, width: 0.514),
                     textLine(text: "walk there together? It is only", minX: 0.364, minY: 0.176, width: 0.571),
@@ -2178,7 +2178,7 @@ func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptAtTop(readReceiptText: S
     #expect(
         abs(
             try #require(
-                topEdge(cutOffLines: [
+                cutOffTopEdge(cutOffLines: [
                     textLine(text: readReceiptText, minX: 0.248, minY: 0.114, width: 0.075, height: 0.011),
                     textLine(text: "then.", minX: 0.355, minY: 0.116, width: 0.112),
                     textLine(text: "6:05 PM", minX: 0.205, minY: 0.129, width: 0.117, height: 0.013),
@@ -2187,7 +2187,7 @@ func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptAtTop(readReceiptText: S
     #expect(
         abs(
             try #require(
-                topEdge(cutOffLines: [
+                cutOffTopEdge(cutOffLines: [
                     textLine(text: readReceiptText, minX: 0.248, minY: 0.124, width: 0.075, height: 0.011),
                     textLine(text: "6:05 PM", minX: 0.205, minY: 0.139, width: 0.117, height: 0.013),
                 ])) - 0.137) < 0.0001)
@@ -2195,21 +2195,11 @@ func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptAtTop(readReceiptText: S
 
 /// 時刻と並んで読まれなかった既読の印と、吹き出しの左のアイコンを読んだ文字が、上の端で途切れた発言の行の間か先に来ても、その発言の見えている行をすべて切り落とすこと
 @Test func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptWithoutTimeAndIconMarkAtTop() throws {
-    /// 途切れた発言の行 (cutOffLines) の下に、全体が見えている 2 つの吹き出しが続く画面の、上を切り落とす位置
-    func topEdge(cutOffLines: [RecognizedTextLine]) -> CGFloat? {
-        cutOffMessageEdges(
-            lines: cutOffLines + [
-                textLine(text: "Sure, the ticket gate works", minX: 0.164, minY: 0.26, width: 0.514),
-                textLine(text: "Great, see you there", minX: 0.5, minY: 0.36, width: 0.42),
-            ], bottomEdge: chatAreaBottomEdge
-        ).top
-    }
-
     // 時刻の無い既読の印が行の間に挟まる: 最後の行の下端 0.222 と、次の吹き出しの上端 0.26 の中間
     #expect(
         abs(
             try #require(
-                topEdge(cutOffLines: [
+                cutOffTopEdge(cutOffLines: [
                     textLine(text: "sister is visiting. Could we", minX: 0.364, minY: 0.124, width: 0.5),
                     textLine(text: "meet at the ticket gate and", minX: 0.364, minY: 0.15, width: 0.514),
                     textLine(text: "walk there together? It is only", minX: 0.364, minY: 0.176, width: 0.571),
@@ -2220,12 +2210,25 @@ func cutOffMessageEdgesCutsMessageLinesAroundReadReceiptAtTop(readReceiptText: S
     #expect(
         abs(
             try #require(
-                topEdge(cutOffLines: [
+                cutOffTopEdge(cutOffLines: [
                     textLine(text: "早", minX: 0.04, minY: 0.115, width: 0.07, height: 0.04),
                     textLine(text: "meet at the ticket gate and", minX: 0.163, minY: 0.118, width: 0.514, height: 0.022),
                     textLine(text: "walk there together? It is only", minX: 0.163, minY: 0.144, width: 0.571, height: 0.022),
                     textLine(text: "about ten minutes on foot.", minX: 0.163, minY: 0.17, width: 0.509, height: 0.022),
                 ])) - 0.225) < 0.0001)
+}
+
+/// 上の端で途切れた発言の最後の行のすぐ下にある中央の知らせが、最後の行とは左端がそろわず、その 1 つ上の段の行とだけそろう時は、途切れた発言の続きとみなさず残すこと
+@Test func cutOffMessageEdgesKeepsLineContinuingOnlyFromUpperRowAtTop() throws {
+    // 途切れた発言の最後の行の下端 0.159 と、知らせの上端 0.161 の中間
+    #expect(
+        abs(
+            try #require(
+                cutOffTopEdge(cutOffLines: [
+                    textLine(text: "I will wait near the ticket gate", minX: 0.29, minY: 0.124, width: 0.6),
+                    textLine(text: "then.", minX: 0.32, minY: 0.145, width: 0.12, height: 0.014),
+                    textLine(text: "Nora changed the group photo", minX: 0.26, minY: 0.161, width: 0.48),
+                ])) - 0.16) < 0.0001)
 }
 
 /// 見出しの画面で、全体が見えている発言として返るのが 1 つだけの時 (一番上は上の端に近く、一番下は本文の隠れた見出し) も、
