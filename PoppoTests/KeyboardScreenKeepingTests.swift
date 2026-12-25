@@ -138,11 +138,9 @@ private func makeKeyboardScreenKeepingController(
 }
 
 /// 画面を残す場所を持つ controller を作り、取り込みを始めて、つないだもの一式と一緒に返す。時計は基準の時刻から 1000 秒で始める。
-/// keepsScreens が false の時は、画面を残す場所を controller に渡さない (返す 2 つの場所には、何も置かれない)。
 /// readingHistoryDirectoryURL は読み取った時点を残す場所 (nil なら残さない)、waitForScreenSampleInterval は画面が落ち着いたかを確かめる間隔を待つ処理。
 /// 読む処理・翻訳・返信案は makeKeyboardScreenKeepingController と同じ
 private func startKeyboardScreenKeeping(
-    keepsScreens: Bool,
     readingHistoryDirectoryURL: URL?,
     waitForScreenSampleInterval: @escaping @MainActor () async -> Void
 ) -> (
@@ -160,8 +158,8 @@ private func startKeyboardScreenKeeping(
         recorder: recorder,
         clock: clock,
         latestReadingFileURL: latestReadingFileURL,
-        keyboardScreensDirectoryURL: keepsScreens ? keyboardScreensDirectoryURL : nil,
-        captureScreensDirectoryURL: keepsScreens ? captureScreensDirectoryURL : nil,
+        keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
+        captureScreensDirectoryURL: captureScreensDirectoryURL,
         readingHistoryDirectoryURL: readingHistoryDirectoryURL,
         waitForScreenSampleInterval: waitForScreenSampleInterval
     )
@@ -321,7 +319,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 /// 残す画面に、途切れた発言を切り落とす位置がある時は、小さい画像と拡大して見る画像をその範囲だけにし、元の大きさの画面は切り落とさないこと。
 /// 訳文を重ねた画像も、拡大して見る画像と同じ範囲で作ること
 @Test func screenKeepingCutsOffMessagesFromKeyboardImagesAndTranslatedImage() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [50: chatScreenLines(messages: [("Are you free today?", false)])]
     // 画面 (240×520) の上から 25% と下から 25% を切り落とす
     keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
@@ -348,7 +346,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 
 /// 画面を残している途中 (切り落とす位置を求めている間) に取り込みが終わった時は、その画面を残さないこと
 @Test func screenKeepingDropsScreenWhenCaptureStopsWhileRecognizingCutOffMessageEdges() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.holdsCutOffMessageEdges = true
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let image = try plainScreenImage(luminance: 50)
@@ -378,7 +376,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 
 /// 取り込みを続けたまま、画面を残している途中 (切り落とす位置を求めている間) に履歴を全部消した時は、その画面を残さないこと
 @Test func screenKeepingDropsScreenWhenHistoryIsDeletedWhileRecognizingCutOffMessageEdges() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.holdsCutOffMessageEdges = true
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let image = try plainScreenImage(luminance: 50)
@@ -400,7 +398,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 
 /// 画面を残している途中 (切り落とす位置を求めている間) に届いた映像も、残し終えた後に確かめて、大きく変わっていれば残すこと
 @Test func screenKeepingSamplesFrameReceivedWhileRecognizingCutOffMessageEdges() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.holdsCutOffMessageEdges = true
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let firstImage = try plainScreenImage(luminance: 50)
@@ -421,7 +419,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 /// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、拡大して見る画像と、元の大きさの画面)。
 /// 前に残した画面から変わっていない画面は残さず、大きく変わった画面は一覧の末尾に足すこと
 @Test func screenKeepingKeepsSettledScreenAndSkipsUnchangedScreen() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
 
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 50))
@@ -456,7 +454,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 /// 最初に見た画面も、間隔を空けてもう 1 度見るまでは残さないこと (スクロールやキーボードの出入りの途中の画面を残さないため)
 @Test(.timeLimit(.minutes(1))) func screenKeepingDoesNotKeepScreenInMotion() async throws {
     let gate = ClosedLoopScreenSampleGate()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
     let firstImage = try plainScreenImage(luminance: 50)
     let secondImage = try plainScreenImage(luminance: 130)
 
@@ -483,7 +481,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 /// Poppo のキーボードが映っている画面は、キーボードより上だけを前に残した画面と比べること: キーボードの中だけが変わった画面は残さず、
 /// キーボードより上が変わった画面は残すこと。小さい画像は、キーボードより上だけにすること
 @Test func screenKeepingComparesAndThumbnailsOnlyAboveKeyboard() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
 
     await deliverSettledScreen(
         source: keeping.source,
@@ -522,7 +520,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 /// 翻訳を頼まれた時に、キーボードで選ばれていた画面だけを古い順に読み、重なった発言を 1 つにまとめた読み取り結果を保存すること。
 /// 選ばれていない画面は読まないこと。選ばれている画面の状態の値が 0 (キーボードに画面が並んでいなかった) の時は、最後に受け取った映像だけを読むこと
 @Test func translationRequestReadsOnlySelectedScreensOldestFirstAndMergesMessages() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
         130: chatScreenLines(messages: [("Yes, after lunch", true), ("Great, see you at two", false)]),
@@ -590,7 +588,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 @Test(arguments: [(UInt32(1001), TimeInterval(1)), (1009, 100)])
 func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, secondsFromStart: TimeInterval) async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false)]),
         130: chatScreenLines(messages: [("Yes, after lunch", true)]),
@@ -622,7 +620,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 待たずに次の画面を流すと、次の画面が先に書かれて、前の画面が書かれないことがある
 @Test(.timeLimit(.minutes(1))) func keptScreenIsWrittenToCaptureVideoWithinFrameInterval() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
     for (receivedAt, luminance) in [(1001.0, 50), (1002.0, 130), (1002.5, 210)] {
         await deliverSettledScreen(
             source: keeping.source,
@@ -653,7 +651,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// キーボードに並んでいて選ばれた画面は、「翻訳」を押すまでに残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎても読むこと
 /// (上限は、キーボードに並べるかを決めるだけで、選ばれた画面を読むかには効かせない)
 @Test func translationRequestReadsSelectedScreensPastLifetime() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
         130: chatScreenLines(messages: [("Yes, after lunch", true), ("Great, see you at two", false)]),
@@ -685,7 +683,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 大きく変わっている時は、残してある画面を読むこと (利用者がまだキーボードで見ていない画面を読まないため)
 @Test(.timeLimit(.minutes(1))) func translationRequestReadsLatestFrameForNewestScreenUnlessChangedLargely() async throws {
     let gate = ClosedLoopScreenSampleGate()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false)]),
         130: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
@@ -731,7 +729,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 消した後は、前に残した画面と同じ画面でも、最初の画面として残し直すこと (前の取り込みの画面と比べない)
 @Test func screenKeepingDeletesKeptScreensWhenCaptureStopsOrHistoryIsDeleted() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
     let image = try plainScreenImage(luminance: 50)
     await deliverSettledScreen(source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: image)
     #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
@@ -760,7 +758,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 
 /// 選ばれた画面のうち、元の大きさの画面のファイルが消えている画面は読み飛ばし、残りの画面だけで読み取り結果を作ること
 @Test func translationRequestSkipsSelectedScreenWithoutImageFile() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
         130: chatScreenLines(messages: [("Yes, after lunch", true), ("Great, see you at two", false)]),
@@ -786,7 +784,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 選ばれた画面の途中で文字の読み取りが失敗した時は、そこで止めて、後の画面を読まず、読み取り結果を作らないこと
 /// (読めなかった画面の発言を、黙って抜かした翻訳を出さないため)。前の読み取り結果は残すこと
 @Test func translationRequestSavesNoReadingWhenRecognitionFailsOnSelectedScreen() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)]),
         130: chatScreenLines(messages: [("Yes, after lunch", true), ("Great, see you at two", false)]),
@@ -817,7 +815,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 選ばれた画面のうち、Poppo のキーボードが出している読み取り結果 (訳文) が映っている画面は読み飛ばし、残りの画面だけで読み取り結果を作ること
 /// (キーボードの印が映っていない画面でも、キーボードに出した訳文を発言として読み直さないため)
 @Test func translationRequestSkipsSelectedScreenShowingSavedReading() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [
         50: chatScreenLines(messages: [("Are you free today?", false), ("How about lunch?", false)]),
         // 明るさ 50 の画面を読んだ時の訳文 (startKeyboardScreenKeeping の偽物の翻訳は、原文の頭に「訳: 」を付ける) が映った画面
@@ -848,7 +846,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 見える前に届いた映像の、予約してあった確かめも続けること
 @Test(.timeLimit(.minutes(1))) func screenKeepingKeepsScreenWhileAppIsVisible() async throws {
     let gate = ClosedLoopScreenSampleGate()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: { await gate.wait() })
 
     let firstImage = try plainScreenImage(luminance: 50)
     let secondImage = try plainScreenImage(luminance: 210)
@@ -876,7 +874,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 画面を置けなかった時は、その画面を残さないこと。置けるようになった後に、同じ画面がもう 1 度落ち着いたら、残し直すこと
 /// (置けなかった画面を、残した画面として覚えない)
 @Test func screenKeepingKeepsScreenAgainAfterSavingFails() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     // 残す場所と同じ名前のファイルを置いて、ディレクトリを作れなくする
     try Data().write(to: keeping.keyboardScreensDirectoryURL)
 
@@ -895,29 +893,52 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     )
 }
 
-/// 画面を残す場所が無い controller は、画面を残さず、落ち着いたかの確かめも予約しないこと。翻訳を頼まれた時は、最後に受け取った映像を読むこと
-@Test func controllerWithoutScreenDirectoriesKeepsNoScreenAndReadsLatestFrame() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: false, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
-    keeping.recorder.linesByLuminance = [50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)])]
-    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+/// 画面を残す 2 つの場所のうち片方でも無い controller は、画面をどちらの場所にも残さず、落ち着いたかの確かめも予約しないこと。
+/// 翻訳を頼まれた時は、最後に受け取った映像を読むこと
+@Test(arguments: [(false, false), (true, false), (false, true)])
+func controllerWithoutScreenDirectoriesKeepsNoScreenAndReadsLatestFrame(
+    hasKeyboardScreensDirectory: Bool, hasCaptureScreensDirectory: Bool
+) async throws {
+    let source = FakeScreenCaptureSource()
+    let recorder = KeyboardScreenKeepingRecorder()
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let latestReadingFileURL = temporaryFileURL()
+    let keyboardScreensDirectoryURL = temporaryFileURL()
+    let captureScreensDirectoryURL = temporaryFileURL()
+    let controller = makeKeyboardScreenKeepingController(
+        source: source,
+        recorder: recorder,
+        clock: clock,
+        latestReadingFileURL: latestReadingFileURL,
+        keyboardScreensDirectoryURL: hasKeyboardScreensDirectory ? keyboardScreensDirectoryURL : nil,
+        captureScreensDirectoryURL: hasCaptureScreensDirectory ? captureScreensDirectoryURL : nil,
+        readingHistoryDirectoryURL: nil,
+        waitForScreenSampleInterval: {}
+    )
+    controller.start()
+    source.onEvent?(.started)
+    recorder.linesByLuminance = [50: chatScreenLines(messages: [("Are you free today?", false), ("Yes, after lunch", true)])]
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let image = try plainScreenImage(luminance: 50)
 
-    keeping.source.onFrameImage?(keeping.clock.now) { image }
+    source.onFrameImage?(clock.now) { image }
 
-    #expect(keeping.controller.screenKeepingTask == nil)
-    #expect(!FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
-    #expect(!FileManager.default.fileExists(atPath: keeping.captureScreensDirectoryURL.path))
+    #expect(controller.screenKeepingTask == nil)
+    // 確かめが予約されるように壊れた時も、画面が書かれたかどうかを、確かめが終わってから見るため
+    await waitUntilScreenSamplesFinish(controller: controller)
+    #expect(!FileManager.default.fileExists(atPath: keyboardScreensDirectoryURL.path))
+    #expect(!FileManager.default.fileExists(atPath: captureScreensDirectoryURL.path))
 
-    await requestTranslation(controller: keeping.controller, clock: keeping.clock, screenSelectionState: 0)
+    await requestTranslation(controller: controller, clock: clock, screenSelectionState: 0)
 
-    #expect(keeping.recorder.recognizedLuminances == [50])
-    #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
+    #expect(recorder.recognizedLuminances == [50])
+    #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 }
 
 /// 取り込みが終わった時に、キーボードに並べるために残した画面を消せなかったら、そのことが controller に残ること (画面に出すため)。
 /// 消せなかった画面は、場所に残ったままになること
 @Test func screenKeepingRemembersFailureToDeleteKeyboardScreens() throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
     try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
     // 書き込めないディレクトリは、中のファイルを消せないため、ディレクトリごと消せない
@@ -937,7 +958,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// その時も、履歴の場所のファイルは消すこと
 @Test func deletingAllReadingHistoryThrowsWhenKeptScreensCannotBeDeleted() throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
     try Data().write(to: readingHistoryDirectoryURL.appendingPathComponent("leftover"))
     try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
     try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
@@ -971,7 +992,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 
 /// 取り込みを始めた時に、前の取り込みで残した画面を消せなかったら、そのことが controller に残ること (始めた時に消せたことに戻さない)
 @Test func screenKeepingRemembersFailureToDeleteKeyboardScreensWhenCaptureStarts() throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.controller.stop()
     try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
     try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
@@ -998,7 +1019,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 /// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、拡大して見る画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
 /// 読み取り結果は作らないこと (返信案を作る「翻訳」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
 @Test func screenTranslationOverlayRequestWritesTranslatedImageOfKeptScreen() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1030,7 +1051,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 /// 訳文を重ねた画像を作れなかった時は、画像を書かず、理由をキーボードと共有する場所に書くこと (文字が無い画面は noMessages)。
 /// 残していない番号の画面を頼まれた時と、取り込みを止めた後に頼まれた時は、何も読まず、何も書かないこと
 @Test func screenTranslationOverlayRequestWritesFailureOrIgnoresUnknownScreen() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: []]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1065,7 +1086,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 /// 訳文を重ねる頼みで、訳す言語が端末に入っていないために訳せなかった時は、本体アプリの画面が言語のダウンロードを促せるよう、その言語の組を持つこと。
 /// 言語が入った後にもう一度頼まれて訳せた時は、nil に戻すこと
 @Test func screenTranslationOverlayRequestKeepsMissingLanguagesUntilTranslationSucceeds() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
     keeping.recorder.translationError = ChatReadingError.languageNotInstalled(
         source: Locale.Language(identifier: "en"),
@@ -1088,7 +1109,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
 /// 訳文を重ねた画像を作れなかった画面を、もう一度頼まれて作れた時は、前に書いた作れなかった理由を消して、画像を書くこと
 @Test func screenTranslationOverlayRequestReplacesFailureWithTranslatedImageOnRetry() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: []]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1139,7 +1160,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
 /// 訳文を重ねた画像を作っている最中に、同じ画面をもう一度頼まれても、2 回目は始めないこと (文字の読み取りは 1 回だけ)
 @Test func screenTranslationOverlayRequestIsNotStartedTwiceWhileMaking() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1240,7 +1261,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
 /// 訳文を重ねた画像を作っている間に取り込みを止めた時は、画像も理由も書かず、控えに、書かなかったことを足すこと
 @Test func screenTranslationOverlayRequestRecordsDropWhenCaptureEndsWhileMaking() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1255,7 +1276,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 
 /// 訳文を重ねた画像の頼みの控えは、上限 (screenTranslationOverlayEventLimit) ちょうどまでは全部残し、上限を超えたら古い方から捨てること
 @Test func screenTranslationOverlayEventsKeepNewestUpToLimit() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
 
     for screenNumber in 1...UInt32(screenTranslationOverlayEventLimit) {
         keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: false)
@@ -1293,7 +1314,7 @@ func screenTranslationOverlayRequestIsIgnoredWithoutScreenDirectories(hasKeyboar
 
 /// 訳文を重ねた画像を作れず、キーボードと共有する場所に理由も書けなかった時は、控えに、書けなかったことを、作れなかった理由と一緒に足すこと
 @Test func screenTranslationOverlayRequestRecordsFailureToWriteReason() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: []]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1314,7 +1335,7 @@ func screenTranslationOverlayRequestIsIgnoredWithoutScreenDirectories(hasKeyboar
 /// 訳文を重ねた画像を作れたのに書けなかった時は、理由 (failed) をキーボードと共有する場所に書き、控えに足すこと。
 /// 書けるようになってからもう一度頼まれた時は、画像を書くこと
 @Test func screenTranslationOverlayRequestWritesFailureWhenImageCannotBeWritten() async throws {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
@@ -1343,7 +1364,7 @@ private func startKeepingThreeScreensEndingWithKeyboard(prefetches: Bool) async 
     recorder: KeyboardScreenKeepingRecorder, source: FakeScreenCaptureSource, clock: TestClock, controller: ScreenCaptureController,
     keyboardScreensDirectoryURL: URL, screenNumbers: [UInt32]
 ) {
-    let keeping = startKeyboardScreenKeeping(keepsScreens: true, readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.prefetchesScreenTranslationOverlays = prefetches
     // 20・200 は全面を塗った画面、128 は keyboardShownScreenImage(gray: 0.5, …) のキーボードより上の明るさ、230 は gray: 0.9 の明るさ
     keeping.recorder.linesByLuminance = Dictionary(
