@@ -68,8 +68,7 @@ nonisolated func extractMessageLinesWithLayout(lines allLines: [RecognizedTextLi
         // 送るボタンの名前だけの時を含む)、入力欄の文言そのものかもしれず、残すとすぐ上の一番新しい発言が、端で切れた発言として落ちるか、
         // 時刻で終わる時に見出しとみなされるため、keptLines で除く
         $0.boundingBox.maxY > chatAreaTopEdge && $0.boundingBox.minY < chatAreaBottomEdge
-            && !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isThreadReplyCount(text: $0.text)
-            && !isMarkStackedOnTime(line: $0, lines: lines) && !isAutoFillButton(line: $0, lines: lines)
+            && !isIconMarkOrReadReceipt(line: $0, lines: lines) && !isThreadReplyCount(text: $0.text) && !isAutoFillButton(line: $0, lines: lines)
     }
     let keptLines = chatAreaLines.filter { !isBottomEdgeLineWithoutInputBarTextBelow(line: $0) }
     let timeLines = keptLines.filter { isTimeOnly(text: $0.text) }
@@ -257,10 +256,7 @@ nonisolated func cutOffMessageEdges(lines: [RecognizedTextLine], bottomEdge: CGF
             isHeaded: isHeaded, isHeaderRow: isHeaderRow
         )
     }
-    let cutOffTopLines = cutOffLinesFromTopEdge(
-        candidateLines: cutOffCandidateLines.filter {
-            !isIconMark(line: $0, lines: lines) && !isReadReceipt(text: $0.text) && !isMarkStackedOnTime(line: $0, lines: lines)
-        })
+    let cutOffTopLines = cutOffLinesFromTopEdge(candidateLines: cutOffCandidateLines.filter { !isIconMarkOrReadReceipt(line: $0, lines: lines) })
     return (
         // アイコンと既読の印を除くと途切れた発言の行が無い画面 (吹き出しの文がバーに隠れ、横の印だけが見えている) は、印を含めてたどる
         (cutOffTopLines.isEmpty ? cutOffLinesFromTopEdge(candidateLines: cutOffCandidateLines) : cutOffTopLines)
@@ -562,6 +558,11 @@ private nonisolated func isMarkStackedOnTime(line: RecognizedTextLine, lines: [R
             && line.boundingBox.width <= 2.0 * $0.boundingBox.width
             && hasLineBeside(line: line, lines: lines, minY: line.boundingBox.minY, maxY: $0.boundingBox.maxY)
     }
+}
+
+/// 行が、吹き出しの横に並ぶ、発言の文でない印 (アイコンの丸を読んだ文字か、既読の印) か
+private nonisolated func isIconMarkOrReadReceipt(line: RecognizedTextLine, lines: [RecognizedTextLine]) -> Bool {
+    isIconMark(line: line, lines: lines) || isReadReceipt(text: line.text) || isMarkStackedOnTime(line: line, lines: lines)
 }
 
 /// 行が、時刻だけの行のすぐ上に右端をそろえて積まれているか (幅と横の行は見ない)。横に並ぶ行が既読の印かを見分けるために使う
