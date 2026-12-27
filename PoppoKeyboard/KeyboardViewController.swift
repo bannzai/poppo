@@ -26,6 +26,8 @@ final class KeyboardViewController: UIInputViewController {
     private var translationOutcomeNotifyToken: Int32?
     /// 拡大した画面に訳文を重ねた画像の頼み (keyboardScreenTranslationOverlayRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
     private var screenTranslationOverlayRequestNotifyToken: Int32?
+    /// 拡大した画面の訳す範囲を動かした知らせ (keyboardScreenCropRangeRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
+    private var screenCropRangeRequestNotifyToken: Int32?
     #if DEBUG
     /// 頼みを本体アプリへ送れなかった時に、送る手順のどれが失敗したかの文 (translationRequestFailureDiagnosisText) を出す label。
     /// 開発者メニューのあるビルドのキーボードの下端に重ねる。送れなかった頼みがまだ無い間は nil
@@ -107,6 +109,9 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let screenTranslationOverlayRequestNotifyToken {
             notify_cancel(screenTranslationOverlayRequestNotifyToken)
+        }
+        if let screenCropRangeRequestNotifyToken {
+            notify_cancel(screenCropRangeRequestNotifyToken)
         }
         keyboardShownSignalTimer?.invalidate()
     }
@@ -218,8 +223,22 @@ final class KeyboardViewController: UIInputViewController {
                 // ?? false: この controller がもう無い時は、頼みを送れなかったものとして返す (キーボードが待っている表示のまま待ち続けないため)
                 self?.requestScreenTranslationOverlay(screenNumber: $0) ?? false
             },
+            onRequestScreenCropRange: { [weak self] in
+                // ?? false: この controller がもう無い時は、知らせを送れなかったものとして返す
+                self?.requestScreenCropRange(screenNumber: $0, topEdge: $1, bottomEdge: $2) ?? false
+            },
             onTranslationOutcome: { [weak self] in self?.postTranslationOutcome(outcomeState: $0) }
         )
+    }
+
+    /// 本体アプリに、番号 screenNumber の画面の訳す範囲を、利用者が動かした端 (topEdge・bottomEdge。画面の高さを 1 とした位置) にするよう頼み、頼めた時に true を返す
+    /// (postKeyboardScreenCropRangeRequest(screenNumber:topEdge:bottomEdge:notifyToken:))。状態の値を置くための token をまだ登録していない時は、頼む前に登録して覚える
+    private func requestScreenCropRange(screenNumber: UInt32, topEdge: Double, bottomEdge: Double) -> Bool {
+        if screenCropRangeRequestNotifyToken == nil {
+            screenCropRangeRequestNotifyToken = registerDarwinNotificationStateToken(notificationName: keyboardScreenCropRangeRequestDarwinNotificationName)
+        }
+        return postKeyboardScreenCropRangeRequest(
+            screenNumber: screenNumber, topEdge: topEdge, bottomEdge: bottomEdge, notifyToken: screenCropRangeRequestNotifyToken)
     }
 
     /// 本体アプリに、番号 screenNumber の画面の文字に訳文を重ねた画像を頼み、頼めた時に true を返す

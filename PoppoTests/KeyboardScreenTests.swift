@@ -162,6 +162,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
             image: image,
             thumbnail: thumbnail,
             largeImage: thumbnail,
+            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -195,6 +196,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
         image: image,
         thumbnail: thumbnail,
         largeImage: thumbnail,
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
         screens: screens,
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -428,6 +430,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
         image: image,
         thumbnail: thumbnail,
         largeImage: thumbnail,
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
         screens: [],
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -443,6 +446,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
             image: image,
             thumbnail: thumbnail,
             largeImage: thumbnail,
+            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -879,4 +883,94 @@ private let screenChangeTestReading = LatestReading(
             "\(name)"
         )
     }
+}
+
+/// 訳す範囲を動かした知らせの状態の値は、画面の番号と範囲の端を載せて、取り出すと同じ値に戻ること (端は 16 ビットの刻みに丸まる)
+@MainActor @Test func keyboardScreenCropRangeRequestStateKeepsScreenNumberAndEdges() {
+    let request = keyboardScreenCropRangeRequest(
+        state: keyboardScreenCropRangeRequestState(screenNumber: 4_000_000_001, topEdge: 0.25, bottomEdge: 0.6))
+
+    #expect(request.screenNumber == 4_000_000_001)
+    #expect(abs(request.topEdge - 0.25) < 0.0001)
+    #expect(abs(request.bottomEdge - 0.6) < 0.0001)
+    // 状態の値を置くための token が無い時は、知らせず false を返す
+    #expect(!postKeyboardScreenCropRangeRequest(screenNumber: 1, topEdge: 0.25, bottomEdge: 0.6, notifyToken: nil))
+    // 範囲の外の値は 0〜1 に収めて載せる
+    #expect(keyboardScreenCropRangeRequest(state: keyboardScreenCropRangeRequestState(screenNumber: 1, topEdge: -1, bottomEdge: 2)).bottomEdge == 1)
+}
+
+/// 利用者が動かした範囲は、拡大して見る画像に映っている範囲に収め、高さが下限より小さくなる時は上の端を上へ置くこと
+@Test func keyboardScreenCropRangeSetByUserClampsEdges() {
+    let cropRange = KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6)
+
+    #expect(
+        keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.1, bottomEdge: 0.4)
+            == KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.4, visibleBottomEdge: 0.6))
+    // 下の端はキーボードの上の端 (0.6) まで。上の端は 0 から
+    #expect(
+        keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: -0.3, bottomEdge: 0.9)
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6, visibleBottomEdge: 0.6))
+    // 映っている下の端まで動かした下の端は、状態の値に載せて取り出すと少し手前の値になるが、下の端にそろえる
+    #expect(
+        keyboardScreenCropRangeSetByUser(
+            cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6123),
+            topEdge: 0,
+            bottomEdge: keyboardScreenCropRangeRequest(state: keyboardScreenCropRangeRequestState(screenNumber: 1, topEdge: 0, bottomEdge: 0.6123)).bottomEdge
+        ) == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6123, visibleBottomEdge: 0.6123))
+    // 上の端を下の端より下へ動かした時は、下の端から下限 (0.05) だけ上
+    #expect(abs(keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.58, bottomEdge: 0.5).topEdge - 0.45) < 0.0001)
+    // 下の端を画面の上の端まで動かした時は、下限の高さを残す
+    #expect(
+        keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0, bottomEdge: 0)
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6))
+}
+
+/// 並べる小さい画像に切り出す範囲は、訳す範囲の高さが下限 (画面の 25%) 以上ならその範囲、小さければ中央から下限の高さまで広げた範囲で、
+/// 画面の上の端と、映っている下の端からは出ないこと
+@Test func keyboardScreenThumbnailVerticalRangeWidensNarrowCropRange() {
+    #expect(
+        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.6, visibleBottomEdge: 1))
+            == 0.2...0.6)
+    // 高さがちょうど下限の時は、広げない
+    #expect(keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.5, visibleBottomEdge: 1)) == 0.25...0.5)
+    let widenedRange = keyboardScreenThumbnailVerticalRange(
+        cropRange: KeyboardScreenCropRange(topEdge: 0.5, bottomEdge: 0.55, visibleBottomEdge: 1))
+    #expect(abs(widenedRange.lowerBound - 0.4) < 0.0001)
+    #expect(abs(widenedRange.upperBound - 0.65) < 0.0001)
+    #expect(
+        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6))
+            == 0...0.25)
+    let rangeAtBottom = keyboardScreenThumbnailVerticalRange(
+        cropRange: KeyboardScreenCropRange(topEdge: 0.55, bottomEdge: 0.6, visibleBottomEdge: 0.6))
+    #expect(abs(rangeAtBottom.lowerBound - 0.35) < 0.0001)
+    #expect(abs(rangeAtBottom.upperBound - 0.6) < 0.0001)
+}
+
+/// 並べる小さい画像の控えは、訳す範囲のファイルが書き換えられた画面の画像を読み直し、書き換えられていない画面は控えを返すこと
+@MainActor @Test func keyboardScreenThumbnailCacheReloadsThumbnailWhenCropRangeIsRewritten() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let screens = [KeyboardScreen(number: 7, capturedAt: Date(timeIntervalSinceReferenceDate: 7))]
+    /// 幅 width の小さい画像と、書き換えた時刻 writtenAt の訳す範囲のファイルを置く
+    func writeThumbnail(width: Int, writtenAt: Date) throws {
+        try UIGraphicsImageRenderer(size: CGSize(width: width, height: width)).jpegData(withCompressionQuality: 0.8) { context in
+            context.fill(CGRect(x: 0, y: 0, width: width, height: width))
+        }
+        .write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 7))
+        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1))
+            .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7))
+        try FileManager.default.setAttributes(
+            [.modificationDate: writtenAt], ofItemAtPath: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7).path)
+    }
+    let cache = KeyboardScreenThumbnailCache()
+    try writeThumbnail(width: 40, writtenAt: Date(timeIntervalSinceReferenceDate: 100))
+    let firstThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7])
+
+    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] === firstThumbnail)
+
+    try writeThumbnail(width: 20, writtenAt: Date(timeIntervalSinceReferenceDate: 200))
+    let reloadedThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7])
+    #expect(reloadedThumbnail !== firstThumbnail)
+    // 読み直した画像は、書き直した幅 20 の画像 (始めの画像は幅 40)
+    #expect(reloadedThumbnail.size.width * reloadedThumbnail.scale == firstThumbnail.size.width * firstThumbnail.scale / 2)
 }

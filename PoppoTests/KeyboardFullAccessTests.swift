@@ -46,6 +46,7 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
             onInsertText: { _ in },
             onRequestTranslation: { _, _, _ in false },
             onRequestScreenTranslationOverlay: { _ in false },
+            onRequestScreenCropRange: { _, _, _ in false },
             onTranslationOutcome: { _ in }
         ),
         size: CGSize(width: 393, height: keyboardPanelHeight)

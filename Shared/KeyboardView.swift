@@ -28,6 +28,9 @@ struct KeyboardView: View {
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。
     /// 本体アプリに、訳文を重ねた画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (_ screenNumber: UInt32) -> Bool
+    /// 拡大した画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 本体アプリに知らせ、知らせられた時に true を返す
+    let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
     /// 最後に頼んだ頼みの結果として見たもの (keyboardTranslationOutcome(translationState:pendingRequestNumber:handledRequestNumber:hasLatestReading:)) が
     /// 決まった時と変わった時に、頼みの番号と見たものを載せた状態の値 (keyboardTranslationOutcomeState(requestNumber:outcome:)) を渡して呼ぶ処理。
     /// 本体アプリに知らせて、診断の記録に残させる
@@ -92,6 +95,11 @@ struct KeyboardView: View {
                     )
                 },
                 onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
+                // 場所が無い時は screens も空で、拡大する画面が無い
+                loadScreenCropRange: { screenNumber in
+                    keyboardScreensDirectoryURL.flatMap { loadKeyboardScreenCropRange(directoryURL: $0, number: screenNumber) }
+                },
+                onRequestScreenCropRange: onRequestScreenCropRange,
                 onToggleScreen: { screenNumber in
                     screenSelectionChangesText = keyboardScreenSelectionChangesTextByTap(
                         tappedScreenNumber: screenNumber,
@@ -174,6 +182,11 @@ struct KeyboardPanelView: View {
     let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
+    /// 拡大した画面の訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
+    let loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?
+    /// 拡大した画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 本体アプリに知らせ、知らせられた時に true を返す
+    let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
     /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
     let onToggleScreen: (UInt32) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
@@ -202,6 +215,8 @@ struct KeyboardPanelView: View {
             loadLargeScreenImage: loadLargeScreenImage,
             loadScreenTranslationOverlay: loadScreenTranslationOverlay,
             onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
+            loadScreenCropRange: loadScreenCropRange,
+            onRequestScreenCropRange: onRequestScreenCropRange,
             onToggleScreen: onToggleScreen,
             latestReading: latestReading,
             translationState: translationState,
@@ -313,6 +328,11 @@ struct KeyboardContentView: View {
     let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
     /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
+    /// 拡大した画面の訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
+    let loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?
+    /// 拡大した画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 本体アプリに知らせ、知らせられた時に true を返す
+    let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
     /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
     let onToggleScreen: (UInt32) -> Void
     /// 表示する読み取り結果。保存されていない時は nil
@@ -338,6 +358,13 @@ struct KeyboardContentView: View {
     /// 拡大して見ている画面に、訳文を重ねるよう求めた時刻と、本体アプリに頼みを知らせられたかと、
     /// 読み込めた訳文を重ねた画像とそれが書かれた時刻 (まだ読み込めていない時は nil)。求めていない時と、元の画面に戻した時は nil。拡大する画面を替えた時と閉じた時に nil に戻す
     @State private var translationOverlayRequest: (requestedAt: Date, isSent: Bool, image: (image: UIImage, writtenAt: Date)?)?
+    /// 拡大して見ている画面の訳す範囲 (拡大した時に本体アプリが書いたものを読み、利用者が線を動かすと書き換える)。
+    /// 拡大していない時と、範囲を読めなかった時は nil
+    @State private var enlargedScreenCropRange: KeyboardScreenCropRange?
+    /// 訳す範囲の線から指を離して、本体アプリに範囲を知らせた時刻。知らせていない時と、知らせてから待つ時間を過ぎた後は nil
+    @State private var cropRangeRequestedAt: Date?
+    /// 訳す範囲の線を指で動かしている途中か
+    @State private var isDraggingCropRange = false
 
     var body: some View {
         Group {
@@ -361,10 +388,22 @@ struct KeyboardContentView: View {
         .onChange(of: translationState) {
             enlargedScreen = nil
             translationOverlayRequest = nil
+            enlargedScreenCropRange = nil
+            isDraggingCropRange = false
+            cropRangeRequestedAt = nil
         }
         // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
         // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
         .onChange(of: now) {
+            // 拡大している間は、本体アプリが書いた範囲に合わせ続ける (知らせが届かなかった・本体アプリが書けなかった時に手元だけが新しい範囲のままにならず、
+            // 本体アプリが遅れて書いた範囲にも追従する)。線を動かしている途中と、知らせてから本体アプリが書き終えるのを待つ間は、手元の範囲のままにする
+            // 2 秒: 本体アプリが知らせを受けて範囲と小さい画像を書き終えるのを待つ時間の見積もり (測っていない。過ぎた後に書かれた範囲も、次の読み直しで出る)
+            if let requestedAt = cropRangeRequestedAt, now.timeIntervalSince(requestedAt) >= 2 {
+                cropRangeRequestedAt = nil
+            }
+            if let enlargedScreen, !isDraggingCropRange, cropRangeRequestedAt == nil {
+                enlargedScreenCropRange = loadScreenCropRange(enlargedScreen.number)
+            }
             if let enlargedScreen, let request = translationOverlayRequest {
                 let image = loadScreenTranslationOverlay(enlargedScreen.number).image
                 if image?.writtenAt != request.image?.writtenAt {
@@ -428,6 +467,9 @@ struct KeyboardContentView: View {
                     Button {
                         enlargedScreen = (screen.number, loadLargeScreenImage(screen.number))
                         translationOverlayRequest = nil
+                        enlargedScreenCropRange = loadScreenCropRange(screen.number)
+                        isDraggingCropRange = false
+                        cropRangeRequestedAt = nil
                     } label: {
                         Group {
                             if let screenThumbnail = screenThumbnails[screen.number] {
@@ -655,6 +697,9 @@ struct KeyboardContentView: View {
                 Button {
                     enlargedScreen = nil
                     translationOverlayRequest = nil
+                    enlargedScreenCropRange = nil
+                    isDraggingCropRange = false
+                    cropRangeRequestedAt = nil
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))
@@ -717,6 +762,25 @@ struct KeyboardContentView: View {
                             .accessibilityLabel(Text("Show translation on the screen"))
                             .accessibilityAddTraits(translationOverlayState == .shown ? .isSelected : [])
                             .accessibilityIdentifier("keyboard_enlarged_screen_image")
+                            .overlay {
+                                if let enlargedScreenCropRange {
+                                    KeyboardScreenCropRangeOverlay(
+                                        cropRange: enlargedScreenCropRange,
+                                        // フルアクセスを許可されていない時は動かせない (本体アプリに知らせられないため)
+                                        canAdjust: translationState != .fullAccessRequired,
+                                        onChange: {
+                                            self.enlargedScreenCropRange = $0
+                                            isDraggingCropRange = true
+                                        },
+                                        // 知らせられなかった時は待たず、次の読み直しで、本体アプリが書いてある範囲に戻る
+                                        onEnded: {
+                                            isDraggingCropRange = false
+                                            // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、待つ時間の起点にしない
+                                            cropRangeRequestedAt = onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) ? Date() : nil
+                                        }
+                                    )
+                                }
+                            }
                     } else {
                         // 画像を読めなかった画面も、選ぶ・外すはできるようにする (並びの画像を読めなかった時と同じく、地の色の面を出す)。
                         // 0.46: iPhone の画面の縦横比 (iPhone 17 で 402:874) に近い形
@@ -756,6 +820,98 @@ struct KeyboardContentView: View {
         }
     }
 }
+
+/// 拡大した画面の画像に重ねる、訳す範囲の表示。範囲の外 (切り落とす部分) を暗くし、範囲の上の端と下の端に線を引く。
+/// 線は上下に動かせて、動かしている間は onChange に、指を離した時は onEnded に、動かした後の範囲を渡す。
+/// 重ねる画像は、画面の上の端から cropRange.visibleBottomEdge までを映している前提で、位置を画像の高さに直す
+struct KeyboardScreenCropRangeOverlay: View {
+    /// 出す範囲
+    let cropRange: KeyboardScreenCropRange
+    /// 線を動かせるか (動かせない時は、線をつかむ印を出さず、指にも反応しない)
+    let canAdjust: Bool
+    /// 線を動かしている間、動かした後の範囲を渡して呼ぶ処理
+    let onChange: (KeyboardScreenCropRange) -> Void
+    /// 線から指を離した時、動かした後の範囲を渡して呼ぶ処理
+    let onEnded: (KeyboardScreenCropRange) -> Void
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .top) {
+                Rectangle().fill(.black.opacity(keyboardScreenCropRangeDimOpacity))
+                    .frame(height: edgeY(edge: cropRange.topEdge, height: geometry.size.height))
+                    .allowsHitTesting(false)
+                Rectangle().fill(.black.opacity(keyboardScreenCropRangeDimOpacity))
+                    .frame(height: geometry.size.height - edgeY(edge: cropRange.bottomEdge, height: geometry.size.height))
+                    .offset(y: edgeY(edge: cropRange.bottomEdge, height: geometry.size.height))
+                    .allowsHitTesting(false)
+                edgeHandle(isTopEdge: true, height: geometry.size.height)
+                edgeHandle(isTopEdge: false, height: geometry.size.height)
+            }
+            .coordinateSpace(.named(keyboardScreenCropRangeCoordinateSpaceName))
+        }
+    }
+
+    /// 範囲の端 (edge。画面の高さを 1 とした位置) の、高さ height の画像の中での上からの位置を返す
+    private func edgeY(edge: Double, height: CGFloat) -> CGFloat {
+        CGFloat(edge / cropRange.visibleBottomEdge) * height
+    }
+
+    /// 範囲の端の線と、つかむ印。isTopEdge は上の端か (false なら下の端)、height は画像の高さ。
+    /// 上下に引くと、指の位置をその端の位置にした範囲 (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:) で収めたもの) を渡す
+    private func edgeHandle(isTopEdge: Bool, height: CGFloat) -> some View {
+        /// 指の位置 (画像の中の上からの位置) を、この端の位置にした範囲
+        func draggedCropRange(locationY: CGFloat) -> KeyboardScreenCropRange {
+            keyboardScreenCropRangeSetByUser(
+                cropRange: cropRange,
+                topEdge: isTopEdge ? Double(locationY / height) * cropRange.visibleBottomEdge : cropRange.topEdge,
+                bottomEdge: isTopEdge ? cropRange.bottomEdge : Double(locationY / height) * cropRange.visibleBottomEdge
+            )
+        }
+        /// この端の、画像の中での上からの位置
+        let edgePositionY = edgeY(edge: isTopEdge ? cropRange.topEdge : cropRange.bottomEdge, height: height)
+        /// 押せる範囲の上の端。画像の上下の端では、押せる範囲とつかむ印が画像の外へ出ないよう、画像の中に収める (線は端の位置のまま)
+        let handleTop = min(max(edgePositionY - keyboardScreenCropRangeHandleHeight / 2, 0), max(height - keyboardScreenCropRangeHandleHeight, 0))
+        return ZStack {
+            // 3: 画像の上で見失わない太さ
+            Rectangle().fill(.red).frame(height: 3).offset(y: edgePositionY - (handleTop + keyboardScreenCropRangeHandleHeight / 2))
+            if canAdjust {
+                // 44×16: 指でつかめる幅と、線の上に乗る高さ
+                Capsule().fill(.red)
+                    .frame(width: 44, height: 16)
+                    .overlay {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                    }
+            }
+        }
+        .frame(height: keyboardScreenCropRangeHandleHeight)
+        .contentShape(.rect)
+        .offset(y: handleTop)
+        .allowsHitTesting(canAdjust)
+        .highPriorityGesture(
+            // minimumDistance 0: 線に触れた時から、画像を上下に送る操作より先に線を動かす
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(keyboardScreenCropRangeCoordinateSpaceName))
+                .onChanged { onChange(draggedCropRange(locationY: $0.location.y)) }
+                .onEnded { onEnded(draggedCropRange(locationY: $0.location.y)) }
+        )
+        .accessibilityElement()
+        // ja: 訳す範囲の上の端 / 訳す範囲の下の端
+        .accessibilityLabel(isTopEdge ? Text("Top of the range to translate") : Text("Bottom of the range to translate"))
+        .accessibilityIdentifier(isTopEdge ? "keyboard_enlarged_screen_crop_top" : "keyboard_enlarged_screen_crop_bottom")
+    }
+}
+
+/// 訳す範囲の線の、指で押せる高さ
+// 32: 線の上下に 14pt ずつ。44pt (Apple の Human Interface Guidelines の押せる要素の大きさ) にすると、近づけた 2 本の線のつかむ範囲が重なる
+let keyboardScreenCropRangeHandleHeight: CGFloat = 32
+
+/// 訳す範囲の外に重ねる黒の濃さ
+// 0.55: 範囲の外の文字がまだ読めて、範囲の中との違いが一目で分かる濃さ (テストの結果を見せたページで owner が見分けられた濃さ)
+let keyboardScreenCropRangeDimOpacity = 0.55
+
+/// 訳す範囲の表示の中で、指の位置を測る座標の名前
+let keyboardScreenCropRangeCoordinateSpaceName = "keyboardScreenCropRange"
 
 /// 拡大した画面に訳文を重ねる表示の状態 (overlayState) のうち、フルアクセスが要ること (「翻訳」の頼みの案内と同じ文)・待っていること・出せない理由を知らせる文を返す。知らせることが無い状態 (重ねていない・出している) では nil
 func keyboardScreenTranslationOverlayStatusText(overlayState: KeyboardScreenTranslationOverlayState) -> LocalizedStringResource? {

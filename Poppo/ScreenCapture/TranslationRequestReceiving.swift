@@ -115,6 +115,39 @@ import notify
     }
 }
 
+/// キーボードが、拡大して見ている画面の訳す範囲を利用者が動かした知らせを受け取る
+/// (Darwin notification の keyboardScreenCropRangeRequestDarwinNotificationName)。
+/// 登録の token を持ち続けるため class にしている
+@MainActor final class ScreenCropRangeRequestReceiver {
+    /// 知らせを受け取る登録の token。登録していない間は nil
+    private var notifyToken: Int32?
+
+    /// 知らせを受け取る登録をする。onRequest は、動かされた画面の番号 (KeyboardScreen.number) と範囲の端 (画面の高さを 1 とした位置) を渡して main で呼ぶ処理。
+    /// 何度呼んでも登録は 1 回で、2 回目からの処理は使わない。登録できなかった時は、次に呼ばれた時に登録し直す
+    func start(onRequest: @escaping @MainActor (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Void) {
+        guard notifyToken == nil else {
+            return
+        }
+        var registeredNotifyToken: Int32 = 0
+        // UInt32(...): notify_register_dispatch は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+        if notify_register_dispatch(
+            keyboardScreenCropRangeRequestDarwinNotificationName,
+            &registeredNotifyToken,
+            DispatchQueue.main,
+            { notifyToken in
+                guard let request = darwinNotificationState(notifyToken: notifyToken).map({ keyboardScreenCropRangeRequest(state: $0) }) else {
+                    return
+                }
+                MainActor.assumeIsolated {
+                    onRequest(request.screenNumber, request.topEdge, request.bottomEdge)
+                }
+            }
+        ) == UInt32(NOTIFY_STATUS_OK) {
+            notifyToken = registeredNotifyToken
+        }
+    }
+}
+
 /// notifyToken の Darwin notification の状態の値を読んで返す。token が無い時 (登録できなかった) と、読めなかった時は nil
 private nonisolated func darwinNotificationState(notifyToken: Int32?) -> UInt64? {
     var state: UInt64 = 0

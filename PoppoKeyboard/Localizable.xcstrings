@@ -171,12 +171,32 @@
         }
       }
     },
+    "Bottom of the range to translate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訳す範囲の下の端"
+          }
+        }
+      }
+    },
     "Show translation on the screen" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "訳文を重ねる"
+          }
+        }
+      }
+    },
+    "Top of the range to translate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訳す範囲の上の端"
           }
         }
       }
