@@ -238,6 +238,9 @@ nonisolated func saveKeyboardScreenCropRange(cropRange: KeyboardScreenCropRange,
     } catch {
         // 範囲を書けなかった時は、小さい画像を前のものに戻す (戻せなかった時は、新しい範囲の画像が残る)
         try? previousThumbnailData?.write(to: thumbnailFileURL, options: .atomic)
+        // キーボードの小さい画像の控えは、範囲のファイルが書き換えられた時刻で読み直すため、戻した画像を読み直させる
+        try? FileManager.default.setAttributes(
+            [.modificationDate: Date()], ofItemAtPath: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: number).path)
         throw error
     }
 }

@@ -962,5 +962,8 @@ private let screenChangeTestReading = LatestReading(
     #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] === firstThumbnail)
 
     try writeThumbnail(width: 20, writtenAt: Date(timeIntervalSinceReferenceDate: 200))
-    #expect(try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7]) !== firstThumbnail)
+    let reloadedThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7])
+    #expect(reloadedThumbnail !== firstThumbnail)
+    // 読み直した画像は、書き直した幅 20 の画像 (始めの画像は幅 40)
+    #expect(reloadedThumbnail.size.width * reloadedThumbnail.scale == firstThumbnail.size.width * firstThumbnail.scale / 2)
 }
