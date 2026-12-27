@@ -162,6 +162,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
             image: image,
             thumbnail: thumbnail,
             largeImage: thumbnail,
+            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -195,6 +196,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
         image: image,
         thumbnail: thumbnail,
         largeImage: thumbnail,
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
         screens: screens,
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -428,6 +430,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
         image: image,
         thumbnail: thumbnail,
         largeImage: thumbnail,
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
         screens: [],
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -443,6 +446,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
             image: image,
             thumbnail: thumbnail,
             largeImage: thumbnail,
+            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -879,4 +883,35 @@ private let screenChangeTestReading = LatestReading(
             "\(name)"
         )
     }
+}
+
+/// 訳す範囲を動かした知らせの状態の値は、画面の番号と範囲の端を載せて、取り出すと同じ値に戻ること (端は 16 ビットの刻みに丸まる)
+@Test func keyboardScreenCropRangeRequestStateKeepsScreenNumberAndEdges() {
+    let request = keyboardScreenCropRangeRequest(
+        state: keyboardScreenCropRangeRequestState(screenNumber: 4_000_000_001, topEdge: 0.25, bottomEdge: 0.6))
+
+    #expect(request.screenNumber == 4_000_000_001)
+    #expect(abs(request.topEdge - 0.25) < 0.0001)
+    #expect(abs(request.bottomEdge - 0.6) < 0.0001)
+    // 範囲の外の値は 0〜1 に収めて載せる
+    #expect(keyboardScreenCropRangeRequest(state: keyboardScreenCropRangeRequestState(screenNumber: 1, topEdge: -1, bottomEdge: 2)).bottomEdge == 1)
+}
+
+/// 利用者が動かした範囲は、拡大して見る画像に映っている範囲に収め、高さが下限より小さくなる時は上の端を上へ置くこと
+@Test func keyboardScreenCropRangeSetByUserClampsEdges() {
+    let cropRange = KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6, isSetByUser: false)
+
+    #expect(
+        keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.1, bottomEdge: 0.4)
+            == KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.4, visibleBottomEdge: 0.6, isSetByUser: true))
+    // 下の端はキーボードの上の端 (0.6) まで。上の端は 0 から
+    #expect(
+        keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: -0.3, bottomEdge: 0.9)
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6, visibleBottomEdge: 0.6, isSetByUser: true))
+    // 上の端を下の端より下へ動かした時は、下の端から下限 (0.05) だけ上
+    #expect(abs(keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.58, bottomEdge: 0.5).topEdge - 0.45) < 0.0001)
+    // 下の端を画面の上の端まで動かした時は、下限の高さを残す
+    #expect(
+        keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0, bottomEdge: 0)
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6, isSetByUser: true))
 }
