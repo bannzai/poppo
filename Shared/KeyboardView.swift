@@ -859,9 +859,14 @@ struct KeyboardScreenCropRangeOverlay: View {
                 bottomEdge: isTopEdge ? cropRange.bottomEdge : Double(locationY / height) * cropRange.visibleBottomEdge
             )
         }
+        /// この端の、画像の中での上からの位置
+        let y = edgeY(edge: isTopEdge ? cropRange.topEdge : cropRange.bottomEdge, height: height)
+        /// 押せる範囲の上の端。画像の上下の端では、押せる範囲とつかむ印が画像の外へ出ないよう、画像の中に収める (線は端の位置のまま)
+        // 16・32: 押せる高さ (下の frame) の半分と全体
+        let handleTop = min(max(y - 16, 0), max(height - 32, 0))
         return ZStack {
             // 3: 画像の上で見失わない太さ
-            Rectangle().fill(.red).frame(height: 3)
+            Rectangle().fill(.red).frame(height: 3).offset(y: y - (handleTop + 16))
             if canAdjust {
                 // 44×16: 指でつかめる幅と、線の上に乗る高さ
                 Capsule().fill(.red)
@@ -876,8 +881,7 @@ struct KeyboardScreenCropRangeOverlay: View {
         // 32: 指で押せる高さ (線の上下に 14pt ずつ。44pt にすると、近づけた 2 本の線のつかむ範囲が重なる)
         .frame(height: 32)
         .contentShape(.rect)
-        // 16: 押せる高さの半分 (線を端の位置に合わせる)
-        .offset(y: edgeY(edge: isTopEdge ? cropRange.topEdge : cropRange.bottomEdge, height: height) - 16)
+        .offset(y: handleTop)
         .allowsHitTesting(canAdjust)
         .highPriorityGesture(
             // minimumDistance 0: 線に触れた時から、画像を上下に送る操作より先に線を動かす
