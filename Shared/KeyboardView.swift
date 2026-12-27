@@ -361,8 +361,10 @@ struct KeyboardContentView: View {
     /// 拡大して見ている画面の訳す範囲 (拡大した時に本体アプリが書いたものを読み、利用者が線を動かすと書き換える)。
     /// 拡大していない時と、範囲を読めなかった時は nil
     @State private var enlargedScreenCropRange: KeyboardScreenCropRange?
-    /// 訳す範囲の線から指を離して、本体アプリに範囲を知らせた時刻。知らせていない時と、本体アプリが書いた範囲を読み直した後は nil
+    /// 訳す範囲の線から指を離して、本体アプリに範囲を知らせた時刻。知らせていない時と、知らせてから待つ時間を過ぎた後は nil
     @State private var cropRangeRequestedAt: Date?
+    /// 訳す範囲の線を指で動かしている途中か
+    @State private var isDraggingCropRange = false
 
     var body: some View {
         Group {
@@ -391,11 +393,14 @@ struct KeyboardContentView: View {
         // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
         // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
         .onChange(of: now) {
-            // 範囲を知らせた後は、本体アプリが書いた範囲に合わせる (知らせが届かなかった・本体アプリが書けなかった時に、手元だけが新しい範囲のままにならないようにする)
-            // 2 秒: 本体アプリが知らせを受けて範囲と小さい画像を書き終えるのを待つ時間の見積もり (測っていない)
-            if let enlargedScreen, let requestedAt = cropRangeRequestedAt, now.timeIntervalSince(requestedAt) >= 2 {
-                enlargedScreenCropRange = loadScreenCropRange(enlargedScreen.number)
+            // 拡大している間は、本体アプリが書いた範囲に合わせ続ける (知らせが届かなかった・本体アプリが書けなかった時に手元だけが新しい範囲のままにならず、
+            // 本体アプリが遅れて書いた範囲にも追従する)。線を動かしている途中と、知らせてから本体アプリが書き終えるのを待つ間は、手元の範囲のままにする
+            // 2 秒: 本体アプリが知らせを受けて範囲と小さい画像を書き終えるのを待つ時間の見積もり (測っていない。過ぎた後に書かれた範囲も、次の読み直しで出る)
+            if let requestedAt = cropRangeRequestedAt, now.timeIntervalSince(requestedAt) >= 2 {
                 cropRangeRequestedAt = nil
+            }
+            if let enlargedScreen, !isDraggingCropRange, cropRangeRequestedAt == nil {
+                enlargedScreenCropRange = loadScreenCropRange(enlargedScreen.number)
             }
             if let enlargedScreen, let request = translationOverlayRequest {
                 let image = loadScreenTranslationOverlay(enlargedScreen.number).image
@@ -759,15 +764,12 @@ struct KeyboardContentView: View {
                                         canAdjust: translationState != .fullAccessRequired,
                                         onChange: {
                                             self.enlargedScreenCropRange = $0
-                                            cropRangeRequestedAt = nil
+                                            isDraggingCropRange = true
                                         },
+                                        // 知らせられなかった時は待たず、次の読み直しで、本体アプリが書いてある範囲に戻る
                                         onEnded: {
-                                            if onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) {
-                                                cropRangeRequestedAt = now
-                                            } else {
-                                                // 知らせられなかった時は、本体アプリが書いてある範囲に戻す
-                                                self.enlargedScreenCropRange = loadScreenCropRange(number)
-                                            }
+                                            isDraggingCropRange = false
+                                            cropRangeRequestedAt = onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) ? now : nil
                                         }
                                     )
                                 }

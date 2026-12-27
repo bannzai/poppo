@@ -106,7 +106,7 @@ nonisolated func isScreenChangedLargely(previousGrid: [UInt8], previousKeyboardT
     ) >= screenLargeChangeRatio
 }
 
-/// キーボードに渡す画像に切り出す、画面の縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。
+/// 残す画面の、訳す範囲 (KeyboardScreenCropRange) の始めの値にする縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。並べる小さい画像も、この範囲で切り出す。
 /// cutOffMessageEdges は、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:bottomEdge:) の値。切り落とさない側は nil)、
 /// keyboardTopEdge は Poppo のキーボードの板の上の端 (映っていない時は nil。映っている時は、キーボードより上だけを切り出す:
 /// キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
@@ -118,7 +118,7 @@ nonisolated func keyboardScreenImageVerticalRange(cutOffMessageEdges: (top: CGFl
     return bottomEdge - topEdge >= keyboardScreenImageMinimumHeightRatio ? topEdge...bottomEdge : 0...max(0, keyboardTopEdge ?? 1)
 }
 
-/// 途切れた発言を切り落とした後に、キーボードに渡す画像に残す高さの下限 (画面の高さを 1 とした値)
+/// 並べる小さい画像に切り出す高さの下限 (画面の高さを 1 とした値)。途切れた発言を切り落とすと、訳す範囲がこれより低くなる時は、発言を切り落とさない
 // 0.25: キーボードの並びは画像の高さをそろえて出すため、残る高さが小さいほど 1 枚の幅が広がり、粗く出て、並びに入る枚数も減る。
 // 0.25 で幅は 103pt 前後 (画面の縦横比 1:2.17 の時。キーボードの幅の約 4 分の 1) になる。見積もりで、実機では測っていない
 nonisolated let keyboardScreenImageMinimumHeightRatio: CGFloat = 0.25
@@ -247,7 +247,7 @@ private nonisolated func keyboardScreenFileURLs(number: UInt32, keyboardScreensD
     ]
 }
 
-/// 残した画面 (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・一覧、本体アプリの中の元の大きさの画面) を、ディレクトリごと消す。
+/// 残した画面 (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲・一覧、本体アプリの中の元の大きさの画面) を、ディレクトリごと消す。
 /// 無い時は何もしない。消せない時はエラーを投げる (消せた方は消えたままにする)
 nonisolated func deleteKeyboardScreens(keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL) throws {
     var deletionError: Error?

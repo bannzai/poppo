@@ -365,7 +365,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     await requestTranslation(
         controller: keeping.controller, clock: keeping.clock,
         screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001]))
-    // 本体アプリが決めた範囲 (上から 45% より下) の中の発言だけを読む
+    // 本体アプリが決めた範囲 (上から 45% より下) の中の発言だけを読む。範囲が画面を切り落としているため、頼まれた時の映像ではなく、残した画面を読む
     #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Can you help me move?"])
 
     keeping.controller.handleScreenCropRangeRequest(screenNumber: 1001, topEdge: 0.15, bottomEdge: 0.45)

@@ -690,7 +690,7 @@ final class ScreenCaptureController {
     /// キーボードで選ばれた画面 (selectedScreens。古い順) を画像にする処理と、その画面が取り込みの動画に映っている時刻と、
     /// その画面の読む範囲 (readVerticalRange。その画面の訳す範囲。範囲を覚えていない画面は nil) を、古い順に返す。
     /// latestFrameImage は、頼まれた時に最後に受け取っていた映像の画像 (無い時は nil)、requestedAt は頼まれた時刻。
-    /// 一番新しく残した画面 (keyboardScreens の末尾) は、latestFrameImage がそこから大きく変わっていなければ、latestFrameImage を返す処理と requestedAt にする
+    /// 一番新しく残した画面 (keyboardScreens の末尾) は、latestFrameImage がそこから大きく変わっていなくて、訳す範囲が画面を切り落としていなければ、latestFrameImage を返す処理と requestedAt にする
     /// (頼まれた時の映像は、次の映像を書くまで動画に映っている)。
     /// ほかの画面は、本体アプリの中に置いた元の大きさの画面を読み込む処理 (読む時にファイルが消えていれば nil を返す) と、その画面を受け取った時刻にする
     private func makeRequestScreens(
@@ -714,8 +714,12 @@ final class ScreenCaptureController {
             ) in
             // キーボードが暗く見せている範囲の外は読まない (本体アプリが決めた範囲も、利用者が動かした範囲も同じ)
             let readVerticalRange = keyboardScreenCropRanges[selectedScreen.number].map { CGFloat($0.topEdge)...CGFloat($0.bottomEdge) }
-            if selectedScreen == newestKeyboardScreen, let unchangedLatestFrameImage {
-                return (requestedAt, readVerticalRange, { @MainActor () -> CGImage? in unchangedLatestFrameImage })
+            // 訳す範囲が画面を切り落としている時は、頼まれた時の映像ではなく、残した画面を読む
+            // (範囲は残した画面で決めたもので、その後に少し動いた映像に当てると、範囲の外へ出た発言を落とす)
+            if selectedScreen == newestKeyboardScreen, let unchangedLatestFrameImage,
+                keyboardScreenCropRanges[selectedScreen.number].map({ $0.topEdge <= 0 && $0.bottomEdge >= $0.visibleBottomEdge }) != false
+            {
+                return (requestedAt, nil, { @MainActor () -> CGImage? in unchangedLatestFrameImage })
             }
             return (
                 selectedScreen.capturedAt,
@@ -1058,6 +1062,7 @@ final class ScreenCaptureController {
     /// Vision で読んだ文字で行う (発言の無い画面と、印が映っていないのにキーボードの読み取り結果が映っている画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
     /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、その範囲の中の行と上のバーの行だけを読む (キーボードが範囲の外を暗く見せている、残した画面)。
+    /// 方法が imageInput の時は、読み飛ばすかの判定 (Vision で読んだ行) にだけ範囲が効き、モデルに渡す画像は範囲で切り出さない。
     /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
         screens: [(shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?)],

@@ -886,13 +886,15 @@ private let screenChangeTestReading = LatestReading(
 }
 
 /// 訳す範囲を動かした知らせの状態の値は、画面の番号と範囲の端を載せて、取り出すと同じ値に戻ること (端は 16 ビットの刻みに丸まる)
-@Test func keyboardScreenCropRangeRequestStateKeepsScreenNumberAndEdges() {
+@MainActor @Test func keyboardScreenCropRangeRequestStateKeepsScreenNumberAndEdges() {
     let request = keyboardScreenCropRangeRequest(
         state: keyboardScreenCropRangeRequestState(screenNumber: 4_000_000_001, topEdge: 0.25, bottomEdge: 0.6))
 
     #expect(request.screenNumber == 4_000_000_001)
     #expect(abs(request.topEdge - 0.25) < 0.0001)
     #expect(abs(request.bottomEdge - 0.6) < 0.0001)
+    // 状態の値を置くための token が無い時は、知らせず false を返す
+    #expect(!postKeyboardScreenCropRangeRequest(screenNumber: 1, topEdge: 0.25, bottomEdge: 0.6, notifyToken: nil))
     // 範囲の外の値は 0〜1 に収めて載せる
     #expect(keyboardScreenCropRangeRequest(state: keyboardScreenCropRangeRequestState(screenNumber: 1, topEdge: -1, bottomEdge: 2)).bottomEdge == 1)
 }
