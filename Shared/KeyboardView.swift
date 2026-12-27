@@ -389,6 +389,8 @@ struct KeyboardContentView: View {
             enlargedScreen = nil
             translationOverlayRequest = nil
             enlargedScreenCropRange = nil
+            isDraggingCropRange = false
+            cropRangeRequestedAt = nil
         }
         // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
         // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
@@ -466,6 +468,8 @@ struct KeyboardContentView: View {
                         enlargedScreen = (screen.number, loadLargeScreenImage(screen.number))
                         translationOverlayRequest = nil
                         enlargedScreenCropRange = loadScreenCropRange(screen.number)
+                        isDraggingCropRange = false
+                        cropRangeRequestedAt = nil
                     } label: {
                         Group {
                             if let screenThumbnail = screenThumbnails[screen.number] {
@@ -694,6 +698,8 @@ struct KeyboardContentView: View {
                     enlargedScreen = nil
                     translationOverlayRequest = nil
                     enlargedScreenCropRange = nil
+                    isDraggingCropRange = false
+                    cropRangeRequestedAt = nil
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))

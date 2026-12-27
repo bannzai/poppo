@@ -403,7 +403,7 @@ final class ScreenCaptureController {
     /// screenSelectionState は、頼まれた時にキーボードで選ばれていた画面を表す値 (keyboardScreenSelectionState(screens:selectedNumbers:))。
     /// 0 (キーボードに画面が並んでいなかった) の時は、最後に受け取った映像を読む。0 でない時は、選ばれていた画面だけを古い順に読み、
     /// 重なった発言を 1 つにまとめて (mergedScreenMessages(screenMessages:))、翻訳と返信案を 1 回作る。選ばれていた画面が 1 枚も残っていない時は、読まずに扱い終える。
-    /// 選ばれた画面のうち一番新しく残した画面は、最後に受け取った映像がそこから大きく変わっていなければ、その映像を読む
+    /// 選ばれた画面のうち一番新しく残した画面は、最後に受け取った映像がそこから大きく変わっていなくて、訳す範囲が画面を切り落としていなければ、その映像を読む
     /// (残した後の小さな変化を読むため。大きく変わっている時は、利用者がまだキーボードで見ていない画面なので読まない)。
     /// 受け取った時に、キーボードと共有する状態のファイルに requestNumber を受け取った頼みとして書き (キーボードが、頼みが届いたことを見られるようにする)、
     /// 取り込み中なら診断の記録にも残す。
@@ -712,8 +712,6 @@ final class ScreenCaptureController {
             [captureScreensDirectoryURL, newestKeyboardScreen = keyboardScreens.last] selectedScreen -> (
                 shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?
             ) in
-            // キーボードが暗く見せている範囲の外は読まない (本体アプリが決めた範囲も、利用者が動かした範囲も同じ)
-            let readVerticalRange = keyboardScreenCropRanges[selectedScreen.number].map { CGFloat($0.topEdge)...CGFloat($0.bottomEdge) }
             // 訳す範囲が画面を切り落としている時は、頼まれた時の映像ではなく、残した画面を読む
             // (範囲は残した画面で決めたもので、その後に少し動いた映像に当てると、範囲の外へ出た発言を落とす)
             if selectedScreen == newestKeyboardScreen, let unchangedLatestFrameImage,
@@ -723,7 +721,8 @@ final class ScreenCaptureController {
             }
             return (
                 selectedScreen.capturedAt,
-                readVerticalRange,
+                // キーボードが暗く見せている範囲の外は読まない (本体アプリが決めた範囲も、利用者が動かした範囲も同じ)
+                keyboardScreenCropRanges[selectedScreen.number].map { CGFloat($0.topEdge)...CGFloat($0.bottomEdge) },
                 { @MainActor () -> CGImage? in
                     captureScreensDirectoryURL.flatMap { loadCaptureScreenImage(captureScreensDirectoryURL: $0, number: selectedScreen.number) }
                 }
@@ -1077,7 +1076,7 @@ final class ScreenCaptureController {
         // 画像にできた画面が 1 枚でもあったか。1 枚も無い時 (残した画面のファイルが消えている) は、発言が無いのではなく、読む画面が無い
         var didMakeScreenImage = false
         // 読み飛ばさなかった画面を、古い順に持つ。shownInVideoAt はその画面が取り込みの動画に映っている時刻、recognizedLines は画面の全部の行、
-        // lines はキーボードとそのすぐ上の入力欄を除いた行、messages は lines から抜き出した発言
+        // lines はキーボードとそのすぐ上の入力欄と、訳す範囲の外 (上のバーの行は残す) を除いた行、messages は lines から抜き出した発言
         var screensWithMessages:
             [(
                 image: CGImage, shownInVideoAt: Date, recognizedLines: [RecognizedTextLine], lines: [RecognizedTextLine], keyboardTopEdge: CGFloat?,
@@ -1104,7 +1103,7 @@ final class ScreenCaptureController {
             // (キーボードに出した訳文と返信案を、発言として読み直さないため)
             let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
             let linesAboveKeyboard = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
-            // 訳す範囲のある画面は、範囲の中の行と、上のバーの行 (チャットの名前を読むため) だけを読む。?? : 範囲の無い画面 (頼まれた時の映像だけを読む時) は、すべての行を読む
+            // 訳す範囲のある画面は、範囲の中の行と、上のバーの行 (チャットの名前を読むため) だけを読む。?? : 範囲の無い画面 (頼まれた時の映像・撮られたスクリーンショット・範囲を覚えていない画面) は、すべての行を読む
             let lines =
                 screen.readVerticalRange.map { readVerticalRange in
                     linesAboveKeyboard.filter { $0.boundingBox.maxY <= chatAreaTopEdge || readVerticalRange.contains($0.boundingBox.midY) }
@@ -1832,7 +1831,7 @@ private struct TranslationRequestScreen {
     /// 頼まれた時にキーボードで選ばれていたチャットの識別子。選ばれていない時と、選ばれていたチャットが履歴に無い時は nil
     let selectedChatID: UUID?
     /// 頼まれた時に読むと決まった画面を、古い順に、その画面が取り込みの動画に映っている時刻 (残した画面を読み込む時はその画面を受け取った時刻、
-    /// 頼まれた時の映像を読む時は頼まれた時刻) と、読む範囲 (残した画面の訳す範囲。頼まれた時の映像だけを読む時は nil) と、画像にする処理 (画像にできない時・残した画面のファイルが消えている時は nil を返す)。
+    /// 頼まれた時の映像を読む時は頼まれた時刻) と、読む範囲 (残した画面を読み込む時の、その画面の訳す範囲。頼まれた時の映像・撮られたスクリーンショットを読む時と、範囲を覚えていない画面は nil) と、画像にする処理 (画像にできない時・残した画面のファイルが消えている時は nil を返す)。
     /// キーボードに画面が並んでいなかった頼みでは、頼まれた時に最後に受け取っていた映像の 1 枚。
     /// 取り込み中でない時・映像が無い時・選ばれていた画面が 1 枚も残っていない時は空
     let screens: [(shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?)]
