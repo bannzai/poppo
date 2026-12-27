@@ -361,6 +361,8 @@ struct KeyboardContentView: View {
     /// 拡大して見ている画面の訳す範囲 (拡大した時に本体アプリが書いたものを読み、利用者が線を動かすと書き換える)。
     /// 拡大していない時と、範囲を読めなかった時は nil
     @State private var enlargedScreenCropRange: KeyboardScreenCropRange?
+    /// 訳す範囲の線から指を離して、本体アプリに範囲を知らせた時刻。知らせていない時と、本体アプリが書いた範囲を読み直した後は nil
+    @State private var cropRangeRequestedAt: Date?
 
     var body: some View {
         Group {
@@ -389,6 +391,12 @@ struct KeyboardContentView: View {
         // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
         // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
         .onChange(of: now) {
+            // 範囲を知らせた後は、本体アプリが書いた範囲に合わせる (知らせが届かなかった・本体アプリが書けなかった時に、手元だけが新しい範囲のままにならないようにする)
+            // 2 秒: 本体アプリが知らせを受けて範囲と小さい画像を書き終えるのを待つ時間の見積もり (測っていない)
+            if let enlargedScreen, let requestedAt = cropRangeRequestedAt, now.timeIntervalSince(requestedAt) >= 2 {
+                enlargedScreenCropRange = loadScreenCropRange(enlargedScreen.number)
+                cropRangeRequestedAt = nil
+            }
             if let enlargedScreen, let request = translationOverlayRequest {
                 let image = loadScreenTranslationOverlay(enlargedScreen.number).image
                 if image?.writtenAt != request.image?.writtenAt {
@@ -749,8 +757,18 @@ struct KeyboardContentView: View {
                                         cropRange: enlargedScreenCropRange,
                                         // フルアクセスを許可されていない時は動かせない (本体アプリに知らせられないため)
                                         canAdjust: translationState != .fullAccessRequired,
-                                        onChange: { self.enlargedScreenCropRange = $0 },
-                                        onEnded: { _ = onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) }
+                                        onChange: {
+                                            self.enlargedScreenCropRange = $0
+                                            cropRangeRequestedAt = nil
+                                        },
+                                        onEnded: {
+                                            if onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) {
+                                                cropRangeRequestedAt = now
+                                            } else {
+                                                // 知らせられなかった時は、本体アプリが書いてある範囲に戻す
+                                                self.enlargedScreenCropRange = loadScreenCropRange(number)
+                                            }
+                                        }
                                     )
                                 }
                             }
@@ -862,6 +880,7 @@ struct KeyboardScreenCropRangeOverlay: View {
         .offset(y: edgeY(edge: isTopEdge ? cropRange.topEdge : cropRange.bottomEdge, height: height) - 16)
         .allowsHitTesting(canAdjust)
         .highPriorityGesture(
+            // minimumDistance 0: 線に触れた時から、画像を上下に送る操作より先に線を動かす
             DragGesture(minimumDistance: 0, coordinateSpace: .named(keyboardScreenCropRangeCoordinateSpaceName))
                 .onChanged { onChange(draggedCropRange(locationY: $0.location.y)) }
                 .onEnded { onEnded(draggedCropRange(locationY: $0.location.y)) }

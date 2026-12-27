@@ -915,3 +915,48 @@ private let screenChangeTestReading = LatestReading(
         keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0, bottomEdge: 0)
             == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6, isSetByUser: true))
 }
+
+/// 並べる小さい画像に切り出す範囲は、訳す範囲の高さが下限 (画面の 25%) 以上ならその範囲、小さければ中央から下限の高さまで広げた範囲で、
+/// 画面の上の端と、映っている下の端からは出ないこと
+@Test func keyboardScreenThumbnailVerticalRangeWidensNarrowCropRange() {
+    #expect(
+        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.6, visibleBottomEdge: 1, isSetByUser: true))
+            == 0.2...0.6)
+    let widenedRange = keyboardScreenThumbnailVerticalRange(
+        cropRange: KeyboardScreenCropRange(topEdge: 0.5, bottomEdge: 0.55, visibleBottomEdge: 1, isSetByUser: true))
+    #expect(abs(widenedRange.lowerBound - 0.4) < 0.0001)
+    #expect(abs(widenedRange.upperBound - 0.65) < 0.0001)
+    #expect(
+        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6, isSetByUser: true))
+            == 0...0.25)
+    let rangeAtBottom = keyboardScreenThumbnailVerticalRange(
+        cropRange: KeyboardScreenCropRange(topEdge: 0.55, bottomEdge: 0.6, visibleBottomEdge: 0.6, isSetByUser: true))
+    #expect(abs(rangeAtBottom.lowerBound - 0.35) < 0.0001)
+    #expect(abs(rangeAtBottom.upperBound - 0.6) < 0.0001)
+}
+
+/// 並べる小さい画像の控えは、訳す範囲のファイルが書き換えられた画面の画像を読み直し、書き換えられていない画面は控えを返すこと
+@MainActor @Test func keyboardScreenThumbnailCacheReloadsThumbnailWhenCropRangeIsRewritten() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let screens = [KeyboardScreen(number: 7, capturedAt: Date(timeIntervalSinceReferenceDate: 7))]
+    /// 幅 width の小さい画像と、書き換えた時刻 writtenAt の訳す範囲のファイルを置く
+    func writeThumbnail(width: Int, writtenAt: Date) throws {
+        try UIGraphicsImageRenderer(size: CGSize(width: width, height: width)).jpegData(withCompressionQuality: 0.8) { context in
+            context.fill(CGRect(x: 0, y: 0, width: width, height: width))
+        }
+        .write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 7))
+        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false))
+            .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7))
+        try FileManager.default.setAttributes(
+            [.modificationDate: writtenAt], ofItemAtPath: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7).path)
+    }
+    let cache = KeyboardScreenThumbnailCache()
+    try writeThumbnail(width: 40, writtenAt: Date(timeIntervalSinceReferenceDate: 100))
+    let firstThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7])
+
+    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] === firstThumbnail)
+
+    try writeThumbnail(width: 20, writtenAt: Date(timeIntervalSinceReferenceDate: 200))
+    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] !== firstThumbnail)
+}
