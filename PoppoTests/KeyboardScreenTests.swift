@@ -910,6 +910,13 @@ private let screenChangeTestReading = LatestReading(
     #expect(
         keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: -0.3, bottomEdge: 0.9)
             == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6, visibleBottomEdge: 0.6))
+    // 映っている下の端まで動かした下の端は、状態の値に載せて取り出すと少し手前の値になるが、下の端にそろえる
+    #expect(
+        keyboardScreenCropRangeSetByUser(
+            cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6123),
+            topEdge: 0,
+            bottomEdge: keyboardScreenCropRangeRequest(state: keyboardScreenCropRangeRequestState(screenNumber: 1, topEdge: 0, bottomEdge: 0.6123)).bottomEdge
+        ) == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6123, visibleBottomEdge: 0.6123))
     // 上の端を下の端より下へ動かした時は、下の端から下限 (0.05) だけ上
     #expect(abs(keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.58, bottomEdge: 0.5).topEdge - 0.45) < 0.0001)
     // 下の端を画面の上の端まで動かした時は、下限の高さを残す

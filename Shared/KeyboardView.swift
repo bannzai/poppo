@@ -775,7 +775,8 @@ struct KeyboardContentView: View {
                                         // 知らせられなかった時は待たず、次の読み直しで、本体アプリが書いてある範囲に戻る
                                         onEnded: {
                                             isDraggingCropRange = false
-                                            cropRangeRequestedAt = onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) ? now : nil
+                                            // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、待つ時間の起点にしない
+                                            cropRangeRequestedAt = onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) ? Date() : nil
                                         }
                                     )
                                 }

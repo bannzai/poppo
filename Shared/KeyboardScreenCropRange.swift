@@ -31,9 +31,13 @@ nonisolated let keyboardScreenCropRangeMinimumHeight = 0.05
 
 /// 利用者が動かした範囲の端 (topEdge・bottomEdge。画面の高さを 1 とした位置) を、cropRange の画面で選べる範囲に収めて返す。
 /// 上の端は 0 から、下の端は拡大して見る画像に映っている範囲の下の端 (visibleBottomEdge) までに収め、高さが下限 (keyboardScreenCropRangeMinimumHeight) より
-/// 小さくなる時は、上の端を下の端から下限ぶん上へ置く
+/// 小さくなる時は、上の端を下の端から下限ぶん上へ置く。下の端が、映っている範囲の下の端から状態の値の 1 刻み以内の時は、その下の端にそろえる
 nonisolated func keyboardScreenCropRangeSetByUser(cropRange: KeyboardScreenCropRange, topEdge: Double, bottomEdge: Double) -> KeyboardScreenCropRange {
-    let clampedBottomEdge = min(max(bottomEdge, keyboardScreenCropRangeMinimumHeight), cropRange.visibleBottomEdge)
+    // 映っている範囲の下の端まで動かした下の端は、状態の値に載せる時の丸め (1 刻み) で少し手前の値になって届くため、1 刻み以内なら下の端にそろえる
+    // (そろえないと、画面の全体に戻した範囲が、画面を切り落としている範囲として扱われる)
+    let clampedBottomEdge =
+        bottomEdge >= cropRange.visibleBottomEdge - 1 / keyboardScreenCropRangeEdgeScale
+        ? cropRange.visibleBottomEdge : max(bottomEdge, keyboardScreenCropRangeMinimumHeight)
     return KeyboardScreenCropRange(
         topEdge: max(0, min(topEdge, clampedBottomEdge - keyboardScreenCropRangeMinimumHeight)),
         bottomEdge: clampedBottomEdge,
