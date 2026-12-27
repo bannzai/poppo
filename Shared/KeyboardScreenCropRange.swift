@@ -2,7 +2,8 @@ import Foundation
 import notify
 
 /// 残した画面 (KeyboardScreen) のうち、訳す範囲として残す縦の範囲。位置はどれも、画面の高さを 1 とした上からの位置。
-/// 本体アプリが画面を残す時に、途切れた発言を切り落とす位置から決め (isSetByUser は false)、利用者がキーボードで範囲を動かした時に書き換える (true)
+/// 本体アプリが画面を残す時に、途切れた発言を切り落とす位置から決め、利用者がキーボードで範囲を動かした時に書き換える。
+/// キーボードに出す画像と、「翻訳」で読む発言の両方に使う (キーボードが暗く見せる範囲の外は、訳さない)
 nonisolated struct KeyboardScreenCropRange: Codable, Equatable, Sendable {
     /// 範囲の上の端 (これより上を切り落とす)
     let topEdge: Double
@@ -11,8 +12,6 @@ nonisolated struct KeyboardScreenCropRange: Codable, Equatable, Sendable {
     /// 拡大して見る画像に映っている範囲の下の端 (Poppo のキーボードが映った画面ではキーボードの板の上の端、映っていない画面では 1)。
     /// 拡大して見る画像は、画面の 0 からこの位置までを映す
     let visibleBottomEdge: Double
-    /// 利用者が範囲を動かしたか (動かした範囲は、「翻訳」で読む発言にも使う。本体アプリが決めた範囲は、キーボードに出す画像にだけ使う)
-    let isSetByUser: Bool
 }
 
 /// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、訳す範囲 (KeyboardScreenCropRange の JSON) を置くファイル
@@ -32,14 +31,13 @@ nonisolated let keyboardScreenCropRangeMinimumHeight = 0.05
 
 /// 利用者が動かした範囲の端 (topEdge・bottomEdge。画面の高さを 1 とした位置) を、cropRange の画面で選べる範囲に収めて返す。
 /// 上の端は 0 から、下の端は拡大して見る画像に映っている範囲の下の端 (visibleBottomEdge) までに収め、高さが下限 (keyboardScreenCropRangeMinimumHeight) より
-/// 小さくなる時は、上の端を下の端から下限ぶん上へ置く。isSetByUser は true にする
+/// 小さくなる時は、上の端を下の端から下限ぶん上へ置く
 nonisolated func keyboardScreenCropRangeSetByUser(cropRange: KeyboardScreenCropRange, topEdge: Double, bottomEdge: Double) -> KeyboardScreenCropRange {
     let clampedBottomEdge = min(max(bottomEdge, keyboardScreenCropRangeMinimumHeight), cropRange.visibleBottomEdge)
     return KeyboardScreenCropRange(
         topEdge: max(0, min(topEdge, clampedBottomEdge - keyboardScreenCropRangeMinimumHeight)),
         bottomEdge: clampedBottomEdge,
-        visibleBottomEdge: cropRange.visibleBottomEdge,
-        isSetByUser: true
+        visibleBottomEdge: cropRange.visibleBottomEdge
     )
 }
 

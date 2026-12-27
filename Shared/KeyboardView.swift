@@ -828,11 +828,10 @@ struct KeyboardScreenCropRangeOverlay: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .top) {
-                // 0.55: 切り落とす部分の文字がまだ読めて、残す部分との違いが一目で分かる濃さ (テストの結果を見せたページで owner が見分けられた濃さ)
-                Rectangle().fill(.black.opacity(0.55))
+                Rectangle().fill(.black.opacity(keyboardScreenCropRangeDimOpacity))
                     .frame(height: edgeY(edge: cropRange.topEdge, height: geometry.size.height))
                     .allowsHitTesting(false)
-                Rectangle().fill(.black.opacity(0.55))
+                Rectangle().fill(.black.opacity(keyboardScreenCropRangeDimOpacity))
                     .frame(height: geometry.size.height - edgeY(edge: cropRange.bottomEdge, height: geometry.size.height))
                     .offset(y: edgeY(edge: cropRange.bottomEdge, height: geometry.size.height))
                     .allowsHitTesting(false)
@@ -860,13 +859,12 @@ struct KeyboardScreenCropRangeOverlay: View {
             )
         }
         /// この端の、画像の中での上からの位置
-        let y = edgeY(edge: isTopEdge ? cropRange.topEdge : cropRange.bottomEdge, height: height)
+        let edgePositionY = edgeY(edge: isTopEdge ? cropRange.topEdge : cropRange.bottomEdge, height: height)
         /// 押せる範囲の上の端。画像の上下の端では、押せる範囲とつかむ印が画像の外へ出ないよう、画像の中に収める (線は端の位置のまま)
-        // 16・32: 押せる高さ (下の frame) の半分と全体
-        let handleTop = min(max(y - 16, 0), max(height - 32, 0))
+        let handleTop = min(max(edgePositionY - keyboardScreenCropRangeHandleHeight / 2, 0), max(height - keyboardScreenCropRangeHandleHeight, 0))
         return ZStack {
             // 3: 画像の上で見失わない太さ
-            Rectangle().fill(.red).frame(height: 3).offset(y: y - (handleTop + 16))
+            Rectangle().fill(.red).frame(height: 3).offset(y: edgePositionY - (handleTop + keyboardScreenCropRangeHandleHeight / 2))
             if canAdjust {
                 // 44×16: 指でつかめる幅と、線の上に乗る高さ
                 Capsule().fill(.red)
@@ -878,8 +876,7 @@ struct KeyboardScreenCropRangeOverlay: View {
                     }
             }
         }
-        // 32: 指で押せる高さ (線の上下に 14pt ずつ。44pt にすると、近づけた 2 本の線のつかむ範囲が重なる)
-        .frame(height: 32)
+        .frame(height: keyboardScreenCropRangeHandleHeight)
         .contentShape(.rect)
         .offset(y: handleTop)
         .allowsHitTesting(canAdjust)
@@ -895,6 +892,14 @@ struct KeyboardScreenCropRangeOverlay: View {
         .accessibilityIdentifier(isTopEdge ? "keyboard_enlarged_screen_crop_top" : "keyboard_enlarged_screen_crop_bottom")
     }
 }
+
+/// 訳す範囲の線の、指で押せる高さ
+// 32: 線の上下に 14pt ずつ。44pt (Apple の Human Interface Guidelines の押せる要素の大きさ) にすると、近づけた 2 本の線のつかむ範囲が重なる
+let keyboardScreenCropRangeHandleHeight: CGFloat = 32
+
+/// 訳す範囲の外に重ねる黒の濃さ
+// 0.55: 範囲の外の文字がまだ読めて、範囲の中との違いが一目で分かる濃さ (テストの結果を見せたページで owner が見分けられた濃さ)
+let keyboardScreenCropRangeDimOpacity = 0.55
 
 /// 訳す範囲の表示の中で、指の位置を測る座標の名前
 let keyboardScreenCropRangeCoordinateSpaceName = "keyboardScreenCropRange"

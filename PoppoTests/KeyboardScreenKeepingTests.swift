@@ -317,7 +317,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 }
 
 /// 残す画面に、途切れた発言を切り落とす位置がある時は、小さい画像をその範囲だけにし、拡大して見る画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
-/// 範囲は、キーボードと共有する場所に、本体アプリが決めた範囲として書くこと
+/// 範囲は、キーボードと共有する場所に書くこと
 @Test func screenKeepingCutsOffMessagesFromThumbnailAndSavesCropRange() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [50: chatScreenLines(messages: [("Are you free today?", false)])]
@@ -337,7 +337,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.captureScreensDirectoryURL, number: 1001)) == CGSize(width: 240, height: 520))
     #expect(
         loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)
-            == KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1, isSetByUser: false))
+            == KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1))
 
     keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: 1001, isPrefetch: false)
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
@@ -347,8 +347,8 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
             == CGSize(width: 804, height: 1742))
 }
 
-/// キーボードで訳す範囲を動かした時は、範囲を利用者が決めた範囲として書き換え、小さい画像をその範囲で作り直すこと。
-/// 「翻訳」は、利用者が決めた範囲の中の発言だけを読むこと (本体アプリが決めた範囲のうちは、範囲の外の発言も読む)。残した画面に無い番号の範囲は書かないこと
+/// キーボードで訳す範囲を動かした時は、範囲を書き換え、小さい画像をその範囲で作り直すこと。
+/// 「翻訳」は、訳す範囲 (本体アプリが決めた範囲も、利用者が動かした範囲も) の中の発言だけを読むこと。残した画面に無い番号の範囲は書かないこと
 @Test func screenCropRangeRequestUpdatesThumbnailAndLimitsTranslatedMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     // 発言の行は、画面の上から 30%・40%・50% の位置
@@ -365,16 +365,15 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     await requestTranslation(
         controller: keeping.controller, clock: keeping.clock,
         screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: [1001]))
-    #expect(
-        loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText)
-            == ["Are you free today?", "Sure, what do you need?", "Can you help me move?"])
+    // 本体アプリが決めた範囲 (上から 45% より下) の中の発言だけを読む
+    #expect(loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Can you help me move?"])
 
     keeping.controller.handleScreenCropRangeRequest(screenNumber: 1001, topEdge: 0.15, bottomEdge: 0.45)
     keeping.controller.handleScreenCropRangeRequest(screenNumber: 9999, topEdge: 0.15, bottomEdge: 0.45)
 
     #expect(
         loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)
-            == KeyboardScreenCropRange(topEdge: 0.15, bottomEdge: 0.45, visibleBottomEdge: 1, isSetByUser: true))
+            == KeyboardScreenCropRange(topEdge: 0.15, bottomEdge: 0.45, visibleBottomEdge: 1))
     #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 9999) == nil)
     // 高さ 520 の 30% (156) を、幅 120 (元の幅 240 の半分) に縮める
     #expect(
@@ -1200,7 +1199,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
         image: try plainScreenImage(luminance: 200),
         thumbnail: try plainScreenImage(luminance: 200),
         largeImage: try plainScreenImage(luminance: 200),
-        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
         screens: screens,
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL

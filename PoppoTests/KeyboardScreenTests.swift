@@ -162,7 +162,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
             image: image,
             thumbnail: thumbnail,
             largeImage: thumbnail,
-            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
+            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -196,7 +196,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
         image: image,
         thumbnail: thumbnail,
         largeImage: thumbnail,
-        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
         screens: screens,
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -430,7 +430,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
         image: image,
         thumbnail: thumbnail,
         largeImage: thumbnail,
-        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
+        cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
         screens: [],
         keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
         captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -446,7 +446,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
             image: image,
             thumbnail: thumbnail,
             largeImage: thumbnail,
-            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
+            cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
             screens: screens,
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
             captureScreensDirectoryURL: captureScreensDirectoryURL
@@ -899,38 +899,40 @@ private let screenChangeTestReading = LatestReading(
 
 /// 利用者が動かした範囲は、拡大して見る画像に映っている範囲に収め、高さが下限より小さくなる時は上の端を上へ置くこと
 @Test func keyboardScreenCropRangeSetByUserClampsEdges() {
-    let cropRange = KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6, isSetByUser: false)
+    let cropRange = KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6)
 
     #expect(
         keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.1, bottomEdge: 0.4)
-            == KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.4, visibleBottomEdge: 0.6, isSetByUser: true))
+            == KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.4, visibleBottomEdge: 0.6))
     // 下の端はキーボードの上の端 (0.6) まで。上の端は 0 から
     #expect(
         keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: -0.3, bottomEdge: 0.9)
-            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6, visibleBottomEdge: 0.6, isSetByUser: true))
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.6, visibleBottomEdge: 0.6))
     // 上の端を下の端より下へ動かした時は、下の端から下限 (0.05) だけ上
     #expect(abs(keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0.58, bottomEdge: 0.5).topEdge - 0.45) < 0.0001)
     // 下の端を画面の上の端まで動かした時は、下限の高さを残す
     #expect(
         keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: 0, bottomEdge: 0)
-            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6, isSetByUser: true))
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6))
 }
 
 /// 並べる小さい画像に切り出す範囲は、訳す範囲の高さが下限 (画面の 25%) 以上ならその範囲、小さければ中央から下限の高さまで広げた範囲で、
 /// 画面の上の端と、映っている下の端からは出ないこと
 @Test func keyboardScreenThumbnailVerticalRangeWidensNarrowCropRange() {
     #expect(
-        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.6, visibleBottomEdge: 1, isSetByUser: true))
+        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.6, visibleBottomEdge: 1))
             == 0.2...0.6)
+    // 高さがちょうど下限の時は、広げない
+    #expect(keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.5, visibleBottomEdge: 1)) == 0.25...0.5)
     let widenedRange = keyboardScreenThumbnailVerticalRange(
-        cropRange: KeyboardScreenCropRange(topEdge: 0.5, bottomEdge: 0.55, visibleBottomEdge: 1, isSetByUser: true))
+        cropRange: KeyboardScreenCropRange(topEdge: 0.5, bottomEdge: 0.55, visibleBottomEdge: 1))
     #expect(abs(widenedRange.lowerBound - 0.4) < 0.0001)
     #expect(abs(widenedRange.upperBound - 0.65) < 0.0001)
     #expect(
-        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6, isSetByUser: true))
+        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6))
             == 0...0.25)
     let rangeAtBottom = keyboardScreenThumbnailVerticalRange(
-        cropRange: KeyboardScreenCropRange(topEdge: 0.55, bottomEdge: 0.6, visibleBottomEdge: 0.6, isSetByUser: true))
+        cropRange: KeyboardScreenCropRange(topEdge: 0.55, bottomEdge: 0.6, visibleBottomEdge: 0.6))
     #expect(abs(rangeAtBottom.lowerBound - 0.35) < 0.0001)
     #expect(abs(rangeAtBottom.upperBound - 0.6) < 0.0001)
 }
@@ -946,7 +948,7 @@ private let screenChangeTestReading = LatestReading(
             context.fill(CGRect(x: 0, y: 0, width: width, height: width))
         }
         .write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 7))
-        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false))
+        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1))
             .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7))
         try FileManager.default.setAttributes(
             [.modificationDate: writtenAt], ofItemAtPath: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7).path)

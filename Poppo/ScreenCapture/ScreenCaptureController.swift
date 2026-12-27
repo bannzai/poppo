@@ -669,7 +669,8 @@ final class ScreenCaptureController {
 
     /// キーボードで、番号 screenNumber の画面の訳す範囲を利用者が動かした時に呼ぶ。topEdge・bottomEdge は、動かした後の範囲の端 (画面の高さを 1 とした位置)。
     /// 範囲を、その画面で選べる範囲に収めて (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:)) 覚え、キーボードと共有する場所の範囲と小さい画像を書き換える。
-    /// 取り込み中でない時・残した画面に無い番号の時・元の大きさの画面を読めない時・書けない時は何もしない (キーボードは、前の範囲のままになる)
+    /// 取り込み中でない時・残した画面に無い番号の時・元の大きさの画面を読めない時は何もしない。書けない時は範囲を覚えない
+    /// (範囲のファイルだけを書けなかった時は、先に書いた小さい画像が新しい範囲のまま残る。キーボードは、前の範囲の線に戻る)
     func handleScreenCropRangeRequest(screenNumber: UInt32, topEdge: Double, bottomEdge: Double) {
         guard status == .capturing, keyboardScreens.contains(where: { $0.number == screenNumber }), let cropRange = keyboardScreenCropRanges[screenNumber],
             let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
@@ -687,7 +688,7 @@ final class ScreenCaptureController {
     }
 
     /// キーボードで選ばれた画面 (selectedScreens。古い順) を画像にする処理と、その画面が取り込みの動画に映っている時刻と、
-    /// その画面の読む範囲 (readVerticalRange。利用者が訳す範囲を動かした画面だけ。動かしていない画面は nil) を、古い順に返す。
+    /// その画面の読む範囲 (readVerticalRange。その画面の訳す範囲。範囲を覚えていない画面は nil) を、古い順に返す。
     /// latestFrameImage は、頼まれた時に最後に受け取っていた映像の画像 (無い時は nil)、requestedAt は頼まれた時刻。
     /// 一番新しく残した画面 (keyboardScreens の末尾) は、latestFrameImage がそこから大きく変わっていなければ、latestFrameImage を返す処理と requestedAt にする
     /// (頼まれた時の映像は、次の映像を書くまで動画に映っている)。
@@ -711,8 +712,8 @@ final class ScreenCaptureController {
             [captureScreensDirectoryURL, newestKeyboardScreen = keyboardScreens.last] selectedScreen -> (
                 shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?
             ) in
-            // 利用者が動かした範囲だけを、読む範囲にする (本体アプリが決めた範囲は、キーボードに出す画像にだけ使う)
-            let readVerticalRange = keyboardScreenCropRanges[selectedScreen.number].flatMap { $0.isSetByUser ? CGFloat($0.topEdge)...CGFloat($0.bottomEdge) : nil }
+            // キーボードが暗く見せている範囲の外は読まない (本体アプリが決めた範囲も、利用者が動かした範囲も同じ)
+            let readVerticalRange = keyboardScreenCropRanges[selectedScreen.number].map { CGFloat($0.topEdge)...CGFloat($0.bottomEdge) }
             if selectedScreen == newestKeyboardScreen, let unchangedLatestFrameImage {
                 return (requestedAt, readVerticalRange, { @MainActor () -> CGImage? in unchangedLatestFrameImage })
             }
@@ -934,8 +935,7 @@ final class ScreenCaptureController {
             topEdge: Double(verticalRange.lowerBound),
             bottomEdge: Double(verticalRange.upperBound),
             // ?? 1: キーボードが映っていない画面は、画面の下の端まで映す
-            visibleBottomEdge: Double(keyboardTopEdge ?? 1),
-            isSetByUser: false
+            visibleBottomEdge: Double(keyboardTopEdge ?? 1)
         )
         if let thumbnail = makeKeyboardScreenImage(image: image, verticalRange: verticalRange, width: keyboardScreenThumbnailWidth),
             let largeImage = makeKeyboardScreenImage(
@@ -1057,7 +1057,7 @@ final class ScreenCaptureController {
     /// 読み飛ばさなかった画面が 1 枚も無い時は翻訳へ進まず、保存してある読み取り結果をそのまま残す。画像をモデルに直接渡す方法でも、この判定は
     /// Vision で読んだ文字で行う (発言の無い画面と、印が映っていないのにキーボードの読み取り結果が映っている画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
-    /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、その範囲の中の行と上のバーの行だけを読む (利用者がキーボードで訳す範囲を動かした画面)。
+    /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、その範囲の中の行と上のバーの行だけを読む (キーボードが範囲の外を暗く見せている、残した画面)。
     /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
         screens: [(shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?)],
@@ -1099,7 +1099,7 @@ final class ScreenCaptureController {
             // (キーボードに出した訳文と返信案を、発言として読み直さないため)
             let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
             let linesAboveKeyboard = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
-            // 利用者が訳す範囲を動かした画面は、範囲の中の行と、上のバーの行 (チャットの名前を読むため) だけを読む。?? : 動かしていない画面は、すべての行を読む
+            // 訳す範囲のある画面は、範囲の中の行と、上のバーの行 (チャットの名前を読むため) だけを読む。?? : 範囲の無い画面 (頼まれた時の映像だけを読む時) は、すべての行を読む
             let lines =
                 screen.readVerticalRange.map { readVerticalRange in
                     linesAboveKeyboard.filter { $0.boundingBox.maxY <= chatAreaTopEdge || readVerticalRange.contains($0.boundingBox.midY) }
@@ -1827,7 +1827,7 @@ private struct TranslationRequestScreen {
     /// 頼まれた時にキーボードで選ばれていたチャットの識別子。選ばれていない時と、選ばれていたチャットが履歴に無い時は nil
     let selectedChatID: UUID?
     /// 頼まれた時に読むと決まった画面を、古い順に、その画面が取り込みの動画に映っている時刻 (残した画面を読み込む時はその画面を受け取った時刻、
-    /// 頼まれた時の映像を読む時は頼まれた時刻) と、読む範囲 (利用者が訳す範囲を動かした画面だけ。ほかは nil) と、画像にする処理 (画像にできない時・残した画面のファイルが消えている時は nil を返す)。
+    /// 頼まれた時の映像を読む時は頼まれた時刻) と、読む範囲 (残した画面の訳す範囲。頼まれた時の映像だけを読む時は nil) と、画像にする処理 (画像にできない時・残した画面のファイルが消えている時は nil を返す)。
     /// キーボードに画面が並んでいなかった頼みでは、頼まれた時に最後に受け取っていた映像の 1 枚。
     /// 取り込み中でない時・映像が無い時・選ばれていた画面が 1 枚も残っていない時は空
     let screens: [(shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?)]

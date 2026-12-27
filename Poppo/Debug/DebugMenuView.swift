@@ -1021,7 +1021,7 @@ struct DebugMenuView: View {
                     image: image,
                     thumbnail: thumbnail,
                     largeImage: largeImage,
-                    cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1, isSetByUser: false),
+                    cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
                     screens: screens,
                     keyboardScreensDirectoryURL: keyboardScreensDirectoryURL,
                     captureScreensDirectoryURL: captureScreensDirectoryURL()
