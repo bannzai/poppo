@@ -670,7 +670,7 @@ final class ScreenCaptureController {
     /// キーボードで、番号 screenNumber の画面の訳す範囲を利用者が動かした時に呼ぶ。topEdge・bottomEdge は、動かした後の範囲の端 (画面の高さを 1 とした位置)。
     /// 範囲を、その画面で選べる範囲に収めて (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:)) 覚え、キーボードと共有する場所の範囲と小さい画像を書き換える。
     /// 取り込み中でない時・残した画面に無い番号の時・元の大きさの画面を読めない時は何もしない。書けない時は範囲を覚えない
-    /// (範囲のファイルだけを書けなかった時は、先に書いた小さい画像が新しい範囲のまま残る。キーボードは、前の範囲の線に戻る)
+    /// (キーボードは、前の範囲の線に戻る)
     func handleScreenCropRangeRequest(screenNumber: UInt32, topEdge: Double, bottomEdge: Double) {
         guard status == .capturing, keyboardScreens.contains(where: { $0.number == screenNumber }), let cropRange = keyboardScreenCropRanges[screenNumber],
             let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
@@ -1060,8 +1060,8 @@ final class ScreenCaptureController {
     /// 読み飛ばさなかった画面が 1 枚も無い時は翻訳へ進まず、保存してある読み取り結果をそのまま残す。画像をモデルに直接渡す方法でも、この判定は
     /// Vision で読んだ文字で行う (発言の無い画面と、印が映っていないのにキーボードの読み取り結果が映っている画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
-    /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、その範囲の中の行と上のバーの行だけを読む (キーボードが範囲の外を暗く見せている、残した画面)。
-    /// 方法が imageInput の時は、読み飛ばすかの判定 (Vision で読んだ行) にだけ範囲が効き、モデルに渡す画像は範囲で切り出さない。
+    /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、発言の行の上下の中央がその範囲の中にある発言だけを読む (キーボードが範囲の外を暗く見せている、残した画面)。
+    /// 方法が imageInput の時は、範囲を使わない (モデルに渡す画像を範囲で切り出さないため)。
     /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
         screens: [(shownInVideoAt: Date, readVerticalRange: ClosedRange<CGFloat>?, makeImage: @MainActor () -> CGImage?)],
@@ -1076,7 +1076,7 @@ final class ScreenCaptureController {
         // 画像にできた画面が 1 枚でもあったか。1 枚も無い時 (残した画面のファイルが消えている) は、発言が無いのではなく、読む画面が無い
         var didMakeScreenImage = false
         // 読み飛ばさなかった画面を、古い順に持つ。shownInVideoAt はその画面が取り込みの動画に映っている時刻、recognizedLines は画面の全部の行、
-        // lines はキーボードとそのすぐ上の入力欄と、訳す範囲の外 (上のバーの行は残す) を除いた行、messages は lines から抜き出した発言
+        // lines はキーボードとそのすぐ上の入力欄を除いた行、messages は lines から抜き出した発言のうち訳す範囲の中のもの
         var screensWithMessages:
             [(
                 image: CGImage, shownInVideoAt: Date, recognizedLines: [RecognizedTextLine], lines: [RecognizedTextLine], keyboardTopEdge: CGFloat?,
@@ -1102,17 +1102,23 @@ final class ScreenCaptureController {
             // 画面に Poppo のキーボードが映っている時は、キーボードとそのすぐ上の入力欄を除いた行だけを読む
             // (キーボードに出した訳文と返信案を、発言として読み直さないため)
             let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
-            let linesAboveKeyboard = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
-            // 訳す範囲のある画面は、範囲の中の行と、上のバーの行 (チャットの名前を読むため) だけを読む。?? : 範囲の無い画面 (頼まれた時の映像・撮られたスクリーンショット・範囲を覚えていない画面) は、すべての行を読む
-            let lines =
-                screen.readVerticalRange.map { readVerticalRange in
-                    linesAboveKeyboard.filter { $0.boundingBox.maxY <= chatAreaTopEdge || readVerticalRange.contains($0.boundingBox.midY) }
-                } ?? linesAboveKeyboard
+            let lines = keyboardTopEdge.map { linesAboveKeyboardTopEdge(lines: recognizedLines, keyboardTopEdge: $0) } ?? recognizedLines
             // 印の無いキーボード (印を足す前の版のキーボード拡張) が映っている時のために、文字の一致での見送りも残す
             let showsSavedLatestReading =
                 keyboardTopEdge == nil
                 && latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }.map { showsLatestReading(lines: lines, latestReading: $0) } == true
-            let messages = extractMessages(lines: lines)
+            // 発言は、画面のすべての行から抜き出してから (入力欄の書きかけの文を、行の一部だけ見て発言と取り違えないため)、訳す範囲のある画面では、
+            // 発言の行の上下の中央が範囲の中にあるものだけを残す。画像をモデルに渡す方法の時は、範囲を使わない (モデルに渡す画像を範囲で切り出さないため)
+            let messages = extractMessageLines(lines: lines)
+                .filter { message in
+                    guard chatReadingMethod != .imageInput, let readVerticalRange = screen.readVerticalRange,
+                        let messageTopEdge = message.lines.map(\.boundingBox.minY).min(), let messageBottomEdge = message.lines.map(\.boundingBox.maxY).max()
+                    else {
+                        return true
+                    }
+                    return readVerticalRange.contains((messageTopEdge + messageBottomEdge) / 2)
+                }
+                .map(\.message)
             recordReading(captureCount: captureCount) {
                 $0.recognition.recordSuccess(date: now())
                 if keyboardTopEdge != nil {

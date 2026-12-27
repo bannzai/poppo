@@ -962,5 +962,5 @@ private let screenChangeTestReading = LatestReading(
     #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] === firstThumbnail)
 
     try writeThumbnail(width: 20, writtenAt: Date(timeIntervalSinceReferenceDate: 200))
-    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] !== firstThumbnail)
+    #expect(try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7]) !== firstThumbnail)
 }

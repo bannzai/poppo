@@ -224,14 +224,22 @@ nonisolated func keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenC
 }
 
 /// 番号 number の残した画面の訳す範囲を cropRange に書き換え、並べる小さい画像を、元の大きさの画面 (image) のその範囲 (keyboardScreenThumbnailVerticalRange(cropRange:)) で作り直して書く
-/// (小さい画像を先に書く)。小さい画像を作れない時・どちらかを書けない時はエラーを投げる (先に書けた小さい画像は、新しい範囲のまま残る)
+/// (小さい画像を先に書く)。小さい画像を作れない時・どちらかを書けない時はエラーを投げる (範囲を書けなかった時は、先に書いた小さい画像を前のものに戻す)
 nonisolated func saveKeyboardScreenCropRange(cropRange: KeyboardScreenCropRange, number: UInt32, image: CGImage, keyboardScreensDirectoryURL: URL) throws {
     guard let thumbnail = makeKeyboardScreenImage(image: image, verticalRange: keyboardScreenThumbnailVerticalRange(cropRange: cropRange), width: keyboardScreenThumbnailWidth)
     else {
         throw CocoaError(.fileWriteUnknown)
     }
-    try writeScreenImageFile(image: thumbnail, fileURL: keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number))
-    try saveReadingHistoryFile(value: cropRange, fileURL: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: number))
+    let thumbnailFileURL = keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number)
+    let previousThumbnailData = try? Data(contentsOf: thumbnailFileURL)
+    try writeScreenImageFile(image: thumbnail, fileURL: thumbnailFileURL)
+    do {
+        try saveReadingHistoryFile(value: cropRange, fileURL: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: number))
+    } catch {
+        // 範囲を書けなかった時は、小さい画像を前のものに戻す (戻せなかった時は、新しい範囲の画像が残る)
+        try? previousThumbnailData?.write(to: thumbnailFileURL, options: .atomic)
+        throw error
+    }
 }
 
 /// 番号 number の残した画面のファイル (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲、
