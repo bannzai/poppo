@@ -354,7 +354,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     // 発言の行は、画面の上から 30%・40%・50% の位置
     // 上のバーのチャットの名前の行と、発言の行
     keeping.recorder.linesByLuminance = [
-        50: [RecognizedTextLine(text: "Nora Whitfield", boundingBox: CGRect(x: 0.35, y: 0.08, width: 0.3, height: 0.02))]
+        50: [RecognizedTextLine(text: "Lake trip", boundingBox: CGRect(x: 0.35, y: 0.08, width: 0.3, height: 0.02))]
             + chatScreenLines(messages: [("Are you free today?", false), ("Sure, what do you need?", true), ("Can you help me move?", false)])
     ]
     keeping.recorder.cutOffMessageEdges = (top: 0.45, bottom: nil)
