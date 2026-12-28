@@ -21,14 +21,14 @@ private final class KeyboardScreenKeepingRecorder {
     var targetLanguage = Locale.Language(identifier: "ja")
     /// 訳文を重ねた画像を、利用者に頼まれる前に作っておくか (controller が、作っておくかを決めるたびに読む)
     var prefetchesScreenTranslationOverlays = false
-    /// 残す画面から求めた、途切れた発言を切り落とす位置 (controller が、画面を残すたびに読む)。どちらも nil の時は切り落とさない
+    /// 残した画面から求めた、途切れた発言を外す位置 (controller が、画面を残した後に、訳す範囲を決めるために読む)。どちらも nil の時は外さない
     var cutOffMessageEdges: (top: CGFloat?, bottom: CGFloat?) = (nil, nil)
-    /// 切り落とす位置を求める処理を、openCutOffMessageEdges() が呼ばれるまで待たせるか (画面を残している途中の状態を作るため)
+    /// 途切れた発言を外す位置を求める処理を、openCutOffMessageEdges() が呼ばれるまで待たせるか (画面を残した後の、訳す範囲を決めている途中の状態を作るため)
     var holdsCutOffMessageEdges = false
-    /// 待たせている、切り落とす位置を求める処理を再開する処理。待たせた順
+    /// 待たせている、途切れた発言を外す位置を求める処理を再開する処理。待たせた順
     private(set) var heldCutOffMessageEdgeContinuations: [CheckedContinuation<Void, Never>] = []
 
-    /// 切り落とす位置を求める処理に渡された、Poppo のキーボードの板の上の端。渡された順
+    /// 途切れた発言を外す位置を求める処理に渡された、Poppo のキーボードの板の上の端。渡された順
     private(set) var cutOffMessageEdgeKeyboardTopEdges: [CGFloat?] = []
 
     /// keyboardTopEdge を控え、holdsCutOffMessageEdges が true の時は openCutOffMessageEdges() が呼ばれるまで待ってから、cutOffMessageEdges を返す
@@ -40,7 +40,7 @@ private final class KeyboardScreenKeepingRecorder {
         return cutOffMessageEdges
     }
 
-    /// 待たせている、切り落とす位置を求める処理をすべて再開し、この後の処理は待たせない
+    /// 待たせている、途切れた発言を外す位置を求める処理をすべて再開し、この後の処理は待たせない
     func openCutOffMessageEdges() {
         holdsCutOffMessageEdges = false
         for heldCutOffMessageEdgeContinuation in heldCutOffMessageEdgeContinuations {
@@ -426,6 +426,34 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
                 KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1),
                 KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1),
             ])
+}
+
+/// 文字を読んでいる間に、残す数の上限で一覧から外れた画面は、訳す範囲を決める処理を止めて外し、読み終えた後に訳す範囲を書かないこと
+@Test(.timeLimit(.minutes(1))) func screenKeepingStopsCropRangeUpdateWhenScreenLeavesKeyboardScreens() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
+    for index in 0...keyboardScreenCountLimit {
+        keeping.clock.now = Date(timeIntervalSinceReferenceDate: TimeInterval(1001 + index))
+        let image = try plainScreenImage(luminance: index.isMultiple(of: 2) ? 50 : 200)
+        keeping.source.onFrameImage?(keeping.clock.now) { image }
+        while let screenKeepingTask = keeping.controller.screenKeepingTask {
+            await screenKeepingTask.value
+        }
+    }
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number).first == 1002)
+    #expect(keeping.controller.cutOffMessageEdgeTasks[1001] == nil)
+
+    while keeping.recorder.heldCutOffMessageEdgeContinuations.count <= keyboardScreenCountLimit {
+        await Task.yield()
+    }
+    keeping.recorder.openCutOffMessageEdges()
+    await waitUntilScreenSamplesFinish(controller: keeping.controller)
+
+    #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
+    #expect(
+        loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1002)
+            == KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1))
 }
 
 /// 文字を読んでいる間に、利用者がキーボードで訳す範囲を動かした時は、読み終えた後も、利用者が動かした範囲のままにすること

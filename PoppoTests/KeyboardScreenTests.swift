@@ -254,19 +254,19 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
 }
 
 /// 途切れた発言を外した訳す範囲は、途切れた発言を切り落とす位置があればその位置から、無い側は画面の端 (Poppo のキーボードが映っていればその上の端) までにすること。
-/// 切り落とすと残る高さが下限 (keyboardScreenImageMinimumHeightRatio) より小さくなる時は、発言を切り落とさないこと
-@Test func keyboardScreenImageVerticalRangeCutsOffMessagesUnlessTooShort() {
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: nil) == 0...1)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: 0.6) == 0...0.6)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: nil) == 0.2...1)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, 0.5), keyboardTopEdge: 0.6) == 0.2...0.5)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: 0.6) == 0.2...0.6)
+/// 切り落とすと残る高さが下限 (keyboardScreenCropRangeMinimumHeightRatio) より小さくなる時は、発言を切り落とさないこと
+@Test func keyboardScreenCropVerticalRangeCutsOffMessagesUnlessTooShort() {
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: 0.6) == 0...0.6)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: nil) == 0.2...1)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.2, 0.5), keyboardTopEdge: 0.6) == 0.2...0.5)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: 0.6) == 0.2...0.6)
     // 残る高さ 0.1 が下限 0.25 より小さい: 発言を切り落とさず、キーボードより上の全体にする
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.4), keyboardTopEdge: 0.6) == 0...0.6)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0...1)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.6), keyboardTopEdge: nil) == 0.3...0.6)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.3, 0.4), keyboardTopEdge: 0.6) == 0...0.6)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.3, 0.6), keyboardTopEdge: nil) == 0.3...0.6)
     // 残る高さが下限ちょうど
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.25, 0.5), keyboardTopEdge: nil) == 0.25...0.5)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.25, 0.5), keyboardTopEdge: nil) == 0.25...0.5)
 }
 
 /// 画面が大きく変わったかは、Poppo のキーボードが映っている時、2 つの画面のどちらでもキーボードより上にある部分だけで決めること
@@ -937,4 +937,30 @@ private let screenChangeTestReading = LatestReading(
     #expect(loadKeyboardPanelHeight(fileURL: fileURL) == keyboardPanelHeightRange.upperBound)
     try saveKeyboardPanelHeight(height: 10, fileURL: fileURL)
     #expect(loadKeyboardPanelHeight(fileURL: fileURL) == keyboardPanelHeightRange.lowerBound)
+}
+
+/// 高さとして読めない中身のファイルは nil になること。書けない場所への保存はエラーを投げること
+@Test func keyboardPanelHeightIsNotLoadedFromBrokenFileAndSaveThrowsWhenUnwritable() throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    try Data("not a height".utf8).write(to: fileURL)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == nil)
+
+    #expect(throws: (any Error).self) {
+        try saveKeyboardPanelHeight(height: 480, fileURL: fileURL.appending(path: "missing-directory/height.json"))
+    }
+}
+
+/// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さ、選んでいない時・消した後・置き場所が無い時は決めてある高さになること。
+/// 消す処理は、ファイルが無い時に何度呼んでもエラーにならないこと
+@Test func keyboardPanelHeightInUseIsSelectedHeightOrDefault() throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
+    #expect(keyboardPanelHeightInUse(fileURL: nil) == keyboardPanelHeight)
+
+    try saveKeyboardPanelHeight(height: 520, fileURL: fileURL)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == 520)
+
+    try removeKeyboardPanelHeight(fileURL: fileURL)
+    try removeKeyboardPanelHeight(fileURL: fileURL)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
 }

@@ -109,7 +109,8 @@ final class ScreenCaptureController {
     /// (cutOffMessageEdges(lines:bottomEdge:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
     private let recognizeCutOffMessageEdges: @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?)
     /// 残した画面 (番号) ごとの、途切れた発言から訳す範囲を決めている途中の処理 (updateCropRangeFromCutOffMessageEdges)。
-    /// 終わった時・利用者がその画面の範囲を動かした時に外し、残した画面を消す時に止めて捨てる。テストが終わるのを待つために、外から読める
+    /// 終わった時に外し、利用者がその画面の範囲を動かした時・その画面が一覧から外れた時・残した画面を全部消す時に、止めて外す。
+    /// テストが終わるのを待つために、外から読める
     private(set) var cutOffMessageEdgeTasks: [UInt32: Task<Void, Never>] = [:]
     /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面を消す時に捨てる
     private var keyboardScreenCropRanges: [UInt32: KeyboardScreenCropRange] = [:]
@@ -961,6 +962,9 @@ final class ScreenCaptureController {
                 )
                 keyboardScreenCropRanges[keyboardScreen.number] = cropRange
                 keyboardScreenCropRanges = keyboardScreenCropRanges.filter { screenNumber, _ in keyboardScreens.contains { $0.number == screenNumber } }
+                for screenNumber in cutOffMessageEdgeTasks.keys where keyboardScreenCropRanges[screenNumber] == nil {
+                    cutOffMessageEdgeTasks.removeValue(forKey: screenNumber)?.cancel()
+                }
                 lastKeptScreen = (grid, keyboardTopEdge)
                 cutOffMessageEdgeTasks[keyboardScreen.number] = Task {
                     await self.updateCropRangeFromCutOffMessageEdges(
@@ -977,17 +981,19 @@ final class ScreenCaptureController {
     }
 
     /// 残した画面 (番号 screenNumber。image はその元の大きさの画面、keyboardTopEdge は映った Poppo のキーボードの板の上の端) の文字を読み、
-    /// 訳す範囲を、上の端・下の端で途切れた発言を外した範囲 (keyboardScreenImageVerticalRange(cutOffMessageEdges:keyboardTopEdge:)) に書き換える。
-    /// 読んでいる間に、止められた時 (利用者が範囲を動かした・残した画面を消した)・取り込みの回が変わった時・その画面が一覧から外れた時は書き換えない。
+    /// 訳す範囲を、上の端・下の端で途切れた発言を外した範囲 (keyboardScreenCropVerticalRange(cutOffMessageEdges:keyboardTopEdge:)) に書き換える。
+    /// 読んでいる間に止められた時 (利用者が範囲を動かした・その画面が一覧から外れた・残した画面を全部消した) は書き換えない。
     /// 書けなかった時は、始めの範囲 (映っている範囲の全体) のままにする
     private func updateCropRangeFromCutOffMessageEdges(screenNumber: UInt32, image: CGImage, keyboardTopEdge: CGFloat?, captureCount: Int) async {
-        let verticalRange = keyboardScreenImageVerticalRange(
+        let verticalRange = keyboardScreenCropVerticalRange(
             cutOffMessageEdges: await recognizeCutOffMessageEdges(image, keyboardTopEdge), keyboardTopEdge: keyboardTopEdge)
-        guard !Task.isCancelled, isCapturing(captureCount: captureCount), let keyboardScreensDirectoryURL, let cropRange = keyboardScreenCropRanges[screenNumber]
-        else {
+        guard !Task.isCancelled else {
             return
         }
         cutOffMessageEdgeTasks[screenNumber] = nil
+        guard isCapturing(captureCount: captureCount), let keyboardScreensDirectoryURL, let cropRange = keyboardScreenCropRanges[screenNumber] else {
+            return
+        }
         let cropRangeWithoutCutOffMessages = KeyboardScreenCropRange(
             topEdge: Double(verticalRange.lowerBound), bottomEdge: Double(verticalRange.upperBound), visibleBottomEdge: cropRange.visibleBottomEdge)
         if (try? saveReadingHistoryFile(

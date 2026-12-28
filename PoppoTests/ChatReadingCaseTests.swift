@@ -613,7 +613,7 @@ func chatReadingCaseIdealLinesCutOffCropKeepsWholeMessages(videoFileName: String
         let lines = (checkpoint.idealLines ?? []).map {
             RecognizedTextLine(text: $0.text, boundingBox: CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height))
         }
-        let verticalRange = keyboardScreenImageVerticalRange(
+        let verticalRange = keyboardScreenCropVerticalRange(
             cutOffMessageEdges: cutOffMessageEdges(lines: lines, bottomEdge: chatAreaBottomEdge), keyboardTopEdge: nil)
         let comparison = compareCutOffCrop(lines: lines, verticalRange: verticalRange, checkpoint: checkpoint, sample: sample)
         /// 吹き出しの画面で、上の端のすぐ下から始まる行があるか (その発言が途切れているかは見分けない)
@@ -697,7 +697,7 @@ func chatReadingCaseVideoWritesCutOffCropImages(videoFileName: String) async thr
         let image = try await captureVideoSampleImage(fileName: videoFileName, seconds: checkpoint.seconds)
         let keyboardTopEdge = poppoKeyboardTopEdge(image: image)
         let recognizedLines = try await recognizeTextLines(image: image)
-        let verticalRange = keyboardScreenImageVerticalRange(
+        let verticalRange = keyboardScreenCropVerticalRange(
             cutOffMessageEdges: await recognizeCutOffMessageEdges(image: image, keyboardTopEdge: keyboardTopEdge), keyboardTopEdge: keyboardTopEdge)
         let comparison = compareCutOffCrop(
             // ?? recognizedLines: キーボードが映っていない画面は、読んだ行のすべて

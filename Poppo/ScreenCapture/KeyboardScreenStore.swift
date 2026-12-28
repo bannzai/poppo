@@ -107,20 +107,20 @@ nonisolated func isScreenChangedLargely(previousGrid: [UInt8], previousKeyboardT
 
 /// 残した画面の文字を読んだ後に、訳す範囲 (KeyboardScreenCropRange) にする縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。
 /// cutOffMessageEdges は、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:bottomEdge:) の値。切り落とさない側は nil)、
-/// keyboardTopEdge は Poppo のキーボードの板の上の端 (映っていない時は nil。映っている時は、キーボードより上だけを切り出す:
-/// キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
-/// 途切れた発言を切り落とすと残る高さが keyboardScreenImageMinimumHeightRatio より小さくなる時は、発言を切り落とさない
-nonisolated func keyboardScreenImageVerticalRange(cutOffMessageEdges: (top: CGFloat?, bottom: CGFloat?), keyboardTopEdge: CGFloat?) -> ClosedRange<CGFloat> {
+/// keyboardTopEdge は Poppo のキーボードの板の上の端 (映っていない時は nil。映っている時は、範囲の下の端をキーボードの上の端までにする:
+/// キーボードの中の文字を発言として訳さない)。
+/// 途切れた発言を切り落とすと残る高さが keyboardScreenCropRangeMinimumHeightRatio より小さくなる時は、発言を切り落とさない
+nonisolated func keyboardScreenCropVerticalRange(cutOffMessageEdges: (top: CGFloat?, bottom: CGFloat?), keyboardTopEdge: CGFloat?) -> ClosedRange<CGFloat> {
     // ?? 0・?? 1: 切り落とす位置の無い側と、キーボードが映っていない画面は、画面の端まで
     let topEdge = cutOffMessageEdges.top ?? 0
     let bottomEdge = min(cutOffMessageEdges.bottom ?? 1, keyboardTopEdge ?? 1)
-    return bottomEdge - topEdge >= keyboardScreenImageMinimumHeightRatio ? topEdge...bottomEdge : 0...max(0, keyboardTopEdge ?? 1)
+    return bottomEdge - topEdge >= keyboardScreenCropRangeMinimumHeightRatio ? topEdge...bottomEdge : 0...max(0, keyboardTopEdge ?? 1)
 }
 
 /// 途切れた発言を外した訳す範囲の高さの下限 (画面の高さを 1 とした値)。途切れた発言を外すと、訳す範囲がこれより低くなる時は、発言を外さない
 // 0.25: 途切れた発言は上の端と下の端に 1 つずつなので、外した残りが画面の 4 分の 1 より低くなるのは、発言の見分けが外れている見込みが高い。
 // その時は範囲を狭めず、利用者が線で選ぶのに任せる。見積もりで、実機では測っていない
-nonisolated let keyboardScreenImageMinimumHeightRatio: CGFloat = 0.25
+nonisolated let keyboardScreenCropRangeMinimumHeightRatio: CGFloat = 0.25
 
 /// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
 /// (画面の高さを 1 とした、上の端と下の端。小さい画像も拡大して見る画像も、画面の上の端から Poppo のキーボードの上の端まで)。

@@ -17,7 +17,7 @@ struct DebugMenuView: View {
     /// キーボードを出すための入力欄に入力している文。どこにも保存しない
     @State private var keyboardVisibilityText = ""
     /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、決めてある高さ (keyboardPanelHeight)
-    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightFileURL().flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeight
+    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL())
     /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
     @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
@@ -737,17 +737,28 @@ struct DebugMenuView: View {
             }
             Section {
                 // 20: 指 1 回で見え方の違いが分かる刻み
-                Stepper(value: $selectedKeyboardPanelHeight, in: keyboardPanelHeightRange, step: 20) {
+                Stepper(
+                    value: Binding(
+                        get: { selectedKeyboardPanelHeight },
+                        set: { height in
+                            selectedKeyboardPanelHeight = height
+                            saveDebugKeyboardPanelHeight(height: height)
+                        }
+                    ), in: keyboardPanelHeightRange, step: 20
+                ) {
                     Text(verbatim: "キーボードの高さ \(Int(selectedKeyboardPanelHeight)) pt")
                 }
                 .accessibilityIdentifier("debug_keyboard_panel_height")
-                .onChange(of: selectedKeyboardPanelHeight) {
-                    saveDebugKeyboardPanelHeight()
+                Button {
+                    resetDebugKeyboardPanelHeight()
+                } label: {
+                    Text(verbatim: "決めてある高さに戻す")
                 }
+                .accessibilityIdentifier("debug_reset_keyboard_panel_height")
             } header: {
                 Text(verbatim: "キーボードの高さ")
             } footer: {
-                Text(verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は \(Int(keyboardPanelHeight)) pt)。キーボードを出し直した時から効く")
+                Text(verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は \(Int(keyboardPanelHeight)) pt)。変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す")
             }
             Section {
                 Button {
@@ -989,14 +1000,29 @@ struct DebugMenuView: View {
         reloadSavedLatestReading()
     }
 
-    /// 選んであるキーボードの板の高さ (selectedKeyboardPanelHeight) を、キーボードが読む場所に書く。何度実行しても、選んである値が残る
-    private func saveDebugKeyboardPanelHeight() {
+    /// 選んだキーボードの板の高さ (height) を、キーボードが読む場所に書く。何度実行しても、最後に渡した値が残る
+    private func saveDebugKeyboardPanelHeight(height: CGFloat) {
         guard let fileURL = keyboardPanelHeightFileURL() else {
             latestReadingOperationError = debugAppGroupUnavailableMessage
             return
         }
         do {
-            try saveKeyboardPanelHeight(height: selectedKeyboardPanelHeight, fileURL: fileURL)
+            try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
+    }
+
+    /// 選んだキーボードの板の高さを消し、選んである値 (selectedKeyboardPanelHeight) を決めてある高さに戻す。何度実行しても、選んでいない状態になる
+    private func resetDebugKeyboardPanelHeight() {
+        guard let fileURL = keyboardPanelHeightFileURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try removeKeyboardPanelHeight(fileURL: fileURL)
+            selectedKeyboardPanelHeight = keyboardPanelHeight
             latestReadingOperationError = nil
         } catch {
             latestReadingOperationError = error.localizedDescription

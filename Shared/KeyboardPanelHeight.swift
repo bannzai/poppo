@@ -19,6 +19,24 @@ nonisolated func loadKeyboardPanelHeight(fileURL: URL) -> CGFloat? {
         .map { min(max(CGFloat($0), keyboardPanelHeightRange.lowerBound), keyboardPanelHeightRange.upperBound) }
 }
 
+/// fileURL の、開発者メニューで選んだキーボードの板の高さを消す (選んでいない状態に戻す)。ファイルが無い時は何もしない。消せない時はエラーを投げる
+nonisolated func removeKeyboardPanelHeight(fileURL: URL) throws {
+    if FileManager.default.fileExists(atPath: fileURL.path) {
+        try FileManager.default.removeItem(at: fileURL)
+    }
+}
+
+/// キーボードの板に使う高さ (pt) を返す。開発者メニューのあるビルドで、fileURL に開発者メニューで選んだ高さがある時はその高さ、
+/// ほか (選んでいない・fileURL が nil (App Group を使えない)・開発者メニューの無いビルド) は、決めてある高さ (keyboardPanelHeight)。
+/// 開発者メニューの無いビルドでは、前のビルドで選んだ高さが端末に残っていても読まない (直す画面が無いため)
+func keyboardPanelHeightInUse(fileURL: URL?) -> CGFloat {
+    #if DEBUG
+    fileURL.flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeight
+    #else
+    keyboardPanelHeight
+    #endif
+}
+
 /// 開発者メニューで選んだキーボードの板の高さ (height) を fileURL に書く。何度呼んでも、最後に渡した値が残る。書けない時はエラーを投げる
 nonisolated func saveKeyboardPanelHeight(height: CGFloat, fileURL: URL) throws {
     try JSONEncoder().encode(Double(height)).write(to: fileURL, options: .atomic)

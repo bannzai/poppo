@@ -226,9 +226,7 @@ struct KeyboardPanelView: View {
             onInsertText: onInsertText,
             onRequestTranslation: onRequestTranslation
         )
-        // ?? keyboardPanelHeight: 開発者メニューで高さを選んでいない時 (利用者に配るビルドを含む) と、App Group を使えない時は、決めてある高さにする。
-        // 選び直した高さは、キーボードを出し直した時から効く
-        .frame(height: keyboardPanelHeightFileURL().flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeight)
+        .frame(height: keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL()))
         .poppoThemed()
         // 地は角を丸めた板にして、左右を少し空ける。システムが敷くキーボードの地は上の角が丸く、
         // 四角い地を端まで敷くと角からはみ出して帯に見えた (simulator の画面で確かめた)。
