@@ -8,7 +8,8 @@ import SwiftUI
 /// 見本の読み取りの画面で選び直した訳す先の言語と相手との関係 (本物の読み取りと取り込みでも使う選択)、
 /// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所)、
 /// 取り込みに同意したことの保存 (UserDefaults。取り消す操作で消す。本物の同意と同じ場所)、
-/// 取り込みの記録の書き出し (一時フォルダに作る zip。書き出すたびに前のものを消す) だけ
+/// 取り込みの記録の書き出し (一時フォルダに作る zip。書き出すたびに前のものを消す)、
+/// キーボードの板の高さ (App Group の共有コンテナ。選ぶと書き、戻す操作で消す) だけ
 struct DebugMenuView: View {
     /// 取り込みの状態。診断の記録を出すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -740,10 +741,7 @@ struct DebugMenuView: View {
                 Stepper(
                     value: Binding(
                         get: { selectedKeyboardPanelHeight },
-                        set: { height in
-                            selectedKeyboardPanelHeight = height
-                            saveDebugKeyboardPanelHeight(height: height)
-                        }
+                        set: { saveDebugKeyboardPanelHeight(height: $0) }
                     ), in: keyboardPanelHeightRange, step: 20
                 ) {
                     Text(verbatim: "キーボードの高さ \(Int(selectedKeyboardPanelHeight)) pt")
@@ -1000,7 +998,8 @@ struct DebugMenuView: View {
         reloadSavedLatestReading()
     }
 
-    /// 選んだキーボードの板の高さ (height) を、キーボードが読む場所に書く。何度実行しても、最後に渡した値が残る
+    /// 選んだキーボードの板の高さ (height) を、キーボードが読む場所に書き、書けた時だけ、選んである値 (selectedKeyboardPanelHeight) にする
+    /// (書けなかった時に、画面の値とキーボードが使う高さが食い違わないため)。何度実行しても、最後に渡した値が残る
     private func saveDebugKeyboardPanelHeight(height: CGFloat) {
         guard let fileURL = keyboardPanelHeightFileURL() else {
             latestReadingOperationError = debugAppGroupUnavailableMessage
@@ -1008,6 +1007,7 @@ struct DebugMenuView: View {
         }
         do {
             try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
+            selectedKeyboardPanelHeight = height
             latestReadingOperationError = nil
         } catch {
             latestReadingOperationError = error.localizedDescription

@@ -564,9 +564,9 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
     )
 }
 
-// MARK: - キーボードに並べる画像から、途切れた発言を切り落とす位置
+// MARK: - 訳す範囲から、途切れた発言を外す位置
 
-/// 1 つの映像で、キーボードに並べる画像に切り出す範囲を、その時の正解 (全体が映っていた発言・一部だけが映っていた発言) と比べた結果
+/// 1 つの映像で、訳す範囲を、その時の正解 (全体が映っていた発言・一部だけが映っていた発言) と比べた結果
 struct CutOffCropComparison {
     /// 全体が映っていた発言の行のうち、切り出す範囲の外に出た (切り落とされた) 行の文
     let lostWholeMessageLineTexts: [String]
@@ -574,7 +574,7 @@ struct CutOffCropComparison {
     let keptCutOffMessageLineTexts: [String]
 }
 
-/// 画面から読んだ行 (lines) と、キーボードに並べる画像に切り出す縦の範囲 (verticalRange) を、その映像の正解 (checkpoint) と比べる。
+/// 画面から読んだ行 (lines) と、訳す縦の範囲 (verticalRange) を、その映像の正解 (checkpoint) と比べる。
 /// 行がどの発言のものかは、行の文が発言の文に入っているかで決める (comparableText でそろえた 4 文字以上の行だけを見る。
 /// 全体が映っていた発言と一部だけが映っていた発言の両方に入る文の行は、どちらのものか決められないため数えない)
 private func compareCutOffCrop(
@@ -599,7 +599,7 @@ private func compareCutOffCrop(
     )
 }
 
-/// 試すケースの録画の、文字の行の正解がある映像ごとに、途切れた発言を切り落とす位置を求め、キーボードに並べる画像に切り出す範囲が、
+/// 試すケースの録画の、文字の行の正解がある映像ごとに、途切れた発言を外す位置を求め、訳す範囲が、
 /// 全体が映っていた発言の行を 1 つも切り落とさないこと。一部だけが映っていた発言の行が範囲に残った数は、出力に書くだけにする
 /// (切り落とすのは、画面の端から続く行だけ。写真の下の行のように端から離れた行は残す決まりのため)。
 /// 吹き出しの画面で、上の端のすぐ下 (行の高さの半分より近く) から始まる行が切り落とされた映像は、見分けられないと決めた形のため、上の端で失った行を数えない (下の端で失った行は数える)
@@ -653,7 +653,7 @@ private func captureVideoSampleImage(fileName: String, seconds: Double) async th
     return try await imageGenerator.image(at: CMTime(seconds: seconds, preferredTimescale: 600)).image
 }
 
-/// 上の端で発言が途切れている録画の映像を本物の Vision で読み、キーボードに並べる画像の上の端が、途切れた発言の見えている最後の行 (cutOffLineText を含む行) より下で、
+/// 上の端で発言が途切れている録画の映像を本物の Vision で読み、訳す範囲の上の端が、途切れた発言の見えている最後の行 (cutOffLineText を含む行) より下で、
 /// 次の発言の最初の行 (nextLineText を含む行) より上に来ること。
 /// 映像は、既読の印が発言の行の間か先に来る吹き出しの画面と、見出しの時刻が上のバーに半分隠れて読み違えられる暗い画面 ( https://github.com/bannzai/poppo/issues/235 )
 @Test(arguments: [
@@ -677,7 +677,7 @@ func chatReadingCaseVideoCutOffCropStartsAtNextMessage(videoFileName: String, se
     #expect(topEdge <= (try #require(topLine(text: nextLineText))).boundingBox.minY)
 }
 
-/// 試すケースの録画の映像を本物の Vision で読み、キーボードに並べる画像に切り出す範囲を画像に描いて、環境変数 POPPO_CUT_OFF_CROPS_DIR のディレクトリに書き出す
+/// 試すケースの録画の映像を本物の Vision で読み、訳す範囲を画像に描いて、環境変数 POPPO_CUT_OFF_CROPS_DIR のディレクトリに書き出す
 /// (切り落とす部分を赤く塗った、幅 480 画素の JPEG。ファイル名は 録画の名前-秒.jpg)。同じディレクトリの summary.txt に、映像ごとの範囲と、正解と比べた結果を 1 行ずつ足す。
 /// 人か別のモデルが画像を見て、切り落とす位置が発言の区切りに合うかを確かめるための書き出しで、環境変数がある時だけ流す
 /// (xcodebuild には TEST_RUNNER_POPPO_CUT_OFF_CROPS_DIR で渡す)。1 つの録画につき、一部だけが映っていた発言のある映像から、間を空けて 4 枚までを選ぶ

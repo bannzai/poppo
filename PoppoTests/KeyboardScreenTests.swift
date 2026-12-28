@@ -965,8 +965,8 @@ private let screenChangeTestReading = LatestReading(
     #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
 }
 
-/// 2 枚の画面に重なる発言が 2 つだけで、後の画面が 1 つの発言の 1 文字を読み違えた時も、重ねて 1 つにまとめること (同じ発言が 2 回並ばない)。
-/// 数字が違う文と、短い文の 1 文字違いは、読み違いとみなさず、重ねないこと
+/// 2 枚の画面に重なる発言が 2 つだけで、後の画面が 1 つの発言の 1 文字を読み違えた時も、重ねて 1 つにまとめること (同じ発言が 2 回並ばない。
+/// 読み違えた発言は、前の画面の発言を残す)。数字が違う文と、短い文の 1 文字違いは、読み違いとみなさず、重ねないこと
 @Test func mergedScreenMessagesMergesMessagesMisreadByOneCharacter() {
     let olderMessages = [
         ExtractedMessage(text: "Lake trip 10:42 AM\nCan you review the new onboarding flow today?", isFromUser: false),
@@ -988,4 +988,74 @@ private let screenChangeTestReading = LatestReading(
     let shortMessages = [ExtractedMessage(text: "Go now", isFromUser: false), ExtractedMessage(text: "See you there", isFromUser: false)]
     let misreadShortMessages = [ExtractedMessage(text: "Go not", isFromUser: false), shortMessages[1]]
     #expect(mergedScreenMessages(screenMessages: [shortMessages, misreadShortMessages]) == shortMessages + misreadShortMessages)
+}
+
+/// 1 文字の読み違いとみなすのは、20 文字以上の同じ文字数の文で、1 文字だけが別の字の時だけであること:
+/// 19 文字の文・1 文字多い文・2 文字違う文は、重なる発言がもう 1 つあっても重ねないこと
+@Test func mergedScreenMessagesTreatsOnlyOneSubstitutedCharacterInLongTextAsMisread() {
+    let sameMessage = ExtractedMessage(text: "See you there", isFromUser: false)
+    let mergedCount = { (olderText: String, newerText: String) -> Int in
+        mergedScreenMessages(screenMessages: [
+            [ExtractedMessage(text: olderText, isFromUser: false), sameMessage],
+            [ExtractedMessage(text: newerText, isFromUser: false), sameMessage],
+        ]).count
+    }
+    #expect(mergedCount("abcdefghijklmnopqrst", "abcdefghijklmnopqrsx") == 2)
+    #expect(mergedCount("abcdefghijklmnopqrs", "abcdefghijklmnopqrx") == 4)
+    #expect(mergedCount("abcdefghijklmnopqrst", "abcdefghijXklmnopqrst") == 4)
+    #expect(mergedCount("abcdefghijklmnopqrst", "abcdefghijklmnopqrxx") == 4)
+}
+
+/// 1 文字だけ言い直した別の発言 (曜日の言い直し) が、重なりの無い 2 枚の画面の境目に並んだ時は、重ねずにどちらも残すこと
+/// (読み違いとみなせる発言だけを根拠に重ねない)
+@Test func mergedScreenMessagesKeepsMessageCorrectedByOneCharacterAtScreenBoundary() {
+    let olderMessages = [
+        ExtractedMessage(text: "お疲れさまです", isFromUser: false),
+        ExtractedMessage(text: "来週の月曜日の午後に駅前のカフェで会いましょう", isFromUser: false),
+    ]
+    let newerMessages = [
+        ExtractedMessage(text: "来週の火曜日の午後に駅前のカフェで会いましょう", isFromUser: false),
+        ExtractedMessage(text: "よろしくお願いします", isFromUser: false),
+    ]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
+}
+
+/// 開発者メニューで選んだ高さを消せない時 (書き込めないディレクトリのファイル) は、エラーを投げること
+@Test func removeKeyboardPanelHeightThrowsWhenFileCannotBeRemoved() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let fileURL = directoryURL.appending(path: "height.json")
+    try saveKeyboardPanelHeight(height: 480, fileURL: fileURL)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directoryURL.path)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directoryURL.path)
+    }
+
+    #expect(throws: (any Error).self) {
+        try removeKeyboardPanelHeight(fileURL: fileURL)
+    }
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)
+}
+
+/// 小さい画像の控えは、1 度読んだ画像を持ち続け (ファイルが後から変わっても読み直さない)、読めなかった画面は返さず、並ばなくなった画面の画像を捨てること
+@Test @MainActor func keyboardScreenThumbnailCacheKeepsLoadedThumbnails() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let screens = [KeyboardScreen(number: 1, capturedAt: Date()), KeyboardScreen(number: 2, capturedAt: Date())]
+    let imageData = { (side: CGFloat) -> Data in
+        UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).pngData { $0.fill(CGRect(x: 0, y: 0, width: side, height: side)) }
+    }
+    try imageData(10).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1))
+    let cache = KeyboardScreenThumbnailCache()
+
+    let loadedThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[1])
+    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[2] == nil)
+
+    try imageData(20).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1))
+    try imageData(20).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 2))
+    let thumbnails = cache.thumbnails(screens: screens, directoryURL: directoryURL)
+    #expect(thumbnails[1] === loadedThumbnail)
+    #expect(thumbnails[2] != nil)
+
+    #expect(cache.thumbnails(screens: [screens[1]], directoryURL: directoryURL).keys.sorted() == [2])
 }
