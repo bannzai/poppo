@@ -301,7 +301,8 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
 /// (名前が 1 文字だけ違う別の人が同じ文を送った時に、その 2 つの発言だけを根拠に重ねて、片方を消さないため)。
 /// そのうち文が同じもの (isSameScreenMessage) は、重ねた範囲の数にも数えない (名前を読み違えた人の発言が重なりの半分より多い時にも、残りの発言で重ねる位置を選ぶため)。
 /// 文が違うものは、重ねた範囲の数に数える (重なっていない 2 枚の画面を、たまたま同じ短い発言 1 つだけで重ねないため)。
-/// 文を 1 文字読み違えたとみなせる発言どうし (isMisreadScreenMessage) は、重ねた範囲に文が同じ発言 (名前が 1 文字だけ違うものを除く) が 1 つでもある位置でだけ、
+/// 文を 1 文字読み違えたとみなせる発言どうし (isMisreadScreenMessage) は、重ねた範囲に、文が同じで messageTextMisreadMinimumLength 文字以上の発言
+/// (名前が 1 文字だけ違うものを除く。「OK」「よろしくお願いします」のような、別の場面でも繰り返す短い発言は根拠にしない) が 1 つでもある位置でだけ、
 /// 同じ発言の数に数える (2 枚に重なる発言が 2 つだけで、1 つを 1 文字読み違えた時に重ねるため。読み違いとみなせる発言だけの位置は選ばない:
 /// 1 文字だけ言い直した別の発言が 2 枚の境目に並んだ時に、重ねて片方を消さないため)。重ねた後は、読み違えた発言は前の画面の発言を残す。
 /// 同じ発言の数が同じ位置が複数ある時は、後ろの位置を選ぶ (新しい発言は下に増えるため、後に残した画面は続きである方が多い)。
@@ -361,7 +362,11 @@ private nonisolated func mergedMessagesOverlap(olderMessages: [ExtractedMessage]
     return MergedMessagesOverlap(
         offset: offset,
         sameCount: sameIndices.count - misreadNameSameCount
-            + (sameIndices.count > misreadNameSameCount
+            + (sameIndices.contains {
+                !isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
+                    && comparableLengthWithoutSharedFirstLine(text: olderMessages[$0].text, otherText: newerMessages[$0 - offset].text)
+                        >= messageTextMisreadMinimumLength
+            }
                 ? overlappedIndices(olderMessages: olderMessages, newerMessages: newerMessages, offset: offset).count {
                     isMisreadScreenMessage(olderMessage: olderMessages[$0], newerMessage: newerMessages[$0 - offset])
                 } : 0),
@@ -406,27 +411,41 @@ private nonisolated func isSameScreenMessage(
 
 /// 前の画面までをまとめた発言の olderIndex 番目と、次の画面の発言の newerIndex 番目が、同じ発言の文を 1 文字読み違えたものとみなせるかを返す
 /// (重ねる位置を選ぶ時の数え方は mergedMessagesOffset、重ねた後の残し方は mergedScreenMessages の説明のとおり)。自分の発言か相手の発言かが同じで、
-/// 名前が同じか片方を読めていなくて、文 (comparableClueText) が isMisreadMessageText の違い方の時に true
+/// 名前が同じか片方を読めていなくて、文の文字数 (comparableLengthWithoutSharedFirstLine) が messageTextMisreadMinimumLength 以上で、
+/// 文 (comparableClueText) が isMisreadMessageText の違い方の時に true
 private nonisolated func isMisreadScreenMessage(olderMessage: ExtractedMessage, newerMessage: ExtractedMessage) -> Bool {
     olderMessage.isFromUser == newerMessage.isFromUser
         && !isDifferentSpeakerName(speakerName: olderMessage.speakerName, otherSpeakerName: newerMessage.speakerName)
         && !isMisreadSpeakerName(speakerName: olderMessage.speakerName, otherSpeakerName: newerMessage.speakerName)
+        && comparableLengthWithoutSharedFirstLine(text: olderMessage.text, otherText: newerMessage.text) >= messageTextMisreadMinimumLength
         && isMisreadMessageText(text: comparableClueText(text: olderMessage.text), otherText: comparableClueText(text: newerMessage.text))
 }
 
+/// 発言の文 (text) の、比べる形 (comparableClueText) の文字数を返す。もう片方の発言の文 (otherText) と 1 行目が同じで、どちらも 2 行以上ある時は、1 行目を除いて数える
+/// (名前と時刻の行が文の 1 行目に入る形の画面で、その行の文字数で短い発言を長い発言として扱わないため。名前と時刻の行かは見分けず、同じ 1 行目を除く)
+private nonisolated func comparableLengthWithoutSharedFirstLine(text: String, otherText: String) -> Int {
+    let lines = text.split(separator: "\n")
+    guard lines.count > 1, let otherFirstLine = otherText.split(separator: "\n").dropLast().first,
+        comparableClueText(text: String(lines[0])) == comparableClueText(text: String(otherFirstLine))
+    else {
+        return comparableClueText(text: text).count
+    }
+    return comparableClueText(text: text).count - comparableClueText(text: String(lines[0])).count
+}
+
 /// 2 つの発言の文 (text と otherText。comparableClueText にしたもの) が、同じ発言の読み違いとみなす違い方かを返す。
-/// どちらも messageTextMisreadMinimumLength 以上の同じ文字数で、1 文字だけが別の字で (differsByAtMostOneCharacter)、文の中の数字の並びが同じ時に true
+/// 同じ文字数で、1 文字だけが別の字で (differsByAtMostOneCharacter)、文の中の数字の並びが同じ時に true
 /// (数字が違う 2 つの文は、「3 時」を「4 時」に言い直した発言のように、読み違いより別の発言である方が多いと見た。実測ではなく見積もり)。同じ文の時は false
 private nonisolated func isMisreadMessageText(text: String, otherText: String) -> Bool {
-    text != otherText && text.count == otherText.count && text.count >= messageTextMisreadMinimumLength
+    text != otherText && text.count == otherText.count
         && decimalNumberScalarValues(text: text) == decimalNumberScalarValues(text: otherText)
         && differsByAtMostOneCharacter(text: text, otherText: otherText)
 }
 
-/// 1 文字だけ違う 2 つの発言の文を、同じ発言の読み違いとみなす、文の最も短い文字数 (comparableClueText の文字数)。
+/// 1 文字だけ違う 2 つの発言の文を、同じ発言の読み違いとみなす、文の最も短い文字数 (comparableLengthWithoutSharedFirstLine の文字数)。
 // 20: 実測ではなく見積もり。短い文は、1 文字違いの別の発言 (「I can」と「I can't」に近い「Go now」と「Go not」) がありうるため、
 // 違う字が文の 20 分の 1 以下の時だけを読み違いとみなす。20 文字以上でも 1 文字違いの別の発言はある (「月曜日」を「火曜日」に言い直した発言) ため、
-// 読み違いとみなした発言は、文が同じ発言がほかにある位置でだけ、重ねる根拠に数える (mergedMessagesOffset)。読み違いとみなさないと、2 枚の画面に重なる発言が 2 つだけの時に、
+// 読み違いとみなした発言は、文が同じでこの文字数以上の発言がほかにある位置でだけ、重ねる根拠に数える (mergedMessagesOffset)。読み違いとみなさないと、2 枚の画面に重なる発言が 2 つだけの時に、
 // 1 つを 1 文字読み違えただけで重ねる位置が選ばれず、重なる発言が 2 回並ぶ (キーボードを高くすると、キーボードの上に映る発言が減り、重なる発言が少なくなる)。
 // 読み違いの実測は 53 文字の文の 1 文字 (手元の Mac の simulator で、描いた画面の「crowded」を、キーボードを出した後の 1 枚で「crowdea」と読んだ)
 private nonisolated let messageTextMisreadMinimumLength = 20

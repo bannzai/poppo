@@ -991,9 +991,9 @@ private let screenChangeTestReading = LatestReading(
 }
 
 /// 1 文字の読み違いとみなすのは、20 文字以上の同じ文字数の文で、1 文字だけが別の字の時だけであること:
-/// 19 文字の文・1 文字多い文・2 文字違う文は、重なる発言がもう 1 つあっても重ねないこと
+/// 19 文字の文・1 文字多い文・2 文字違う文は、文が同じ長い発言がもう 1 つあっても重ねないこと
 @Test func mergedScreenMessagesTreatsOnlyOneSubstitutedCharacterInLongTextAsMisread() {
-    let sameMessage = ExtractedMessage(text: "See you there", isFromUser: false)
+    let sameMessage = ExtractedMessage(text: "See you at the station entrance", isFromUser: false)
     let mergedCount = { (olderText: String, newerText: String) -> Int in
         mergedScreenMessages(screenMessages: [
             [ExtractedMessage(text: olderText, isFromUser: false), sameMessage],
@@ -1062,7 +1062,7 @@ private let screenChangeTestReading = LatestReading(
 
 /// 文が 1 文字の読み違いの形でも、自分の発言か相手の発言かが違う時と、名前が 1 文字だけ違う時は、読み違いとみなさず、重ねないこと
 @Test func mergedScreenMessagesDoesNotTreatDifferentSideOrMisreadNameAsMisreadText() {
-    let sameMessage = ExtractedMessage(text: "See you there", isFromUser: false)
+    let sameMessage = ExtractedMessage(text: "See you at the station entrance", isFromUser: false)
     let olderMessages = [ExtractedMessage(text: "abcdefghijklmnopqrst", isFromUser: false, speakerName: "Mika"), sameMessage]
 
     let userMessages = [ExtractedMessage(text: "abcdefghijklmnopqrsx", isFromUser: true, speakerName: "Mika"), sameMessage]
@@ -1072,17 +1072,29 @@ private let screenChangeTestReading = LatestReading(
     #expect(mergedScreenMessages(screenMessages: [olderMessages, misreadNameMessages]) == olderMessages + misreadNameMessages)
 }
 
-/// 文が同じ発言で重ねる位置が決まる 2 枚では、1 文字だけ違う 20 文字以上の発言を、読み違いとして前の画面の文にまとめること
-/// (1 文字だけ編集した発言・言い直した別の発言と、読み違いを、入力から見分けられない。同じ発言が読み違いのたびに 2 回並ぶ方を避けると決めた)
-@Test func mergedScreenMessagesKeepsOlderTextForOneCharacterDifferenceBesideSameMessage() {
+/// 文が同じ発言 2 つで重ねる位置が決まる 2 枚では、1 文字だけ違う 20 文字以上の発言を、読み違いとして前の画面の文にまとめること
+/// (1 文字だけ編集した発言と読み違いを、入力から見分けられない。読み直すたびに読み違いが出たり消えたりしても、出した文が入れ替わらない方を取った)。
+/// 名前と時刻の行を除くと 20 文字に足りない発言は、読み違いとみなさず、後の画面の文を残すこと
+@Test func mergedScreenMessagesKeepsOlderTextForOneCharacterDifferenceBetweenSameMessages() {
     let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
     let olderMessages = [message("お疲れさまです"), message("来週の月曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
     #expect(
         mergedScreenMessages(screenMessages: [
             olderMessages, [olderMessages[0], message("来週の火曜日の午後に駅前のカフェで会いましょう"), olderMessages[2]],
         ]) == olderMessages)
+
+    let editedShortMessages = [olderMessages[0], message("Alexandria Johnson 10:42 AM\nGo not"), olderMessages[2]]
     #expect(
         mergedScreenMessages(screenMessages: [
-            [olderMessages[1], olderMessages[2]], [message("来週の火曜日の午後に駅前のカフェで会いましょう"), olderMessages[2]],
-        ]) == [olderMessages[1], olderMessages[2]])
+            [olderMessages[0], message("Alexandria Johnson 10:42 AM\nGo now"), olderMessages[2]], editedShortMessages,
+        ]) == editedShortMessages)
+}
+
+/// 文が同じ発言が、別の場面でも繰り返す短い発言 1 つだけの時は、1 文字だけ違う 20 文字以上の発言を読み違いとみなさず、どちらも残すこと
+/// (重なりの無い 2 枚の画面に、1 文字だけ言い直した発言と、同じ短い返事が並んだ時に、言い直した発言を消さない)
+@Test func mergedScreenMessagesKeepsOneCharacterDifferenceBesideOnlyShortSameMessage() {
+    let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
+    let olderMessages = [message("来週の月曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
+    let newerMessages = [message("来週の火曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
 }
