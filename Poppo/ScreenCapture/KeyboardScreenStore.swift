@@ -36,7 +36,6 @@ nonisolated func captureScreensDirectoryURL() -> URL {
 /// キーボードに並べる小さい画像の幅 (画素)。
 /// 120: キーボードの並びの画像 (高さ keyboardScreenThumbnailDisplayHeight の 56pt。幅は、画面の全体なら 26pt、キーボードより上だけなら 45pt 前後) を、
 /// 3 倍の画面でおよそ 1 画素ずつ出せる大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする。
-/// 途切れた発言を切り落とした画像は、残る高さが小さいほど並びでの幅が広がり (keyboardScreenImageMinimumHeightRatio まで)、3 倍の画面では粗く出る
 nonisolated let keyboardScreenThumbnailWidth = 120
 
 /// キーボードで拡大して見る画像の幅 (画素)。
@@ -106,7 +105,7 @@ nonisolated func isScreenChangedLargely(previousGrid: [UInt8], previousKeyboardT
     ) >= screenLargeChangeRatio
 }
 
-/// 残す画面の、訳す範囲 (KeyboardScreenCropRange) の始めの値にする縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。並べる小さい画像も、この範囲で切り出す。
+/// 残した画面の文字を読んだ後に、訳す範囲 (KeyboardScreenCropRange) にする縦の範囲 (画面の高さを 1 とした、上の端と下の端) を返す。
 /// cutOffMessageEdges は、上の端・下の端で途切れた発言を切り落とす位置 (cutOffMessageEdges(lines:bottomEdge:) の値。切り落とさない側は nil)、
 /// keyboardTopEdge は Poppo のキーボードの板の上の端 (映っていない時は nil。映っている時は、キーボードより上だけを切り出す:
 /// キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにする)。
@@ -118,13 +117,13 @@ nonisolated func keyboardScreenImageVerticalRange(cutOffMessageEdges: (top: CGFl
     return bottomEdge - topEdge >= keyboardScreenImageMinimumHeightRatio ? topEdge...bottomEdge : 0...max(0, keyboardTopEdge ?? 1)
 }
 
-/// 並べる小さい画像に切り出す高さの下限 (画面の高さを 1 とした値)。途切れた発言を切り落とすと、訳す範囲がこれより低くなる時は、発言を切り落とさない
-// 0.25: キーボードの並びは画像の高さをそろえて出すため、残る高さが小さいほど 1 枚の幅が広がり、粗く出て、並びに入る枚数も減る。
-// 0.25 で幅は 103pt 前後 (画面の縦横比 1:2.17 の時。キーボードの幅の約 4 分の 1) になる。見積もりで、実機では測っていない
+/// 途切れた発言を外した訳す範囲の高さの下限 (画面の高さを 1 とした値)。途切れた発言を外すと、訳す範囲がこれより低くなる時は、発言を外さない
+// 0.25: 途切れた発言は上の端と下の端に 1 つずつなので、外した残りが画面の 4 分の 1 より低くなるのは、発言の見分けが外れている見込みが高い。
+// その時は範囲を狭めず、利用者が線で選ぶのに任せる。見積もりで、実機では測っていない
 nonisolated let keyboardScreenImageMinimumHeightRatio: CGFloat = 0.25
 
 /// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
-/// (画面の高さを 1 とした、上の端と下の端。小さい画像は訳す範囲、拡大して見る画像は画面の上の端から Poppo のキーボードの上の端まで)。
+/// (画面の高さを 1 とした、上の端と下の端。小さい画像も拡大して見る画像も、画面の上の端から Poppo のキーボードの上の端まで)。
 /// 幅を width (画素。小さい画像は keyboardScreenThumbnailWidth、拡大して見る画像は keyboardScreenLargeImageWidth) にそろえ、縦横比は保つ。作れない時は nil
 nonisolated func makeKeyboardScreenImage(image: CGImage, verticalRange: ClosedRange<CGFloat>, width: Int) -> CGImage? {
     // ?? image: 切り出せなかった時は、画面の全体を縮める
@@ -206,43 +205,6 @@ nonisolated func saveKeyboardScreen(
         }
     }
     return keptScreens
-}
-
-/// 訳す範囲 (cropRange) の画面で、並べる小さい画像に切り出す縦の範囲 (画面の高さを 1 とした位置) を返す。
-/// 訳す範囲の高さが下限 (keyboardScreenImageMinimumHeightRatio) より小さい時は、範囲の中央から上下に下限の高さまで広げる
-/// (画面の上の端と、拡大して見る画像に映っている下の端からは出さない。狭い範囲のままだと、並びで 1 枚の幅が広がりすぎるため)
-nonisolated func keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange) -> ClosedRange<CGFloat> {
-    guard cropRange.bottomEdge - cropRange.topEdge < Double(keyboardScreenImageMinimumHeightRatio) else {
-        return CGFloat(cropRange.topEdge)...CGFloat(cropRange.bottomEdge)
-    }
-    let topEdge = max(
-        0,
-        min(
-            (cropRange.topEdge + cropRange.bottomEdge - Double(keyboardScreenImageMinimumHeightRatio)) / 2,
-            cropRange.visibleBottomEdge - Double(keyboardScreenImageMinimumHeightRatio)))
-    return CGFloat(topEdge)...CGFloat(min(topEdge + Double(keyboardScreenImageMinimumHeightRatio), cropRange.visibleBottomEdge))
-}
-
-/// 番号 number の残した画面の訳す範囲を cropRange に書き換え、並べる小さい画像を、元の大きさの画面 (image) のその範囲 (keyboardScreenThumbnailVerticalRange(cropRange:)) で作り直して書く
-/// (小さい画像を先に書く)。小さい画像を作れない時・どちらかを書けない時はエラーを投げる (範囲を書けなかった時は、先に書いた小さい画像を前のものに戻す)
-nonisolated func saveKeyboardScreenCropRange(cropRange: KeyboardScreenCropRange, number: UInt32, image: CGImage, keyboardScreensDirectoryURL: URL) throws {
-    guard let thumbnail = makeKeyboardScreenImage(image: image, verticalRange: keyboardScreenThumbnailVerticalRange(cropRange: cropRange), width: keyboardScreenThumbnailWidth)
-    else {
-        throw CocoaError(.fileWriteUnknown)
-    }
-    let thumbnailFileURL = keyboardScreenImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: number)
-    let previousThumbnailData = try? Data(contentsOf: thumbnailFileURL)
-    try writeScreenImageFile(image: thumbnail, fileURL: thumbnailFileURL)
-    do {
-        try saveReadingHistoryFile(value: cropRange, fileURL: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: number))
-    } catch {
-        // 範囲を書けなかった時は、小さい画像を前のものに戻す (戻せなかった時は、新しい範囲の画像が残る)
-        try? previousThumbnailData?.write(to: thumbnailFileURL, options: .atomic)
-        // キーボードの小さい画像の控えは、範囲のファイルが書き換えられた時刻で読み直すため、戻した画像を読み直させる
-        try? FileManager.default.setAttributes(
-            [.modificationDate: Date()], ofItemAtPath: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: number).path)
-        throw error
-    }
 }
 
 /// 番号 number の残した画面のファイル (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲、

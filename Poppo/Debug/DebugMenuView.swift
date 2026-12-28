@@ -16,6 +16,8 @@ struct DebugMenuView: View {
     @Environment(KeyboardVisibilityRecorder.self) private var keyboardVisibilityRecorder
     /// キーボードを出すための入力欄に入力している文。どこにも保存しない
     @State private var keyboardVisibilityText = ""
+    /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、決めてある高さ (keyboardPanelHeight)
+    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightFileURL().flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeight
     /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
     @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
@@ -734,6 +736,20 @@ struct DebugMenuView: View {
                 Text(verbatim: "初回の起動と同じ案内を開く。「スキップ」か「はじめる」で閉じる")
             }
             Section {
+                // 20: 指 1 回で見え方の違いが分かる刻み
+                Stepper(value: $selectedKeyboardPanelHeight, in: keyboardPanelHeightRange, step: 20) {
+                    Text(verbatim: "キーボードの高さ \(Int(selectedKeyboardPanelHeight)) pt")
+                }
+                .accessibilityIdentifier("debug_keyboard_panel_height")
+                .onChange(of: selectedKeyboardPanelHeight) {
+                    saveDebugKeyboardPanelHeight()
+                }
+            } header: {
+                Text(verbatim: "キーボードの高さ")
+            } footer: {
+                Text(verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は \(Int(keyboardPanelHeight)) pt)。キーボードを出し直した時から効く")
+            }
+            Section {
                 Button {
                     forgetScreenCaptureConsent(userDefaults: .standard)
                 } label: {
@@ -971,6 +987,20 @@ struct DebugMenuView: View {
             latestReadingOperationError = error.localizedDescription
         }
         reloadSavedLatestReading()
+    }
+
+    /// 選んであるキーボードの板の高さ (selectedKeyboardPanelHeight) を、キーボードが読む場所に書く。何度実行しても、選んである値が残る
+    private func saveDebugKeyboardPanelHeight() {
+        guard let fileURL = keyboardPanelHeightFileURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try saveKeyboardPanelHeight(height: selectedKeyboardPanelHeight, fileURL: fileURL)
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
     }
 
     /// キーボードが読む取り込みの状態を、取り込み中か (isCapturing) だけを決めて、頼みを扱っていない状態で置く。何度実行しても同じ状態になる。

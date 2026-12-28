@@ -247,10 +247,14 @@ private func chatScreenLines(messages: [(text: String, isFromUser: Bool)]) -> [R
     }
 }
 
-/// controller が予約している、画面が落ち着いたかの確かめが、すべて終わるまで待つ (間隔を待たない controller で使う)
+/// controller が予約している、画面が落ち着いたかの確かめと、残した画面の訳す範囲を途切れた発言から決める処理が、すべて終わるまで待つ
+/// (間隔を待たない controller で使う)
 private func waitUntilScreenSamplesFinish(controller: ScreenCaptureController) async {
-    while let screenKeepingTask = controller.screenKeepingTask {
-        await screenKeepingTask.value
+    while controller.screenKeepingTask != nil || !controller.cutOffMessageEdgeTasks.isEmpty {
+        await controller.screenKeepingTask?.value
+        for cutOffMessageEdgeTask in controller.cutOffMessageEdgeTasks.values {
+            await cutOffMessageEdgeTask.value
+        }
     }
 }
 
@@ -316,12 +320,12 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         .map { CGSize(width: $0.width, height: $0.height) }
 }
 
-/// 残す画面に、途切れた発言を切り落とす位置がある時は、小さい画像をその範囲だけにし、拡大して見る画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
-/// 範囲は、キーボードと共有する場所に書くこと
-@Test func screenKeepingCutsOffMessagesFromThumbnailAndSavesCropRange() async throws {
+/// 残す画面に途切れた発言があっても、小さい画像・拡大して見る画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
+/// 訳す範囲は、途切れた発言を外した範囲を、キーボードと共有する場所に書くこと
+@Test func screenKeepingKeepsFullScreenImagesAndSavesCropRangeWithoutCutOffMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [50: chatScreenLines(messages: [("Are you free today?", false)])]
-    // 画面 (240×520) の上から 25% と下から 25% を切り落とす
+    // 画面 (240×520) の上から 25% と下から 25% に、途切れた発言がある
     keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
 
     await deliverSettledScreen(
@@ -329,7 +333,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001])
     #expect(
-        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 130))
+        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 260))
     #expect(
         imageFileSize(fileURL: keyboardScreenLargeImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
             == CGSize(width: 804, height: 1742))
@@ -347,12 +351,11 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
             == CGSize(width: 804, height: 1742))
 }
 
-/// キーボードで訳す範囲を動かした時は、範囲を書き換え、小さい画像をその範囲で作り直すこと。
+/// キーボードで訳す範囲を動かした時は、範囲を書き換えること (小さい画像は変えない)。
 /// 「翻訳」は、訳す範囲 (本体アプリが決めた範囲も、利用者が動かした範囲も) の中の発言だけを読むこと。残した画面に無い番号の範囲は書かないこと
-@Test func screenCropRangeRequestUpdatesThumbnailAndLimitsTranslatedMessages() async throws {
+@Test func screenCropRangeRequestUpdatesCropRangeAndLimitsTranslatedMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
-    // 発言の行は、画面の上から 30%・40%・50% の位置
-    // 上のバーのチャットの名前の行と、発言の行
+    // 上のバーのチャットの名前の行と、発言の行 (画面の上から 30%・40%・50% の位置)
     keeping.recorder.linesByLuminance = [
         50: [RecognizedTextLine(text: "Lake trip", boundingBox: CGRect(x: 0.35, y: 0.08, width: 0.3, height: 0.02))]
             + chatScreenLines(messages: [("Are you free today?", false), ("Sure, what do you need?", true), ("Can you help me move?", false)])
@@ -375,9 +378,8 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)
             == KeyboardScreenCropRange(topEdge: 0.15, bottomEdge: 0.45, visibleBottomEdge: 1))
     #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 9999) == nil)
-    // 高さ 520 の 30% (156) を、幅 120 (元の幅 240 の半分) に縮める
     #expect(
-        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 78))
+        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 260))
 
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1003)
     await requestTranslation(
@@ -386,39 +388,90 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(
         loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Sure, what do you need?"])
 
-    // 狭い範囲 (画面の 5%) にしても、小さい画像は下限の高さ (画面の 25%) で作る
-    keeping.controller.handleScreenCropRangeRequest(screenNumber: 1001, topEdge: 0.5, bottomEdge: 0.55)
-    #expect(
-        imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 65))
-
     // 取り込みを止めた後の知らせでは、範囲を書かない
     keeping.controller.stop()
     keeping.controller.handleScreenCropRangeRequest(screenNumber: 1001, topEdge: 0.1, bottomEdge: 0.9)
     #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
 }
 
-/// 画面を残している途中 (切り落とす位置を求めている間) に取り込みが終わった時は、その画面を残さないこと
-@Test func screenKeepingDropsScreenWhenCaptureStopsWhileRecognizingCutOffMessageEdges() async throws {
+/// 画面は、文字を読み終えるのを待たずに、訳す範囲を映っている範囲の全体にして残すこと。文字を読んでいる間に届いた、大きく変わった画面も残すこと。
+/// 読み終えた後に、訳す範囲を、途切れた発言を外した範囲に書き換えること
+@Test func screenKeepingKeepsScreensWithoutWaitingForCutOffMessageEdges() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
+    for (receivedAt, luminance) in [(1001.0, 50), (1002.0, 200)] {
+        keeping.clock.now = Date(timeIntervalSinceReferenceDate: receivedAt)
+        let image = try plainScreenImage(luminance: luminance)
+        keeping.source.onFrameImage?(keeping.clock.now) { image }
+        while let screenKeepingTask = keeping.controller.screenKeepingTask {
+            await screenKeepingTask.value
+        }
+    }
+
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001, 1002])
+    #expect(
+        loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1))
+
+    while keeping.recorder.heldCutOffMessageEdgeContinuations.count < 2 {
+        await Task.yield()
+    }
+    keeping.recorder.openCutOffMessageEdges()
+    await waitUntilScreenSamplesFinish(controller: keeping.controller)
+
+    #expect(
+        [1001, 1002].map { loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: $0) }
+            == [
+                KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1),
+                KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.75, visibleBottomEdge: 1),
+            ])
+}
+
+/// 文字を読んでいる間に、利用者がキーボードで訳す範囲を動かした時は、読み終えた後も、利用者が動かした範囲のままにすること
+@Test func screenCropRangeRequestStopsCropRangeUpdateFromCutOffMessageEdges() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let image = try plainScreenImage(luminance: 50)
     keeping.source.onFrameImage?(keeping.clock.now) { image }
     while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
         await Task.yield()
     }
+    let cutOffMessageEdgeTask = try #require(keeping.controller.cutOffMessageEdgeTasks[1001])
 
-    // 取り込みを止めると controller は予約を手放すため、残している途中の処理を先に控えて、終わるまで待つ
-    let screenKeepingTask = try #require(keeping.controller.screenKeepingTask)
-    keeping.controller.stop()
+    keeping.controller.handleScreenCropRangeRequest(screenNumber: 1001, topEdge: 0.1, bottomEdge: 0.6)
     keeping.recorder.openCutOffMessageEdges()
-    await screenKeepingTask.value
+    await cutOffMessageEdgeTask.value
 
-    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
-    #expect(!FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
+    #expect(
+        loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)
+            == KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.6, visibleBottomEdge: 1))
 }
 
-/// 切り落とす位置を求める処理には、残す画面に映った Poppo のキーボードの板の上の端を渡すこと (映っていない画面は nil)
+/// 文字を読んでいる間に取り込みが終わった時は、読み終えた後に、消した画面の訳す範囲を書かないこと
+@Test func screenKeepingDoesNotSaveCropRangeWhenCaptureStopsWhileRecognizingCutOffMessageEdges() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
+    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    let image = try plainScreenImage(luminance: 50)
+    keeping.source.onFrameImage?(keeping.clock.now) { image }
+    while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
+        await Task.yield()
+    }
+    let cutOffMessageEdgeTask = try #require(keeping.controller.cutOffMessageEdgeTasks[1001])
+
+    keeping.controller.stop()
+    keeping.recorder.openCutOffMessageEdges()
+    await cutOffMessageEdgeTask.value
+
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
+    #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
+}
+
+/// 訳す範囲を決める処理には、残した画面に映った Poppo のキーボードの板の上の端を渡すこと (映っていない画面は nil)
 @Test func screenKeepingPassesKeyboardTopEdgeToCutOffMessageEdgeRecognition() async throws {
     let keeping = try await startKeepingThreeScreensEndingWithKeyboard(prefetches: false)
 
@@ -427,46 +480,28 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(abs(try #require(keeping.recorder.cutOffMessageEdgeKeyboardTopEdges[2]) - 0.6) < 0.02)
 }
 
-/// 取り込みを続けたまま、画面を残している途中 (切り落とす位置を求めている間) に履歴を全部消した時は、その画面を残さないこと
-@Test func screenKeepingDropsScreenWhenHistoryIsDeletedWhileRecognizingCutOffMessageEdges() async throws {
+/// 取り込みを続けたまま、文字を読んでいる間に履歴を全部消した時は、読み終えた後に、消した画面の訳す範囲を書かないこと
+@Test func screenKeepingDoesNotSaveCropRangeWhenHistoryIsDeletedWhileRecognizingCutOffMessageEdges() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.holdsCutOffMessageEdges = true
+    keeping.recorder.cutOffMessageEdges = (0.25, 0.75)
     keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
     let image = try plainScreenImage(luminance: 50)
     keeping.source.onFrameImage?(keeping.clock.now) { image }
     while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
         await Task.yield()
     }
+    let cutOffMessageEdgeTask = try #require(keeping.controller.cutOffMessageEdgeTasks[1001])
 
-    let screenKeepingTask = try #require(keeping.controller.screenKeepingTask)
     let readingHistoryDirectoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
     try keeping.controller.discardCaptureStateAndDeleteAllReadingHistory(directoryURL: readingHistoryDirectoryURL)
     keeping.recorder.openCutOffMessageEdges()
-    await screenKeepingTask.value
+    await cutOffMessageEdgeTask.value
 
     #expect(keeping.controller.status == .capturing)
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
-}
-
-/// 画面を残している途中 (切り落とす位置を求めている間) に届いた映像も、残し終えた後に確かめて、大きく変わっていれば残すこと
-@Test func screenKeepingSamplesFrameReceivedWhileRecognizingCutOffMessageEdges() async throws {
-    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
-    keeping.recorder.holdsCutOffMessageEdges = true
-    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1001)
-    let firstImage = try plainScreenImage(luminance: 50)
-    keeping.source.onFrameImage?(keeping.clock.now) { firstImage }
-    while keeping.recorder.heldCutOffMessageEdgeContinuations.isEmpty {
-        await Task.yield()
-    }
-    keeping.clock.now = Date(timeIntervalSinceReferenceDate: 1002)
-    let secondImage = try plainScreenImage(luminance: 200)
-    keeping.source.onFrameImage?(keeping.clock.now) { secondImage }
-
-    keeping.recorder.openCutOffMessageEdges()
-    await waitUntilScreenSamplesFinish(controller: keeping.controller)
-
-    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001, 1002])
+    #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
 }
 
 /// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、拡大して見る画像と、元の大きさの画面)。
