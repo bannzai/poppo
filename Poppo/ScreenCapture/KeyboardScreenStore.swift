@@ -34,8 +34,9 @@ nonisolated func captureScreensDirectoryURL() -> URL {
 }
 
 /// キーボードに並べる小さい画像の幅 (画素)。
-/// 120: キーボードの並びの画像 (高さ keyboardScreenThumbnailDisplayHeight の 56pt。幅は、画面の全体なら 26pt、キーボードより上だけなら 45pt 前後) を、
-/// 3 倍の画面でおよそ 1 画素ずつ出せる大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする。
+/// 120: キーボードの並びの画像 (高さ keyboardScreenThumbnailDisplayHeight の 56pt。幅は、画面の全体なら 26pt、キーボードより上だけなら、
+/// 板の高さ keyboardPanelHeight の時に 50pt 前後。幅 402pt・高さ 874pt の画面での計算で、実測ではない) を、3 倍の画面で、画面の全体なら 1 画素ずつ、
+/// キーボードより上だけなら 1 画素より少し粗く出す大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする。
 nonisolated let keyboardScreenThumbnailWidth = 120
 
 /// キーボードで拡大して見る画像の幅 (画素)。
@@ -331,7 +332,8 @@ private nonisolated func mergedMessagesOffset(olderMessages: [ExtractedMessage],
 private nonisolated struct MergedMessagesOverlap {
     /// 次の画面の発言の先頭を重ねる、前の画面までをまとめた発言の位置 (負の値は、前の並びより前から始まる)
     let offset: Int
-    /// 重ねた範囲のうち、同じ発言 (isSameScreenMessage) の数。名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は数えない
+    /// 重ねた範囲のうち、同じ発言 (isSameScreenMessage) の数。名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は数えない。
+    /// その数が 1 以上の時は、文を 1 文字読み違えたとみなせる発言どうし (isMisreadScreenMessage) の数も足す
     let sameCount: Int
     /// 重ねた範囲の発言の数。名前が 1 文字だけ違い文が同じ発言どうしは数えない
     let comparedCount: Int
@@ -417,8 +419,7 @@ private nonisolated func isMisreadScreenMessage(olderMessage: ExtractedMessage, 
 /// (数字が違う 2 つの文は、「3 時」を「4 時」に言い直した発言のように、読み違いより別の発言である方が多いと見た。実測ではなく見積もり)。同じ文の時は false
 private nonisolated func isMisreadMessageText(text: String, otherText: String) -> Bool {
     text != otherText && text.count == otherText.count && text.count >= messageTextMisreadMinimumLength
-        && text.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value)
-            == otherText.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value)
+        && decimalNumberScalarValues(text: text) == decimalNumberScalarValues(text: otherText)
         && differsByAtMostOneCharacter(text: text, otherText: otherText)
 }
 
@@ -469,7 +470,7 @@ private nonisolated func isMisreadSpeakerName(speakerName: String?, otherSpeaker
         return false
     }
     let comparableNames = [speakerName, otherSpeakerName].map { comparableClueText(text: $0) }
-    let numberScalars = comparableNames.map { $0.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value) }
+    let numberScalars = comparableNames.map { decimalNumberScalarValues(text: $0) }
     return comparableNames[0] != comparableNames[1] && comparableNames.allSatisfy { $0.count >= speakerNameMisreadMinimumLength }
         && (numberScalars[0] == numberScalars[1]
             || numberScalars[0].count != numberScalars[1].count && comparableNames[0].count == comparableNames[1].count)
@@ -484,6 +485,11 @@ private nonisolated func isMisreadSpeakerName(speakerName: String?, otherSpeaker
 // 短い名前を読み違いとみなさないと、名前を 1 つ読み違えただけで重ねる位置が選ばれず、2 枚の画面に重なる発言の全部が 2 回並ぶ。
 // 読み違いの実測は 15 文字の名前の 1 文字 (Devin の simulator で、描いた画面の「Tobias Lindqvist」を、画面を送った後に「Tobias Lindavist」と読んだ)
 private nonisolated let speakerNameMisreadMinimumLength = 3
+
+/// 文字の並び (text) の中の数字 (「一」のような漢数字は含めない) を、並びの順に返す (2 つの文・名前の数字の並びが同じかを比べるため)
+private nonisolated func decimalNumberScalarValues(text: String) -> [UInt32] {
+    text.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value)
+}
 
 /// 2 つの文字の並び (text と otherText) が、同じか、1 文字だけの違い (1 文字が別の字・1 文字多い・1 文字少ない) かを返す
 private nonisolated func differsByAtMostOneCharacter(text: String, otherText: String) -> Bool {

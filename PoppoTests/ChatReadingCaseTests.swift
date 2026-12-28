@@ -568,9 +568,9 @@ private func comparisonTestReading(fully: [Int], partly: [Int] = [], passedTexts
 
 /// 1 つの映像で、訳す範囲を、その時の正解 (全体が映っていた発言・一部だけが映っていた発言) と比べた結果
 struct CutOffCropComparison {
-    /// 全体が映っていた発言の行のうち、切り出す範囲の外に出た (切り落とされた) 行の文
+    /// 全体が映っていた発言の行のうち、訳す範囲の外に出た行の文
     let lostWholeMessageLineTexts: [String]
-    /// 一部だけが映っていた発言の行のうち、切り出す範囲の中に残った行の文
+    /// 一部だけが映っていた発言の行のうち、訳す範囲の中に残った行の文
     let keptCutOffMessageLineTexts: [String]
 }
 

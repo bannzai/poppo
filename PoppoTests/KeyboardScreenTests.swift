@@ -1059,3 +1059,30 @@ private let screenChangeTestReading = LatestReading(
 
     #expect(cache.thumbnails(screens: [screens[1]], directoryURL: directoryURL).keys.sorted() == [2])
 }
+
+/// 文が 1 文字の読み違いの形でも、自分の発言か相手の発言かが違う時と、名前が 1 文字だけ違う時は、読み違いとみなさず、重ねないこと
+@Test func mergedScreenMessagesDoesNotTreatDifferentSideOrMisreadNameAsMisreadText() {
+    let sameMessage = ExtractedMessage(text: "See you there", isFromUser: false)
+    let olderMessages = [ExtractedMessage(text: "abcdefghijklmnopqrst", isFromUser: false, speakerName: "Mika"), sameMessage]
+
+    let userMessages = [ExtractedMessage(text: "abcdefghijklmnopqrsx", isFromUser: true, speakerName: "Mika"), sameMessage]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, userMessages]) == olderMessages + userMessages)
+
+    let misreadNameMessages = [ExtractedMessage(text: "abcdefghijklmnopqrsx", isFromUser: false, speakerName: "Mila"), sameMessage]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, misreadNameMessages]) == olderMessages + misreadNameMessages)
+}
+
+/// 文が同じ発言で重ねる位置が決まる 2 枚では、1 文字だけ違う 20 文字以上の発言を、読み違いとして前の画面の文にまとめること
+/// (1 文字だけ編集した発言・言い直した別の発言と、読み違いを、入力から見分けられない。同じ発言が読み違いのたびに 2 回並ぶ方を避けると決めた)
+@Test func mergedScreenMessagesKeepsOlderTextForOneCharacterDifferenceBesideSameMessage() {
+    let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
+    let olderMessages = [message("お疲れさまです"), message("来週の月曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            olderMessages, [olderMessages[0], message("来週の火曜日の午後に駅前のカフェで会いましょう"), olderMessages[2]],
+        ]) == olderMessages)
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            [olderMessages[1], olderMessages[2]], [message("来週の火曜日の午後に駅前のカフェで会いましょう"), olderMessages[2]],
+        ]) == [olderMessages[1], olderMessages[2]])
+}
