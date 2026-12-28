@@ -386,11 +386,7 @@ struct KeyboardContentView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, keyboardContentVerticalPadding)
         .onChange(of: translationState) {
-            enlargedScreen = nil
-            translationOverlayRequest = nil
-            enlargedScreenCropRange = nil
-            isDraggingCropRange = false
-            cropRangeRequestedAt = nil
+            setEnlargedScreen(number: nil)
         }
         // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
         // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
@@ -411,6 +407,16 @@ struct KeyboardContentView: View {
                 }
             }
         }
+    }
+
+    /// 番号 number の画面を拡大した状態にする。nil の時は、拡大していない状態に戻す。
+    /// 前に拡大していた画面への、訳文を重ねる求めと訳す範囲の操作の途中の状態は、どちらの時も残さない
+    private func setEnlargedScreen(number: UInt32?) {
+        enlargedScreen = number.map { ($0, loadLargeScreenImage($0)) }
+        translationOverlayRequest = nil
+        enlargedScreenCropRange = number.flatMap { loadScreenCropRange($0) }
+        isDraggingCropRange = false
+        cropRangeRequestedAt = nil
     }
 
     /// 左のチャットの並び。アイコンと名前を縦に並べ、押すとそのチャットを選ぶ。選ばれているチャットには枠を付け、もう一度押すと外す
@@ -465,11 +471,7 @@ struct KeyboardContentView: View {
             HStack(spacing: 6) {
                 ForEach(Array(screens.reversed().enumerated()), id: \.element.number) { index, screen in
                     Button {
-                        enlargedScreen = (screen.number, loadLargeScreenImage(screen.number))
-                        translationOverlayRequest = nil
-                        enlargedScreenCropRange = loadScreenCropRange(screen.number)
-                        isDraggingCropRange = false
-                        cropRangeRequestedAt = nil
+                        setEnlargedScreen(number: screen.number)
                     } label: {
                         Group {
                             if let screenThumbnail = screenThumbnails[screen.number] {
@@ -695,11 +697,7 @@ struct KeyboardContentView: View {
         return VStack(spacing: 8) {
             HStack {
                 Button {
-                    enlargedScreen = nil
-                    translationOverlayRequest = nil
-                    enlargedScreenCropRange = nil
-                    isDraggingCropRange = false
-                    cropRangeRequestedAt = nil
+                    setEnlargedScreen(number: nil)
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.body.weight(.semibold))
