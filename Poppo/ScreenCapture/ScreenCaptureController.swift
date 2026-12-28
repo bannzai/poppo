@@ -1092,6 +1092,7 @@ final class ScreenCaptureController {
     /// Vision で読んだ文字で行う (発言の無い画面と、印が映っていないのにキーボードの読み取り結果が映っている画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
     /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、発言の行の上下の中央がその範囲の中にある発言だけを読む (キーボードが範囲の外を暗く見せている、残した画面)。
+    /// 発言は、範囲で絞る前の行から抜き出す (入力欄の書きかけの文を、行の一部だけ見て発言と取り違えないため)。
     /// 方法が imageInput の時は、範囲を使わない (モデルに渡す画像を範囲で切り出さないため)。
     /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
@@ -1138,7 +1139,6 @@ final class ScreenCaptureController {
             let showsSavedLatestReading =
                 keyboardTopEdge == nil
                 && latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }.map { showsLatestReading(lines: lines, latestReading: $0) } == true
-            // 行を訳す範囲で絞ってから抜き出さない: 入力欄の書きかけの文を、行の一部だけ見て発言と取り違えないため
             let messages = extractMessageLines(lines: lines)
                 .filter { message in
                     guard chatReadingMethod != .imageInput, let readVerticalRange = screen.readVerticalRange,
