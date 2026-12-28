@@ -964,3 +964,28 @@ private let screenChangeTestReading = LatestReading(
     try removeKeyboardPanelHeight(fileURL: fileURL)
     #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
 }
+
+/// 2 枚の画面に重なる発言が 2 つだけで、後の画面が 1 つの発言の 1 文字を読み違えた時も、重ねて 1 つにまとめること (同じ発言が 2 回並ばない)。
+/// 数字が違う文と、短い文の 1 文字違いは、読み違いとみなさず、重ねないこと
+@Test func mergedScreenMessagesMergesMessagesMisreadByOneCharacter() {
+    let olderMessages = [
+        ExtractedMessage(text: "Lake trip 10:42 AM\nCan you review the new onboarding flow today?", isFromUser: false),
+        ExtractedMessage(text: "Lake trip 10:45 AM\nSure, I will take a look after lunch.", isFromUser: false),
+        ExtractedMessage(text: "Lake trip 10:47 AM\nThanks. The second screen feels crowded to me.", isFromUser: false),
+        ExtractedMessage(text: "Lake trip 11:02 AM\nWe could move the settings link to the last step.", isFromUser: false),
+    ]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            olderMessages,
+            [ExtractedMessage(text: "Lake trip 10:47 AM\nThanks. The second screen feels crowdea to me.", isFromUser: false), olderMessages[3]],
+        ]) == olderMessages)
+
+    let differentNumberMessages = [
+        ExtractedMessage(text: "Lake trip 10:48 AM\nThanks. The second screen feels crowded to me.", isFromUser: false), olderMessages[3],
+    ]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, differentNumberMessages]) == olderMessages + differentNumberMessages)
+
+    let shortMessages = [ExtractedMessage(text: "Go now", isFromUser: false), ExtractedMessage(text: "See you there", isFromUser: false)]
+    let misreadShortMessages = [ExtractedMessage(text: "Go not", isFromUser: false), shortMessages[1]]
+    #expect(mergedScreenMessages(screenMessages: [shortMessages, misreadShortMessages]) == shortMessages + misreadShortMessages)
+}

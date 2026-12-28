@@ -363,7 +363,7 @@ private nonisolated let screenMessageFragmentMinimumLength = 6
 /// 前の画面までをまとめた発言の olderIndex 番目と、次の画面の発言の newerIndex 番目が、同じ発言かを返す。
 /// 自分の発言か相手の発言かが違う時と、両方の名前を読めていて別の人の名前の時 (isDifferentSpeakerName。グループで別の相手が同じ文を送った時) は、
 /// 同じ発言ではない。文 (comparableClueText にして比べる。文字と数字が残らない絵文字だけの発言は、元の文で比べる) が
-/// 同じ時は同じ発言。文が違っても、片方が並びの端 (最初か最後。画面の端で発言の一部だけが映りうる) の発言で、
+/// 同じ時と、1 文字だけの読み違いとみなす違い方の時 (isMisreadMessageText) は同じ発言。ほかの違い方でも、片方が並びの端 (最初か最後。画面の端で発言の一部だけが映りうる) の発言で、
 /// もう片方の文の始まりか終わりと同じ、fragmentMinimumLength 以上の文字数の文の時は、同じ発言とする。
 /// 名前が 1 文字だけ違う 2 つの発言 (isMisreadSpeakerName) は、どちらの文もその発言の名前で始まる時 (startsWithSpeakerName(message:)) に、
 /// 文の始まりの名前を除いて比べる (名前の行が文に入る形の画面では、名前の読み違いが文の違いにもなるため。片方だけが名前で始まる時は除かない:
@@ -384,11 +384,31 @@ private nonisolated func isSameScreenMessage(
     guard olderText != newerText else {
         return !olderText.isEmpty || olderMessages[olderIndex].text == newerMessages[newerIndex].text
     }
+    guard !isMisreadMessageText(text: olderText, otherText: newerText) else {
+        return true
+    }
     return (olderIndex == 0 || olderIndex == olderMessages.count - 1) && olderText.count >= fragmentMinimumLength
         && (newerText.hasPrefix(olderText) || newerText.hasSuffix(olderText))
         || (newerIndex == 0 || newerIndex == newerMessages.count - 1) && newerText.count >= fragmentMinimumLength
             && (olderText.hasPrefix(newerText) || olderText.hasSuffix(newerText))
 }
+
+/// 2 つの発言の文 (text と otherText。comparableClueText にしたもの) が、同じ発言の読み違いとみなす違い方かを返す。
+/// どちらも messageTextMisreadMinimumLength 以上の同じ文字数で、1 文字だけが別の字で (differsByAtMostOneCharacter)、文の中の数字の並びが同じ時に true
+/// (数字が違う 2 つの文は、「3 時」を「4 時」に言い直した発言のように、読み違いより別の発言である方が多いと見た。実測ではなく見積もり)。同じ文の時は false
+private nonisolated func isMisreadMessageText(text: String, otherText: String) -> Bool {
+    text != otherText && text.count == otherText.count && text.count >= messageTextMisreadMinimumLength
+        && text.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value)
+            == otherText.unicodeScalars.filter { $0.properties.generalCategory == .decimalNumber }.map(\.value)
+        && differsByAtMostOneCharacter(text: text, otherText: otherText)
+}
+
+/// 1 文字だけ違う 2 つの発言の文を、同じ発言の読み違いとみなす、文の最も短い文字数 (comparableClueText の文字数)。
+// 20: 実測ではなく見積もり。短い文は、1 文字違いの別の発言 (「I can」と「I can't」に近い「Go now」と「Go not」) がありうるため、
+// 違う字が文の 20 分の 1 以下の時だけを読み違いとみなす。読み違いとみなさないと、2 枚の画面に重なる発言が 2 つだけの時に、
+// 1 つを 1 文字読み違えただけで重ねる位置が選ばれず、重なる発言が 2 回並ぶ (キーボードを高くすると、キーボードの上に映る発言が減り、重なる発言が少なくなる)。
+// 読み違いの実測は 53 文字の文の 1 文字 (手元の Mac の simulator で、描いた画面の「crowded」を、キーボードを出した後の 1 枚で「crowdea」と読んだ)
+private nonisolated let messageTextMisreadMinimumLength = 20
 
 /// 発言 (message) の文を、比べる形 (comparableClueText) にして返す。removesSpeakerName が true で、文が発言した人の名前 (speakerName) で始まる時
 /// (startsWithSpeakerName(message:)) は、名前を除いた残りを返す
