@@ -1091,10 +1091,16 @@ private let screenChangeTestReading = LatestReading(
 }
 
 /// 文が同じ発言が、別の場面でも繰り返す短い発言 1 つだけの時は、1 文字だけ違う 20 文字以上の発言を読み違いとみなさず、どちらも残すこと
-/// (重なりの無い 2 枚の画面に、1 文字だけ言い直した発言と、同じ短い返事が並んだ時に、言い直した発言を消さない)
+/// (重なりの無い 2 枚の画面に、1 文字だけ言い直した発言と、同じ短い返事が並んだ時に、言い直した発言を消さない)。
+/// 長い発言の断片として同じとみなせるだけの短い発言も、根拠にしないこと
 @Test func mergedScreenMessagesKeepsOneCharacterDifferenceBesideOnlyShortSameMessage() {
     let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
     let olderMessages = [message("来週の月曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
     let newerMessages = [message("来週の火曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
     #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
+    let fragmentMessages = [message("Please bring the glue folder tomorrow"), message("entrance")]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")], fragmentMessages,
+        ]) == [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")] + fragmentMessages)
 }

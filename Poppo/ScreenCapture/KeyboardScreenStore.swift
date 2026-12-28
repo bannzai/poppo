@@ -302,7 +302,7 @@ private nonisolated func mergedMessages(olderMessages: [ExtractedMessage], newer
 /// そのうち文が同じもの (isSameScreenMessage) は、重ねた範囲の数にも数えない (名前を読み違えた人の発言が重なりの半分より多い時にも、残りの発言で重ねる位置を選ぶため)。
 /// 文が違うものは、重ねた範囲の数に数える (重なっていない 2 枚の画面を、たまたま同じ短い発言 1 つだけで重ねないため)。
 /// 文を 1 文字読み違えたとみなせる発言どうし (isMisreadScreenMessage) は、重ねた範囲に、文が同じで messageTextMisreadMinimumLength 文字以上の発言
-/// (名前が 1 文字だけ違うものを除く。「OK」「よろしくお願いします」のような、別の場面でも繰り返す短い発言は根拠にしない) が 1 つでもある位置でだけ、
+/// (名前が 1 文字だけ違うものと、画面の端で途中まで映った断片として同じとみなしたものを除く。「OK」「よろしくお願いします」のような、別の場面でも繰り返す短い発言は根拠にしない) が 1 つでもある位置でだけ、
 /// 同じ発言の数に数える (2 枚に重なる発言が 2 つだけで、1 つを 1 文字読み違えた時に重ねるため。読み違いとみなせる発言だけの位置は選ばない:
 /// 1 文字だけ言い直した別の発言が 2 枚の境目に並んだ時に、重ねて片方を消さないため)。重ねた後は、読み違えた発言は前の画面の発言を残す。
 /// 同じ発言の数が同じ位置が複数ある時は、後ろの位置を選ぶ (新しい発言は下に増えるため、後に残した画面は続きである方が多い)。
@@ -364,6 +364,7 @@ private nonisolated func mergedMessagesOverlap(olderMessages: [ExtractedMessage]
         sameCount: sameIndices.count - misreadNameSameCount
             + (sameIndices.contains {
                 !isMisreadSpeakerName(speakerName: olderMessages[$0].speakerName, otherSpeakerName: newerMessages[$0 - offset].speakerName)
+                    && comparableClueText(text: olderMessages[$0].text) == comparableClueText(text: newerMessages[$0 - offset].text)
                     && comparableLengthWithoutSharedFirstLine(text: olderMessages[$0].text, otherText: newerMessages[$0 - offset].text)
                         >= messageTextMisreadMinimumLength
             }
