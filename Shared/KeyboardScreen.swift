@@ -154,24 +154,15 @@ let keyboardScreenSelectionChangesUserDefaultsKey = "keyboardScreenSelectionChan
 @MainActor final class KeyboardScreenThumbnailCache {
     /// 番号ごとの小さい画像。並んでいる画面のものだけを持つ
     private var thumbnails: [UInt32: UIImage] = [:]
-    /// 番号ごとの、小さい画像を読み込んだ時の、訳す範囲のファイルが最後に書き換えられた時刻 (ファイルが無い・時刻が分からない時は入れない)。
-    /// 利用者が範囲を動かして本体アプリが小さい画像を作り直した時に、読み直すために持つ
-    private var cropRangeWrittenAts: [UInt32: Date] = [:]
 
     /// screens (並んでいる画面) の小さい画像を、番号ごとに返す。まだ持っていない画像は directoryURL から読み込む。
-    /// 読み込めなかった画面 (ファイルが無い・壊れている) は返さず、次に呼ばれた時に読み直す。訳す範囲のファイルが書き換えられた画面も読み直す。並んでいない画面の画像は捨てる
+    /// 読み込めなかった画面 (ファイルが無い・壊れている) は返さず、次に呼ばれた時に読み直す。並んでいない画面の画像は捨てる
     func thumbnails(screens: [KeyboardScreen], directoryURL: URL) -> [UInt32: UIImage] {
-        let writtenAts = screens.reduce(into: [UInt32: Date]()) { writtenAts, screen in
-            writtenAts[screen.number] =
-                try? keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: screen.number)
-                .resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        }
         thumbnails = screens.reduce(into: [UInt32: UIImage]()) { loadedThumbnails, screen in
             loadedThumbnails[screen.number] =
-                (writtenAts[screen.number] == cropRangeWrittenAts[screen.number] ? thumbnails[screen.number] : nil)
+                thumbnails[screen.number]
                 ?? UIImage(contentsOfFile: keyboardScreenImageFileURL(directoryURL: directoryURL, number: screen.number).path)
         }
-        cropRangeWrittenAts = writtenAts
         return thumbnails
     }
 }

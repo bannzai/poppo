@@ -108,6 +108,10 @@ final class ScreenCaptureController {
     /// 残す画面の画像と、Poppo のキーボードの板の上の端 (映っていない時は nil) から、端で途切れた発言を切り落とす位置を求める処理
     /// (cutOffMessageEdges(lines:bottomEdge:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
     private let recognizeCutOffMessageEdges: @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?)
+    /// 残した画面 (番号) ごとの、途切れた発言から訳す範囲を決めている途中の処理 (updateCropRangeFromCutOffMessageEdges)。
+    /// 終わった時に外し、利用者がその画面の範囲を動かした時・その画面が一覧から外れた時・残した画面を全部消す時に、止めて外す。
+    /// テストが終わるのを待つために、外から読める
+    private(set) var cutOffMessageEdgeTasks: [UInt32: Task<Void, Never>] = [:]
     /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面を消す時に捨てる
     private var keyboardScreenCropRanges: [UInt32: KeyboardScreenCropRange] = [:]
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調の返信案を作る処理
@@ -668,20 +672,20 @@ final class ScreenCaptureController {
     }
 
     /// キーボードで、番号 screenNumber の画面の訳す範囲を利用者が動かした時に呼ぶ。topEdge・bottomEdge は、動かした後の範囲の端 (画面の高さを 1 とした位置)。
-    /// 範囲を、その画面で選べる範囲に収めて (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:)) 覚え、キーボードと共有する場所の範囲と小さい画像を書き換える。
-    /// 取り込み中でない時・残した画面に無い番号の時・元の大きさの画面を読めない時は何もしない。書けない時は範囲を覚えない
-    /// (キーボードは、前の範囲の線に戻る)
+    /// 範囲を、その画面で選べる範囲に収めて (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:)) 覚え、キーボードと共有する場所の範囲を書き換える。
+    /// その画面の、途切れた発言から範囲を決める処理がまだ終わっていなければ止める (利用者が動かした範囲を、後から書き換えないため)。
+    /// 取り込み中でない時・残した画面に無い番号の時は何もしない。書けない時は範囲を覚えない (キーボードは、前の範囲の線に戻る)
     func handleScreenCropRangeRequest(screenNumber: UInt32, topEdge: Double, bottomEdge: Double) {
         guard status == .capturing, keyboardScreens.contains(where: { $0.number == screenNumber }), let cropRange = keyboardScreenCropRanges[screenNumber],
-            let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
-            let image = loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: screenNumber)
+            let keyboardScreensDirectoryURL
         else {
             return
         }
+        cutOffMessageEdgeTasks.removeValue(forKey: screenNumber)?.cancel()
         let cropRangeSetByUser = keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: topEdge, bottomEdge: bottomEdge)
         // 書けなかった時は覚えない (キーボードに出ている範囲と、「翻訳」で読む範囲が食い違わないようにする)
-        if (try? saveKeyboardScreenCropRange(
-            cropRange: cropRangeSetByUser, number: screenNumber, image: image, keyboardScreensDirectoryURL: keyboardScreensDirectoryURL)) != nil
+        if (try? saveReadingHistoryFile(
+            value: cropRangeSetByUser, fileURL: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))) != nil
         {
             keyboardScreenCropRanges[screenNumber] = cropRangeSetByUser
         }
@@ -833,6 +837,10 @@ final class ScreenCaptureController {
     @discardableResult private func forgetKeyboardScreens() -> (any Error)? {
         screenKeepingTask?.cancel()
         screenKeepingTask = nil
+        for cutOffMessageEdgeTask in cutOffMessageEdgeTasks.values {
+            cutOffMessageEdgeTask.cancel()
+        }
+        cutOffMessageEdgeTasks = [:]
         keyboardScreens = []
         keyboardScreenCropRanges = [:]
         lastKeptScreen = nil
@@ -850,7 +858,7 @@ final class ScreenCaptureController {
     }
 
     /// 映像を受け取るたびに呼び、画面が落ち着いたかを確かめる (sampleLatestFrame(captureCount:)) のを、間隔 (waitForScreenSampleInterval) の後に 1 回だけ予約する。
-    /// 既に予約してある時 (確かめている途中・画面を残している途中を含む) と、画面を残す場所が無い時は何もしない。
+    /// 既に予約してある時と、画面を残す場所が無い時は何もしない。
     /// 確かめた結果、確かめ直す時 (sampleLatestFrame(captureCount:) が true を返した) は、続けて次の 1 回を予約する
     private func scheduleScreenSample() {
         guard screenKeepingTask == nil, keyboardScreensDirectoryURL != nil, captureScreensDirectoryURL != nil else {
@@ -861,12 +869,8 @@ final class ScreenCaptureController {
             guard !Task.isCancelled else {
                 return
             }
-            let samplesAgain = await self.sampleLatestFrame(captureCount: captureCount)
-            guard !Task.isCancelled else {
-                return
-            }
             self.screenKeepingTask = nil
-            if samplesAgain {
+            if self.sampleLatestFrame(captureCount: captureCount) {
                 self.scheduleScreenSample()
             }
         }
@@ -875,11 +879,11 @@ final class ScreenCaptureController {
     /// 最後に受け取った映像 (latestFrame) を、間隔を空けて前に見た画面 (lastScreenSample) と比べ、大きく変わっていなければ落ち着いた画面とみなす。
     /// 落ち着いた画面は、前に残した画面 (lastKeptScreen) から大きく変わっている時 (isScreenChangedLargely) と、まだ 1 枚も残していない時に、
     /// キーボードに並べる画面として残す。確かめ直す時は true を返す: まだ落ち着いていない (前に見た画面が無い・大きく変わっている) 時
-    /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため、次の映像が届かなくても確かめ直す) と、
-    /// 画面を残している間に次の映像が届いた時 (その映像の予約は、残している途中のため入っていない)。captureCount は、確かめるのを予約した時の取り込みの回。
+    /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため、次の映像が届かなくても確かめ直す)。captureCount は、確かめるのを予約した時の取り込みの回。
     /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像と拡大して見る画像もキーボードより上だけにする。
-    /// 小さい画像は、上の端・下の端で途切れた発言も切り落とす。拡大して見る画像は切り落とさず、切り落とす範囲 (訳す範囲の外) をキーボードが暗く重ねて見せるため、範囲をファイルに書く (owner の決定 2026-12-24・2026-12-27。切り落とす位置は、画面の文字を読んで求める:
-    /// recognizeCutOffMessageEdges。読んでいる間に取り込みが終わった時・残した画面が消された時は残さない)。元の大きさの画面は切り落とさない (「翻訳」で読む時に、上のバーのチャットの名前も読むため)。
+    /// 小さい画像も拡大して見る画像も、途切れた発言を切り落とさない (owner の決定 2026-12-28: 残す画面は切り落とさず、訳す範囲を選べるようにする)。
+    /// 訳す範囲は、始めは映っている範囲の全体にして残し、残した後に、画面の文字を読んで途切れた発言を外した範囲に書き換える
+    /// (updateCropRangeFromCutOffMessageEdges。文字を読み終えるのを待たずに残す: 待つ間は次の画面を確かめられず、残る画面が減るため)。
     /// 取り込みの回が変わった時・映像が無い時・画像にできない時は残さない。
     /// 書けなかった時は残さず、次に落ち着いた画面で残し直す (前に残した画面と比べるため、大きく変わったままなら残る)。
     /// 残すと決めた画面は、動画に書いていなければ書く (残した画面を後から読んだ時点は、その画面を受け取った時刻を動画の中の位置にする。
@@ -890,7 +894,7 @@ final class ScreenCaptureController {
     /// 翻訳を頼まれた時・次の映像が届いた時・取り込みが終わる時に書き直す)。
     /// Poppo のキーボードが映っている画面が落ち着いた時は、残すかどうかが決まった後 (残す時は残した後) に、訳文を重ねた画像を先に作る
     /// (owner の決定: キーボードが出てから始める。落ち着く前には始めない: キーボードが出た直後の画面がこの後に残ると、先に始めた古い画面の処理を止めることになるため)
-    private func sampleLatestFrame(captureCount: Int) async -> Bool {
+    private func sampleLatestFrame(captureCount: Int) -> Bool {
         guard isCapturing(captureCount: captureCount), let sampledFrame = latestFrame, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
             // 画像にできない映像は、動画に書く時に診断の記録に残す (appendFrameToCaptureVideo)。ここでは残さないだけにする
             let image = try? sampledFrame.makeImage(),
@@ -929,18 +933,14 @@ final class ScreenCaptureController {
             appendToCaptureVideoWaitingForWriter(image: image, receivedAt: sampledFrame.receivedAt)
             latestFrameAppendedToCaptureVideo = true
         }
-        let verticalRange = keyboardScreenImageVerticalRange(
-            cutOffMessageEdges: await recognizeCutOffMessageEdges(image, keyboardTopEdge), keyboardTopEdge: keyboardTopEdge)
-        guard !Task.isCancelled, isCapturing(captureCount: captureCount) else {
-            return false
-        }
         let cropRange = KeyboardScreenCropRange(
-            topEdge: Double(verticalRange.lowerBound),
-            bottomEdge: Double(verticalRange.upperBound),
+            topEdge: 0,
             // ?? 1: キーボードが映っていない画面は、画面の下の端まで映す
+            bottomEdge: Double(keyboardTopEdge ?? 1),
             visibleBottomEdge: Double(keyboardTopEdge ?? 1)
         )
-        if let thumbnail = makeKeyboardScreenImage(image: image, verticalRange: verticalRange, width: keyboardScreenThumbnailWidth),
+        if let thumbnail = makeKeyboardScreenImage(
+            image: image, verticalRange: 0...CGFloat(cropRange.visibleBottomEdge), width: keyboardScreenThumbnailWidth),
             let largeImage = makeKeyboardScreenImage(
                 image: image, verticalRange: 0...CGFloat(cropRange.visibleBottomEdge), width: keyboardScreenLargeImageWidth)
         {
@@ -962,7 +962,14 @@ final class ScreenCaptureController {
                 )
                 keyboardScreenCropRanges[keyboardScreen.number] = cropRange
                 keyboardScreenCropRanges = keyboardScreenCropRanges.filter { screenNumber, _ in keyboardScreens.contains { $0.number == screenNumber } }
+                for screenNumber in cutOffMessageEdgeTasks.keys where keyboardScreenCropRanges[screenNumber] == nil {
+                    cutOffMessageEdgeTasks.removeValue(forKey: screenNumber)?.cancel()
+                }
                 lastKeptScreen = (grid, keyboardTopEdge)
+                cutOffMessageEdgeTasks[keyboardScreen.number] = Task {
+                    await self.updateCropRangeFromCutOffMessageEdges(
+                        screenNumber: keyboardScreen.number, image: image, keyboardTopEdge: keyboardTopEdge, captureCount: captureCount)
+                }
             } catch {
                 // 空: 書けなかった画面は残さない (書きかけの画像は saveKeyboardScreen が消している)
             }
@@ -970,7 +977,31 @@ final class ScreenCaptureController {
         if keyboardTopEdge != nil {
             prefetchScreenTranslationOverlays()
         }
-        return latestFrame?.receivedAt != sampledFrame.receivedAt
+        return false
+    }
+
+    /// 残した画面 (番号 screenNumber。image はその元の大きさの画面、keyboardTopEdge は映った Poppo のキーボードの板の上の端) の文字を読み、
+    /// 訳す範囲を、上の端・下の端で途切れた発言を外した範囲 (keyboardScreenCropVerticalRange(cutOffMessageEdges:keyboardTopEdge:)) に書き換える。
+    /// 読んでいる間に止められた時 (利用者が範囲を動かした・その画面が一覧から外れた・残した画面を全部消した) は書き換えない。
+    /// 書けなかった時は、始めの範囲 (映っている範囲の全体) のままにする
+    private func updateCropRangeFromCutOffMessageEdges(screenNumber: UInt32, image: CGImage, keyboardTopEdge: CGFloat?, captureCount: Int) async {
+        let verticalRange = keyboardScreenCropVerticalRange(
+            cutOffMessageEdges: await recognizeCutOffMessageEdges(image, keyboardTopEdge), keyboardTopEdge: keyboardTopEdge)
+        guard !Task.isCancelled else {
+            return
+        }
+        cutOffMessageEdgeTasks[screenNumber] = nil
+        guard isCapturing(captureCount: captureCount), let keyboardScreensDirectoryURL, let cropRange = keyboardScreenCropRanges[screenNumber] else {
+            return
+        }
+        let cropRangeWithoutCutOffMessages = KeyboardScreenCropRange(
+            topEdge: Double(verticalRange.lowerBound), bottomEdge: Double(verticalRange.upperBound), visibleBottomEdge: cropRange.visibleBottomEdge)
+        if (try? saveReadingHistoryFile(
+            value: cropRangeWithoutCutOffMessages,
+            fileURL: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))) != nil
+        {
+            keyboardScreenCropRanges[screenNumber] = cropRangeWithoutCutOffMessages
+        }
     }
 
     /// 本体アプリの画面の状態 (scenePhase) が変わった時に呼ぶ。取り込み中に変わった時は、診断の記録 (scenePhaseChanges) に足して保存する。

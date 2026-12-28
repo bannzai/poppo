@@ -8,7 +8,8 @@ import SwiftUI
 /// 見本の読み取りの画面で選び直した訳す先の言語と相手との関係 (本物の読み取りと取り込みでも使う選択)、
 /// スクリーンショットからの読み取りの記録 (見本のチャットを読むと足し、消す操作ですべて消す。本物の読み取りの記録と同じ場所)、
 /// 取り込みに同意したことの保存 (UserDefaults。取り消す操作で消す。本物の同意と同じ場所)、
-/// 取り込みの記録の書き出し (一時フォルダに作る zip。書き出すたびに前のものを消す) だけ
+/// 取り込みの記録の書き出し (一時フォルダに作る zip。書き出すたびに前のものを消す)、
+/// キーボードの板の高さ (App Group の共有コンテナ。選ぶと書き、戻す操作で消す) だけ
 struct DebugMenuView: View {
     /// 取り込みの状態。診断の記録を出すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController
@@ -16,6 +17,8 @@ struct DebugMenuView: View {
     @Environment(KeyboardVisibilityRecorder.self) private var keyboardVisibilityRecorder
     /// キーボードを出すための入力欄に入力している文。どこにも保存しない
     @State private var keyboardVisibilityText = ""
+    /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、決めてある高さ (keyboardPanelHeight)
+    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL())
     /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
     @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
@@ -734,6 +737,28 @@ struct DebugMenuView: View {
                 Text(verbatim: "初回の起動と同じ案内を開く。「スキップ」か「はじめる」で閉じる")
             }
             Section {
+                // 20: 指 1 回で見え方の違いが分かる刻み
+                Stepper(
+                    value: Binding(
+                        get: { selectedKeyboardPanelHeight },
+                        set: { saveDebugKeyboardPanelHeight(height: $0) }
+                    ), in: keyboardPanelHeightRange, step: 20
+                ) {
+                    Text(verbatim: "キーボードの高さ \(Int(selectedKeyboardPanelHeight)) pt")
+                }
+                .accessibilityIdentifier("debug_keyboard_panel_height")
+                Button {
+                    resetDebugKeyboardPanelHeight()
+                } label: {
+                    Text(verbatim: "決めてある高さに戻す")
+                }
+                .accessibilityIdentifier("debug_reset_keyboard_panel_height")
+            } header: {
+                Text(verbatim: "キーボードの高さ")
+            } footer: {
+                Text(verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は \(Int(keyboardPanelHeight)) pt)。変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す")
+            }
+            Section {
                 Button {
                     forgetScreenCaptureConsent(userDefaults: .standard)
                 } label: {
@@ -971,6 +996,37 @@ struct DebugMenuView: View {
             latestReadingOperationError = error.localizedDescription
         }
         reloadSavedLatestReading()
+    }
+
+    /// 選んだキーボードの板の高さ (height) を、キーボードが読む場所に書き、書けた時だけ、選んである値 (selectedKeyboardPanelHeight) にする
+    /// (書けなかった時に、画面の値とキーボードが使う高さが食い違わないため)。何度実行しても、最後に渡した値が残る
+    private func saveDebugKeyboardPanelHeight(height: CGFloat) {
+        guard let fileURL = keyboardPanelHeightFileURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
+            selectedKeyboardPanelHeight = height
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
+    }
+
+    /// 選んだキーボードの板の高さを消し、選んである値 (selectedKeyboardPanelHeight) を決めてある高さに戻す。何度実行しても、選んでいない状態になる
+    private func resetDebugKeyboardPanelHeight() {
+        guard let fileURL = keyboardPanelHeightFileURL() else {
+            latestReadingOperationError = debugAppGroupUnavailableMessage
+            return
+        }
+        do {
+            try removeKeyboardPanelHeight(fileURL: fileURL)
+            selectedKeyboardPanelHeight = keyboardPanelHeight
+            latestReadingOperationError = nil
+        } catch {
+            latestReadingOperationError = error.localizedDescription
+        }
     }
 
     /// キーボードが読む取り込みの状態を、取り込み中か (isCapturing) だけを決めて、頼みを扱っていない状態で置く。何度実行しても同じ状態になる。

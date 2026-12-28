@@ -253,20 +253,20 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(try #require(screenLuminanceGrid(image: lowerThumbnail)).allSatisfy { $0 < 50 })
 }
 
-/// キーボードに渡す画像に切り出す範囲は、途切れた発言を切り落とす位置があればその位置から、無い側は画面の端 (Poppo のキーボードが映っていればその上の端) までにすること。
-/// 切り落とすと残る高さが下限 (keyboardScreenImageMinimumHeightRatio) より小さくなる時は、発言を切り落とさないこと
-@Test func keyboardScreenImageVerticalRangeCutsOffMessagesUnlessTooShort() {
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: nil) == 0...1)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: 0.6) == 0...0.6)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: nil) == 0.2...1)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, 0.5), keyboardTopEdge: 0.6) == 0.2...0.5)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: 0.6) == 0.2...0.6)
+/// 途切れた発言を外した訳す範囲は、途切れた発言を切り落とす位置があればその位置から、無い側は画面の端 (Poppo のキーボードが映っていればその上の端) までにすること。
+/// 切り落とすと残る高さが下限 (keyboardScreenCropRangeMinimumHeightRatio) より小さくなる時は、発言を切り落とさないこと
+@Test func keyboardScreenCropVerticalRangeCutsOffMessagesUnlessTooShort() {
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (nil, nil), keyboardTopEdge: 0.6) == 0...0.6)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: nil) == 0.2...1)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.2, 0.5), keyboardTopEdge: 0.6) == 0.2...0.5)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.2, nil), keyboardTopEdge: 0.6) == 0.2...0.6)
     // 残る高さ 0.1 が下限 0.25 より小さい: 発言を切り落とさず、キーボードより上の全体にする
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.4), keyboardTopEdge: 0.6) == 0...0.6)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0...1)
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.3, 0.6), keyboardTopEdge: nil) == 0.3...0.6)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.3, 0.4), keyboardTopEdge: 0.6) == 0...0.6)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.3, 0.45), keyboardTopEdge: nil) == 0...1)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.3, 0.6), keyboardTopEdge: nil) == 0.3...0.6)
     // 残る高さが下限ちょうど
-    #expect(keyboardScreenImageVerticalRange(cutOffMessageEdges: (0.25, 0.5), keyboardTopEdge: nil) == 0.25...0.5)
+    #expect(keyboardScreenCropVerticalRange(cutOffMessageEdges: (0.25, 0.5), keyboardTopEdge: nil) == 0.25...0.5)
 }
 
 /// 画面が大きく変わったかは、Poppo のキーボードが映っている時、2 つの画面のどちらでもキーボードより上にある部分だけで決めること
@@ -925,52 +925,182 @@ private let screenChangeTestReading = LatestReading(
             == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6))
 }
 
-/// 並べる小さい画像に切り出す範囲は、訳す範囲の高さが下限 (画面の 25%) 以上ならその範囲、小さければ中央から下限の高さまで広げた範囲で、
-/// 画面の上の端と、映っている下の端からは出ないこと
-@Test func keyboardScreenThumbnailVerticalRangeWidensNarrowCropRange() {
-    #expect(
-        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.6, visibleBottomEdge: 1))
-            == 0.2...0.6)
-    // 高さがちょうど下限の時は、広げない
-    #expect(keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0.25, bottomEdge: 0.5, visibleBottomEdge: 1)) == 0.25...0.5)
-    let widenedRange = keyboardScreenThumbnailVerticalRange(
-        cropRange: KeyboardScreenCropRange(topEdge: 0.5, bottomEdge: 0.55, visibleBottomEdge: 1))
-    #expect(abs(widenedRange.lowerBound - 0.4) < 0.0001)
-    #expect(abs(widenedRange.upperBound - 0.65) < 0.0001)
-    #expect(
-        keyboardScreenThumbnailVerticalRange(cropRange: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.05, visibleBottomEdge: 0.6))
-            == 0...0.25)
-    let rangeAtBottom = keyboardScreenThumbnailVerticalRange(
-        cropRange: KeyboardScreenCropRange(topEdge: 0.55, bottomEdge: 0.6, visibleBottomEdge: 0.6))
-    #expect(abs(rangeAtBottom.lowerBound - 0.35) < 0.0001)
-    #expect(abs(rangeAtBottom.upperBound - 0.6) < 0.0001)
+/// 開発者メニューで選んだキーボードの板の高さは、書いた値を読み込めて、選べる範囲に収めること。ファイルが無い時は nil
+@Test func keyboardPanelHeightIsLoadedWithinRange() throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == nil)
+
+    try saveKeyboardPanelHeight(height: 480, fileURL: fileURL)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)
+
+    try saveKeyboardPanelHeight(height: 1000, fileURL: fileURL)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == keyboardPanelHeightRange.upperBound)
+    try saveKeyboardPanelHeight(height: 10, fileURL: fileURL)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == keyboardPanelHeightRange.lowerBound)
 }
 
-/// 並べる小さい画像の控えは、訳す範囲のファイルが書き換えられた画面の画像を読み直し、書き換えられていない画面は控えを返すこと
-@MainActor @Test func keyboardScreenThumbnailCacheReloadsThumbnailWhenCropRangeIsRewritten() throws {
+/// 高さとして読めない中身のファイルは nil になること。書けない場所への保存はエラーを投げること
+@Test func keyboardPanelHeightIsNotLoadedFromBrokenFileAndSaveThrowsWhenUnwritable() throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    try Data("not a height".utf8).write(to: fileURL)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == nil)
+
+    #expect(throws: (any Error).self) {
+        try saveKeyboardPanelHeight(height: 480, fileURL: fileURL.appending(path: "missing-directory/height.json"))
+    }
+}
+
+/// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さ、選んでいない時・消した後・置き場所が無い時は決めてある高さになること。
+/// 消す処理は、ファイルが無い時に何度呼んでもエラーにならないこと
+@Test func keyboardPanelHeightInUseIsSelectedHeightOrDefault() throws {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
+    #expect(keyboardPanelHeightInUse(fileURL: nil) == keyboardPanelHeight)
+
+    try saveKeyboardPanelHeight(height: 520, fileURL: fileURL)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == 520)
+
+    try removeKeyboardPanelHeight(fileURL: fileURL)
+    try removeKeyboardPanelHeight(fileURL: fileURL)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
+}
+
+/// 2 枚の画面に重なる発言が 2 つだけで、後の画面が 1 つの発言の 1 文字を読み違えた時も、重ねて 1 つにまとめること (同じ発言が 2 回並ばない。
+/// 読み違えた発言は、前の画面の発言を残す)。数字が違う文と、短い文の 1 文字違いは、読み違いとみなさず、重ねないこと
+@Test func mergedScreenMessagesMergesMessagesMisreadByOneCharacter() {
+    let olderMessages = [
+        ExtractedMessage(text: "Lake trip 10:42 AM\nCan you review the new onboarding flow today?", isFromUser: false),
+        ExtractedMessage(text: "Lake trip 10:45 AM\nSure, I will take a look after lunch.", isFromUser: false),
+        ExtractedMessage(text: "Lake trip 10:47 AM\nThanks. The second screen feels crowded to me.", isFromUser: false),
+        ExtractedMessage(text: "Lake trip 11:02 AM\nWe could move the settings link to the last step.", isFromUser: false),
+    ]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            olderMessages,
+            [ExtractedMessage(text: "Lake trip 10:47 AM\nThanks. The second screen feels crowdea to me.", isFromUser: false), olderMessages[3]],
+        ]) == olderMessages)
+
+    let differentNumberMessages = [
+        ExtractedMessage(text: "Lake trip 10:48 AM\nThanks. The second screen feels crowded to me.", isFromUser: false), olderMessages[3],
+    ]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, differentNumberMessages]) == olderMessages + differentNumberMessages)
+
+    let shortMessages = [ExtractedMessage(text: "Go now", isFromUser: false), ExtractedMessage(text: "See you there", isFromUser: false)]
+    let misreadShortMessages = [ExtractedMessage(text: "Go not", isFromUser: false), shortMessages[1]]
+    #expect(mergedScreenMessages(screenMessages: [shortMessages, misreadShortMessages]) == shortMessages + misreadShortMessages)
+}
+
+/// 1 文字の読み違いとみなすのは、20 文字以上の同じ文字数の文で、1 文字だけが別の字の時だけであること:
+/// 19 文字の文・1 文字多い文・2 文字違う文は、文が同じ長い発言がもう 1 つあっても重ねないこと
+@Test func mergedScreenMessagesTreatsOnlyOneSubstitutedCharacterInLongTextAsMisread() {
+    let sameMessage = ExtractedMessage(text: "See you at the station entrance", isFromUser: false)
+    let mergedCount = { (olderText: String, newerText: String) -> Int in
+        mergedScreenMessages(screenMessages: [
+            [ExtractedMessage(text: olderText, isFromUser: false), sameMessage],
+            [ExtractedMessage(text: newerText, isFromUser: false), sameMessage],
+        ]).count
+    }
+    #expect(mergedCount("abcdefghijklmnopqrst", "abcdefghijklmnopqrsx") == 2)
+    #expect(mergedCount("abcdefghijklmnopqrs", "abcdefghijklmnopqrx") == 4)
+    #expect(mergedCount("abcdefghijklmnopqrst", "abcdefghijXklmnopqrst") == 4)
+    #expect(mergedCount("abcdefghijklmnopqrst", "abcdefghijklmnopqrxx") == 4)
+}
+
+/// 1 文字だけ言い直した別の発言 (曜日の言い直し) が、重なりの無い 2 枚の画面の境目に並んだ時は、重ねずにどちらも残すこと
+/// (読み違いとみなせる発言だけを根拠に重ねない)
+@Test func mergedScreenMessagesKeepsMessageCorrectedByOneCharacterAtScreenBoundary() {
+    let olderMessages = [
+        ExtractedMessage(text: "お疲れさまです", isFromUser: false),
+        ExtractedMessage(text: "来週の月曜日の午後に駅前のカフェで会いましょう", isFromUser: false),
+    ]
+    let newerMessages = [
+        ExtractedMessage(text: "来週の火曜日の午後に駅前のカフェで会いましょう", isFromUser: false),
+        ExtractedMessage(text: "よろしくお願いします", isFromUser: false),
+    ]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
+}
+
+/// 開発者メニューで選んだ高さを消せない時 (書き込めないディレクトリのファイル) は、エラーを投げること
+@Test func removeKeyboardPanelHeightThrowsWhenFileCannotBeRemoved() throws {
     let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    let screens = [KeyboardScreen(number: 7, capturedAt: Date(timeIntervalSinceReferenceDate: 7))]
-    /// 幅 width の小さい画像と、書き換えた時刻 writtenAt の訳す範囲のファイルを置く
-    func writeThumbnail(width: Int, writtenAt: Date) throws {
-        try UIGraphicsImageRenderer(size: CGSize(width: width, height: width)).jpegData(withCompressionQuality: 0.8) { context in
-            context.fill(CGRect(x: 0, y: 0, width: width, height: width))
-        }
-        .write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 7))
-        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1))
-            .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7))
-        try FileManager.default.setAttributes(
-            [.modificationDate: writtenAt], ofItemAtPath: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: 7).path)
+    let fileURL = directoryURL.appending(path: "height.json")
+    try saveKeyboardPanelHeight(height: 480, fileURL: fileURL)
+    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directoryURL.path)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directoryURL.path)
     }
+
+    #expect(throws: (any Error).self) {
+        try removeKeyboardPanelHeight(fileURL: fileURL)
+    }
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)
+}
+
+/// 小さい画像の控えは、1 度読んだ画像を持ち続け (ファイルが後から変わっても読み直さない)、読めなかった画面は返さず、並ばなくなった画面の画像を捨てること
+@Test @MainActor func keyboardScreenThumbnailCacheKeepsLoadedThumbnails() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let screens = [KeyboardScreen(number: 1, capturedAt: Date()), KeyboardScreen(number: 2, capturedAt: Date())]
+    let imageData = { (side: CGFloat) -> Data in
+        UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).pngData { $0.fill(CGRect(x: 0, y: 0, width: side, height: side)) }
+    }
+    try imageData(10).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1))
     let cache = KeyboardScreenThumbnailCache()
-    try writeThumbnail(width: 40, writtenAt: Date(timeIntervalSinceReferenceDate: 100))
-    let firstThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7])
 
-    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7] === firstThumbnail)
+    let loadedThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[1])
+    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[2] == nil)
 
-    try writeThumbnail(width: 20, writtenAt: Date(timeIntervalSinceReferenceDate: 200))
-    let reloadedThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[7])
-    #expect(reloadedThumbnail !== firstThumbnail)
-    // 読み直した画像は、書き直した幅 20 の画像 (始めの画像は幅 40)
-    #expect(reloadedThumbnail.size.width * reloadedThumbnail.scale == firstThumbnail.size.width * firstThumbnail.scale / 2)
+    try imageData(20).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1))
+    try imageData(20).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 2))
+    let thumbnails = cache.thumbnails(screens: screens, directoryURL: directoryURL)
+    #expect(thumbnails[1] === loadedThumbnail)
+    #expect(thumbnails[2] != nil)
+
+    #expect(cache.thumbnails(screens: [screens[1]], directoryURL: directoryURL).keys.sorted() == [2])
+}
+
+/// 文が 1 文字の読み違いの形でも、自分の発言か相手の発言かが違う時と、名前が 1 文字だけ違う時は、読み違いとみなさず、重ねないこと
+@Test func mergedScreenMessagesDoesNotTreatDifferentSideOrMisreadNameAsMisreadText() {
+    let sameMessage = ExtractedMessage(text: "See you at the station entrance", isFromUser: false)
+    let olderMessages = [ExtractedMessage(text: "abcdefghijklmnopqrst", isFromUser: false, speakerName: "Mika"), sameMessage]
+
+    let userMessages = [ExtractedMessage(text: "abcdefghijklmnopqrsx", isFromUser: true, speakerName: "Mika"), sameMessage]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, userMessages]) == olderMessages + userMessages)
+
+    let misreadNameMessages = [ExtractedMessage(text: "abcdefghijklmnopqrsx", isFromUser: false, speakerName: "Mila"), sameMessage]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, misreadNameMessages]) == olderMessages + misreadNameMessages)
+}
+
+/// 文が同じ発言 2 つで重ねる位置が決まる 2 枚では、1 文字だけ違う 20 文字以上の発言を、読み違いとして前の画面の文にまとめること
+/// (1 文字だけ編集した発言と読み違いを、入力から見分けられない。読み直すたびに読み違いが出たり消えたりしても、出した文が入れ替わらない方を取った)。
+/// 名前と時刻の行を除くと 20 文字に足りない発言は、読み違いとみなさず、後の画面の文を残すこと
+@Test func mergedScreenMessagesKeepsOlderTextForOneCharacterDifferenceBetweenSameMessages() {
+    let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
+    let olderMessages = [message("お疲れさまです"), message("来週の月曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            olderMessages, [olderMessages[0], message("来週の火曜日の午後に駅前のカフェで会いましょう"), olderMessages[2]],
+        ]) == olderMessages)
+
+    let editedShortMessages = [olderMessages[0], message("Alexandria Johnson 10:42 AM\nGo not"), olderMessages[2]]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            [olderMessages[0], message("Alexandria Johnson 10:42 AM\nGo now"), olderMessages[2]], editedShortMessages,
+        ]) == editedShortMessages)
+}
+
+/// 文が同じ発言が、別の場面でも繰り返す短い発言 1 つだけの時は、1 文字だけ違う 20 文字以上の発言を読み違いとみなさず、どちらも残すこと
+/// (重なりの無い 2 枚の画面に、1 文字だけ言い直した発言と、同じ短い返事が並んだ時に、言い直した発言を消さない)。
+/// 長い発言の断片として同じとみなせるだけの短い発言も、根拠にしないこと
+@Test func mergedScreenMessagesKeepsOneCharacterDifferenceBesideOnlyShortSameMessage() {
+    let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
+    let olderMessages = [message("来週の月曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
+    let newerMessages = [message("来週の火曜日の午後に駅前のカフェで会いましょう"), message("よろしくお願いします")]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
+    let fragmentMessages = [message("Please bring the glue folder tomorrow"), message("entrance")]
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")], fragmentMessages,
+        ]) == [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")] + fragmentMessages)
 }
