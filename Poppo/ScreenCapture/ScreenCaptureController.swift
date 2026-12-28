@@ -674,7 +674,8 @@ final class ScreenCaptureController {
     /// キーボードで、番号 screenNumber の画面の訳す範囲を利用者が動かした時に呼ぶ。topEdge・bottomEdge は、動かした後の範囲の端 (画面の高さを 1 とした位置)。
     /// 範囲を、その画面で選べる範囲に収めて (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:)) 覚え、キーボードと共有する場所の範囲を書き換える。
     /// その画面の、途切れた発言から範囲を決める処理がまだ終わっていなければ止める (利用者が動かした範囲を、後から書き換えないため)。
-    /// 取り込み中でない時・残した画面に無い番号の時は何もしない。書けない時は範囲を覚えない (キーボードは、前の範囲の線に戻る)
+    /// 取り込み中でない時・残した画面に無い番号の時は何もしない。書けない時は範囲を覚えない
+    /// (キーボードは、前の範囲の線に戻る。キーボードに出ている範囲と、「翻訳」で読む範囲が食い違わないようにするため)
     func handleScreenCropRangeRequest(screenNumber: UInt32, topEdge: Double, bottomEdge: Double) {
         guard status == .capturing, keyboardScreens.contains(where: { $0.number == screenNumber }), let cropRange = keyboardScreenCropRanges[screenNumber],
             let keyboardScreensDirectoryURL
@@ -683,7 +684,6 @@ final class ScreenCaptureController {
         }
         cutOffMessageEdgeTasks.removeValue(forKey: screenNumber)?.cancel()
         let cropRangeSetByUser = keyboardScreenCropRangeSetByUser(cropRange: cropRange, topEdge: topEdge, bottomEdge: bottomEdge)
-        // 書けなかった時は覚えない (キーボードに出ている範囲と、「翻訳」で読む範囲が食い違わないようにする)
         if (try? saveReadingHistoryFile(
             value: cropRangeSetByUser, fileURL: keyboardScreenCropRangeFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))) != nil
         {
@@ -1092,6 +1092,7 @@ final class ScreenCaptureController {
     /// Vision で読んだ文字で行う (発言の無い画面と、印が映っていないのにキーボードの読み取り結果が映っている画面を、モデルへ渡さないため)。保存する読み取り結果は、方法が imageInput の時はモデルが返したもの。
     /// 読み取りの途中で取り込みが終わっていた時は、保存も記録もしない (止めた後に読み取り結果を残さない)。
     /// screens の readVerticalRange (画面の高さを 1 とした縦の範囲) がある画面は、発言の行の上下の中央がその範囲の中にある発言だけを読む (キーボードが範囲の外を暗く見せている、残した画面)。
+    /// 発言は、範囲で絞る前の行から抜き出す (入力欄の書きかけの文を、行の一部だけ見て発言と取り違えないため)。
     /// 方法が imageInput の時は、範囲を使わない (モデルに渡す画像を範囲で切り出さないため)。
     /// 読み取り結果を保存した時に nil を、保存しなかった時にその理由を返す
     private func readScreens(
@@ -1138,8 +1139,6 @@ final class ScreenCaptureController {
             let showsSavedLatestReading =
                 keyboardTopEdge == nil
                 && latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }.map { showsLatestReading(lines: lines, latestReading: $0) } == true
-            // 発言は、画面のすべての行から抜き出してから (入力欄の書きかけの文を、行の一部だけ見て発言と取り違えないため)、訳す範囲のある画面では、
-            // 発言の行の上下の中央が範囲の中にあるものだけを残す。画像をモデルに渡す方法の時は、範囲を使わない (モデルに渡す画像を範囲で切り出さないため)
             let messages = extractMessageLines(lines: lines)
                 .filter { message in
                     guard chatReadingMethod != .imageInput, let readVerticalRange = screen.readVerticalRange,
