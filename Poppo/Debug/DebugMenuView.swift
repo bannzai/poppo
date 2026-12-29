@@ -741,14 +741,25 @@ struct DebugMenuView: View {
                 Stepper(
                     value: Binding(
                         get: { selectedKeyboardPanelHeight },
-                        set: { saveDebugKeyboardPanelHeight(height: $0) }
+                        set: {
+                            saveDebugKeyboardPanelHeight(
+                                height: $0,
+                                fileURL: keyboardPanelHeightFileURL(),
+                                selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight,
+                                operationError: &latestReadingOperationError
+                            )
+                        }
                     ), in: keyboardPanelHeightRange, step: 20
                 ) {
                     Text(verbatim: "キーボードの高さ \(Int(selectedKeyboardPanelHeight)) pt")
                 }
                 .accessibilityIdentifier("debug_keyboard_panel_height")
                 Button {
-                    resetDebugKeyboardPanelHeight()
+                    resetDebugKeyboardPanelHeight(
+                        fileURL: keyboardPanelHeightFileURL(),
+                        selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight,
+                        operationError: &latestReadingOperationError
+                    )
                 } label: {
                     Text(verbatim: "決めてある高さに戻す")
                 }
@@ -996,37 +1007,6 @@ struct DebugMenuView: View {
             latestReadingOperationError = error.localizedDescription
         }
         reloadSavedLatestReading()
-    }
-
-    /// 選んだキーボードの板の高さ (height) を、キーボードが読む場所に書き、書けた時だけ、選んである値 (selectedKeyboardPanelHeight) にする
-    /// (書けなかった時に、画面の値とキーボードが使う高さが食い違わないため)。何度実行しても、最後に渡した値が残る
-    private func saveDebugKeyboardPanelHeight(height: CGFloat) {
-        guard let fileURL = keyboardPanelHeightFileURL() else {
-            latestReadingOperationError = debugAppGroupUnavailableMessage
-            return
-        }
-        do {
-            try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
-            selectedKeyboardPanelHeight = height
-            latestReadingOperationError = nil
-        } catch {
-            latestReadingOperationError = error.localizedDescription
-        }
-    }
-
-    /// 選んだキーボードの板の高さを消し、選んである値 (selectedKeyboardPanelHeight) を決めてある高さに戻す。何度実行しても、選んでいない状態になる
-    private func resetDebugKeyboardPanelHeight() {
-        guard let fileURL = keyboardPanelHeightFileURL() else {
-            latestReadingOperationError = debugAppGroupUnavailableMessage
-            return
-        }
-        do {
-            try removeKeyboardPanelHeight(fileURL: fileURL)
-            selectedKeyboardPanelHeight = keyboardPanelHeight
-            latestReadingOperationError = nil
-        } catch {
-            latestReadingOperationError = error.localizedDescription
-        }
     }
 
     /// キーボードが読む取り込みの状態を、取り込み中か (isCapturing) だけを決めて、頼みを扱っていない状態で置く。何度実行しても同じ状態になる。
@@ -1548,7 +1528,40 @@ private func debugDiagnosticsText(stopReason: ScreenCaptureStopReason?) -> Strin
 }
 
 /// App Group の共有コンテナを使えない時に、開発者メニューに出す文
-private let debugAppGroupUnavailableMessage = "App Group の共有コンテナを使えない (署名していないビルド等)"
+let debugAppGroupUnavailableMessage = "App Group の共有コンテナを使えない (署名していないビルド等)"
+
+/// 選んだキーボードの板の高さ (height) を fileURL (nil は App Group を使えない) に書き、書けた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) にする
+/// (書けなかった時に、画面の値とキーボードが使う高さが食い違わないため)。operationError は、書けなかった時に画面に出す文になり、書けた時は nil になる。
+/// 何度実行しても、最後に渡した値が残る
+func saveDebugKeyboardPanelHeight(height: CGFloat, fileURL: URL?, selectedKeyboardPanelHeight: inout CGFloat, operationError: inout String?) {
+    guard let fileURL else {
+        operationError = debugAppGroupUnavailableMessage
+        return
+    }
+    do {
+        try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
+        selectedKeyboardPanelHeight = height
+        operationError = nil
+    } catch {
+        operationError = error.localizedDescription
+    }
+}
+
+/// fileURL (nil は App Group を使えない) の、選んだキーボードの板の高さを消し、消せた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) を決めてある高さに戻す。
+/// operationError は、消せなかった時に画面に出す文になり、消せた時は nil になる。何度実行しても、選んでいない状態になる
+func resetDebugKeyboardPanelHeight(fileURL: URL?, selectedKeyboardPanelHeight: inout CGFloat, operationError: inout String?) {
+    guard let fileURL else {
+        operationError = debugAppGroupUnavailableMessage
+        return
+    }
+    do {
+        try removeKeyboardPanelHeight(fileURL: fileURL)
+        selectedKeyboardPanelHeight = keyboardPanelHeight
+        operationError = nil
+    } catch {
+        operationError = error.localizedDescription
+    }
+}
 
 /// 開発者メニューで結果の画面を開く時と、見本の読み取り結果を保存する時に使う、見本の発言と翻訳。
 /// 発言した人の名前を読めた発言と読めなかった発言の両方の出方を確かめるため、1 つ目だけに名前を持たせる

@@ -333,7 +333,7 @@ private nonisolated struct MergedMessagesOverlap {
     /// 次の画面の発言の先頭を重ねる、前の画面までをまとめた発言の位置 (負の値は、前の並びより前から始まる)
     let offset: Int
     /// 重ねた範囲のうち、同じ発言 (isSameScreenMessage) の数。名前が 1 文字だけ違う発言どうし (isMisreadSpeakerName) は数えない。
-    /// その数が 1 以上の時は、文を 1 文字読み違えたとみなせる発言どうし (isMisreadScreenMessage) の数も足す
+    /// 文を 1 文字読み違えたとみなせる発言どうし (isMisreadScreenMessage) の数は、mergedMessagesOffset の説明にある位置でだけ足す
     let sameCount: Int
     /// 重ねた範囲の発言の数。名前が 1 文字だけ違い文が同じ発言どうしは数えない
     let comparedCount: Int

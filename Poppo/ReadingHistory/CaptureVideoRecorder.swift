@@ -154,7 +154,8 @@ final class CaptureVideoRecorder {
         try? FileManager.default.removeItem(at: fileURL)
         let size = captureVideoSize(imageWidth: firstImage.width, imageHeight: firstImage.height)
         let writer = try AVAssetWriter(outputURL: fileURL, fileType: .mov)
-        // 10 秒: 取り込み中に本体アプリが終了しても、10 秒より前までの動画を見られるようにするため (fragment ごとにファイルへ書き出される)。
+        // 10 秒: 取り込み中に本体アプリが終了しても、10 秒ほど前までの動画を見られるようにするため (fragment ごとにファイルへ書き出される)。
+        // 2 秒に 1 枚の画面を 58 秒まで渡すと、閉じる前のファイルは 50 秒まで再生できた (iOS 27.0 の simulator の実測。下の AVVideoProfileLevelKey と組で成り立つ)。
         // 短くするほど書き出しの回数が増える。取り込みを止めずにアプリが終了した時に失う長さとして許せる値として置いた
         writer.movieFragmentInterval = CMTime(seconds: 10, preferredTimescale: captureVideoTimescale)
         let input = AVAssetWriterInput(
@@ -165,6 +166,9 @@ final class CaptureVideoRecorder {
                 AVVideoHeightKey: size.height,
                 AVVideoCompressionPropertiesKey: [
                     AVVideoAverageBitRateKey: captureVideoAverageBitRate,
+                    // Baseline: 指定しない時と Main では、iOS 27.0 の simulator の符号化が 13 枚ほど (2 秒に 1 枚で 26 秒分) を受け取るまで書き出しを始めず、
+                    // movieFragmentInterval を 2 秒に縮めても、終了の 26〜28 秒前までしか残らなかった。Baseline ではこの遅れが無かった (どちらも実測)
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264BaselineAutoLevel,
                     // 10 秒: 「この時点の動画を見る」でその位置へ飛ぶ時に、前の鍵の画面 (keyframe) から復号する画面の数を少なくするため。
                     // 画面は多くても 2 秒に 1 枚のため、10 秒ごとでも鍵の画面は 5 枚に 1 枚以下に収まる
                     AVVideoMaxKeyFrameIntervalDurationKey: 10,
