@@ -1020,15 +1020,22 @@ private let screenChangeTestReading = LatestReading(
     #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
 }
 
-/// 開発者メニューで選んだ高さを消せない時 (書き込めないディレクトリのファイル) は、エラーを投げること
-@Test func removeKeyboardPanelHeightThrowsWhenFileCannotBeRemoved() throws {
+/// 選んだキーボードの板の高さ (height) を書いたファイルを、書き込めないディレクトリに作って返す (ファイルを書き換えることも消すこともできない)。
+/// 呼ぶたびに別のディレクトリを作るため、テストどうしで混ざらない。権限を戻すのは呼ぶ側
+private func makeUnwritableKeyboardPanelHeightFile(height: CGFloat) throws -> URL {
     let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     let fileURL = directoryURL.appending(path: "height.json")
-    try saveKeyboardPanelHeight(height: 480, fileURL: fileURL)
+    try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directoryURL.path)
+    return fileURL
+}
+
+/// 開発者メニューで選んだ高さを消せない時 (書き込めないディレクトリのファイル) は、エラーを投げること
+@Test func removeKeyboardPanelHeightThrowsWhenFileCannotBeRemoved() throws {
+    let fileURL = try makeUnwritableKeyboardPanelHeightFile(height: 480)
     defer {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directoryURL.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fileURL.deletingLastPathComponent().path)
     }
 
     #expect(throws: (any Error).self) {
@@ -1169,23 +1176,19 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
 
     saveDebugKeyboardPanelHeight(height: 520, fileURL: nil, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
     #expect(selectedKeyboardPanelHeight == 480)
-    #expect(operationError == "App Group の共有コンテナを使えない (署名していないビルド等)")
+    #expect(operationError == debugAppGroupUnavailableMessage)
 
     operationError = nil
     resetDebugKeyboardPanelHeight(fileURL: nil, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
     #expect(selectedKeyboardPanelHeight == 480)
-    #expect(operationError == "App Group の共有コンテナを使えない (署名していないビルド等)")
+    #expect(operationError == debugAppGroupUnavailableMessage)
 }
 
 /// 高さを書けない時と消せない時 (書き込めないディレクトリのファイル) は、選んである値とファイルの高さを変えずに、エラーの文を出すこと
 @Test func debugKeyboardPanelHeightIsKeptWhenFileCannotBeChanged() throws {
-    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    let fileURL = directoryURL.appending(path: "height.json")
-    try saveKeyboardPanelHeight(height: 480, fileURL: fileURL)
-    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directoryURL.path)
+    let fileURL = try makeUnwritableKeyboardPanelHeightFile(height: 480)
     defer {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directoryURL.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fileURL.deletingLastPathComponent().path)
     }
     var selectedKeyboardPanelHeight: CGFloat = 480
     var operationError: String?

@@ -1528,7 +1528,7 @@ private func debugDiagnosticsText(stopReason: ScreenCaptureStopReason?) -> Strin
 }
 
 /// App Group の共有コンテナを使えない時に、開発者メニューに出す文
-private let debugAppGroupUnavailableMessage = "App Group の共有コンテナを使えない (署名していないビルド等)"
+let debugAppGroupUnavailableMessage = "App Group の共有コンテナを使えない (署名していないビルド等)"
 
 /// 選んだキーボードの板の高さ (height) を fileURL (nil は App Group を使えない) に書き、書けた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) にする
 /// (書けなかった時に、画面の値とキーボードが使う高さが食い違わないため)。operationError は、書けなかった時に画面に出す文になり、書けた時は nil になる。
