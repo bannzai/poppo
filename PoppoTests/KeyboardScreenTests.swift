@@ -1170,8 +1170,52 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
     #expect(mergedScreenMessages(screenMessages: [olderMessages, [message("Alexandrla Johnson\nGo now"), olderMessages[1]]]) == olderMessages)
 }
 
+/// キーボードの画面を作り直すための値の組を、最初と、切り替えるキーの要否だけ・画面の高さだけ・両方が変わった時に返し、どちらも変わらない時は返さないこと
+@Test func keyboardViewUpdateGateReturnsValuesOnlyWhenChanged() {
+    var gate = KeyboardViewUpdateGate()
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: 667))
+    #expect(gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667) == nil)
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: true, measuredScreenHeight: 667)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: true, screenHeight: 667))
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: true, measuredScreenHeight: 375)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: true, screenHeight: 375))
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: 667))
+    #expect(gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667) == nil)
+}
+
+/// 画面が取れない時 (nil) は、まだ一度も取れていなければ nil のまま、取れた後なら最後に取れた高さを使うこと
+@Test func keyboardViewUpdateGateKeepsLastScreenHeightWhenScreenIsUnavailable() {
+    var gate = KeyboardViewUpdateGate()
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: nil)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: nil))
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: 667))
+    #expect(gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: nil) == nil)
+    #expect(
+        gate.valuesToShow(needsInputModeSwitchKey: true, measuredScreenHeight: nil)
+            == KeyboardViewSystemValues(needsInputModeSwitchKey: true, screenHeight: 667))
+}
+
 #if DEBUG
-/// 開発者メニューで高さを選ぶと、ファイルに書いて選んである値を変え、前のエラーの文を消すこと。戻すと、ファイルを消して決めてある高さに戻すこと
+/// 開発者メニューが使う画面の高さが、simulator が環境変数で知らせる画面の高さ (ピクセル数を倍率で割った値) と同じになること
+@Test func debugScreenHeightMatchesSimulatorScreen() throws {
+    let environment = ProcessInfo.processInfo.environment
+    #expect(
+        debugScreenHeight()
+            == CGFloat(
+                try #require(environment["SIMULATOR_MAINSCREEN_HEIGHT"].flatMap(Double.init))
+                    / #require(environment["SIMULATOR_MAINSCREEN_SCALE"].flatMap(Double.init))))
+}
+
+/// 開発者メニューで高さを選ぶと、ファイルに書いて選んである値を変え、前のエラーの文を消すこと。戻すと、ファイルを消して、画面の高さから決めた高さに戻すこと
 @Test func debugKeyboardPanelHeightIsSavedAndReset() {
     let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
     var selectedKeyboardPanelHeight = keyboardPanelHeight
