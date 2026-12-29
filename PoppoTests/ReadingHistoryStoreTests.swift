@@ -949,6 +949,45 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     print("captureVideoFileSize: \(try #require(try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int)) bytes (10 seconds)")
 }
 
+/// 動画を閉じる前にアプリが終了しても、終了の 28 秒前までの動画が残って再生できること (最後に渡した画面が 58 秒なら 30 秒まで)。
+/// 閉じていない書きかけのファイルを別の場所に写して、アプリが終了した後に残るファイルの代わりにする
+@Test(.timeLimit(.minutes(1))) func captureVideoRecorderLeavesPlayableMovieWithoutFinishing() async throws {
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let fileURL = captureRecordingFileURL(captureRecordingID: UUID(), directoryURL: directoryURL)
+    let recorder = CaptureVideoRecorder(fileURL: fileURL, maxFileSize: captureVideoMaxFileSize)
+    defer {
+        recorder.cancel()
+    }
+    for index in 0..<30 {
+        // 5 秒: 1 枚の符号化を待つ上限。テストの上限 (1 分) の中に収まる長さとして置いた
+        #expect(
+            await recorder.appendWaitingForWriter(
+                image: try makeSolidImage(width: 1206, height: 2622, gray: CGFloat(index % 2)),
+                secondsFromStart: Double(index) * 2,
+                timeout: .seconds(5)
+            )
+        )
+    }
+
+    // 最後に渡した画面は 58 秒。CaptureVideoRecorder は movieFragmentInterval ごとに書き出すが、ファイルに残るのは
+    // 最後の画面より 2 つ前の区切りまで (iOS 27.0 の simulator の実測: 58 秒まで渡すと 30 秒、118 秒まで渡すと 90 秒)
+    var playableSeconds = 0.0
+    // 書き出しは別のスレッドで後から行われるため、最大 10 秒 (0.5 秒 × 20 回) 待つ
+    for _ in 0..<20 where playableSeconds < 30 {
+        try await Task.sleep(for: .milliseconds(500))
+        let copiedFileURL = directoryURL.appending(path: "\(UUID().uuidString).mov")
+        try FileManager.default.copyItem(at: fileURL, to: copiedFileURL)
+        let asset = AVURLAsset(url: copiedFileURL)
+        guard let duration = try? await asset.load(.duration), (try? await videoFrameImage(asset: asset, seconds: 20, maximumSize: .zero)) != nil else {
+            continue
+        }
+        playableSeconds = duration.seconds
+    }
+
+    #expect(recorder.stopReason == nil)
+    #expect(playableSeconds >= 30)
+}
+
 /// 書いた動画のファイルが大きさの上限に達したら、それ以降の画面を書かずに大きさの上限で止まったと知らせること。
 /// 閉じた後も、止まった理由は上限のまま残ること
 @Test(.timeLimit(.minutes(1))) func captureVideoRecorderStopsAtMaxFileSize() async throws {

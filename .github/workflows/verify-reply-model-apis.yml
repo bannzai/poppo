@@ -1,5 +1,5 @@
 # OpenAI と Gemini の実際の API を呼んで、返信案を作る経路 (PoppoTests/LiveReplyModelAPITests.swift) を確かめる。
-# 呼ぶたびに owner の API キーに費用がかかるため、手動でだけ起動する (1 回の実行で要求は 4 つ)
+# 呼ぶたびに owner の API キーに費用がかかるため、手動でだけ起動する (1 回の実行で要求は 6 つ)
 name: verify-reply-model-apis
 
 on:

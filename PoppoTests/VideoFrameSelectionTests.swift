@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreImage
 import Foundation
 import Photos
 import Synchronization
@@ -19,6 +20,40 @@ private func writtenDebugSampleChatVideoAsset() async throws -> AVURLAsset {
         try await videoDurationSeconds(asset: try await writtenDebugSampleChatVideoAsset())
             == Double(DebugSampleChat.allCases.count * debugSampleChatVideoSecondsPerChat)
     )
+}
+
+/// 縦向きのチャットの画面を、横に倒した画素と「右へ 90 度回して見せる」向きの情報で持つ 1 秒の動画を一時ファイルに書き出し、AVURLAsset として返す
+/// (iPhone の縦向きの動画と同じ持ち方。見本のチャットの動画 (writeDebugSampleChatVideo) は向きの情報を持たない)
+private func writtenRotatedChatVideoAsset(sampleChat: DebugSampleChat) async throws -> AVURLAsset {
+    let sidewaysImage = CIImage(cgImage: try debugSampleChatScreenImage(sampleChat: sampleChat)).oriented(.left)
+    let sidewaysCGImage = try #require(CIContext().createCGImage(sidewaysImage, from: sidewaysImage.extent))
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "video-frame-selection-rotated-\(UUID().uuidString).mp4")
+    let writer = try AVAssetWriter(outputURL: fileURL, fileType: .mp4)
+    let input = AVAssetWriterInput(
+        mediaType: .video,
+        outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: sidewaysCGImage.width, AVVideoHeightKey: sidewaysCGImage.height]
+    )
+    input.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(sidewaysCGImage.height), ty: 0)
+    let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
+    try writer.start()
+    writer.startSession(atSourceTime: .zero)
+    try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: try debugPixelBuffer(image: sidewaysCGImage)), with: .zero)
+    receiver.finish()
+    writer.endSession(atSourceTime: CMTime(value: 1, timescale: 1))
+    await writer.finishWriting()
+    try #require(writer.status == .completed)
+    return AVURLAsset(url: fileURL)
+}
+
+/// 向きの情報を持つ縦向きの動画の場面が、横に倒れずに縦向きの画像になり、映っているチャットの名前を読めること
+@Test func recognizeTextLinesReadsRotatedVideoUpright() async throws {
+    let sampleChat = DebugSampleChat.allCases[0]
+    let asset = try await writtenRotatedChatVideoAsset(sampleChat: sampleChat)
+    let image = try await videoFrameImage(asset: asset, seconds: 0, maximumSize: .zero)
+
+    #expect(image.width == Int(DebugSampleScreenshotShape.portrait.pixelSize.width))
+    #expect(image.height == Int(DebugSampleScreenshotShape.portrait.pixelSize.height))
+    #expect(chatTitleReadFromScreen(lines: try await recognizeTextLines(videoAsset: asset, seconds: 0)) == sampleChat.title)
 }
 
 /// 動画から選んだ時刻の場面を読むと、その時刻に映っているチャットの画面の名前を読むこと。
