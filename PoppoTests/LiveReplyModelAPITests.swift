@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Poppo
 
 /// 提供元の実際の API を呼ぶテストで使う、モデルごとの API キーの環境変数の名前を返す。API キーが要らないモデルは nil を返す
@@ -72,6 +73,37 @@ struct LiveReplyModelAPITests {
 
         #expect(replyTexts.count == 3)
         #expect(replyTexts.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+    }
+
+    /// 翻訳もモデルで作る方法で、提供元の API が要求 (訳文と返信案を 1 回で出す入れ子の形の指定) を受け取り、
+    /// 発言と同じ数の、原文と違う空でない訳文と、文と意味が空でない返信案が戻ること
+    @Test(arguments: [ReplyModel.openAI, .gemini])
+    func realAPIReturnsTranslationsAndReplySuggestions(replyModel: ReplyModel) async throws {
+        defer {
+            try? deleteAPIKey(replyModel: replyModel, keychainService: keychainService)
+        }
+        try save(apiKey: try #require(liveAPIKey(replyModel: replyModel, environment: ProcessInfo.processInfo.environment)), replyModel: replyModel, keychainService: keychainService)
+
+        let messages = [
+            ExtractedMessage(text: "Are you free for lunch tomorrow?", isFromUser: false),
+            ExtractedMessage(text: "Let me check my schedule", isFromUser: true),
+            ExtractedMessage(text: "Sure, no rush!", isFromUser: false),
+        ]
+        let generated = try await generateTranslationsAndReplies(
+            messages: messages,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            replyModel: replyModel,
+            chatPartnerRelationship: nil,
+            apiKeyKeychainService: keychainService
+        )
+
+        #expect(generated.translatedTexts.count == messages.count)
+        #expect(
+            zip(messages, generated.translatedTexts).allSatisfy { message, translatedText in
+                !translatedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && translatedText != message.text
+            })
+        #expect(generated.replySuggestions.count == 3)
+        #expect(generated.replySuggestions.allSatisfy { !$0.text.isEmpty && !$0.meaning.isEmpty })
     }
 
     /// 誤ったキーを保存すると、提供元が 400 番台の status を返し、診断の記録に書く文が status code を持ち、キーの値を持たないこと
