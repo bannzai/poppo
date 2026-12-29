@@ -266,6 +266,10 @@ let keyboardPanelHeight: CGFloat = 600
 /// 8: 中身どうしの間隔 (8) と同じにして、限られた高さを余白で使いすぎない
 let keyboardContentVerticalPadding: CGFloat = 8
 
+/// キーボードの地の左右の端から中身までの余白。
+/// 10: 残した画面の画像を板の幅いっぱいに近く出しつつ、板の角の丸みに中身がかからない余白 (前の板の中身と同じ値)
+let keyboardContentHorizontalPadding: CGFloat = 10
+
 /// 上の段 (切り替えるキー・チャットの並び・画面の位置) の高さ (point)。
 /// 32: 切り替えるキーの高さ。残した画面に使う高さを減らしすぎず、チャットのアイコンを見分けられる高さ
 let keyboardTopBarHeight: CGFloat = 32
@@ -355,7 +359,7 @@ struct KeyboardContentView: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, keyboardContentHorizontalPadding)
         .padding(.vertical, keyboardContentVerticalPadding)
         .overlay {
             // ?? showsRepliesWhenOpened: 利用者がまだ出しても閉じてもいない間は、板を出した時の指定に従う
@@ -607,7 +611,7 @@ struct KeyboardContentView: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, keyboardContentHorizontalPadding)
         .padding(.vertical, keyboardContentVerticalPadding)
         .background(.poppoBackground, in: .rect(cornerRadius: poppoCardCornerRadius + keyboardContentVerticalPadding))
         .accessibilityIdentifier("keyboard_replies")

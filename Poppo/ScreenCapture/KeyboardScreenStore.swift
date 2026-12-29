@@ -122,7 +122,7 @@ nonisolated func keyboardScreenCropVerticalRange(cutOffMessageEdges: (top: CGFlo
 // その時は範囲を狭めず、利用者が線で選ぶのに任せる。見積もりで、実機では測っていない
 nonisolated let keyboardScreenCropRangeMinimumHeightRatio: CGFloat = 0.25
 
-/// キーボードに渡す画像 (並べる小さい画像と、大きく出す画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
+/// 残した画面の画像 (小さい画像と、キーボードが大きく出す画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
 /// (画面の高さを 1 とした、上の端と下の端。小さい画像も大きく出す画像も、画面の上の端から Poppo のキーボードの上の端まで)。
 /// 幅を width (画素。小さい画像は keyboardScreenThumbnailWidth、大きく出す画像は keyboardScreenLargeImageWidth) にそろえ、縦横比は保つ。作れない時は nil
 nonisolated func makeKeyboardScreenImage(image: CGImage, verticalRange: ClosedRange<CGFloat>, width: Int) -> CGImage? {

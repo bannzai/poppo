@@ -470,7 +470,7 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
 
 /// チャットが変わらないままキーボードを出している間は、「返信を書く」を押し直しても、読み取り結果が変わらないこと
 /// (キーボードに出した訳文を読み直して、押すたびに中身が入れ替わる繰り返しが無い)。
-/// キーボードが出きった後 (8 秒) の読み取りは、キーボードに隠れていない発言だけになるため、出す前と同じとは限らない。
+/// キーボードが出きった後 (8 秒) からは、キーボードが始めに見せる画面 (キーボードを出す前の画面) を読むため、出す前の読み取りと同じとは限らない (出す前は、その時の映像を読む)。
 /// その次の映像 (10 秒) からは、翻訳に渡る原文と読み取り結果が 10 秒の時のまま変わらないことを確かめる
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: [.idleKeyboard]))
 func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
