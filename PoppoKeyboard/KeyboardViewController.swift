@@ -74,6 +74,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        updateKeyboardViewIfNeeded()
         postKeyboardVisibilitySignalIfNeeded(moment: .willAppear)
         postKeyboardCoverageIfNeeded(moment: .willAppear)
         keyboardShownSignalTimer?.invalidate()
@@ -138,14 +139,27 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
+        // needsInputModeSwitchKey と画面の高さをレイアウトのたびに読み直す。Xcode のキーボードのテンプレート
+        // (Custom Keyboard Extension の KeyboardViewController.swift) が needsInputModeSwitchKey を viewWillLayoutSubviews で読んでいるのに合わせた
+        updateKeyboardViewIfNeeded()
+    }
 
-        // needsInputModeSwitchKey をレイアウトのたびに読み直す。Xcode のキーボードのテンプレート
-        // (Custom Keyboard Extension の KeyboardViewController.swift) が viewWillLayoutSubviews で読んでいるのに合わせた。
-        // 値が変わった時だけ画面を作り直す (毎回作り直すと、作り直しがまたレイアウトを起こす)
-        guard let hostingController, hostingController.rootView.needsInputModeSwitchKey != needsInputModeSwitchKey else {
+    /// needsInputModeSwitchKey か画面の高さが、今の画面を作った時の値から変わっていれば、今の値で画面を作り直す。
+    /// 変わっていない時は何もしない (毎回作り直すと、作り直しがまたレイアウトを起こす)
+    private func updateKeyboardViewIfNeeded() {
+        guard
+            let hostingController,
+            hostingController.rootView.needsInputModeSwitchKey != needsInputModeSwitchKey || hostingController.rootView.screenHeight != screenHeight
+        else {
             return
         }
         hostingController.rootView = keyboardView()
+    }
+
+    /// キーボードを出している画面の高さ (pt)。view が window から外れていて画面が取れない時は、最後に取れた高さ (まだ取れていない時は nil)
+    private var screenHeight: CGFloat? {
+        // ?? rootView.screenHeight: キーボードが引っ込む時に、板の高さを決めてある高さへ戻さないため
+        view.window?.windowScene?.screen.bounds.height ?? hostingController?.rootView.screenHeight
     }
 
     /// view の出入りの時点 (moment) で、キーボードが出た・出ている・引っ込んだことを、本体アプリへの合図として送る。
@@ -203,9 +217,10 @@ final class KeyboardViewController: UIInputViewController {
         )
     }
 
-    /// 今の needsInputModeSwitchKey の値で、キーボードの画面を作って返す
+    /// 今の needsInputModeSwitchKey と画面の高さの値で、キーボードの画面を作って返す
     private func keyboardView() -> KeyboardView {
         KeyboardView(
+            screenHeight: screenHeight,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
             latestReadingFileURL: latestReadingFileURL(),

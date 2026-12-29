@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 
@@ -905,19 +906,63 @@ private let screenChangeTestReading = LatestReading(
     }
 }
 
-/// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さ、選んでいない時・消した後・置き場所が無い時は決めてある高さになること。
+/// 画面の高さから決める板の高さは、600pt を上限に、画面の低い端末では 244pt を残した高さまで下がり、280pt より低くならないこと。
+/// 画面が分からない時は 600pt になること
+@Test(
+    arguments: [
+        // iPhone SE (第 3 世代)・iPhone 17 Pro Max
+        (667, 423), (956, 600),
+        // 600pt に届く境目 (844pt) の前後
+        (843, 599), (844, 600), (845, 600),
+        // 280pt で止まる境目 (524pt) の前後と、横向きの低い画面
+        (525, 281), (524, 280), (523, 280), (375, 280), (0, 280),
+        (nil, 600),
+    ] as [(CGFloat?, CGFloat)]
+)
+func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expectedPanelHeight: CGFloat) {
+    #expect(keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight) == expectedPanelHeight)
+}
+
+/// キーボードの画面 (KeyboardView) が、渡した画面の高さから決めた高さになること (開発者メニューで高さを選んでいない時)
+@Test(arguments: [(667, 423), (956, 600)] as [(CGFloat, CGFloat)])
+func keyboardViewHeightFollowsScreenHeight(screenHeight: CGFloat, expectedPanelHeight: CGFloat) {
+    #expect(
+        UIHostingController(
+            rootView: KeyboardView(
+                screenHeight: screenHeight,
+                needsInputModeSwitchKey: false,
+                onSwitchKeyboard: {},
+                latestReadingFileURL: nil,
+                keyboardCaptureStatusFileURL: nil,
+                keyboardChatsFileURL: nil,
+                keyboardScreensDirectoryURL: nil,
+                hasFullAccess: { true },
+                onInsertText: { _ in },
+                onRequestTranslation: { _, _, _ in false },
+                onRequestScreenTranslationOverlay: { _ in false },
+                onRequestScreenCropRange: { _, _, _ in false },
+                onTranslationOutcome: { _ in }
+            )
+        )
+        // 375: iPhone SE の画面の幅。10000: 高さを制限しない大きさ
+        .sizeThatFits(in: CGSize(width: 375, height: 10000)).height == expectedPanelHeight
+    )
+}
+
+/// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さのまま (画面の高さで下げない)、
+/// 選んでいない時・消した後・置き場所が無い時は画面の高さから決めた高さになること。
 /// 消す処理は、ファイルが無い時に何度呼んでもエラーにならないこと
 @Test func keyboardPanelHeightInUseIsSelectedHeightOrDefault() throws {
     let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
-    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
-    #expect(keyboardPanelHeightInUse(fileURL: nil) == keyboardPanelHeight)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667) == 423)
+    #expect(keyboardPanelHeightInUse(fileURL: nil, screenHeight: 667) == 423)
 
     try saveKeyboardPanelHeight(height: 520, fileURL: fileURL)
-    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == 520)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667) == 520)
 
     try removeKeyboardPanelHeight(fileURL: fileURL)
     try removeKeyboardPanelHeight(fileURL: fileURL)
-    #expect(keyboardPanelHeightInUse(fileURL: fileURL) == keyboardPanelHeight)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667) == 423)
 }
 
 /// 2 枚の画面に重なる発言が 2 つだけで、後の画面が 1 つの発言の 1 文字を読み違えた時も、重ねて 1 つにまとめること (同じ発言が 2 回並ばない。
@@ -1139,8 +1184,8 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
     #expect(operationError == nil)
 
     operationError = "前の操作のエラー"
-    resetDebugKeyboardPanelHeight(fileURL: fileURL, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
-    #expect(selectedKeyboardPanelHeight == keyboardPanelHeight)
+    resetDebugKeyboardPanelHeight(fileURL: fileURL, screenHeight: 667, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == 423)
     #expect(loadKeyboardPanelHeight(fileURL: fileURL) == nil)
     #expect(operationError == nil)
 }
@@ -1155,7 +1200,7 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
     #expect(operationError == debugAppGroupUnavailableMessage)
 
     operationError = nil
-    resetDebugKeyboardPanelHeight(fileURL: nil, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    resetDebugKeyboardPanelHeight(fileURL: nil, screenHeight: 667, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
     #expect(selectedKeyboardPanelHeight == 480)
     #expect(operationError == debugAppGroupUnavailableMessage)
 }
@@ -1175,7 +1220,7 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
     #expect(operationError?.isEmpty == false)
 
     operationError = nil
-    resetDebugKeyboardPanelHeight(fileURL: fileURL, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    resetDebugKeyboardPanelHeight(fileURL: fileURL, screenHeight: 667, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
     #expect(selectedKeyboardPanelHeight == 480)
     #expect(operationError?.isEmpty == false)
     #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)

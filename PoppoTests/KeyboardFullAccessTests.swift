@@ -36,6 +36,7 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
     var hasFullAccess = false
     try await withDisplayedView(
         rootView: KeyboardView(
+            screenHeight: nil,
             needsInputModeSwitchKey: false,
             onSwitchKeyboard: {},
             latestReadingFileURL: nil,

@@ -3,6 +3,8 @@ import SwiftUI
 /// キーボードに表示する画面。本体アプリが取り込み中に残した画面を 1 枚ずつ大きく出し、「返信を書く」で、見ている画面の返信案を本体アプリに頼み、
 /// 本体アプリが保存した読み取り結果の返信案を出して、タップで入力させる。上の段に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを頼みに添える
 struct KeyboardView: View {
+    /// キーボードを出している画面の高さ (pt)。板の高さを決めるのに使う。画面がまだ分からない時は nil
+    let screenHeight: CGFloat?
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
     let needsInputModeSwitchKey: Bool
     /// 切り替えるキーを押した時に呼ぶ処理。次のキーボードへ切り替える
@@ -62,6 +64,7 @@ struct KeyboardView: View {
                 now: timeline.date
             )
             KeyboardPanelView(
+                screenHeight: screenHeight,
                 chats: chats,
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
@@ -143,6 +146,8 @@ nonisolated func keyboardChatIDSelectedByTap(tappedChatID: UUID, selectedChatID:
 /// キーボード拡張 (KeyboardView) と、本体アプリの開発用の通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift。キーボードが映った画面を作る) が同じ見た目を使うため、
 /// チャットの一覧・残した画面・読み取り結果・今の時刻を外から渡す形で分けてある
 struct KeyboardPanelView: View {
+    /// キーボードを出している画面の高さ (pt)。板の高さを決めるのに使う。画面がまだ分からない時は nil
+    let screenHeight: CGFloat?
     /// 上の段に並べるチャット。空の時は並びを出さない
     let chats: [KeyboardChat]
     /// 選ばれているチャットの識別子。選ばれていない時は nil
@@ -200,7 +205,7 @@ struct KeyboardPanelView: View {
             onRequestTranslation: onRequestTranslation,
             showsRepliesWhenOpened: showsRepliesWhenOpened
         )
-        .frame(height: keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL()))
+        .frame(height: keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL(), screenHeight: screenHeight))
         .poppoThemed()
         // 地は角を丸めた板にして、左右を少し空ける。システムが敷くキーボードの地は上の角が丸く、
         // 四角い地を端まで敷くと角からはみ出して帯に見えた (simulator の画面で確かめた)。
@@ -257,7 +262,7 @@ struct KeyboardMarkerView: View {
     }
 }
 
-/// キーボードの板の高さ (開発者メニューで高さを選んでいない時の値)。
+/// キーボードの板の高さ (開発者メニューで高さを選んでいない時の値)。画面の低い端末では、これより低くする (keyboardPanelHeightLimitedByScreen(screenHeight:))。
 /// 600: owner が実機 (ビルド 30) で、開発者メニューで選べる上限のこの高さを選んだ (2026-12-29。documents/DIRECTION.md「決めたこと」)。
 /// 残した画面を板の全体に出して読むため、高い方がよい。前の値は 440 (見積もり)、その前は 340
 let keyboardPanelHeight: CGFloat = 600
