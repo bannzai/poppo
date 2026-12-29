@@ -146,7 +146,7 @@ final class ScreenCaptureController {
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
     private var rememberedTranslations: RememberedTranslations?
-    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
+    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
     private let keyboardScreensDirectoryURL: URL?
     /// キーボードに並べる画面の、文字が読める元の大きさの画面を置く場所 (本体アプリの中)。nil の時は画面を残さない
     private let captureScreensDirectoryURL: URL?
@@ -191,7 +191,7 @@ final class ScreenCaptureController {
     /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
     /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
     /// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
-    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
+    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
     /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
     /// 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
@@ -458,8 +458,8 @@ final class ScreenCaptureController {
         status == .capturing ? captureStartedAt.map { (captureCount, $0) } : nil
     }
 
-    /// キーボードが、拡大して見ている画面 (番号 screenNumber) の文字に訳文を重ねた画像を頼んだ時に呼ぶ。
-    /// 本体アプリの中の元の大きさの画面を読み、文字の位置に訳文を重ねて (makeScreenTranslationOverlayImage)、拡大して見る画像と同じ切り出しと幅で
+    /// キーボードが、見ている画面 (番号 screenNumber) の文字に訳文を重ねた画像を頼んだ時に呼ぶ。
+    /// 本体アプリの中の元の大きさの画面を読み、文字の位置に訳文を重ねて (makeScreenTranslationOverlayImage)、大きく出す画像と同じ切り出しと幅で
     /// キーボードと共有する場所に書く (keyboardScreenTranslatedImageFileURL)。作れなかった時は、理由を同じ場所に書く (keyboardScreenTranslationFailureFileURL)。
     /// 訳す先は、アプリ全体で選ばれている言語 (チャットごとの言語は使わない: 画面がどのチャットかを決める前に訳すため)。
     /// 「返信を書く」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
@@ -546,7 +546,7 @@ final class ScreenCaptureController {
                         try await self.translateForScreenTranslationOverlay(screenNumber: screenNumber, captureCount: captureCount, texts: $0, targetLanguage: $1)
                     }
                 ).flatMap {
-                    // 元の拡大して見る画像と同じ範囲 (Poppo のキーボードが映っていれば、その上だけ) で切り出す。?? 1: キーボードが映っていない画面は、画面の下の端まで
+                    // 元の大きく出す画像と同じ範囲 (Poppo のキーボードが映っていれば、その上だけ) で切り出す。?? 1: キーボードが映っていない画面は、画面の下の端まで
                     makeKeyboardScreenImage(image: $0, verticalRange: 0...(poppoKeyboardTopEdge(image: image) ?? 1), width: keyboardScreenLargeImageWidth)
                         .map { .success($0) } ?? .failure(.failed)
                 }
@@ -831,7 +831,7 @@ final class ScreenCaptureController {
         return forgetKeyboardScreens()
     }
 
-    /// キーボードに並べるために残した画面 (小さい画像・拡大して見る画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
+    /// キーボードに並べるために残した画面 (小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
     /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にして、そのエラーを返す。消せた時は nil。
     /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す
     @discardableResult private func forgetKeyboardScreens() -> (any Error)? {
@@ -880,8 +880,8 @@ final class ScreenCaptureController {
     /// 落ち着いた画面は、前に残した画面 (lastKeptScreen) から大きく変わっている時 (isScreenChangedLargely) と、まだ 1 枚も残していない時に、
     /// キーボードに並べる画面として残す。確かめ直す時は true を返す: まだ落ち着いていない (前に見た画面が無い・大きく変わっている) 時
     /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため、次の映像が届かなくても確かめ直す)。captureCount は、確かめるのを予約した時の取り込みの回。
-    /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像と拡大して見る画像もキーボードより上だけにする。
-    /// 小さい画像も拡大して見る画像も、途切れた発言を切り落とさない (owner の決定 2026-12-28: 残す画面は切り落とさず、訳す範囲を選べるようにする)。
+    /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像と大きく出す画像もキーボードより上だけにする。
+    /// 小さい画像も大きく出す画像も、途切れた発言を切り落とさない (owner の決定 2026-12-28: 残す画面は切り落とさず、訳す範囲を選べるようにする)。
     /// 訳す範囲は、始めは映っている範囲の全体にして残し、残した後に、画面の文字を読んで途切れた発言を外した範囲に書き換える
     /// (updateCropRangeFromCutOffMessageEdges。文字を読み終えるのを待たずに残す: 待つ間は次の画面を確かめられず、残る画面が減るため)。
     /// 取り込みの回が変わった時・映像が無い時・画像にできない時は残さない。
@@ -1008,7 +1008,7 @@ final class ScreenCaptureController {
     /// 取り込み中でない時も、画面の状態は覚える (次に取り込みを始めた時の、記録の最初の状態にする)。
     /// 映像を扱うかは、画面の状態で変えない: 本体アプリの画面が見えている間に届いた映像も、最後の映像として持ち、動画に書き、落ち着けばキーボードに並べる画面として残す
     /// (owner が 2026-12-16 に決めた。背面の時だけ映像を扱う判定があると、実機で画面の状態が背面にならない時に映像が 1 枚も残らず、
-    /// キーボードの「返信を書く」で読む画面が無くなるため。本体アプリの画面も画面全体の取り込みに映り、キーボードに並ぶ。読むのは利用者が選んだ画面だけ。
+    /// キーボードの「返信を書く」で読む画面が無くなるため。本体アプリの画面も画面全体の取り込みに映り、キーボードに出る。読むのは、利用者が「返信を書く」を押した画面だけ。
     /// documents/DIRECTION.md「決めたこと」)
     func handle(scenePhase newScenePhase: ScenePhase) {
         if status == .capturing, newScenePhase != scenePhase {

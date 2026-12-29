@@ -25,7 +25,7 @@ struct PoppoApp: App {
     /// キーボードの「返信を書く」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var translationRequestReceiver = TranslationRequestReceiver()
 
-    /// キーボードが、拡大して見ている画面に訳文を重ねた画像を頼んだ知らせの受け取り。Darwin notification の登録を二重にしないよう、アプリの入口で 1 つだけ持つ
+    /// キーボードが、見ている画面に訳文を重ねた画像を頼んだ知らせの受け取り。Darwin notification の登録を二重にしないよう、アプリの入口で 1 つだけ持つ
     @State private var screenTranslationOverlayRequestReceiver = ScreenTranslationOverlayRequestReceiver()
     /// キーボードで訳す範囲を動かした知らせを受け取るもの
     @State private var screenCropRangeRequestReceiver = ScreenCropRangeRequestReceiver()

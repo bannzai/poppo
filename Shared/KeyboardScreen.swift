@@ -44,7 +44,7 @@ nonisolated func keyboardScreenImageFileURL(directoryURL: URL, number: UInt32) -
     directoryURL.appendingPathComponent("\(number).jpg")
 }
 
-/// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、拡大して見る画像 (JPEG) のファイル
+/// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、大きく出す画像 (JPEG) のファイル
 nonisolated func keyboardScreenLargeImageFileURL(directoryURL: URL, number: UInt32) -> URL {
     directoryURL.appendingPathComponent("\(number)-large.jpg")
 }
@@ -70,6 +70,13 @@ nonisolated func keyboardScreensWithinLifetime(screens: [KeyboardScreen], now: D
 nonisolated func keyboardScreenNumberShownFirst(screens: [KeyboardScreen], loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?) -> UInt32? {
     // ?? 1: 範囲を読めない画面は、キーボードが映っていないものとして扱う
     screens.last { (loadScreenCropRange($0.number)?.visibleBottomEdge ?? 1) >= 1 }?.number ?? screens.last?.number
+}
+
+/// 「返信を書く」の頼みに添える、返信を書く画面を表す値 (keyboardScreenSelectionState) を返す。screens は残した画面 (古い順)、
+/// screenNumber は返信を書く画面の番号。その 1 枚だけを選んだ値にする。番号が nil の時 (画面が 1 枚も出ていない時の頼み) は、
+/// どの画面も選んでいない値にする (本体アプリは、最後に受け取った映像を読む)
+nonisolated func keyboardReplyScreenSelectionState(screens: [KeyboardScreen], screenNumber: UInt32?) -> UInt64 {
+    keyboardScreenSelectionState(screens: screenNumber == nil ? [] : screens, selectedNumbers: Set([screenNumber].compactMap { $0 }))
 }
 
 /// キーボードが今見せる画面の番号を返す。shownScreenNumber は今見ている画面の番号 (まだ決めていない時は nil)、screens は残した画面 (古い順)。

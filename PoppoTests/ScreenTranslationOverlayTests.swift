@@ -4,7 +4,7 @@ import Testing
 
 @testable import Poppo
 
-// 拡大した画面の文字に訳文を重ねた画像を作る処理 (Poppo/ScreenCapture/ScreenTranslationOverlay.swift) と、
+// 画面の文字に訳文を重ねた画像を作る処理 (Poppo/ScreenCapture/ScreenTranslationOverlay.swift) と、
 // キーボードの表示の状態 (Shared/KeyboardScreenTranslationOverlay.swift) を確かめる
 
 /// 幅 200・高さ 100 の、全面を background (0〜255 の明るさ) で塗り、bar (画素。左上が原点) を barLuminance で塗った画像を返す

@@ -38,8 +38,8 @@ nonisolated func captureScreensDirectoryURL() -> URL {
 /// 120: キーボードに高さ 56pt の小さい画像を並べていた時に、3 倍の画面でおよそ 1 画素ずつ出せる大きさとして決めた。文字は読めず、どの画面かを見分けられるだけの大きさ。
 nonisolated let keyboardScreenThumbnailWidth = 120
 
-/// キーボードで拡大して見る画像の幅 (画素)。
-/// 804: キーボードの幅 (iPhone 17 で 402pt) に 2 倍で出せる大きさ。チャットの本文 (17pt) が 34 画素になり、拡大した表示で文字を読める。
+/// キーボードで大きく出す画像の幅 (画素)。
+/// 804: キーボードの幅 (iPhone 17 で 402pt) に 2 倍で出せる大きさ。チャットの本文 (17pt) が 34 画素になり、キーボードの幅いっぱいに出して文字を読める。
 /// 取り込んだ画面の幅 (iPhone 17 で 1206 画素) のままにしないのは、キーボード拡張が画像を開く時のメモリと、共有の場所に置くファイルの大きさを抑えるため
 /// (キーボード拡張で開いた時のメモリは測っていない)
 nonisolated let keyboardScreenLargeImageWidth = 804
@@ -122,9 +122,9 @@ nonisolated func keyboardScreenCropVerticalRange(cutOffMessageEdges: (top: CGFlo
 // その時は範囲を狭めず、利用者が線で選ぶのに任せる。見積もりで、実機では測っていない
 nonisolated let keyboardScreenCropRangeMinimumHeightRatio: CGFloat = 0.25
 
-/// キーボードに渡す画像 (並べる小さい画像と、拡大して見る画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
-/// (画面の高さを 1 とした、上の端と下の端。小さい画像も拡大して見る画像も、画面の上の端から Poppo のキーボードの上の端まで)。
-/// 幅を width (画素。小さい画像は keyboardScreenThumbnailWidth、拡大して見る画像は keyboardScreenLargeImageWidth) にそろえ、縦横比は保つ。作れない時は nil
+/// キーボードに渡す画像 (並べる小さい画像と、大きく出す画像) を image から作って返す。verticalRange は、画面から切り出す縦の範囲
+/// (画面の高さを 1 とした、上の端と下の端。小さい画像も大きく出す画像も、画面の上の端から Poppo のキーボードの上の端まで)。
+/// 幅を width (画素。小さい画像は keyboardScreenThumbnailWidth、大きく出す画像は keyboardScreenLargeImageWidth) にそろえ、縦横比は保つ。作れない時は nil
 nonisolated func makeKeyboardScreenImage(image: CGImage, verticalRange: ClosedRange<CGFloat>, width: Int) -> CGImage? {
     // ?? image: 切り出せなかった時は、画面の全体を縮める
     let croppedImage =
@@ -155,7 +155,7 @@ nonisolated func makeKeyboardScreenImage(image: CGImage, verticalRange: ClosedRa
 }
 
 /// 残す画面 (image。番号と時刻は keyboardScreen) を、元の大きさの画面として captureScreensDirectoryURL に、小さい画像 (thumbnail) と
-/// 拡大して見る画像 (largeImage) として keyboardScreensDirectoryURL に書き、keyboardScreensDirectoryURL の一覧 (screens。古い順) の末尾に足して保存し、足した後の一覧を返す。
+/// 大きく出す画像 (largeImage) として keyboardScreensDirectoryURL に書き、keyboardScreensDirectoryURL の一覧 (screens。古い順) の末尾に足して保存し、足した後の一覧を返す。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、keyboardScreen の時刻から見て残す秒数の上限 (keyboardScreenLifetime) を過ぎた画面は、
 /// 一覧から外して 2 つの場所のその画面のファイル (keyboardScreenFileURLs。キーボードに頼まれて作った、訳文を重ねた画像と作れなかった理由を含む) も消す。どのファイルも端末のバックアップから外す。
 /// 訳す範囲 (cropRange) も、キーボードと共有する場所に書く。画像と範囲を先に書いてから一覧を書く (キーボードが、画像の無い画面を一覧で見ないようにするため)。画像・範囲・一覧のどれかを書けない時は、
@@ -207,7 +207,7 @@ nonisolated func saveKeyboardScreen(
     return keptScreens
 }
 
-/// 番号 number の残した画面のファイル (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲、
+/// 番号 number の残した画面のファイル (キーボードと共有する場所の小さい画像・大きく出す画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲、
 /// 本体アプリの中の元の大きさの画面) を返す。訳文を重ねた画像と作れなかった理由は、キーボードに頼まれた時にだけ作るため、無いことがある
 private nonisolated func keyboardScreenFileURLs(number: UInt32, keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL) -> [URL] {
     [
@@ -220,7 +220,7 @@ private nonisolated func keyboardScreenFileURLs(number: UInt32, keyboardScreensD
     ]
 }
 
-/// 残した画面 (キーボードと共有する場所の小さい画像・拡大して見る画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲・一覧、本体アプリの中の元の大きさの画面) を、ディレクトリごと消す。
+/// 残した画面 (キーボードと共有する場所の小さい画像・大きく出す画像・訳文を重ねた画像・訳文を重ねた画像を作れなかった理由・訳す範囲・一覧、本体アプリの中の元の大きさの画面) を、ディレクトリごと消す。
 /// 無い時は何もしない。消せない時はエラーを投げる (消せた方は消えたままにする)
 nonisolated func deleteKeyboardScreens(keyboardScreensDirectoryURL: URL, captureScreensDirectoryURL: URL) throws {
     var deletionError: Error?

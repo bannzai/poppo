@@ -635,18 +635,14 @@ func runClosedLoopSession(
             controller.handleTranslationRequest(
                 requestNumber: UInt64(index + 1),
                 chatSelectionState: chatSelectionState(chatID: nil),
-                screenSelectionState: step.screen.keyboard == .poppo && step.screen.keyboardVisibleFraction >= 1
-                    ? keyboardScreenSelectionState(
-                        screens: keptKeyboardScreens,
-                        selectedNumbers: Set(
-                            [
-                                keyboardScreenNumberShownFirst(screens: keptKeyboardScreens) {
-                                    loadKeyboardScreenCropRange(directoryURL: keyboardScreensDirectoryURL, number: $0)
-                                }
-                            ].compactMap { $0 })
-                    )
-                    // 空: キーボードに画面が出ていない時の頼み (Poppo のキーボードが出きっていない段では、利用者は画面を見ていない)
-                    : keyboardScreenSelectionState(screens: [], selectedNumbers: [])
+                screenSelectionState: keyboardReplyScreenSelectionState(
+                    screens: keptKeyboardScreens,
+                    // nil: キーボードに画面が出ていない時の頼み (Poppo のキーボードが出きっていない段では、利用者は画面を見ていない)
+                    screenNumber: step.screen.keyboard == .poppo && step.screen.keyboardVisibleFraction >= 1
+                        ? keyboardScreenNumberShownFirst(screens: keptKeyboardScreens) {
+                            loadKeyboardScreenCropRange(directoryURL: keyboardScreensDirectoryURL, number: $0)
+                        } : nil
+                )
             )
             while let readingTask = controller.readingTask {
                 await readingTask.value

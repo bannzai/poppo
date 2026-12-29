@@ -102,7 +102,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(keyboardScreensWithinLifetime(screens: Array(screens.dropFirst()), now: now).map(\.number) == [1300])
 }
 
-/// 残す画面を保存すると、小さい画像・拡大して見る画像・一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
+/// 残す画面を保存すると、小さい画像・大きく出す画像・一覧がキーボードと共有する場所に、元の大きさの画面が本体アプリの中の場所に書かれること。
 /// 残す数の上限 (keyboardScreenCountLimit) を超えた古い画面と、残す秒数の上限を過ぎた画面は、一覧から外れ、2 つの場所の画像も消えること
 /// (ほかのアプリの画面を、上限を超えて残さないため)。残す画像と一覧とその場所に、バックアップから外す値が付くこと。消すと、2 つの場所がディレクトリごと無くなること
 @Test func saveKeyboardScreenWritesImagesAndPrunesByCountAndLifetime() throws {
@@ -141,7 +141,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
             #expect(try url.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true, "\(url.lastPathComponent)")
         }
     }
-    // 拡大して見る画像も、上限を超えた画面のものは消え、残っている画面のものは残る
+    // 大きく出す画像も、上限を超えた画面のものは消え、残っている画面のものは残る
     #expect(!FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1000).path))
     #expect(FileManager.default.fileExists(atPath: keyboardScreenLargeImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: 1001).path))
 
@@ -175,7 +175,7 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     try deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
 }
 
-/// キーボードに渡す画像は、幅を渡した幅 (小さい画像は keyboardScreenThumbnailWidth、拡大して見る画像は keyboardScreenLargeImageWidth) にそろえ、縦横比を保つこと。
+/// キーボードに渡す画像は、幅を渡した幅 (小さい画像は keyboardScreenThumbnailWidth、大きく出す画像は keyboardScreenLargeImageWidth) にそろえ、縦横比を保つこと。
 /// Poppo のキーボードが映っている画面は、キーボードより上だけを切り出すこと (キーボードの中の画像に、キーボードとその中の画像が入れ子で映らないようにするため)
 @Test func makeKeyboardScreenImageKeepsAspectRatioAndCropsAboveKeyboard() throws {
     let image = try splitGrayImage(gray: 0.9, lowerGray: 0.1, splitRatio: 0.5)
@@ -374,7 +374,7 @@ func mergedScreenMessagesMergesOverlappingMessages(mergedCase: MergedScreenMessa
     )
 }
 
-/// 残す画面の一覧を書けなかった時は、その画面の 3 つの画像 (小さい画像・拡大して見る画像・元の大きさの画面) を消してエラーを投げること
+/// 残す画面の一覧を書けなかった時は、その画面の 3 つの画像 (小さい画像・大きく出す画像・元の大きさの画面) を消してエラーを投げること
 /// (一覧に無い画面の画像は、上限を超えた時に消す対象にならず、取り込みが止まるまで残るため)。前に残した画面の画像は消さないこと
 @Test func saveKeyboardScreenRemovesImagesWhenListCannotBeSaved() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenTests-\(UUID().uuidString)")
@@ -854,7 +854,7 @@ private let screenChangeTestReading = LatestReading(
     #expect(keyboardScreenCropRangeRequest(state: keyboardScreenCropRangeRequestState(screenNumber: 1, topEdge: -1, bottomEdge: 2)).bottomEdge == 1)
 }
 
-/// 利用者が動かした範囲は、拡大して見る画像に映っている範囲に収め、高さが下限より小さくなる時は上の端を上へ置くこと
+/// 利用者が動かした範囲は、大きく出す画像に映っている範囲に収め、高さが下限より小さくなる時は上の端を上へ置くこと
 @Test func keyboardScreenCropRangeSetByUserClampsEdges() {
     let cropRange = KeyboardScreenCropRange(topEdge: 0.2, bottomEdge: 0.5, visibleBottomEdge: 0.6)
 
@@ -1070,4 +1070,13 @@ private let screenChangeTestReading = LatestReading(
     #expect(keyboardScreenPositionText(screens: screens, shownScreenNumber: 9) == nil)
     #expect(keyboardScreenPositionText(screens: screens, shownScreenNumber: nil) == nil)
     #expect(keyboardScreenPositionText(screens: [], shownScreenNumber: 1) == nil)
+}
+
+/// 「返信を書く」の頼みに添える値は、返信を書く 1 枚だけを選んだ値であること。番号が nil の時 (画面が出ていない時の頼み) は、どの画面も選んでいない値 (0) であること
+@Test func keyboardReplyScreenSelectionStateSelectsOnlyGivenScreen() {
+    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+    #expect(keyboardReplyScreenSelectionState(screens: screens, screenNumber: 2) == keyboardScreenSelectionState(screens: screens, selectedNumbers: [2]))
+    #expect(keyboardReplyScreenSelectionState(screens: screens, screenNumber: 2) == (3 << 32 | 0b010))
+    #expect(keyboardReplyScreenSelectionState(screens: screens, screenNumber: 3) == (3 << 32 | 0b001))
+    #expect(keyboardReplyScreenSelectionState(screens: screens, screenNumber: nil) == 0)
 }

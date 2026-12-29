@@ -100,8 +100,7 @@ struct KeyboardView: View {
                         onRequestTranslation(
                             requestedAt,
                             keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
-                            // 番号が nil の時は空 (画面が 1 枚も無い時の頼み。本体アプリは、最後に受け取った映像を読む)
-                            keyboardScreenSelectionState(screens: screens, selectedNumbers: Set([screenNumber].compactMap { $0 }))
+                            keyboardReplyScreenSelectionState(screens: screens, screenNumber: screenNumber)
                         )
                     )
                 },
@@ -591,12 +590,18 @@ struct KeyboardContentView: View {
                     .scrollEdgeEffectHidden()
                 } else {
                     if keyboardTranslationStatusText(translationState: translationState) == nil {
-                        // ja: 今この端末では返信案を作れません
-                        Text("Reply suggestions aren't available on this device right now")
-                            .font(.caption)
-                            .foregroundStyle(.poppoSecondaryText)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("keyboard_no_replies")
+                        // 読み取り結果があるのに返信案が無い時は、端末で返信案を作れなかった。読み取り結果そのものが無い時 (まだ頼んでいない・
+                        // 取り込みを始め直して消えた) は、まだ無いことだけを出す
+                        // ja: 今この端末では返信案を作れません / まだ返信案がありません
+                        Text(
+                            latestReading == nil
+                                ? LocalizedStringResource("No reply suggestions yet")
+                                : LocalizedStringResource("Reply suggestions aren't available on this device right now")
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.poppoSecondaryText)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("keyboard_no_replies")
                     }
                     Spacer()
                 }

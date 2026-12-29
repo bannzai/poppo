@@ -24,9 +24,9 @@ final class KeyboardViewController: UIInputViewController {
     private var selectedScreensNotifyToken: Int32?
     /// 頼みの結果として見たものを状態の値に載せるための、Darwin notification の状態の token。まだ知らせていない間と、登録できなかった時は nil
     private var translationOutcomeNotifyToken: Int32?
-    /// 拡大した画面に訳文を重ねた画像の頼み (keyboardScreenTranslationOverlayRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
+    /// 画面に訳文を重ねた画像の頼み (keyboardScreenTranslationOverlayRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
     private var screenTranslationOverlayRequestNotifyToken: Int32?
-    /// 拡大した画面の訳す範囲を動かした知らせ (keyboardScreenCropRangeRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
+    /// 画面の訳す範囲を動かした知らせ (keyboardScreenCropRangeRequestDarwinNotificationName) の状態の値を置くための token。登録していない間は nil
     private var screenCropRangeRequestNotifyToken: Int32?
     #if DEBUG
     /// 頼みを本体アプリへ送れなかった時に、送る手順のどれが失敗したかの文 (translationRequestFailureDiagnosisText) を出す label。

@@ -81,7 +81,7 @@ import notify
     }
 }
 
-/// キーボードが、拡大して見ている画面の文字に訳文を重ねた画像を頼んだ知らせを受け取る
+/// キーボードが、見ている画面の文字に訳文を重ねた画像を頼んだ知らせを受け取る
 /// (Darwin notification の keyboardScreenTranslationOverlayRequestDarwinNotificationName)。
 /// 登録の token を持ち続けるため class にしている
 @MainActor final class ScreenTranslationOverlayRequestReceiver {
@@ -115,7 +115,7 @@ import notify
     }
 }
 
-/// キーボードが、拡大して見ている画面の訳す範囲を利用者が動かした知らせを受け取る
+/// キーボードが、見ている画面の訳す範囲を利用者が動かした知らせを受け取る
 /// (Darwin notification の keyboardScreenCropRangeRequestDarwinNotificationName)。
 /// 登録の token を持ち続けるため class にしている
 @MainActor final class ScreenCropRangeRequestReceiver {

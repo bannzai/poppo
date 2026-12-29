@@ -320,7 +320,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         .map { CGSize(width: $0.width, height: $0.height) }
 }
 
-/// 残す画面に途切れた発言があっても、小さい画像・拡大して見る画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
+/// 残す画面に途切れた発言があっても、小さい画像・大きく出す画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
 /// 訳す範囲は、途切れた発言を外した範囲を、キーボードと共有する場所に書くこと
 @Test func screenKeepingKeepsFullScreenImagesAndSavesCropRangeWithoutCutOffMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -556,7 +556,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
 }
 
-/// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、拡大して見る画像と、元の大きさの画面)。
+/// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、大きく出す画像と、元の大きさの画面)。
 /// 前に残した画面から変わっていない画面は残さず、大きく変わった画面は一覧の末尾に足すこと
 @Test func screenKeepingKeepsSettledScreenAndSkipsUnchangedScreen() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -569,7 +569,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     // 小さい画像は幅 120 画素 (keyboardScreenThumbnailWidth) で、縦横比 (240:520) を保つ
     #expect(
         imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 260))
-    // 拡大して見る画像は幅 804 画素 (keyboardScreenLargeImageWidth) で、縦横比 (240:520) を保つ
+    // 大きく出す画像は幅 804 画素 (keyboardScreenLargeImageWidth) で、縦横比 (240:520) を保つ
     #expect(
         imageFileSize(fileURL: keyboardScreenLargeImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
             == CGSize(width: 804, height: 1742))
@@ -862,7 +862,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     gate.open()
 }
 
-/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像・拡大して見る画像・一覧、元の大きさの画面) をディレクトリごと消すこと。
+/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像・大きく出す画像・一覧、元の大きさの画面) をディレクトリごと消すこと。
 /// 消した後は、前に残した画面と同じ画面でも、最初の画面として残し直すこと (前の取り込みの画面と比べない)
 @Test func screenKeepingDeletesKeptScreensWhenCaptureStopsOrHistoryIsDeleted() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
@@ -1153,7 +1153,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     }
 }
 
-/// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、拡大して見る画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
+/// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、大きく出す画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
 /// 読み取り結果は作らないこと (返信案を作る「返信を書く」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
 @Test func screenTranslationOverlayRequestWritesTranslatedImageOfKeptScreen() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
