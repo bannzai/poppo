@@ -821,12 +821,12 @@
         }
       }
     },
-    "Pick this chat on the left of the keyboard and tap '%@' and the translations and replies stay here" : {
+    "Pick this chat at the top of the keyboard and tap '%@' and the translations and replies stay here" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "キーボードの左でこのチャットを選んで「%@」を押すと翻訳と返信案がここに残ります"
+            "value" : "キーボードの上でこのチャットを選んで「%@」を押すと翻訳と返信案がここに残ります"
           }
         }
       }
@@ -1221,16 +1221,6 @@
         }
       }
     },
-    "Translate" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "翻訳"
-          }
-        }
-      }
-    },
     "Translate into" : {
       "localizations" : {
         "ja" : {
@@ -1337,6 +1327,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この時点の動画を見る"
+          }
+        }
+      }
+    },
+    "Write a reply" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信を書く"
           }
         }
       }

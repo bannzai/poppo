@@ -21,18 +21,12 @@ nonisolated func keyboardScreenNumber(capturedAt: Date, previousNumber: UInt32?)
 }
 
 /// キーボードに並べる画面を残す数の上限。
-/// 8: キーボードの並びに 1 度に見える画像は 5〜6 枚 (高さ 56pt の画像。1 枚の幅は、押せる面の最小の 44pt から 50pt 前後) で、
-/// 1 回の送りで全部に届く数。「翻訳」で読む画面の数の上限にもなり、文字の読み取りを 8 回までに抑える
+/// 8: キーボードで 1 枚ずつ横に送って、端まで 7 回の送りで届く数 (実機での使い勝手は確かめていない。前は、小さい画像の並びに 1 回の送りで全部が見える数として決めた)
 nonisolated let keyboardScreenCountLimit = 8
 
 /// キーボードに並べる画面を残す秒数の上限。過ぎた画面はキーボードに並べず、本体アプリが次に画面を残す時に消す。
 /// 600 秒 (10 分): 会話をさかのぼって読んでから返信を書くまでの間は選べるようにし、ほかのアプリで前に見ていた画面を長く残さないための見積もり (実測はしていない)
 nonisolated let keyboardScreenLifetime: TimeInterval = 600
-
-/// キーボードを開いた時に、始めから選ばれている画面の数 (新しい方から)。
-/// 2: チャットの画面で入力欄をタップしてキーボードを出すと、キーボードが出る前の画面と、出た後の画面 (発言が上へずれる) の 2 枚が残るため。
-/// 3 枚以上にすると、チャットを開く前に見ていた画面 (ほかのアプリやトークの一覧でない画面) の文字が、選び直さなくても発言として混ざる
-nonisolated let keyboardScreenInitiallySelectedCount = 2
 
 /// キーボードと共有する場所の、残した画面の小さい画像と一覧を置くディレクトリ。App Group を使えない時は nil
 func keyboardScreensDirectoryURL() -> URL? {
@@ -69,42 +63,13 @@ nonisolated func keyboardScreensWithinLifetime(screens: [KeyboardScreen], now: D
     Array(screens.drop { now.timeIntervalSince($0.capturedAt) > keyboardScreenLifetime })
 }
 
-/// キーボードに並んでいる画面 (screens。古い順) のうち、翻訳する画面として選ばれているものの番号を返す。
-/// selectionChanges は、利用者がタップで選び直した画面の番号と、選んだか (true) 外したか (false)。
-/// 選び直していない画面は、新しい方から keyboardScreenInitiallySelectedCount 枚が選ばれている
-nonisolated func selectedKeyboardScreenNumbers(screens: [KeyboardScreen], selectionChanges: [UInt32: Bool]) -> Set<UInt32> {
-    Set(
-        screens.enumerated()
-            .filter { index, screen in selectionChanges[screen.number] ?? (index >= screens.count - keyboardScreenInitiallySelectedCount) }
-            .map(\.element.number)
-    )
-}
-
-/// 利用者がタップで選び直した画面 (番号と、選んだか外したか) を、キーボード拡張の UserDefaults に置く文字にして返す。
-/// 「+番号」(選んだ) か「-番号」(外した) を「,」でつなぐ。screens に無い番号 (もう並んでいない画面) は書かない
-nonisolated func keyboardScreenSelectionChangesText(selectionChanges: [UInt32: Bool], screens: [KeyboardScreen]) -> String {
-    screens.compactMap { screen in selectionChanges[screen.number].map { "\($0 ? "+" : "-")\(screen.number)" } }.joined(separator: ",")
-}
-
-/// keyboardScreenSelectionChangesText の文字から、利用者がタップで選び直した画面 (番号と、選んだか外したか) を返す。読めない部分は捨てる
-nonisolated func keyboardScreenSelectionChanges(text: String) -> [UInt32: Bool] {
-    text.split(separator: ",").reduce(into: [UInt32: Bool]()) { selectionChanges, part in
-        if let number = UInt32(part.dropFirst()), part.hasPrefix("+") || part.hasPrefix("-") {
-            selectionChanges[number] = part.hasPrefix("+")
-        }
-    }
-}
-
-/// 並んでいる画面 (tappedScreenNumber) を押した後に、キーボード拡張の UserDefaults に置く文字 (keyboardScreenSelectionChangesText) を返す。
-/// selectionChangesText は押す前に置いてあった文字、screens は並んでいる画面 (古い順)。選ばれていた画面は外し、外れていた画面は選ぶ
-nonisolated func keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: UInt32, selectionChangesText: String, screens: [KeyboardScreen]) -> String {
-    let selectionChanges = keyboardScreenSelectionChanges(text: selectionChangesText)
-    return keyboardScreenSelectionChangesText(
-        selectionChanges: selectionChanges.merging([
-            tappedScreenNumber: !selectedKeyboardScreenNumbers(screens: screens, selectionChanges: selectionChanges).contains(tappedScreenNumber)
-        ]) { $1 },
-        screens: screens
-    )
+/// キーボードを出した時に、始めに見せる画面の番号を返す。screens は残した画面 (古い順)、loadScreenCropRange は画面の番号からその訳す範囲を読む処理。
+/// 新しい方から見て、Poppo のキーボードが映っていない最初の画面 (訳す範囲の visibleBottomEdge が 1。範囲を読めない画面も映っていないものとする) を返す。
+/// キーボードを出した後に残した画面は、キーボードより上の狭い部分しか映っていないため、出す前の画面を先に見せる。
+/// どの画面にもキーボードが映っている時は、いちばん新しい画面。画面が無い時は nil
+nonisolated func keyboardScreenNumberShownFirst(screens: [KeyboardScreen], loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?) -> UInt32? {
+    // ?? 1: 範囲を読めない画面は、キーボードが映っていないものとして扱う
+    screens.last { (loadScreenCropRange($0.number)?.visibleBottomEdge ?? 1) >= 1 }?.number ?? screens.last?.number
 }
 
 /// キーボードで選ばれている画面を、翻訳の頼みと一緒に本体アプリへ渡す Darwin notification の名前。
@@ -144,25 +109,4 @@ nonisolated func selectedKeyboardScreens(selectionState: UInt64, screens: [Keybo
             .map(\.element)
             .reversed()
     )
-}
-
-/// 選び直した画面 (keyboardScreenSelectionChangesText) を、キーボード拡張の UserDefaults に置く時の key
-let keyboardScreenSelectionChangesUserDefaultsKey = "keyboardScreenSelectionChanges"
-
-/// キーボードが並べる画面の小さい画像を、番号ごとに持つ控え。キーボードは 1 秒ごとに一覧を読み直すため、同じ画像を読み直さないために持つ。
-/// class にしてあるのは、画面を描く途中で控えを書き換えても、描き直しを起こさないため (@State の値を描く途中で変えると描き直しが続く)
-@MainActor final class KeyboardScreenThumbnailCache {
-    /// 番号ごとの小さい画像。並んでいる画面のものだけを持つ
-    private var thumbnails: [UInt32: UIImage] = [:]
-
-    /// screens (並んでいる画面) の小さい画像を、番号ごとに返す。まだ持っていない画像は directoryURL から読み込む。
-    /// 読み込めなかった画面 (ファイルが無い・壊れている) は返さず、次に呼ばれた時に読み直す。並んでいない画面の画像は捨てる
-    func thumbnails(screens: [KeyboardScreen], directoryURL: URL) -> [UInt32: UIImage] {
-        thumbnails = screens.reduce(into: [UInt32: UIImage]()) { loadedThumbnails, screen in
-            loadedThumbnails[screen.number] =
-                thumbnails[screen.number]
-                ?? UIImage(contentsOfFile: keyboardScreenImageFileURL(directoryURL: directoryURL, number: screen.number).path)
-        }
-        return thumbnails
-    }
 }

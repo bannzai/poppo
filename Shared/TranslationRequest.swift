@@ -192,27 +192,6 @@ enum KeyboardTranslationState: Equatable {
     case noResponse
 }
 
-/// キーボードの「翻訳」を押せるかを返す。作っている間 (translationState が translating) は押せない
-/// (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)。
-/// フルアクセスを許可されていない間 (fullAccessRequired) も押せない (押しても本体アプリへ知らせられないため)。
-/// 画面が並んでいて (screens)、1 枚も選ばれていない (selectedScreenNumbers が空) 間も押せない (読む画面が無いため)。
-/// 画面が 1 枚も並んでいない時は押せる (本体アプリは、最後に受け取った映像を読む)
-func canRequestKeyboardTranslation(translationState: KeyboardTranslationState, screens: [KeyboardScreen], selectedScreenNumbers: Set<UInt32>) -> Bool {
-    translationState != .translating && translationState != .fullAccessRequired && (screens.isEmpty || !selectedScreenNumbers.isEmpty)
-}
-
-/// キーボードに画面の並びを出すかを返す。画面が 1 枚も無い時 (screens が空) は出さない。
-/// 取り込み中でない時 (translationState が notCapturing) も、本体アプリが画面を持っておらず訳せないため出さない
-func showsKeyboardScreenList(translationState: KeyboardTranslationState, screens: [KeyboardScreen]) -> Bool {
-    !screens.isEmpty && translationState != .notCapturing
-}
-
-/// キーボードに、番号 enlargedScreenNumber の画面を拡大して出すかを返す。画面の並びを出していて (showsKeyboardScreenList)、その画面がまだ並んでいる時だけ出す
-/// (並びから外れた画面 (残す数・秒数の上限を過ぎた・取り込みが止まった) は、翻訳する画面に選ぶ・外すの対象でなくなるため)
-func showsEnlargedKeyboardScreen(enlargedScreenNumber: UInt32, translationState: KeyboardTranslationState, screens: [KeyboardScreen]) -> Bool {
-    showsKeyboardScreenList(translationState: translationState, screens: screens) && screens.contains { $0.number == enlargedScreenNumber }
-}
-
 /// キーボードが翻訳を頼んでから、本体アプリが扱い終えるのを待つ秒数。過ぎたら、本体アプリが応えないことを出す。
 /// 60 秒: 端末内の翻訳と返信案の生成が背面の実機でどれだけかかるかは測っていない。測ってあるのは端末の外のモデルの API だけで、
 /// 返るまでの最も遅かった値は 14.96 秒 (documents/evaluation/2026-11-22-reply-model-benchmark.md の gemini-3.8-flash)。

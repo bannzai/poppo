@@ -445,23 +445,25 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     }
     // 最初に押した段で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
     #expect((result.latestReadings[try #require(steps.firstIndex { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) })]?.messages.count ?? 0) > 0)
-    // 最後に押した段の画面の最後の発言が、その段の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
-    // キーボードを引っ込めなくても読めている (印が映った画面は、キーボードの部分を除いて読む)。
+    // Poppo のキーボードが出きった段で押した時は、キーボードが始めに見せる画面 (キーボードを出す前の画面。keyboardScreenNumberShownFirst) を読むため、
+    // キーボードを出したまま届いた発言・送った発言は読み取り結果に入らない (キーボードの板に隠れて映らない)。その段では、最後の発言と、印でキーボードを除いた回数を確かめない
+    guard steps[lastRequestedIndex].screen.keyboard != .poppo || steps[lastRequestedIndex].screen.keyboardVisibleFraction < 1 else {
+        return
+    }
+    // 最後に押した段の画面の最後の発言が、その段の読み取り結果に入っていること。
     // 始めの 12 文字で比べる: この比べ方を決めた時の吹き出しの画面は、収まらない長い発言の終わりを「…」に縮めて出していたため (今は縮めずに、並びの上の端で切る)。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
     let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[lastRequestedIndex].screen.messages.last?.text)).prefix(12))
-    let lastReadingOriginalTexts = normalizedForComparison(
-        text: (result.latestReadings[lastRequestedIndex]?.messages.map(\.originalText) ?? []).joined(separator: "\n")
-    )
     #expect(
-        minimumEditDistanceToSubstring(pattern: lastMessageTextHead, text: lastReadingOriginalTexts) <= 1,
-        "最後の発言「\(lastMessageTextHead)」が最後の読み取り結果に無い: \(lastReadingOriginalTexts.suffix(200))"
+        minimumEditDistanceToSubstring(
+            pattern: lastMessageTextHead,
+            text: normalizedForComparison(text: (result.latestReadings[lastRequestedIndex]?.messages.map(\.originalText) ?? []).joined(separator: "\n"))
+        ) <= 1,
+        "最後の発言「\(lastMessageTextHead)」が最後の読み取り結果に無い"
     )
-    // Poppo のキーボードが出きった画面を読んだ場面では、印が見つかってキーボードを除いて読んだ回数が、診断の記録に数えられていること
-    if steps.contains(where: {
+    // Poppo のキーボードが出きった段で 1 度も押していない場面では、印でキーボードを除いて読んだ回数が 0 であること
+    if !steps.contains(where: {
         $0.screen.keyboard == .poppo && $0.screen.keyboardVisibleFraction >= 1 && closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode)
     }) {
-        #expect((result.diagnostics?.reading.keyboardAreaExcludedCount ?? 0) > 0)
-    } else {
         #expect(result.diagnostics?.reading.keyboardAreaExcludedCount == 0)
     }
 }

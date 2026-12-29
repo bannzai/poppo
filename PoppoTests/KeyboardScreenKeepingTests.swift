@@ -678,14 +678,11 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     let screens = loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL)
     #expect(screens.map(\.number) == [1001, 1005, 1009])
 
-    // 選び直していない時は、新しい方から 2 枚が選ばれている
+    // 新しい方から 2 枚を選んだ頼み (キーボードは 1 枚だけを選んで頼むが、本体アプリは複数の画面の頼みも扱う)
     await requestTranslation(
         controller: keeping.controller,
         clock: keeping.clock,
-        screenSelectionState: keyboardScreenSelectionState(
-            screens: screens,
-            selectedNumbers: selectedKeyboardScreenNumbers(screens: screens, selectionChanges: [:])
-        )
+        screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: Set(screens.suffix(2).map(\.number)))
     )
 
     #expect(keeping.recorder.recognizedLuminances == [130, 210])

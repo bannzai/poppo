@@ -11,6 +11,16 @@
         }
       }
     },
+    "Bottom of the range to translate" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "訳す範囲の下の端"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "ja" : {
@@ -47,16 +57,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この画面を訳せませんでした"
-          }
-        }
-      }
-    },
-    "Don't translate this screen" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を外す"
           }
         }
       }
@@ -151,6 +151,16 @@
         }
       }
     },
+    "Reply suggestions" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信案"
+          }
+        }
+      }
+    },
     "Reply suggestions aren't available on this device right now" : {
       "localizations" : {
         "ja" : {
@@ -161,22 +171,12 @@
         }
       }
     },
-    "Screen %lld" : {
+    "Scroll the chat and its screens appear here. Tap a screen to show its translation" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "画面 %lld"
-          }
-        }
-      }
-    },
-    "Bottom of the range to translate" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "訳す範囲の下の端"
+            "value" : "チャットの画面を送ると、ここに画面が出ます。画面をタップすると訳文が重なります"
           }
         }
       }
@@ -187,26 +187,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "訳文を重ねる"
-          }
-        }
-      }
-    },
-    "Top of the range to translate" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "訳す範囲の上の端"
-          }
-        }
-      }
-    },
-    "Tap '%@' to see translations and reply suggestions for the chat on your screen" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%@」を押すと画面のチャットの翻訳と返信案がここに出ます"
           }
         }
       }
@@ -251,32 +231,12 @@
         }
       }
     },
-    "Translate" : {
+    "Top of the range to translate" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "翻訳"
-          }
-        }
-      }
-    },
-    "Translate this screen" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画面を訳す"
-          }
-        }
-      }
-    },
-    "Translating" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "翻訳中"
+            "value" : "訳す範囲の上の端"
           }
         }
       }
@@ -287,6 +247,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "訳しています…"
+          }
+        }
+      }
+    },
+    "Write a reply" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信を書く"
+          }
+        }
+      }
+    },
+    "Writing replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信を作っています"
           }
         }
       }

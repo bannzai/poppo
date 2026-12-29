@@ -49,50 +49,6 @@ private func partnerMessages(texts: [String]) -> [ExtractedMessage] {
     #expect(keyboardScreenNumber(capturedAt: Date(timeIntervalSinceReferenceDate: 2000), previousNumber: 1002) == 2000)
 }
 
-/// 選び直していない時は、新しい方から 2 枚 (keyboardScreenInitiallySelectedCount) が選ばれていること。
-/// 利用者が外した画面は外れ、選んだ古い画面は選ばれること。新しい画面が足されると、選び直していない画面の選択は新しい方へ移ること
-@Test func selectedKeyboardScreenNumbersDefaultsToNewestTwoAndFollowsChanges() {
-    let screens = (1...4).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
-
-    #expect(selectedKeyboardScreenNumbers(screens: screens, selectionChanges: [:]) == [3, 4])
-    #expect(selectedKeyboardScreenNumbers(screens: screens, selectionChanges: [4: false, 1: true]) == [1, 3])
-    #expect(selectedKeyboardScreenNumbers(screens: Array(screens.prefix(1)), selectionChanges: [:]) == [1])
-    #expect(selectedKeyboardScreenNumbers(screens: [], selectionChanges: [1: true]) == [])
-    // 4 を外した後に 5 が足された: 5 と、選び直していない中で新しい方に入る 4 (外したまま) → 5 だけ。3 は新しい方の 2 枚から外れる
-    #expect(
-        selectedKeyboardScreenNumbers(screens: screens + [keyboardScreen(number: 5, capturedAt: 5)], selectionChanges: [4: false]) == [5]
-    )
-}
-
-/// 並んでいる画面を押すと、選ばれていた画面は外れ、外れていた画面は選ばれること (始めから選ばれている新しい方の 2 枚も、
-/// 始めは選ばれていない古い画面も)。同じ画面をもう 1 度押すと元に戻ること。もう並んでいない画面の分は、押した後の文字から消えること
-@Test func keyboardScreenSelectionChangesTextByTapTogglesTappedScreen() {
-    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
-
-    // 始めから選ばれている 3 を押すと外れ、もう 1 度押すと選ばれる
-    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 3, selectionChangesText: "", screens: screens) == "-3")
-    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 3, selectionChangesText: "-3", screens: screens) == "+3")
-    // 始めは選ばれていない 1 を押すと選ばれ、もう 1 度押すと外れる
-    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 1, selectionChangesText: "", screens: screens) == "+1")
-    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 1, selectionChangesText: "+1", screens: screens) == "-1")
-    // ほかの画面の選び直しは変えない。もう並んでいない 9 の分は消える
-    #expect(keyboardScreenSelectionChangesTextByTap(tappedScreenNumber: 2, selectionChangesText: "+1,-3,+9", screens: screens) == "+1,-2,-3")
-}
-
-/// 利用者が選び直した画面を、キーボードが覚えておく文字にして読み戻せること。もう並んでいない画面の分は書かないこと
-/// (消えた画面の選び直しを覚え続けないため)。読めない部分は捨てること
-@Test func keyboardScreenSelectionChangesTextRoundTripsAndDropsScreensNoLongerListed() {
-    let text = keyboardScreenSelectionChangesText(
-        selectionChanges: [10: true, 20: false, 30: true],
-        screens: [keyboardScreen(number: 10, capturedAt: 10), keyboardScreen(number: 20, capturedAt: 20)]
-    )
-
-    #expect(text == "+10,-20")
-    #expect(keyboardScreenSelectionChanges(text: text) == [10: true, 20: false])
-    #expect(keyboardScreenSelectionChanges(text: "") == [:])
-    #expect(keyboardScreenSelectionChanges(text: "+10,x,20,-abc,-20") == [10: true, 20: false])
-}
-
 /// キーボードで選ばれている画面を、頼みに載せる値にして、本体アプリの側で同じ画面に読み戻せること (古い順で返す)。
 /// キーボードが一覧を読んだ後に、本体アプリが新しい画面を足しても、古い画面を消しても、同じ画面を指すこと。
 /// 画面が並んでいない時の値は 0 で、本体アプリの側は nil (最後に受け取った映像を読む) になること
@@ -800,14 +756,13 @@ private let screenChangeTestReading = LatestReading(
     replySuggestions: [ReplySuggestion(text: "Sounds good, thanks!", meaning: "いいですね、ありがとう！")]
 )
 
-/// 描いた画面の変わり方ごとに、変わった升の割合 (screenChangeRatio) を測り、残すべき変わり方 (別のチャット・送った画面・新しい発言・キーボードが出た) は
-/// 大きく変わったとし、残すべきでない変わり方 (書きかけの文を打った・キーボードに訳文が出た・キーボードに画面の画像が並んだ) は大きく変わったとしないこと。
+/// 描いた画面の変わり方ごとに、変わった升の割合 (screenChangeRatio) を測り、残すべき変わり方 (別のチャット・送った画面・キーボードが出た) は
+/// 大きく変わったとし、残すべきでない変わり方 (キーボードに隠れた所に新しい発言が届いた・書きかけの文を打った・キーボードに返信案が出た・キーボードに残した画面が出た) は大きく変わったとしないこと。
 /// 測った値は SCREEN_CHANGE_RATIO の行に出す (screenLuminanceCellChangeThreshold と screenLargeChangeRatio を選ぶ根拠)。
-/// キーボードに画面の画像が並んだだけで大きく変わったとすると、残した画面がキーボードに並ぶたびに次の画面を残し、止まらなくなる
+/// キーボードに残した画面が出ただけで大きく変わったとすると、残した画面がキーボードに出るたびに次の画面を残し、止まらなくなる
 @MainActor @Test func drawnScreenChangeRatios() async throws {
     let now = Date(timeIntervalSinceReferenceDate: 1060)
     let keptScreens = [KeyboardScreen(number: 1, capturedAt: now), KeyboardScreen(number: 2, capturedAt: now)]
-    let keptScreenThumbnail = UIImage(cgImage: try #require(makeKeyboardScreenImage(image: try splitGrayImage(gray: 0.9, lowerGray: 0.4, splitRatio: 0.3), verticalRange: 0...1, width: keyboardScreenThumbnailWidth)))
     let renderer = ClosedLoopFrameRenderer(
         screen: ClosedLoopScreen(
             chatTitle: "#design-team", layout: .thread, messages: Array(screenChangeTestMessages.prefix(4)), draftText: "", keyboard: nil, isDarkMode: false
@@ -827,7 +782,6 @@ private let screenChangeTestReading = LatestReading(
                 screen: ClosedLoopScreen(chatTitle: chatTitle, layout: .thread, messages: messages, draftText: draftText, keyboard: keyboard, isDarkMode: false),
                 keyboardReading: reading,
                 keyboardScreens: screens,
-                keyboardScreenThumbnails: Dictionary(uniqueKeysWithValues: screens.map { ($0.number, keptScreenThumbnail) }),
                 now: now
             )
         )
@@ -867,7 +821,8 @@ private let screenChangeTestReading = LatestReading(
         ("別のチャットを開いた", chat, otherChat, true),
         ("発言 1 つぶん送った", chat, scrolledChat, true),
         ("Poppo のキーボードが出た", chat, keyboardShown, true),
-        ("新しい発言が届いた", screensShown, newMessage, true),
+        // Poppo のキーボードが出ている間に届いた発言は、キーボードの板 (keyboardPanelHeight) に隠れて映らない
+        ("Poppo のキーボードが出ている間に新しい発言が届いた", screensShown, newMessage, false),
         ("キーボードに訳文と返信案が出た", keyboardShown, readingShown, false),
         ("キーボードに画面の画像が並んだ", readingShown, screensShown, false),
         ("Poppo のキーボードで書きかけの文を入れた", screensShown, draftTyped, false),
@@ -1037,29 +992,6 @@ private let screenChangeTestReading = LatestReading(
     #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)
 }
 
-/// 小さい画像の控えは、1 度読んだ画像を持ち続け (ファイルが後から変わっても読み直さない)、読めなかった画面は返さず、並ばなくなった画面の画像を捨てること
-@Test @MainActor func keyboardScreenThumbnailCacheKeepsLoadedThumbnails() throws {
-    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date()), KeyboardScreen(number: 2, capturedAt: Date())]
-    let imageData = { (side: CGFloat) -> Data in
-        UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).pngData { $0.fill(CGRect(x: 0, y: 0, width: side, height: side)) }
-    }
-    try imageData(10).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1))
-    let cache = KeyboardScreenThumbnailCache()
-
-    let loadedThumbnail = try #require(cache.thumbnails(screens: screens, directoryURL: directoryURL)[1])
-    #expect(cache.thumbnails(screens: screens, directoryURL: directoryURL)[2] == nil)
-
-    try imageData(20).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 1))
-    try imageData(20).write(to: keyboardScreenImageFileURL(directoryURL: directoryURL, number: 2))
-    let thumbnails = cache.thumbnails(screens: screens, directoryURL: directoryURL)
-    #expect(thumbnails[1] === loadedThumbnail)
-    #expect(thumbnails[2] != nil)
-
-    #expect(cache.thumbnails(screens: [screens[1]], directoryURL: directoryURL).keys.sorted() == [2])
-}
-
 /// 文が 1 文字の読み違いの形でも、自分の発言か相手の発言かが違う時と、名前が 1 文字だけ違う時は、読み違いとみなさず、重ねないこと
 @Test func mergedScreenMessagesDoesNotTreatDifferentSideOrMisreadNameAsMisreadText() {
     let sameMessage = ExtractedMessage(text: "See you at the station entrance", isFromUser: false)
@@ -1103,4 +1035,18 @@ private let screenChangeTestReading = LatestReading(
         mergedScreenMessages(screenMessages: [
             [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")], fragmentMessages,
         ]) == [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")] + fragmentMessages)
+}
+
+/// キーボードが始めに見せる画面は、Poppo のキーボードが映っていない、いちばん新しい画面であること (範囲を読めない画面も、映っていないものとする)。
+/// どの画面にもキーボードが映っている時は、いちばん新しい画面。画面が無い時は nil
+@Test func keyboardScreenNumberShownFirstIsNewestScreenWithoutKeyboard() {
+    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+    let cropRanges: [UInt32: KeyboardScreenCropRange] = [
+        2: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1),
+        3: KeyboardScreenCropRange(topEdge: 0, bottomEdge: 0.3, visibleBottomEdge: 0.3),
+    ]
+    #expect(keyboardScreenNumberShownFirst(screens: screens) { cropRanges[$0] } == 2)
+    #expect(keyboardScreenNumberShownFirst(screens: Array(screens.suffix(1))) { cropRanges[$0] } == 3)
+    #expect(keyboardScreenNumberShownFirst(screens: screens) { _ in nil } == 3)
+    #expect(keyboardScreenNumberShownFirst(screens: []) { cropRanges[$0] } == nil)
 }

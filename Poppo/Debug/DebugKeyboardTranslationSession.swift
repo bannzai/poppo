@@ -72,7 +72,6 @@ func renderDebugKeyboardTranslationFrameImages() async -> [CGImage]? {
                 screen: screen,
                 keyboardReading: nil,
                 keyboardScreens: [],
-                keyboardScreenThumbnails: [:],
                 now: Date()
             )
         else {

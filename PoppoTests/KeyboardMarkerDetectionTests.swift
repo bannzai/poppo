@@ -54,7 +54,6 @@ private func keyboardMarkerTestFrame(
             screen: screen,
             keyboardReading: keyboardMarkerTestReading,
             keyboardScreens: [],
-            keyboardScreenThumbnails: [:],
             now: Date(timeIntervalSinceReferenceDate: 1060)
         )
     )

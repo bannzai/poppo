@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// キーボードに表示する画面。「翻訳」で本体アプリに今の画面の翻訳を頼み、本体アプリが保存した読み取り結果 (発言ごとの翻訳と返信案) を出し、
-/// 返信案をタップで入力させる。左に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを翻訳の頼みに添える。
-/// 「翻訳」の下に、本体アプリが取り込み中に残した画面の小さい画像を新しい順に横に並べ、選んだ画面を翻訳の頼みに添える
+/// キーボードに表示する画面。本体アプリが取り込み中に残した画面を 1 枚ずつ大きく出し、「返信を書く」で、見ている画面の返信案を本体アプリに頼み、
+/// 本体アプリが保存した読み取り結果の返信案を出して、タップで入力させる。上の段に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを頼みに添える
 struct KeyboardView: View {
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
     let needsInputModeSwitchKey: Bool
@@ -14,21 +13,21 @@ struct KeyboardView: View {
     let keyboardCaptureStatusFileURL: URL?
     /// 本体アプリが置く、左に並べるチャットの一覧のファイルの場所。App Group を使えない時は nil
     let keyboardChatsFileURL: URL?
-    /// 本体アプリが置く、「翻訳」の下に並べる画面の小さい画像と一覧のディレクトリの場所。App Group を使えない時は nil
+    /// 本体アプリが置く、残した画面の画像と一覧のディレクトリの場所。App Group を使えない時は nil
     let keyboardScreensDirectoryURL: URL?
-    /// キーボードが今フルアクセスを許可されているかを返す処理。許可されていない間は、「翻訳」を押せず、設定で許可する案内を出す。
+    /// キーボードが今フルアクセスを許可されているかを返す処理。許可されていない間は、「返信を書く」を押せず、設定で許可する案内を出す。
     /// 画面を作った後に設定で変わった値にも追従させるため、値ではなく処理で受け取り、表示を更新するたびに呼ぶ
     let hasFullAccess: () -> Bool
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「翻訳」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) と、選ばれている画面を表す値
+    /// 「返信を書く」を押した時に、押した時刻と、選ばれているチャットの識別子 (選ばれていない時は nil) と、返信を書く画面を表す値
     /// (keyboardScreenSelectionState(screens:selectedNumbers:)) を渡して呼ぶ処理。
-    /// 本体アプリに選ばれている画面の翻訳を頼み、頼めた時に true を返す
+    /// 本体アプリにその画面の翻訳と返信案を頼み、頼めた時に true を返す
     let onRequestTranslation: (_ requestedAt: Date, _ selectedChatID: UUID?, _ screenSelectionState: UInt64) -> Bool
-    /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。
+    /// 画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。
     /// 本体アプリに、訳文を重ねた画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (_ screenNumber: UInt32) -> Bool
-    /// 拡大した画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
     /// 本体アプリに知らせ、知らせられた時に true を返す
     let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
     /// 最後に頼んだ頼みの結果として見たもの (keyboardTranslationOutcome(translationState:pendingRequestNumber:handledRequestNumber:hasLatestReading:)) が
@@ -44,26 +43,16 @@ struct KeyboardView: View {
     /// 同じ文書に UserDefaults の記述は無く、フルアクセス無しの実機で、開き直した後も残るかは未確認。残らない時は、選んでいない状態に戻る
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
     @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
-    /// タップで選び直した画面 (keyboardScreenSelectionChangesText)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
-    /// (置ける根拠と未確認の点は selectedChatIDText と同じ)
-    // 既定の空文字は、1 枚も選び直していないことを表す (新しい方から keyboardScreenInitiallySelectedCount 枚が選ばれている)
-    @AppStorage(keyboardScreenSelectionChangesUserDefaultsKey) private var screenSelectionChangesText = ""
-    /// 「翻訳」の下に並べる画面の小さい画像の控え
-    @State private var screenThumbnailCache = KeyboardScreenThumbnailCache()
 
     var body: some View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時と、フルアクセスの許可が変わった時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            // 一覧を読めない時は空: 左の並びを出さず、チャットを選ばせない
+            // 一覧を読めない時は空: チャットの並びを出さず、チャットを選ばせない
             let chats = keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? []
-            // 一覧を読めない時は空: 画面の並びを出さず、本体アプリは最後に受け取った映像を読む
+            // 一覧を読めない時は空: 画面を出さず、本体アプリは最後に受け取った映像を読む
             let screens =
                 keyboardScreensDirectoryURL.map { keyboardScreensWithinLifetime(screens: loadKeyboardScreens(directoryURL: $0), now: timeline.date) } ?? []
-            let selectedScreenNumbers = selectedKeyboardScreenNumbers(
-                screens: screens,
-                selectionChanges: keyboardScreenSelectionChanges(text: screenSelectionChangesText)
-            )
             let captureStatus = keyboardCaptureStatusFileURL.flatMap { loadKeyboardCaptureStatus(fileURL: $0) }
             let latestReading = latestReadingFileURL.flatMap { loadLatestReading(fileURL: $0) }
             let translationState = keyboardTranslationState(
@@ -78,16 +67,13 @@ struct KeyboardView: View {
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
                 screens: screens,
-                // 場所が無い時は screens も空で、画像は使われない
-                screenThumbnails: keyboardScreensDirectoryURL.map { screenThumbnailCache.thumbnails(screens: screens, directoryURL: $0) } ?? [:],
-                selectedScreenNumbers: selectedScreenNumbers,
-                // 場所が無い時は screens も空で、拡大する画面が無い
+                // 場所が無い時は screens も空で、出す画面が無い
                 loadLargeScreenImage: { screenNumber in
                     keyboardScreensDirectoryURL.flatMap {
                         UIImage(contentsOfFile: keyboardScreenLargeImageFileURL(directoryURL: $0, number: screenNumber).path)
                     }
                 },
-                // 場所が無い時は screens も空で、拡大する画面が無い
+                // 場所が無い時は screens も空で、出す画面が無い
                 loadScreenTranslationOverlay: { screenNumber in
                     (
                         keyboardScreensDirectoryURL.flatMap { loadKeyboardScreenTranslatedImage(directoryURL: $0, number: screenNumber) },
@@ -95,25 +81,18 @@ struct KeyboardView: View {
                     )
                 },
                 onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
-                // 場所が無い時は screens も空で、拡大する画面が無い
+                // 場所が無い時は screens も空で、出す画面が無い
                 loadScreenCropRange: { screenNumber in
                     keyboardScreensDirectoryURL.flatMap { loadKeyboardScreenCropRange(directoryURL: $0, number: screenNumber) }
                 },
                 onRequestScreenCropRange: onRequestScreenCropRange,
-                onToggleScreen: { screenNumber in
-                    screenSelectionChangesText = keyboardScreenSelectionChangesTextByTap(
-                        tappedScreenNumber: screenNumber,
-                        selectionChangesText: screenSelectionChangesText,
-                        screens: screens
-                    )
-                },
                 latestReading: latestReading,
                 translationState: translationState,
                 now: timeline.date,
                 needsInputModeSwitchKey: needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
                 onInsertText: onInsertText,
-                onRequestTranslation: {
+                onRequestTranslation: { screenNumber in
                     let requestedAt = Date()
                     pendingTranslationRequest = (
                         translationRequestNumber(date: requestedAt),
@@ -121,10 +100,12 @@ struct KeyboardView: View {
                         onRequestTranslation(
                             requestedAt,
                             keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
-                            keyboardScreenSelectionState(screens: screens, selectedNumbers: selectedScreenNumbers)
+                            // 番号が nil の時は空 (画面が 1 枚も無い時の頼み。本体アプリは、最後に受け取った映像を読む)
+                            keyboardScreenSelectionState(screens: screens, selectedNumbers: Set([screenNumber].compactMap { $0 }))
                         )
                     )
-                }
+                },
+                showsRepliesWhenOpened: false
             )
             .onChange(
                 of: pendingTranslationRequest.flatMap { pendingRequest in
@@ -153,7 +134,7 @@ nonisolated func keyboardSelectedChatID(chats: [KeyboardChat], selectedChatIDTex
     chats.first { $0.id.uuidString == selectedChatIDText }?.id
 }
 
-/// 左の並びのチャット (tappedChatID) を押した後に選ばれているチャットの識別子を返す。selectedChatID は押す前に選ばれていたチャット (選ばれていない時は nil)。
+/// チャットの並びのチャット (tappedChatID) を押した後に選ばれているチャットの識別子を返す。selectedChatID は押す前に選ばれていたチャット (選ばれていない時は nil)。
 /// 選ばれているチャットをもう一度押した時は、選ばれていない状態 (nil) に戻す
 nonisolated func keyboardChatIDSelectedByTap(tappedChatID: UUID, selectedChatID: UUID?) -> UUID? {
     tappedChatID == selectedChatID ? nil : tappedChatID
@@ -163,35 +144,29 @@ nonisolated func keyboardChatIDSelectedByTap(tappedChatID: UUID, selectedChatID:
 /// キーボード拡張 (KeyboardView) と、本体アプリの開発用の通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift。キーボードが映った画面を作る) が同じ見た目を使うため、
 /// チャットの一覧・残した画面・読み取り結果・今の時刻を外から渡す形で分けてある
 struct KeyboardPanelView: View {
-    /// 左に並べるチャット。空の時は左の並びを出さない
+    /// 上の段に並べるチャット。空の時は並びを出さない
     let chats: [KeyboardChat]
     /// 選ばれているチャットの識別子。選ばれていない時は nil
     let selectedChatID: UUID?
-    /// 左のチャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
+    /// チャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
-    /// 「翻訳」の下に並べる画面 (古い順)。空の時は並びを出さない
+    /// 出す画面 (古い順)。空の時は案内の文を出す
     let screens: [KeyboardScreen]
-    /// 並べる画面の小さい画像 (画面の番号ごと)。画像を読めなかった画面は入っていない
-    let screenThumbnails: [UInt32: UIImage]
-    /// 翻訳する画面として選ばれている画面の番号
-    let selectedScreenNumbers: Set<UInt32>
-    /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
+    /// 画面の番号を渡して呼び、大きく出す画像を受け取る処理。画像を読めない時は nil
     let loadLargeScreenImage: (UInt32) -> UIImage?
-    /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
+    /// 画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
     /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
     let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
-    /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
+    /// 画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
-    /// 拡大した画面の訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
+    /// 画面の訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
     let loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?
-    /// 拡大した画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
     /// 本体アプリに知らせ、知らせられた時に true を返す
     let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
-    /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
-    let onToggleScreen: (UInt32) -> Void
-    /// 表示する読み取り結果。保存されていない時は nil
+    /// 返信案を出す読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
-    /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
+    /// 翻訳の頼みの状態。「返信を書く」を押せるかと、案内・作っている間の表示を決める
     let translationState: KeyboardTranslationState
     /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
     let now: Date
@@ -201,8 +176,10 @@ struct KeyboardPanelView: View {
     let onSwitchKeyboard: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「翻訳」のボタンを押した時に呼ぶ処理
-    let onRequestTranslation: () -> Void
+    /// 「返信を書く」を押した時に、返信を書く画面の番号 (画面が 1 枚も無い時は nil) を渡して呼ぶ処理
+    let onRequestTranslation: (UInt32?) -> Void
+    /// 板を出した時から、返信案を重ねて出しておくか (本体アプリの通しの再現が、返信案の出た板を描くために true にする。キーボードは false)
+    let showsRepliesWhenOpened: Bool
 
     var body: some View {
         KeyboardContentView(
@@ -210,21 +187,19 @@ struct KeyboardPanelView: View {
             selectedChatID: selectedChatID,
             onSelectChat: onSelectChat,
             screens: screens,
-            screenThumbnails: screenThumbnails,
-            selectedScreenNumbers: selectedScreenNumbers,
             loadLargeScreenImage: loadLargeScreenImage,
             loadScreenTranslationOverlay: loadScreenTranslationOverlay,
             onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
             loadScreenCropRange: loadScreenCropRange,
             onRequestScreenCropRange: onRequestScreenCropRange,
-            onToggleScreen: onToggleScreen,
             latestReading: latestReading,
             translationState: translationState,
             now: now,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: onSwitchKeyboard,
             onInsertText: onInsertText,
-            onRequestTranslation: onRequestTranslation
+            onRequestTranslation: onRequestTranslation,
+            showsRepliesWhenOpened: showsRepliesWhenOpened
         )
         .frame(height: keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL()))
         .poppoThemed()
@@ -284,60 +259,46 @@ struct KeyboardMarkerView: View {
 }
 
 /// キーボードの板の高さ (開発者メニューで高さを選んでいない時の値)。
-/// 440: 拡大した画面で訳す範囲を選ぶには 340 では狭い、という owner の実機での指摘 (2026-12-28) を受けて 100pt 上げた値。
-/// 値は見積もりで、開発者メニューで高さを変えて実機で見比べて決め直す (documents/DIRECTION.md「決めたこと」)。
-/// 340 は、返信案 3 つと直前の発言の翻訳が同時に見える高さとして simulator (iPhone 17) で測って置いた前の値
-let keyboardPanelHeight: CGFloat = 440
+/// 600: owner が実機 (ビルド 30) で、開発者メニューで選べる上限のこの高さを選んだ (2026-12-29。documents/DIRECTION.md「決めたこと」)。
+/// 残した画面を板の全体に出して読むため、高い方がよい。前の値は 440 (見積もり)、その前は 340
+let keyboardPanelHeight: CGFloat = 600
 
 /// キーボードの地の上下の端から中身までの余白。
 /// 8: 中身どうしの間隔 (8) と同じにして、限られた高さを余白で使いすぎない
 let keyboardContentVerticalPadding: CGFloat = 8
 
-/// 左のチャットの並びの幅 (point)。
-/// 48: アイコンを押せる面の最小の大きさ (Apple の Human Interface Guidelines の 44pt) に、選んだ印の枠のぶんを足した幅
-let keyboardChatListWidth: CGFloat = 48
+/// 上の段 (切り替えるキー・チャットの並び・画面の位置) の高さ (point)。
+/// 32: 切り替えるキーの高さ。残した画面に使う高さを減らしすぎず、チャットのアイコンを見分けられる高さ
+let keyboardTopBarHeight: CGFloat = 32
 
-/// 画面の並びの、小さい画像の高さ (point)。
-/// 56: どの画面か (発言の吹き出しの並び方・キーボードが出ているか) を見分けられ、板の高さ (keyboardPanelHeight) から
-/// 「翻訳」の段とこの並びを引いた残りに、返信案 3 つ (約 200pt) が収まる高さ。実機での見え方は確かめていない
-let keyboardScreenThumbnailDisplayHeight: CGFloat = 56
-
-/// 画面の並びの、1 枚の画面を押せる面の最小の幅 (point)。
-/// 44: 押せる面の最小の大きさ (Apple の Human Interface Guidelines の 44pt)。画面の全体が映った縦長の画像は、高さ 56pt で幅が 26pt 前後になるため
-let keyboardScreenMinimumTapWidth: CGFloat = 44
-
-/// キーボードの中身。左にチャットのアイコンの並び (チャットがある時) を、その右に、読み取り結果がある時はその翻訳と返信案を、
-/// 無い時は本体アプリで読み取りを始めるよう促す文を出す。取り込み中で、残した画面がある時は、「翻訳」の下に画面の小さい画像の並びを出す
+/// キーボードの中身。上の段に、切り替えるキー (求められている時)・チャットのアイコンの並び (チャットがある時)・見ている画面の位置を出し、
+/// その下に、本体アプリが取り込み中に残した画面を、1 枚ずつ板の幅いっぱいに出す (新しい順に左から並び、横に送って替える。KeyboardScreenPageView)。
+/// 画面の「返信を書く」を押すと、その画面の返信案を本体アプリに頼み、返信案を板の全体に重ねて出す。
+/// 取り込み中でない時と、残した画面がまだ無い時は、案内の文を出す
 struct KeyboardContentView: View {
-    /// 左に並べるチャット。空の時は左の並びを出さない
+    /// 上の段に並べるチャット。空の時は並びを出さない
     let chats: [KeyboardChat]
     /// 選ばれているチャットの識別子。選ばれていない時は nil
     let selectedChatID: UUID?
-    /// 左のチャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
+    /// チャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
-    /// 「翻訳」の下に並べる画面 (古い順)。空の時は並びを出さない
+    /// 出す画面 (古い順)。空の時は案内の文を出す
     let screens: [KeyboardScreen]
-    /// 並べる画面の小さい画像 (画面の番号ごと)。画像を読めなかった画面は入っていない
-    let screenThumbnails: [UInt32: UIImage]
-    /// 翻訳する画面として選ばれている画面の番号
-    let selectedScreenNumbers: Set<UInt32>
-    /// 並んだ画面を押して拡大する時に、その画面の番号を渡して呼び、拡大して見る画像を受け取る処理。画像を読めない時は nil
+    /// 画面の番号を渡して呼び、大きく出す画像を受け取る処理。画像を読めない時は nil
     let loadLargeScreenImage: (UInt32) -> UIImage?
-    /// 拡大した画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
+    /// 画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
     /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
     let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
-    /// 拡大した画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
+    /// 画面の画像をタップして訳文を重ねるよう求めた時に、その画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
     let onRequestScreenTranslationOverlay: (UInt32) -> Bool
-    /// 拡大した画面の訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
+    /// 画面の訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
     let loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?
-    /// 拡大した画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 画面の訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
     /// 本体アプリに知らせ、知らせられた時に true を返す
     let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
-    /// 拡大した表示で「この画面を訳す」「この画面を外す」を押した時に、その画面の番号を渡して呼ぶ (選ばれていれば外し、外れていれば選ぶ)
-    let onToggleScreen: (UInt32) -> Void
-    /// 表示する読み取り結果。保存されていない時は nil
+    /// 返信案を出す読み取り結果。保存されていない時は nil
     let latestReading: LatestReading?
-    /// 翻訳の頼みの状態。「翻訳」のボタンと、取り込みを始める案内・作っている間の表示を決める
+    /// 翻訳の頼みの状態。「返信を書く」を押せるかと、案内・作っている間の表示を決める
     let translationState: KeyboardTranslationState
     /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
     let now: Date
@@ -347,226 +308,188 @@ struct KeyboardContentView: View {
     let onSwitchKeyboard: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
-    /// 「翻訳」のボタンを押した時に呼ぶ処理
-    let onRequestTranslation: () -> Void
+    /// 「返信を書く」を押した時に、返信を書く画面の番号 (画面が 1 枚も無い時は nil) を渡して呼ぶ処理
+    let onRequestTranslation: (UInt32?) -> Void
+    /// 板を出した時から、返信案を重ねて出しておくか (本体アプリの通しの再現が、返信案の出た板を描くために true にする。キーボードは false)
+    let showsRepliesWhenOpened: Bool
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
-    /// 拡大して見ている画面の番号と、その画像 (拡大して見る画像を読めなかった時は nil)。拡大していない時は nil。
-    /// 頼みの状態 (translationState) が変わった時に nil に戻す
-    /// (拡大した表示はキーボードの板の全体に出るため。出したままだと、頼みの失敗の理由や新しい結果が隠れる)
-    @State private var enlargedScreen: (number: UInt32, image: UIImage?)?
-    /// 拡大して見ている画面に、訳文を重ねるよう求めた時刻と、本体アプリに頼みを知らせられたかと、
-    /// 読み込めた訳文を重ねた画像とそれが書かれた時刻 (まだ読み込めていない時は nil)。求めていない時と、元の画面に戻した時は nil。拡大する画面を替えた時と閉じた時に nil に戻す
-    @State private var translationOverlayRequest: (requestedAt: Date, isSent: Bool, image: (image: UIImage, writtenAt: Date)?)?
-    /// 拡大して見ている画面の訳す範囲 (拡大した時に本体アプリが書いたものを読み、利用者が線を動かすと書き換える)。
-    /// 拡大していない時と、範囲を読めなかった時は nil
-    @State private var enlargedScreenCropRange: KeyboardScreenCropRange?
-    /// 訳す範囲の線から指を離して、本体アプリに範囲を知らせた時刻。知らせていない時と、知らせてから待つ時間を過ぎた後は nil
-    @State private var cropRangeRequestedAt: Date?
-    /// 訳す範囲の線を指で動かしている途中か
-    @State private var isDraggingCropRange = false
+    /// 今見ている画面の番号。画面の並びをまだ出していない時は nil
+    @State private var shownScreenNumber: UInt32?
+    /// 返信案を重ねて出しているか。利用者がまだ出しても閉じてもいない時は nil (showsRepliesWhenOpened に従う)
+    @State private var isShowingReplies: Bool?
 
     var body: some View {
-        Group {
-            if let enlargedScreen,
-                showsEnlargedKeyboardScreen(enlargedScreenNumber: enlargedScreen.number, translationState: translationState, screens: screens)
-            {
-                // 拡大した画面は、チャットの並び・「翻訳」のボタン・画面の並びの代わりに、キーボードの板の全体に出す (見える範囲を広げるため)
-                enlargedScreenContent(number: enlargedScreen.number, image: enlargedScreen.image)
+        // 8: 上の段と画面が別のかたまりに見える間隔
+        VStack(spacing: 8) {
+            topBar
+            if translationState == .notCapturing {
+                Spacer()
+                // ja: 「Poppo」を開いて画面の取り込みを始めると画面のチャットを翻訳できます
+                Text("Open '\(Text("Poppo"))' and start screen capture to translate the chat on your screen")
+                    .font(.footnote)
+                    .foregroundStyle(.poppoSecondaryText)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("keyboard_not_capturing")
+                Spacer()
             } else {
-                // 8: チャットの並びと右の中身が別のかたまりに見える間隔 (右の中身の中の段の間隔と同じ)
-                HStack(spacing: 8) {
-                    if !chats.isEmpty {
-                        chatList
-                    }
-                    readingContent
+                if translationState == .fullAccessRequired, let statusText = keyboardTranslationStatusText(translationState: translationState) {
+                    Text(statusText)
+                        .font(.caption)
+                        .foregroundStyle(.poppoStale)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("keyboard_translation_status")
+                }
+                if screens.isEmpty {
+                    Spacer()
+                    // ja: チャットの画面を送ると、ここに画面が出ます。画面をタップすると訳文が重なります
+                    Text("Scroll the chat and its screens appear here. Tap a screen to show its translation")
+                        .font(.footnote)
+                        .foregroundStyle(.poppoSecondaryText)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("keyboard_no_screens")
+                    writeReplyButton(screenNumber: nil)
+                    Spacer()
+                } else {
+                    screenPager
                 }
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, keyboardContentVerticalPadding)
-        .onChange(of: translationState) {
-            setEnlargedScreen(number: nil)
+        .overlay {
+            // ?? showsRepliesWhenOpened: 利用者がまだ出しても閉じてもいない間は、板を出した時の指定に従う
+            if isShowingReplies ?? showsRepliesWhenOpened {
+                replySheet
+            }
         }
-        // now は 1 秒ごとに進む。訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
-        // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
-        .onChange(of: now) {
-            // 拡大している間は、本体アプリが書いた範囲に合わせ続ける (知らせが届かなかった・本体アプリが書けなかった時に手元だけが新しい範囲のままにならず、
-            // 本体アプリが遅れて書いた範囲にも追従する)。線を動かしている途中と、知らせてから本体アプリが書き終えるのを待つ間は、手元の範囲のままにする
-            // 2 秒: 本体アプリが知らせを受けて範囲と小さい画像を書き終えるのを待つ時間の見積もり (測っていない。過ぎた後に書かれた範囲も、次の読み直しで出る)
-            if let requestedAt = cropRangeRequestedAt, now.timeIntervalSince(requestedAt) >= 2 {
-                cropRangeRequestedAt = nil
-            }
-            if let enlargedScreen, !isDraggingCropRange, cropRangeRequestedAt == nil {
-                enlargedScreenCropRange = loadScreenCropRange(enlargedScreen.number)
-            }
-            if let enlargedScreen, let request = translationOverlayRequest {
-                let image = loadScreenTranslationOverlay(enlargedScreen.number).image
-                if image?.writtenAt != request.image?.writtenAt {
-                    translationOverlayRequest = (request.requestedAt, request.isSent, image)
+    }
+
+    /// 上の段。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、見ている画面の位置 (画面がある時)
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            if needsInputModeSwitchKey {
+                Button(action: onSwitchKeyboard) {
+                    Image(systemName: "globe")
+                        .frame(width: 44, height: keyboardTopBarHeight)
+                        .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
                 }
+                .buttonStyle(.plain)
+                // ja: 次のキーボード
+                .accessibilityLabel("Next keyboard")
+                .accessibilityIdentifier("keyboard_switch")
             }
-        }
-    }
-
-    /// 番号 number の画面を拡大した状態にする。nil の時は、拡大していない状態に戻す。
-    /// 前に拡大していた画面への、訳文を重ねる求めと訳す範囲の操作の途中の状態は、どちらの時も残さない
-    private func setEnlargedScreen(number: UInt32?) {
-        enlargedScreen = number.map { ($0, loadLargeScreenImage($0)) }
-        translationOverlayRequest = nil
-        enlargedScreenCropRange = number.flatMap { loadScreenCropRange($0) }
-        isDraggingCropRange = false
-        cropRangeRequestedAt = nil
-    }
-
-    /// 左のチャットの並び。アイコンと名前を縦に並べ、押すとそのチャットを選ぶ。選ばれているチャットには枠を付け、もう一度押すと外す
-    /// (外すと、画面から読んだ名前でチャットを決める)
-    private var chatList: some View {
-        ScrollView {
-            // 8: 隣のチャットの名前とアイコンが、別のチャットのものに見える間隔 (アイコンと名前の間の 2 より広げる)
-            VStack(spacing: 8) {
-                ForEach(chats) { chat in
-                    Button {
-                        onSelectChat(keyboardChatIDSelectedByTap(tappedChatID: chat.id, selectedChatID: selectedChatID))
-                    } label: {
-                        // 2: アイコンとその下の名前が 1 つのチャットに見えるよう詰める
-                        VStack(spacing: 2) {
-                            // 36: 並びの幅 (48) の中に、選んだ印の枠 (2) と枠までの空き (2) を左右に取って収まる大きさ
-                            ChatIconView(title: chat.title, icon: chat.icon, diameter: 36)
+            ScrollView(.horizontal) {
+                // 4: 隣のチャットの選んだ印の枠がくっつかない間隔
+                HStack(spacing: 4) {
+                    ForEach(chats) { chat in
+                        Button {
+                            onSelectChat(keyboardChatIDSelectedByTap(tappedChatID: chat.id, selectedChatID: selectedChatID))
+                        } label: {
+                            // 24: 上の段の高さ (32) の中に、選んだ印の枠 (2) と枠までの空き (2) を上下に取って収まる大きさ
+                            ChatIconView(title: chat.title, icon: chat.icon, diameter: 24)
                                 .padding(4)
                                 .overlay {
                                     if chat.id == selectedChatID {
                                         Circle().strokeBorder(.poppoAccent, lineWidth: 2)
                                     }
                                 }
-                            Text(verbatim: chat.title)
-                                .font(.caption2)
-                                .lineLimit(1)
-                                .foregroundStyle(chat.id == selectedChatID ? Color.poppoAccent : Color.poppoSecondaryText)
+                                // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
+                                .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                                .contentShape(.rect)
                         }
-                        .frame(width: keyboardChatListWidth)
-                        // 名前が短い時も、並びの幅いっぱいを押せる面にする (文字とアイコンの形だけだと、幅が 44pt に届かない)
-                        .contentShape(.rect)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: chat.title))
+                        .accessibilityAddTraits(chat.id == selectedChatID ? .isSelected : [])
+                        .accessibilityIdentifier("keyboard_chat_\(chat.title)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: chat.title))
-                    .accessibilityAddTraits(chat.id == selectedChatID ? .isSelected : [])
-                    .accessibilityIdentifier("keyboard_chat_\(chat.title)")
                 }
             }
+            .scrollIndicators(.hidden)
+            // スクロールの端のぼかしを出さない (端のチャットのアイコンがぼけて見分けられなくなるため)
+            .scrollEdgeEffectHidden()
+            .accessibilityIdentifier("keyboard_chat_list")
+            if translationState != .notCapturing, !screens.isEmpty {
+                // 見ている画面が、新しい方から何枚目か / 全部で何枚か
+                Text(
+                    verbatim:
+                        "\((screens.reversed().firstIndex { $0.number == shownScreenNumber } ?? 0) + 1) / \(screens.count)"
+                )
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.poppoSecondaryText)
+                .accessibilityIdentifier("keyboard_screen_position")
+            }
         }
-        .scrollIndicators(.hidden)
-        // スクロールの端のぼかしを出さない。上の端のチャットのアイコンと名前がぼけて見分けられなくなるため
-        // (simulator で、いちばん上のチャットがぼけるのを確かめた)
-        .scrollEdgeEffectHidden()
-        .frame(width: keyboardChatListWidth)
-        .accessibilityIdentifier("keyboard_chat_list")
+        .frame(height: keyboardTopBarHeight)
     }
 
-    /// 画面の並び。本体アプリが取り込み中に残した画面の小さい画像を、新しい順に左から並べる。押すと、その画面をキーボードの板の全体に拡大して出す
-    /// (enlargedScreenContent。翻訳する画面に選ぶ・外すは、拡大した表示の中で行う)。選ばれている画面には枠と印を付け、外した画面は薄くする
-    private var screenList: some View {
+    /// 残した画面の並び。1 枚を板の幅いっぱいに出し、新しい順に左から並べて、横に 1 枚ずつ送る。
+    /// 始めに見せるのは、Poppo のキーボードが映っていない、いちばん新しい画面 (keyboardScreenNumberShownFirst)
+    private var screenPager: some View {
         ScrollView(.horizontal) {
-            // 6: 隣の画面と枠がくっつかず、1 度に見える枚数を減らしすぎない間隔
-            HStack(spacing: 6) {
-                ForEach(Array(screens.reversed().enumerated()), id: \.element.number) { index, screen in
-                    Button {
-                        setEnlargedScreen(number: screen.number)
-                    } label: {
-                        Group {
-                            if let screenThumbnail = screenThumbnails[screen.number] {
-                                Image(uiImage: screenThumbnail)
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fit)
-                            } else {
-                                // 画像を読めなかった画面も、選ぶ・外すはできるようにする。
-                                // 0.6: 画面の全体 (縦横比 0.46 前後) とキーボードより上だけの画像 (0.8 前後) の間の形
-                                Rectangle().fill(.poppoSurface)
-                                    .aspectRatio(0.6, contentMode: .fit)
-                            }
-                        }
-                        .frame(height: keyboardScreenThumbnailDisplayHeight)
-                        .clipShape(.rect(cornerRadius: poppoSmallCornerRadius))
-                        // 0.4: 外した画面を、選ばれている画面より薄く見せ、どの画面かはまだ見分けられる濃さ
-                        .opacity(selectedScreenNumbers.contains(screen.number) ? 1 : 0.4)
-                        .overlay {
-                            if selectedScreenNumbers.contains(screen.number) {
-                                RoundedRectangle(cornerRadius: poppoSmallCornerRadius).strokeBorder(.poppoAccent, lineWidth: 2)
-                            }
-                        }
-                        // 色の濃さと枠だけに頼らず、選ばれていることを形でも示す
-                        .overlay(alignment: .topTrailing) {
-                            if selectedScreenNumbers.contains(screen.number) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .font(.caption2)
-                                    .foregroundStyle(.poppoOnAccent, .poppoAccent)
-                                    .padding(2)
-                            }
-                        }
-                        .frame(minWidth: keyboardScreenMinimumTapWidth)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    // ja: 画面 %lld
-                    .accessibilityLabel("Screen \(index + 1)")
-                    .accessibilityAddTraits(selectedScreenNumbers.contains(screen.number) ? .isSelected : [])
-                    .accessibilityIdentifier("keyboard_screen_\(index)")
+            LazyHStack(spacing: 0) {
+                ForEach(screens.reversed(), id: \.number) { screen in
+                    KeyboardScreenPageView(
+                        screenNumber: screen.number,
+                        translationState: translationState,
+                        now: now,
+                        loadLargeScreenImage: loadLargeScreenImage,
+                        loadScreenTranslationOverlay: loadScreenTranslationOverlay,
+                        onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
+                        loadScreenCropRange: loadScreenCropRange,
+                        onRequestScreenCropRange: onRequestScreenCropRange,
+                        writeReplyButton: writeReplyButton(screenNumber: screen.number)
+                    )
+                    .containerRelativeFrame(.horizontal)
                 }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $shownScreenNumber)
+        .onAppear {
+            if shownScreenNumber == nil {
+                shownScreenNumber = keyboardScreenNumberShownFirst(screens: screens, loadScreenCropRange: loadScreenCropRange)
             }
         }
         .scrollIndicators(.hidden)
-        // スクロールの端のぼかしを出さない (左のチャットの並びと同じく、端の画像がぼけて見分けられなくなるため)
+        // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため)
         .scrollEdgeEffectHidden()
-        .frame(height: keyboardScreenThumbnailDisplayHeight)
-        .accessibilityIdentifier("keyboard_screen_list")
+        .accessibilityIdentifier("keyboard_screen_pager")
     }
 
-    /// チャットの並びの右の中身。上に「翻訳」のボタンと読み取り結果の古さを、その下に、残した画面の並び (取り込み中で、残した画面がある時) と、
-    /// 翻訳と返信案か案内の文を出す
-    private var readingContent: some View {
+    /// 「返信を書く」のボタン。押すと、番号 screenNumber の画面 (nil の時は、本体アプリが最後に受け取った映像) の返信案を本体アプリに頼み、返信案を重ねて出す。
+    /// 作っている間と、フルアクセスを許可されていない間 (本体アプリへ知らせられない) は押せない
+    private func writeReplyButton(screenNumber: UInt32?) -> some View {
+        Button {
+            onRequestTranslation(screenNumber)
+            isShowingReplies = true
+        } label: {
+            // ja: 返信を書く
+            Label("Write a reply", systemImage: "square.and.pencil")
+                .font(.footnote.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                // 44: 押せる面の最小の高さ (Apple の Human Interface Guidelines の 44pt)
+                .frame(height: 44)
+                .foregroundStyle(.poppoOnAccent)
+                .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
+        }
+        .buttonStyle(.plain)
+        .disabled(translationState == .translating || translationState == .fullAccessRequired)
+        .accessibilityIdentifier("keyboard_write_reply")
+    }
+
+    /// 板の全体に重ねて出す、返信案の表示。上に閉じるボタンと読み取り結果の古さを、その下に、作っている間は待っている印を、
+    /// 作れなかった時は理由を、出来た時は返信案を出す。返信案をタップすると、その文を入力欄に入れて閉じる
+    private var replySheet: some View {
+        // 8: 上の段と中身が別のかたまりに見える間隔
         VStack(spacing: 8) {
-            HStack {
-                if needsInputModeSwitchKey {
-                    Button(action: onSwitchKeyboard) {
-                        Image(systemName: "globe")
-                            .frame(width: 44, height: 32)
-                            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                    }
-                    .buttonStyle(.plain)
-                    // ja: 次のキーボード
-                    .accessibilityLabel("Next keyboard")
-                    .accessibilityIdentifier("keyboard_switch")
-                }
-                // 取り込み中の時だけ出す。取り込み中でない時は、本体アプリが画面を持っておらず訳せないため、代わりに案内を出す
-                if translationState != .notCapturing {
-                    Button(action: onRequestTranslation) {
-                        Group {
-                            if translationState == .translating {
-                                HStack(spacing: 6) {
-                                    ProgressView()
-                                        .controlSize(.small)
-                                    // ja: 翻訳中
-                                    Text("Translating")
-                                }
-                            } else {
-                                // ja: 翻訳
-                                Label("Translate", systemImage: "character.bubble")
-                            }
-                        }
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .foregroundStyle(.poppoOnAccent)
-                        .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(
-                        !canRequestKeyboardTranslation(translationState: translationState, screens: screens, selectedScreenNumbers: selectedScreenNumbers)
-                    )
-                    .accessibilityIdentifier("keyboard_translate")
-                }
-                Spacer()
-                if let latestReading {
+            // 8: 見出しと読み取り結果の古さが別の語に見える間隔
+            HStack(spacing: 8) {
+                // ja: 返信案
+                Text("Reply suggestions")
+                    .font(.footnote.weight(.semibold))
+                if let latestReading, translationState != .translating {
                     // 古い読み取り結果は、今の画面と違う内容かもしれないと分かるように色と印を変える
                     Label {
                         Text(verbatim: keyboardReadingAgeText(capturedAt: latestReading.capturedAt, now: now, locale: locale))
@@ -579,110 +502,120 @@ struct KeyboardContentView: View {
                     .foregroundStyle(isStale(capturedAt: latestReading.capturedAt, now: now) ? Color.poppoStale : Color.poppoSecondaryText)
                     .accessibilityIdentifier("keyboard_reading_age")
                 }
+                Spacer()
+                Button {
+                    isShowingReplies = false
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.poppoAccent)
+                        // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)。32: 上の段の高さと同じ
+                        .frame(minWidth: 44, minHeight: keyboardTopBarHeight, alignment: .trailing)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                // ja: 閉じる
+                .accessibilityLabel(Text("Close"))
+                .accessibilityIdentifier("keyboard_replies_close")
             }
-            if showsKeyboardScreenList(translationState: translationState, screens: screens) {
-                screenList
-            }
-            translationContent
-        }
-    }
-
-    /// 並んだ画面の下の中身。頼みの状態を知らせる文 (ある時) と、翻訳と返信案か案内の文を出す
-    private var translationContent: some View {
-        // 8: 上の段 (「翻訳」のボタンと画面の並び) と同じ間隔
-        VStack(spacing: 8) {
-            if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
+            if translationState == .translating {
+                Spacer()
+                ProgressView()
+                // ja: 返信を作っています
+                Text("Writing replies")
+                    .font(.footnote)
+                    .foregroundStyle(.poppoSecondaryText)
+                    .accessibilityIdentifier("keyboard_replies_waiting")
+                Spacer()
+            } else if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
                 Text(translationStatusText)
                     .font(.caption)
                     .foregroundStyle(.poppoStale)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("keyboard_translation_status")
-            }
-            if translationState == .notCapturing {
                 Spacer()
-                // ja: 「Poppo」を開いて画面の取り込みを始めると画面のチャットを翻訳できます
-                Text("Open '\(Text("Poppo"))' and start screen capture to translate the chat on your screen")
-                    .font(.footnote)
-                    .foregroundStyle(.poppoSecondaryText)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("keyboard_not_capturing")
-                Spacer()
-            } else if let latestReading {
+            } else if let latestReading, !latestReading.replySuggestions.isEmpty {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(latestReading.messages.indices, id: \.self) { index in
+                    VStack(spacing: 8) {
+                        ForEach(latestReading.replySuggestions.indices, id: \.self) { index in
+                            Button {
+                                onInsertText(latestReading.replySuggestions[index].text)
+                                isShowingReplies = false
+                            } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    if let speakerName = latestReading.messages[index].speakerName {
-                                        Text(verbatim: speakerName)
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(.poppoSecondaryText)
-                                    }
-                                    Text(verbatim: latestReading.messages[index].translatedText)
-                                        .font(.subheadline)
-                                    Text(verbatim: latestReading.messages[index].originalText)
+                                    Text(verbatim: latestReading.replySuggestions[index].text)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.poppoAccent)
+                                    Text(verbatim: latestReading.replySuggestions[index].meaning)
                                         .font(.caption)
                                         .foregroundStyle(.poppoSecondaryText)
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .poppoCard()
                             }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
-                        .poppoCard()
-                        if latestReading.replySuggestions.isEmpty {
-                            // ja: 今この端末では返信案を作れません
-                            Text("Reply suggestions aren't available on this device right now")
-                                .font(.caption)
-                                .foregroundStyle(.poppoSecondaryText)
-                        } else {
-                            ForEach(latestReading.replySuggestions.indices, id: \.self) { index in
-                                Button {
-                                    onInsertText(latestReading.replySuggestions[index].text)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(verbatim: latestReading.replySuggestions[index].text)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.poppoAccent)
-                                        Text(verbatim: latestReading.replySuggestions[index].meaning)
-                                            .font(.caption)
-                                            .foregroundStyle(.poppoSecondaryText)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(10)
-                                    .poppoCard()
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("keyboard_reply_\(index)")
-                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("keyboard_reply_\(index)")
                         }
                     }
                 }
-                // 返信案と、返信案が答える直前の発言が下にあるため、開いた時に下の端を見せる
-                .defaultScrollAnchor(.bottom, for: .initialOffset)
-                // 中身が高さより短い時 (返信案が無い時など) は上に寄せる。役割を分けずに下の端を指定すると、短い中身も下に寄り、
-                // 上に大きな空きができる (simulator で、返信案なしの見本が下に寄るのを確かめた)
-                .defaultScrollAnchor(.top, for: .alignment)
-                // スクロールの端のぼかしを出さない。上の端にかかった発言の翻訳がぼけて読めなくなるため
-                // (simulator で、上の端の 1 行がぼけるのを確かめた)
+                // スクロールの端のぼかしを出さない (端にかかった返信案がぼけて読めなくなるため)
                 .scrollEdgeEffectHidden()
             } else {
-                Spacer()
-                // ja: 「翻訳」を押すと画面のチャットの翻訳と返信案がここに出ます
-                Text("Tap '\(Text("Translate"))' to see translations and reply suggestions for the chat on your screen")
-                    .font(.footnote)
+                // ja: 今この端末では返信案を作れません
+                Text("Reply suggestions aren't available on this device right now")
+                    .font(.caption)
                     .foregroundStyle(.poppoSecondaryText)
-                    .multilineTextAlignment(.center)
-                    .accessibilityIdentifier("keyboard_no_reading")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("keyboard_no_replies")
                 Spacer()
             }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, keyboardContentVerticalPadding)
+        .background(.poppoBackground, in: .rect(cornerRadius: poppoCardCornerRadius + keyboardContentVerticalPadding))
+        .accessibilityIdentifier("keyboard_replies")
     }
+}
 
-    /// 拡大した画面の表示。キーボードの板の全体を使い、上の左に元の表示へ戻るボタン (左向きの山形)、右に「この画面を訳す」「この画面を外す」(翻訳する画面に選ぶ・外す) を、その下に、
-    /// 画面の画像 (image。無い時は地の色の面) を幅いっぱいに出し、上下に送って見られるようにする。number は拡大している画面の番号。
-    /// 画像をタップすると、文字に訳文を重ねた画像に替える (本体アプリに頼み、画像が届くまで元の画像の上に待っている印を出す。出せない時は理由を出す)。
-    /// もう一度タップすると元の画像に戻す
-    private func enlargedScreenContent(number: UInt32, image: UIImage?) -> some View {
+/// キーボードに出す、残した画面の 1 枚。画面の画像を板の幅いっぱいに出し、上下に送って見られるようにする。画像の下に「返信を書く」のボタンを置く。
+/// 画像をタップすると、文字に訳文を重ねた画像に替える (本体アプリに頼み、画像が届くまで元の画像の上に待っている印を出す。出せない時は理由を出す)。
+/// もう一度タップすると元の画像に戻す。画像には訳す範囲を重ね、線を動かして直せる (KeyboardScreenCropRangeOverlay)。
+/// 画像を読めない時は、地の色の面を出す
+struct KeyboardScreenPageView<WriteReplyButton: View>: View {
+    /// 出す画面の番号
+    let screenNumber: UInt32
+    /// 翻訳の頼みの状態。フルアクセスを許可されていない時は、訳文を重ねる頼みと訳す範囲の操作をさせない
+    let translationState: KeyboardTranslationState
+    /// 今の時刻 (1 秒ごとに進む)。本体アプリが書いた画像と範囲の読み直しと、訳文を待つ時間の判定に使う
+    let now: Date
+    /// 画面の番号を渡して呼び、大きく出す画像を受け取る処理。画像を読めない時は nil
+    let loadLargeScreenImage: (UInt32) -> UIImage?
+    /// 画面の番号を渡して呼び、本体アプリが作った、文字に訳文を重ねた画像とそれが書かれた時刻 (まだ無い・読めない時は nil) と、
+    /// 作れなかった理由とそれが書かれた時刻 (本体アプリが書いていない時は nil) を受け取る処理
+    let loadScreenTranslationOverlay: (UInt32) -> (image: (image: UIImage, writtenAt: Date)?, failure: (reason: KeyboardTranslationFailure, writtenAt: Date)?)
+    /// 画像をタップして訳文を重ねるよう求めた時に、画面の番号を渡して呼ぶ処理。本体アプリに画像を頼み、頼めた時に true を返す
+    let onRequestScreenTranslationOverlay: (UInt32) -> Bool
+    /// 訳す範囲 (本体アプリが書いたもの) を、画面の番号から読み込む処理。無い時は nil
+    let loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?
+    /// 訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
+    /// 本体アプリに知らせ、知らせられた時に true を返す
+    let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
+    /// 画像の下に置く「返信を書く」のボタン
+    let writeReplyButton: WriteReplyButton
+    /// 大きく出す画像。まだ読んでいない時と、読めなかった時は nil (読めるまで 1 秒ごとに読み直す)
+    @State private var image: UIImage?
+    /// 訳文を重ねるよう求めた時刻と、本体アプリに頼みを知らせられたかと、
+    /// 読み込めた訳文を重ねた画像とそれが書かれた時刻 (まだ読み込めていない時は nil)。求めていない時と、元の画面に戻した時は nil
+    @State private var translationOverlayRequest: (requestedAt: Date, isSent: Bool, image: (image: UIImage, writtenAt: Date)?)?
+    /// 訳す範囲 (本体アプリが書いたものを読み、利用者が線を動かすと書き換える)。範囲を読めなかった時は nil
+    @State private var cropRange: KeyboardScreenCropRange?
+    /// 訳す範囲の線から指を離して、本体アプリに範囲を知らせた時刻。知らせていない時と、知らせてから待つ時間を過ぎた後は nil
+    @State private var cropRangeRequestedAt: Date?
+    /// 訳す範囲の線を指で動かしている途中か
+    @State private var isDraggingCropRange = false
+
+    var body: some View {
         let translationOverlayState = keyboardScreenTranslationOverlayState(
             requestedAt: translationOverlayRequest?.requestedAt,
             canRequest: translationState != .fullAccessRequired,
@@ -690,52 +623,12 @@ struct KeyboardContentView: View {
             isRequestSent: translationOverlayRequest?.isSent ?? false,
             hasTranslatedImage: translationOverlayRequest?.image != nil,
             // 待っている間だけ、本体アプリが書いた作れなかった理由を読む
-            failure: translationOverlayRequest.flatMap { $0.image == nil ? loadScreenTranslationOverlay(number).failure : nil },
+            failure: translationOverlayRequest.flatMap { $0.image == nil ? loadScreenTranslationOverlay(screenNumber).failure : nil },
             now: now
         )
-        // 8: ふだんの中身の段の間隔 (「翻訳」のボタンと画面の並びの間) と同じ
-        return VStack(spacing: 8) {
-            HStack {
-                Button {
-                    setEnlargedScreen(number: nil)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.poppoAccent)
-                        // 44: 指で押せる幅 (Apple の Human Interface Guidelines の、押せる要素の最小の大きさ 44pt)。32: 「翻訳」のボタンの高さと同じ
-                        .frame(minWidth: 44, minHeight: 32, alignment: .leading)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                // ja: 閉じる
-                .accessibilityLabel(Text("Close"))
-                .accessibilityIdentifier("keyboard_enlarged_screen_close")
-                Spacer()
-                Button {
-                    onToggleScreen(number)
-                } label: {
-                    Label {
-                        if selectedScreenNumbers.contains(number) {
-                            // ja: この画面を外す
-                            Text("Don't translate this screen")
-                        } else {
-                            // ja: この画面を訳す
-                            Text("Translate this screen")
-                        }
-                    } icon: {
-                        Image(systemName: selectedScreenNumbers.contains(number) ? "checkmark.circle.fill" : "circle")
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.poppoAccent)
-                    // 32: 「翻訳」のボタンの高さと同じ
-                    .frame(minHeight: 32)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selectedScreenNumbers.contains(number) ? .isSelected : [])
-                .accessibilityIdentifier("keyboard_enlarged_screen_toggle")
-            }
-            ScrollView {
+        return ScrollView {
+            // 8: 画像と「返信を書く」のボタンが別のかたまりに見える間隔
+            VStack(spacing: 8) {
                 Group {
                     if let image {
                         // ?? image: 訳文を重ねた画像をまだ読み込めていない間は、元の画像を出す
@@ -750,8 +643,8 @@ struct KeyboardContentView: View {
                                     // 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)。
                                     // フルアクセスを許可されていない時は頼まない (頼みを知らせられず、許可の案内を出すため)
                                     translationOverlayRequest = (
-                                        now, translationState != .fullAccessRequired && onRequestScreenTranslationOverlay(number),
-                                        loadScreenTranslationOverlay(number).image
+                                        now, translationState != .fullAccessRequired && onRequestScreenTranslationOverlay(screenNumber),
+                                        loadScreenTranslationOverlay(screenNumber).image
                                     )
                                 }
                             }
@@ -759,28 +652,28 @@ struct KeyboardContentView: View {
                             // ja: 訳文を重ねる
                             .accessibilityLabel(Text("Show translation on the screen"))
                             .accessibilityAddTraits(translationOverlayState == .shown ? .isSelected : [])
-                            .accessibilityIdentifier("keyboard_enlarged_screen_image")
+                            .accessibilityIdentifier("keyboard_screen_image")
                             .overlay {
-                                if let enlargedScreenCropRange {
+                                if let cropRange {
                                     KeyboardScreenCropRangeOverlay(
-                                        cropRange: enlargedScreenCropRange,
+                                        cropRange: cropRange,
                                         // フルアクセスを許可されていない時は動かせない (本体アプリに知らせられないため)
                                         canAdjust: translationState != .fullAccessRequired,
                                         onChange: {
-                                            self.enlargedScreenCropRange = $0
+                                            self.cropRange = $0
                                             isDraggingCropRange = true
                                         },
                                         // 知らせられなかった時は待たず、次の読み直しで、本体アプリが書いてある範囲に戻る
                                         onEnded: {
                                             isDraggingCropRange = false
                                             // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、待つ時間の起点にしない
-                                            cropRangeRequestedAt = onRequestScreenCropRange(number, $0.topEdge, $0.bottomEdge) ? Date() : nil
+                                            cropRangeRequestedAt = onRequestScreenCropRange(screenNumber, $0.topEdge, $0.bottomEdge) ? Date() : nil
                                         }
                                     )
                                 }
                             }
                     } else {
-                        // 画像を読めなかった画面も、選ぶ・外すはできるようにする (並びの画像を読めなかった時と同じく、地の色の面を出す)。
+                        // 画像を読めなかった画面も、「返信を書く」は押せるようにする。
                         // 0.46: iPhone の画面の縦横比 (iPhone 17 で 402:874) に近い形
                         Rectangle().fill(.poppoSurface)
                             .aspectRatio(0.46, contentMode: .fit)
@@ -788,38 +681,66 @@ struct KeyboardContentView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .clipShape(.rect(cornerRadius: poppoSmallCornerRadius))
+                writeReplyButton
             }
-            // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため。翻訳の一覧と同じ)
-            .scrollEdgeEffectHidden()
-            // 待っていること・出せない理由は、画像を上下に送っていても見えるよう、画像ではなく送る枠の上の端に重ねる
-            // (実機で、画像を下へ送った状態でタップすると、画像の上の端に重ねた表示が見えなかった)
-            .overlay(alignment: .top) {
-                if let statusText = keyboardScreenTranslationOverlayStatusText(overlayState: translationOverlayState) {
-                    HStack(spacing: 6) {
-                        if translationOverlayState == .waiting {
-                            ProgressView()
-                        }
-                        Text(statusText)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.poppoAccent)
-                            .multilineTextAlignment(.center)
+        }
+        // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため)
+        .scrollEdgeEffectHidden()
+        // 待っていること・出せない理由は、画像を上下に送っていても見えるよう、画像ではなく送る枠の上の端に重ねる
+        // (実機で、画像を下へ送った状態でタップすると、画像の上の端に重ねた表示が見えなかった)
+        .overlay(alignment: .top) {
+            if let statusText = keyboardScreenTranslationOverlayStatusText(overlayState: translationOverlayState) {
+                HStack(spacing: 6) {
+                    if translationOverlayState == .waiting {
+                        ProgressView()
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    // フルアクセスの案内は 2 行になるため、角の丸い四角にする (capsule だと行の端が欠ける)
-                    .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                    .padding(.horizontal, 8)
-                    // 8: 送る枠の上の端から離す (枠の角の丸みと、上の段のボタンにかからない間隔。ふだんの中身の段の間隔と同じ)
-                    .padding(.top, 8)
-                    .accessibilityIdentifier("keyboard_enlarged_screen_translation_status")
+                    Text(statusText)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.poppoAccent)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                // フルアクセスの案内は 2 行になるため、角の丸い四角にする (capsule だと行の端が欠ける)
+                .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                .padding(.horizontal, 8)
+                // 8: 送る枠の上の端から離す (枠の角の丸みにかからない間隔)
+                .padding(.top, 8)
+                .accessibilityIdentifier("keyboard_screen_translation_status")
+            }
+        }
+        .accessibilityIdentifier("keyboard_screen")
+        .onAppear {
+            image = loadLargeScreenImage(screenNumber)
+            cropRange = loadScreenCropRange(screenNumber)
+        }
+        // now は 1 秒ごとに進む。本体アプリが後から書いたもの (大きく出す画像・訳す範囲・訳文を重ねた画像) に追従する
+        .onChange(of: now) {
+            if image == nil {
+                image = loadLargeScreenImage(screenNumber)
+            }
+            // 本体アプリが書いた範囲に合わせ続ける (知らせが届かなかった・本体アプリが書けなかった時に手元だけが新しい範囲のままにならず、
+            // 本体アプリが遅れて書いた範囲にも追従する)。線を動かしている途中と、知らせてから本体アプリが書き終えるのを待つ間は、手元の範囲のままにする
+            // 2 秒: 本体アプリが知らせを受けて範囲を書き終えるのを待つ時間の見積もり (測っていない。過ぎた後に書かれた範囲も、次の読み直しで出る)
+            if let requestedAt = cropRangeRequestedAt, now.timeIntervalSince(requestedAt) >= 2 {
+                cropRangeRequestedAt = nil
+            }
+            if !isDraggingCropRange, cropRangeRequestedAt == nil {
+                cropRange = loadScreenCropRange(screenNumber)
+            }
+            // 訳文を重ねるよう求めている間、本体アプリが書いた画像を読み直す
+            // (待っている間に画像が届いた時と、本体アプリが訳す先の言語の選び直しで前の画像を消した・作り直した時に、表示を合わせるため)
+            if let request = translationOverlayRequest {
+                let translatedImage = loadScreenTranslationOverlay(screenNumber).image
+                if translatedImage?.writtenAt != request.image?.writtenAt {
+                    translationOverlayRequest = (request.requestedAt, request.isSent, translatedImage)
                 }
             }
-            .accessibilityIdentifier("keyboard_enlarged_screen")
         }
     }
 }
 
-/// 拡大した画面の画像に重ねる、訳す範囲の表示。範囲の外 (切り落とす部分) を暗くし、範囲の上の端と下の端に線を引く。
+/// 画面の画像に重ねる、訳す範囲の表示。範囲の外 (切り落とす部分) を暗くし、範囲の上の端と下の端に線を引く。
 /// 線は上下に動かせて、動かしている間は onChange に、指を離した時は onEnded に、動かした後の範囲を渡す。
 /// 重ねる画像は、画面の上の端から cropRange.visibleBottomEdge までを映している前提で、位置を画像の高さに直す
 struct KeyboardScreenCropRangeOverlay: View {
@@ -911,7 +832,7 @@ let keyboardScreenCropRangeDimOpacity = 0.55
 /// 訳す範囲の表示の中で、指の位置を測る座標の名前
 let keyboardScreenCropRangeCoordinateSpaceName = "keyboardScreenCropRange"
 
-/// 拡大した画面に訳文を重ねる表示の状態 (overlayState) のうち、フルアクセスが要ること (「翻訳」の頼みの案内と同じ文)・待っていること・出せない理由を知らせる文を返す。知らせることが無い状態 (重ねていない・出している) では nil
+/// 画面に訳文を重ねる表示の状態 (overlayState) のうち、フルアクセスが要ること (「返信を書く」の頼みの案内と同じ文)・待っていること・出せない理由を知らせる文を返す。知らせることが無い状態 (重ねていない・出している) では nil
 func keyboardScreenTranslationOverlayStatusText(overlayState: KeyboardScreenTranslationOverlayState) -> LocalizedStringResource? {
     switch overlayState {
     case .hidden, .shown:
@@ -953,8 +874,8 @@ func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -
     case .notSent:
         // ja: 「Poppo」に翻訳を頼めませんでした
         //
-        // もう一度「翻訳」を押してください
-        "Couldn't send the request to '\(LocalizedStringResource("Poppo"))'\nTap '\(LocalizedStringResource("Translate"))' again"
+        // もう一度「返信を書く」を押してください
+        "Couldn't send the request to '\(LocalizedStringResource("Poppo"))'\nTap '\(LocalizedStringResource("Write a reply"))' again"
     case .notReceived:
         // ja: 翻訳の頼みが「Poppo」に届いていません
         //
@@ -968,18 +889,18 @@ func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -
     case .noReadingSaved(.noScreen):
         // ja: 読む画面がまだありません
         //
-        // チャットを少し動かしてからもう一度「翻訳」を押してください
-        "No screen to read yet\nScroll the chat a little and tap '\(LocalizedStringResource("Translate"))' again"
+        // チャットを少し動かしてからもう一度「返信を書く」を押してください
+        "No screen to read yet\nScroll the chat a little and tap '\(LocalizedStringResource("Write a reply"))' again"
     case .noReadingSaved(.noMessages):
         // ja: 画面にチャットの文字が見つかりませんでした
         //
-        // 発言が見える画面にしてからもう一度「翻訳」を押してください
-        "No chat text found on your screen\nShow the messages and tap '\(LocalizedStringResource("Translate"))' again"
+        // 発言が見える画面にしてからもう一度「返信を書く」を押してください
+        "No chat text found on your screen\nShow the messages and tap '\(LocalizedStringResource("Write a reply"))' again"
     case .noReadingSaved(.languageNotInstalled):
         // ja: 訳す言語のデータが端末に入っていません
         //
-        // 「Poppo」を開いて言語をダウンロードしてからもう一度「翻訳」を押してください
-        "The translation language isn't downloaded\nOpen '\(LocalizedStringResource("Poppo"))' to download it and tap '\(LocalizedStringResource("Translate"))' again"
+        // 「Poppo」を開いて言語をダウンロードしてからもう一度「返信を書く」を押してください
+        "The translation language isn't downloaded\nOpen '\(LocalizedStringResource("Poppo"))' to download it and tap '\(LocalizedStringResource("Write a reply"))' again"
     case .noReadingSaved(.untranslatableLanguage):
         // ja: このチャットの言語はあなたの言語に翻訳できません
         //
@@ -988,8 +909,8 @@ func keyboardTranslationStatusText(translationState: KeyboardTranslationState) -
     case .noReadingSaved(.failed):
         // ja: 画面のチャットを翻訳できませんでした
         //
-        // もう一度「翻訳」を押してください
-        "Couldn't translate the chat on your screen\nTap '\(LocalizedStringResource("Translate"))' again"
+        // もう一度「返信を書く」を押してください
+        "Couldn't translate the chat on your screen\nTap '\(LocalizedStringResource("Write a reply"))' again"
     case .notCapturing, .ready, .translating:
         nil
     }

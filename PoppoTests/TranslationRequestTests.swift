@@ -406,46 +406,6 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     )
 }
 
-/// 「翻訳」を押せるのは、作っている間でなく、フルアクセスを許可されていて、読む画面がある時だけであること: 作っている間と、フルアクセスが要る間は、画面が選ばれていても押せない。
-/// 画面が並んでいて 1 枚も選ばれていない間は押せない。画面が 1 枚も並んでいない時は押せる (最後に受け取った映像を読む)
-@Test func canRequestKeyboardTranslationNeedsSelectedScreenAndNoPendingRequest() {
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
-
-    #expect(canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: [1]))
-    #expect(canRequestKeyboardTranslation(translationState: .ready, screens: [], selectedScreenNumbers: []))
-    #expect(!canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: []))
-    #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: screens, selectedScreenNumbers: [1]))
-    #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: [], selectedScreenNumbers: []))
-    #expect(!canRequestKeyboardTranslation(translationState: .fullAccessRequired, screens: screens, selectedScreenNumbers: [1]))
-    #expect(!canRequestKeyboardTranslation(translationState: .fullAccessRequired, screens: [], selectedScreenNumbers: []))
-    // 送れなかった・届かなかった・作れなかった・応えが無かった後は、頼み直せる
-    for translationState in [KeyboardTranslationState.notSent, .notReceived, .noReadingSaved(.failed), .noResponse] {
-        #expect(canRequestKeyboardTranslation(translationState: translationState, screens: screens, selectedScreenNumbers: [1]))
-    }
-}
-
-/// 画面の並びを出すのは、画面が 1 枚以上あり、取り込み中の時だけであること (取り込み中でない時は、前の取り込みの一覧が残っていても出さない)
-@Test func showsKeyboardScreenListOnlyWhileCapturingWithScreens() {
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
-
-    #expect(showsKeyboardScreenList(translationState: .ready, screens: screens))
-    #expect(showsKeyboardScreenList(translationState: .translating, screens: screens))
-    #expect(showsKeyboardScreenList(translationState: .noReadingSaved(.noMessages), screens: screens))
-    #expect(!showsKeyboardScreenList(translationState: .notCapturing, screens: screens))
-    #expect(!showsKeyboardScreenList(translationState: .ready, screens: []))
-}
-
-/// 拡大した画面を出すのは、画面の並びを出していて、その画面がまだ並んでいる時だけであること:
-/// 並びから外れた画面 (残す数・秒数の上限を過ぎた) と、並びを出さない時 (取り込み中でない) は出さない
-@Test func showsEnlargedKeyboardScreenOnlyWhileScreenIsListed() {
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
-
-    #expect(showsEnlargedKeyboardScreen(enlargedScreenNumber: 1, translationState: .ready, screens: screens))
-    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 2, translationState: .ready, screens: screens))
-    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 1, translationState: .notCapturing, screens: screens))
-    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 2, translationState: .notCapturing, screens: screens))
-}
-
 /// 頼みの番号と、キーボードが見たものを状態の値に載せて戻すと、同じ番号と見たものが戻ること (見たものの種類ごと)。
 /// 見たものが載っていない値 (キーボードが状態の値を置く前の 0・頼みの番号だけの値・どの見たものにも当たらない番号) からは、何も戻らないこと
 /// (本体アプリが、キーボードが知らせていないものを診断の記録に残さないため)
