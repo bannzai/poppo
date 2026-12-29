@@ -768,7 +768,10 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "キーボードの高さ")
             } footer: {
-                Text(verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は、この端末の画面では \(Int(keyboardPanelHeightLimitedByScreen(screenHeight: debugScreenHeight()))) pt)。変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す")
+                Text(
+                    verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は、この端末の画面では \(Int(keyboardPanelHeightLimitedByScreen(screenHeight: debugScreenHeight()))) pt)。"
+                        + "変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す"
+                )
             }
             Section {
                 Button {
