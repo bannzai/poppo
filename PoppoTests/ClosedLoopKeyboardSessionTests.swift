@@ -394,16 +394,9 @@ private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) 
 /// 読み取り結果に同じ発言が 2 回出た時の、守られなかったことの文に入れる印。同じ発言が 2 回出ることが分かっている組で、ほかの守られなかったことと分けるために使う
 private nonisolated let closedLoopDuplicatedMessageViolationMark = "同じ発言が 2 回出ている"
 
-/// 選ばれた 2 枚の画面を 1 つにまとめた読み取り結果に、同じ発言が 2 回出ることが分かっている組か。
-/// 暗い吹き出しの画面で、返信を送った後と、システムのキーボードから Poppo のキーボードへ切り替えた後の 2 枚は、重なった 2 つの発言のうち 1 つしか同じ発言と読めず、
-/// 重ねずに並べる (重なっていない 2 枚の画面を、同じ短い発言 1 つで重ねて別の発言を消さないことを選んだため。owner の決定: 2026-12-15。
-/// 実測: Devin の macOS セッションで、54 組のうちこの 4 組だけに同じ発言が 2 回出た)
-private nonisolated func closedLoopHasKnownDuplicatedMessages(sessionCase: ClosedLoopSessionCase) -> Bool {
-    sessionCase.layout == .bubble && sessionCase.isDarkMode && [.replyFlow, .systemKanaThenPoppo].contains(sessionCase.kind)
-}
-
 /// どの場面・画面の形・「返信を書く」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと
-/// (同じ発言が 2 回出ることが分かっている組は、2 回出ることを分かっている不具合として扱う)。
+/// (キーボードは見ている 1 枚の画面だけを頼むようになり、2 枚の画面をまとめた時に同じ発言が 2 回並んでいた暗い吹き出しの 4 つの組でも、2 回出なくなった。
+/// 手元の Mac の simulator で、すべての組を流して確かめた: 2026-12-30)。
 /// 「返信を書く」を押していない段では、読み取り結果が前の段のまま入れ替わらないこと。
 /// 10 分で打ち切る: 1 つの場面は 30 枚前後の画面を描いて文字を読む (1 枚あたり数秒まで) ため
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: ClosedLoopSessionKind.allCases))
@@ -418,16 +411,7 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     for violation in violations.prefix(12) {
         print("CLOSED_LOOP_VIOLATION case=\(sessionCase.testDescription) \(violation)")
     }
-    let duplicatedMessageViolations = violations.filter { $0.contains(closedLoopDuplicatedMessageViolationMark) }
-    #expect(
-        violations.count == duplicatedMessageViolations.count,
-        "\(violations.count) 件: \(violations.filter { !$0.contains(closedLoopDuplicatedMessageViolationMark) }.prefix(5).joined(separator: " / "))"
-    )
-    withKnownIssue("選ばれた 2 枚の画面の重なりを同じ発言 1 つでは決めないため、同じ発言が 2 回並ぶ") {
-        #expect(duplicatedMessageViolations.isEmpty, "\(duplicatedMessageViolations.count) 件: \(duplicatedMessageViolations.prefix(5).joined(separator: " / "))")
-    } when: {
-        closedLoopHasKnownDuplicatedMessages(sessionCase: sessionCase)
-    }
+    #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
     for (index, step) in steps.enumerated() where !closedLoopRequestsTranslation(step: step, mode: sessionCase.translationRequestMode) {
         #expect(
             // 読み取り結果は読んだ時刻を持ち、段ごとに時刻が違うため、時刻が同じなら同じ読み取り結果
@@ -445,14 +429,19 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     }
     // 最初に押した段で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
     #expect((result.latestReadings[try #require(steps.firstIndex { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) })]?.messages.count ?? 0) > 0)
-    // Poppo のキーボードが出きった段で押した時は、キーボードが始めに見せる画面 (キーボードを出す前の画面。keyboardScreenNumberShownFirst) を読むため、
-    // キーボードを出したまま届いた発言・送った発言は読み取り結果に入らない (キーボードの板に隠れて映らない)。その段では、最後の発言と、印でキーボードを除いた回数を確かめない
-    guard steps[lastRequestedIndex].screen.keyboard != .poppo || steps[lastRequestedIndex].screen.keyboardVisibleFraction < 1 else {
+    // 最後に押した段で読まれる画面の段。Poppo のキーボードが出きった段で押した時は、キーボードが始めに見せる画面 (キーボードを出す前の画面。
+    // keyboardScreenNumberShownFirst) を読むため、Poppo のキーボードが映っていない最後の段 (キーボードを出したまま届いた発言・送った発言は、
+    // キーボードの板に隠れて映らず、読み取り結果に入らない)。ほかの段で押した時は、その段。
+    // 始めから Poppo のキーボードが出ている場面は、出す前の画面が無いため、読んだ発言を確かめない
+    guard
+        let readStepIndex = steps[lastRequestedIndex].screen.keyboard == .poppo && steps[lastRequestedIndex].screen.keyboardVisibleFraction >= 1
+            ? steps[...lastRequestedIndex].lastIndex(where: { $0.screen.keyboard != .poppo }) : lastRequestedIndex
+    else {
         return
     }
-    // 最後に押した段の画面の最後の発言が、その段の読み取り結果に入っていること。
+    // 読まれる画面の最後の発言が、最後に押した段の読み取り結果に入っていること。
     // 始めの 12 文字で比べる: この比べ方を決めた時の吹き出しの画面は、収まらない長い発言の終わりを「…」に縮めて出していたため (今は縮めずに、並びの上の端で切る)。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
-    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[lastRequestedIndex].screen.messages.last?.text)).prefix(12))
+    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[readStepIndex].screen.messages.last?.text)).prefix(12))
     #expect(
         minimumEditDistanceToSubstring(
             pattern: lastMessageTextHead,
