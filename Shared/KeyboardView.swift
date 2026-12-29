@@ -276,7 +276,7 @@ let keyboardTopBarHeight: CGFloat = 32
 
 /// キーボードの中身。上の段に、切り替えるキー (求められている時)・チャットのアイコンの並び (チャットがある時)・見ている画面の位置を出し、
 /// その下に、本体アプリが取り込み中に残した画面を、1 枚ずつ板の幅いっぱいに出す (新しい順に左から並び、横に送って替える。KeyboardScreenPageView)。
-/// 画面の「返信を書く」を押すと、その画面の返信案を本体アプリに頼み、返信案を板の全体に重ねて出す。
+/// 画面の「返信を書く」を押すと、その画面の返信案を本体アプリに頼み、作っている間はボタンの中に待っている印を出し、出来た返信案をそのボタンの下に続けて出す。
 /// 取り込み中でない時と、残した画面がまだ無い時は、案内の文を出す
 struct KeyboardContentView: View {
     /// 上の段に並べるチャット。空の時は並びを出さない
@@ -322,6 +322,9 @@ struct KeyboardContentView: View {
     @State private var shownScreenNumber: UInt32?
     /// 返信案を重ねて出しているか。利用者がまだ出しても閉じてもいない時は nil (showsRepliesWhenOpened に従う)
     @State private var isShowingReplies: Bool?
+    /// このキーボードで最後に「返信を書く」を押した画面の番号 (画面が 1 枚も無い時に押した時は nil) と、押したか。まだ押していない時と、
+    /// 取り込みが止まった後は、isRequested が false。その画面のボタンの下に、頼みの状態と結果を出す
+    @State private var replyRequest: (screenNumber: UInt32?, isRequested: Bool) = (nil, false)
 
     var body: some View {
         // 8: 上の段と画面が別のかたまりに見える間隔
@@ -352,7 +355,7 @@ struct KeyboardContentView: View {
                         .foregroundStyle(.poppoSecondaryText)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("keyboard_no_screens")
-                    writeReplyButton(screenNumber: nil)
+                    writeReplyArea(screenNumber: nil)
                     Spacer()
                 } else {
                     screenPager
@@ -371,6 +374,7 @@ struct KeyboardContentView: View {
         .onChange(of: translationState) {
             if translationState == .notCapturing {
                 isShowingReplies = false
+                replyRequest = (nil, false)
             }
         }
     }
@@ -465,7 +469,7 @@ struct KeyboardContentView: View {
                         onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
                         loadScreenCropRange: loadScreenCropRange,
                         onRequestScreenCropRange: onRequestScreenCropRange,
-                        writeReplyButton: writeReplyButton(screenNumber: screen.number)
+                        writeReplyButton: writeReplyArea(screenNumber: screen.number)
                     )
                     .containerRelativeFrame(.horizontal)
                 }
@@ -487,29 +491,98 @@ struct KeyboardContentView: View {
         .accessibilityIdentifier("keyboard_screen_pager")
     }
 
-    /// 「返信を書く」のボタン。押すと、番号 screenNumber の画面 (nil の時は、本体アプリが最後に受け取った映像) の返信案を本体アプリに頼み、返信案を重ねて出す。
-    /// 押せない間は canRequestKeyboardReply のとおり
-    private func writeReplyButton(screenNumber: UInt32?) -> some View {
-        Button {
-            onRequestTranslation(screenNumber)
-            isShowingReplies = true
-        } label: {
-            // ja: 返信を書く
-            Label("Write a reply", systemImage: "square.and.pencil")
+    /// 「返信を書く」のボタンと、その下に続ける結果。押すと、番号 screenNumber の画面 (nil の時は、本体アプリが最後に受け取った映像) の返信案を
+    /// 本体アプリに頼む。作っている間は、頼んだ画面のボタンの中に待っている印と文を出し (板の全体は覆わない)、出来たら、頼んだ画面のボタンの下に
+    /// 返信案 (作れなかった時は理由) を続けて出す。押せない間は canRequestKeyboardReply のとおり
+    private func writeReplyArea(screenNumber: UInt32?) -> some View {
+        // 8: ボタンと結果が別のかたまりに見える間隔
+        VStack(spacing: 8) {
+            Button {
+                onRequestTranslation(screenNumber)
+                replyRequest = (screenNumber, true)
+            } label: {
+                HStack(spacing: 6) {
+                    if showsKeyboardReplyResult(screenNumber: screenNumber, replyRequest: replyRequest), translationState == .translating {
+                        ProgressView()
+                            .tint(.poppoOnAccent)
+                        // ja: 返信を作っています
+                        Text("Writing replies")
+                    } else {
+                        // ja: 返信を書く
+                        Label("Write a reply", systemImage: "square.and.pencil")
+                    }
+                }
                 .font(.footnote.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 // 44: 押せる面の最小の高さ (Apple の Human Interface Guidelines の 44pt)。文字を大きくする設定で文字が面からはみ出さないよう、下限だけを決める
                 .frame(minHeight: 44)
                 .foregroundStyle(.poppoOnAccent)
                 .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canRequestKeyboardReply(translationState: translationState))
+            .accessibilityIdentifier("keyboard_write_reply")
+            if showsKeyboardReplyResult(screenNumber: screenNumber, replyRequest: replyRequest), translationState != .translating {
+                replyResult(closesReplySheet: false)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(!canRequestKeyboardReply(translationState: translationState))
-        .accessibilityIdentifier("keyboard_write_reply")
     }
 
-    /// 板の全体に重ねて出す、返信案の表示。上に閉じるボタンと読み取り結果の古さを、その下に、作っている間は待っている印を、
-    /// 作れなかった理由や案内があればそれを、出来ている返信案があればその下に返信案を出す (どちらも無い時は、返信案を作れないことを出す)。返信案をタップすると、その文を入力欄に入れて閉じる
+    /// 頼みの結果。作れなかった理由や案内があればそれを、出来ている返信案があればその下に返信案を出す (どちらも無い時は、返信案が無いことを出す)。
+    /// 返信案をタップすると、その文を入力欄に入れる。closesReplySheet が true の時は、入れた後に、重ねて出した返信案の表示を閉じる
+    private func replyResult(closesReplySheet: Bool) -> some View {
+        // 8: 案内と返信案、返信案どうしが別のかたまりに見える間隔
+        VStack(spacing: 8) {
+            // 作れなかった理由・フルアクセスの案内がある時も、前に出来た返信案があれば、その下に出す (案内だけを出して、使える返信案を隠さない)
+            if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
+                Text(translationStatusText)
+                    .font(.caption)
+                    .foregroundStyle(.poppoStale)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("keyboard_translation_status")
+            }
+            if let latestReading, !latestReading.replySuggestions.isEmpty {
+                ForEach(latestReading.replySuggestions.indices, id: \.self) { index in
+                    Button {
+                        onInsertText(latestReading.replySuggestions[index].text)
+                        if closesReplySheet {
+                            isShowingReplies = false
+                        }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: latestReading.replySuggestions[index].text)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.poppoAccent)
+                            Text(verbatim: latestReading.replySuggestions[index].meaning)
+                                .font(.caption)
+                                .foregroundStyle(.poppoSecondaryText)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .poppoCard()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("keyboard_reply_\(index)")
+                }
+            } else if keyboardTranslationStatusText(translationState: translationState) == nil {
+                // 読み取り結果があるのに返信案が無い時は、端末で返信案を作れなかった。読み取り結果そのものが無い時 (まだ頼んでいない・
+                // 取り込みを始め直して消えた) は、まだ無いことだけを出す
+                // ja: 今この端末では返信案を作れません / まだ返信案がありません
+                Text(
+                    latestReading == nil
+                        ? LocalizedStringResource("No reply suggestions yet")
+                        : LocalizedStringResource("Reply suggestions aren't available on this device right now")
+                )
+                .font(.caption)
+                .foregroundStyle(.poppoSecondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("keyboard_no_replies")
+            }
+        }
+    }
+
+    /// 板の全体に重ねて出す、返信案の表示 (上の段の吹き出しのボタンで、出来ている返信案を新しく頼まずに開いた時に出す)。
+    /// 上に閉じるボタンと読み取り結果の古さを、その下に頼みの結果 (replyResult) を出す。返信案をタップすると、その文を入力欄に入れて閉じる
     private var replySheet: some View {
         // 8: 上の段と中身が別のかたまりに見える間隔
         VStack(spacing: 8) {
@@ -547,69 +620,11 @@ struct KeyboardContentView: View {
                 .accessibilityLabel(Text("Close"))
                 .accessibilityIdentifier("keyboard_replies_close")
             }
-            if translationState == .translating {
-                Spacer()
-                ProgressView()
-                // ja: 返信を作っています
-                Text("Writing replies")
-                    .font(.footnote)
-                    .foregroundStyle(.poppoSecondaryText)
-                    .accessibilityIdentifier("keyboard_replies_waiting")
-                Spacer()
-            } else {
-                // 作れなかった理由・フルアクセスの案内がある時も、前に出来た返信案があれば、その下に出す (案内だけを出して、使える返信案を隠さない)
-                if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
-                    Text(translationStatusText)
-                        .font(.caption)
-                        .foregroundStyle(.poppoStale)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("keyboard_translation_status")
-                }
-                if let latestReading, !latestReading.replySuggestions.isEmpty {
-                    ScrollView {
-                        VStack(spacing: 8) {
-                            ForEach(latestReading.replySuggestions.indices, id: \.self) { index in
-                                Button {
-                                    onInsertText(latestReading.replySuggestions[index].text)
-                                    isShowingReplies = false
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(verbatim: latestReading.replySuggestions[index].text)
-                                            .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.poppoAccent)
-                                        Text(verbatim: latestReading.replySuggestions[index].meaning)
-                                            .font(.caption)
-                                            .foregroundStyle(.poppoSecondaryText)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(10)
-                                    .poppoCard()
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("keyboard_reply_\(index)")
-                            }
-                        }
-                    }
-                    // スクロールの端のぼかしを出さない (端にかかった返信案がぼけて読めなくなるため)
-                    .scrollEdgeEffectHidden()
-                } else {
-                    if keyboardTranslationStatusText(translationState: translationState) == nil {
-                        // 読み取り結果があるのに返信案が無い時は、端末で返信案を作れなかった。読み取り結果そのものが無い時 (まだ頼んでいない・
-                        // 取り込みを始め直して消えた) は、まだ無いことだけを出す
-                        // ja: 今この端末では返信案を作れません / まだ返信案がありません
-                        Text(
-                            latestReading == nil
-                                ? LocalizedStringResource("No reply suggestions yet")
-                                : LocalizedStringResource("Reply suggestions aren't available on this device right now")
-                        )
-                        .font(.caption)
-                        .foregroundStyle(.poppoSecondaryText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("keyboard_no_replies")
-                    }
-                    Spacer()
-                }
+            ScrollView {
+                replyResult(closesReplySheet: true)
             }
+            // スクロールの端のぼかしを出さない (端にかかった返信案がぼけて読めなくなるため)
+            .scrollEdgeEffectHidden()
         }
         .padding(.horizontal, keyboardContentHorizontalPadding)
         .padding(.vertical, keyboardContentVerticalPadding)
@@ -641,7 +656,7 @@ struct KeyboardScreenPageView<WriteReplyButton: View>: View {
     /// 訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
     /// 本体アプリに知らせ、知らせられた時に true を返す
     let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
-    /// 画像の下に置く「返信を書く」のボタン
+    /// 画像の下に置く「返信を書く」のボタンと、その下に続ける結果
     let writeReplyButton: WriteReplyButton
     /// 大きく出す画像。まだ読んでいない時と、読めなかった時は nil (読めるまで 1 秒ごとに読み直す)
     @State private var image: UIImage?

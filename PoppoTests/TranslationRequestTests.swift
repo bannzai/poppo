@@ -692,3 +692,14 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!showsKeyboardReplies(isOpened: true, translationState: .notCapturing))
     #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
 }
+
+/// 頼みの状態と結果は、最後に「返信を書く」を押した画面のボタンの下にだけ出すこと (ほかの画面・まだ押していない時は出さない。
+/// 画面が 1 枚も無い時に押した頼みは、番号が nil の所に出す)
+@Test func showsKeyboardReplyResultOnlyUnderRequestedScreen() {
+    #expect(showsKeyboardReplyResult(screenNumber: 2, replyRequest: (2, true)))
+    #expect(!showsKeyboardReplyResult(screenNumber: 3, replyRequest: (2, true)))
+    #expect(!showsKeyboardReplyResult(screenNumber: 2, replyRequest: (2, false)))
+    #expect(showsKeyboardReplyResult(screenNumber: nil, replyRequest: (nil, true)))
+    #expect(!showsKeyboardReplyResult(screenNumber: nil, replyRequest: (nil, false)))
+    #expect(!showsKeyboardReplyResult(screenNumber: 2, replyRequest: (nil, true)))
+}
