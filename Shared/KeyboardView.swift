@@ -322,10 +322,10 @@ struct KeyboardContentView: View {
     @State private var shownScreenNumber: UInt32?
     /// 返信案を重ねて出しているか。利用者がまだ出しても閉じてもいない時は nil (showsRepliesWhenOpened に従う)
     @State private var isShowingReplies: Bool?
-    /// このキーボードで最後に「返信を書く」を押した画面の番号 (画面が 1 枚も無い時に押した時は nil) と、押したかと、
-    /// その頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil)。まだ押していない時と、取り込みが止まった後は、isRequested が false。
+    /// このキーボードで最後に「返信を書く」を押した画面の番号 (画面が 1 枚も無い時に押した時は nil) と、押した時刻 (まだ押していない時と、
+    /// 取り込みが止まった後は nil) と、その頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil。keyboardReplyResultCapturedAt)。
     /// その画面のボタンの下に、頼みの状態と、その頼みで出来た返信案を出す (showsKeyboardReplyResult・keyboardReplyResultReading)
-    @State private var replyRequest: (screenNumber: UInt32?, isRequested: Bool, resultCapturedAt: Date?) = (nil, false, nil)
+    @State private var replyRequest: (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?) = (nil, nil, nil)
 
     var body: some View {
         // 8: 上の段と画面が別のかたまりに見える間隔
@@ -372,16 +372,16 @@ struct KeyboardContentView: View {
             }
         }
         // 取り込みが止まった時は、返信案の表示を閉じる (取り込みを始め直した時に、前の回に開いた表示が出てこないようにする)
-        .onChange(of: translationState) { oldTranslationState, _ in
+        .onChange(of: translationState) {
             if translationState == .notCapturing {
                 isShowingReplies = false
-                replyRequest = (nil, false, nil)
+                replyRequest = (nil, nil, nil)
             }
-            // 作っている状態から、作り終えた状態に変わった時の読み取り結果が、押した頼みの結果 (後から撮ったスクリーンショットで
-            // 読み取り結果が入れ替わっても、押した画面の下に別の画面の返信案を出さないため、読んだ時刻を覚える)
-            if oldTranslationState == .translating, translationState == .ready {
-                replyRequest.resultCapturedAt = latestReading?.capturedAt
-            }
+            rememberReplyResult()
+        }
+        // 読み取り結果が、状態より後の読み直しで届いた時にも覚える
+        .onChange(of: latestReading?.capturedAt) {
+            rememberReplyResult()
         }
     }
 
@@ -505,7 +505,8 @@ struct KeyboardContentView: View {
         VStack(spacing: 8) {
             Button {
                 onRequestTranslation(screenNumber)
-                replyRequest = (screenNumber, true, nil)
+                // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、押した時刻にしない (読み取り結果の読んだ時刻と比べる)
+                replyRequest = (screenNumber, Date(), nil)
             } label: {
                 // 6: 待っている印と文が 1 つの表示に見える間隔 (訳文を待つ表示の印と文の間隔と同じ)
                 HStack(spacing: 6) {
@@ -538,11 +539,21 @@ struct KeyboardContentView: View {
         }
     }
 
+    /// 押した頼みで出来た読み取り結果の読んだ時刻を、出来た時に 1 度だけ覚える (keyboardReplyResultCapturedAt)。何度呼んでも、覚えた後は変わらない
+    private func rememberReplyResult() {
+        replyRequest.resultCapturedAt = keyboardReplyResultCapturedAt(
+            resultCapturedAt: replyRequest.resultCapturedAt,
+            requestedAt: replyRequest.requestedAt,
+            translationState: translationState,
+            latestReading: latestReading
+        )
+    }
+
     /// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) のボタンとその下に、頼みの状態と結果を出すかを返す (showsKeyboardReplyResult)
     private func showsReplyResult(screenNumber: UInt32?) -> Bool {
         showsKeyboardReplyResult(
             screenNumber: screenNumber,
-            isRequested: replyRequest.isRequested,
+            isRequested: replyRequest.requestedAt != nil,
             requestedScreenNumber: replyRequest.screenNumber,
             screens: screens,
             shownScreenNumber: shownScreenNumber

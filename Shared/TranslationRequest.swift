@@ -197,6 +197,23 @@ func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool
     translationState != .translating && translationState != .fullAccessRequired
 }
 
+/// 「返信を書く」を押した頼みで出来た読み取り結果の、読んだ時刻を返す (まだ出来ていない・作れなかった・押していない時は nil)。
+/// resultCapturedAt は既に覚えてある時刻 (覚えた後は、そのまま返す: 後から撮ったスクリーンショットで読み取り結果が入れ替わっても、
+/// 押した頼みの結果を取り違えない)、requestedAt は押した時刻 (押していない時は nil)。
+/// まだ覚えていない時は、頼みを扱い終えた状態 (.ready。作っている状態からでも、応答が無い・届いていないと出した後に遅れて扱い終えた時でも) で、
+/// いちばん新しい読み取り結果 (latestReading) が押した後に読まれたものなら、その読んだ時刻。押す前の読み取り結果は、押した頼みの結果にしない
+func keyboardReplyResultCapturedAt(
+    resultCapturedAt: Date?,
+    requestedAt: Date?,
+    translationState: KeyboardTranslationState,
+    latestReading: LatestReading?
+) -> Date? {
+    resultCapturedAt
+        ?? requestedAt.flatMap { requestedAt in
+            translationState == .ready ? latestReading.flatMap { $0.capturedAt >= requestedAt ? $0.capturedAt : nil } : nil
+        }
+}
+
 /// 「返信を書く」を押した画面のボタンの下に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、
 /// resultCapturedAt は、押した頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil)。
 /// いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけ返す。ほかの画面の頼みや、後から撮ったスクリーンショットで

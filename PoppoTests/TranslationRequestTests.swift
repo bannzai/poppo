@@ -704,3 +704,24 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(keyboardReplyResultReading(latestReading: nil, resultCapturedAt: capturedAt) == nil)
     #expect(keyboardReplyResultReading(latestReading: nil, resultCapturedAt: nil) == nil)
 }
+
+/// 押した頼みの結果の読んだ時刻は、頼みを扱い終えた状態で、押した後に読まれた読み取り結果がある時に決まること
+/// (作っている間・作れなかった時・押す前の読み取り結果・押していない時は nil)。覚えた後は、読み取り結果が入れ替わっても変わらないこと
+@Test func keyboardReplyResultCapturedAtIsCapturedAtOfReadingMadeAfterRequest() {
+    let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    let reading = { (offset: TimeInterval) in LatestReading(capturedAt: requestedAt.addingTimeInterval(offset), messages: [], replySuggestions: []) }
+    let capturedAt = { (resultCapturedAt: Date?, requestedAt: Date?, translationState: KeyboardTranslationState, latestReading: LatestReading?) in
+        keyboardReplyResultCapturedAt(
+            resultCapturedAt: resultCapturedAt, requestedAt: requestedAt, translationState: translationState, latestReading: latestReading)
+    }
+    #expect(capturedAt(nil, requestedAt, .ready, reading(3)) == requestedAt.addingTimeInterval(3))
+    #expect(capturedAt(nil, requestedAt, .ready, reading(0)) == requestedAt)
+    #expect(capturedAt(nil, requestedAt, .translating, reading(3)) == nil)
+    #expect(capturedAt(nil, requestedAt, .noResponse, reading(3)) == nil)
+    #expect(capturedAt(nil, requestedAt, .noReadingSaved(.noMessages), reading(3)) == nil)
+    #expect(capturedAt(nil, requestedAt, .ready, reading(-5)) == nil)
+    #expect(capturedAt(nil, requestedAt, .ready, nil) == nil)
+    #expect(capturedAt(nil, nil, .ready, reading(3)) == nil)
+    #expect(capturedAt(requestedAt.addingTimeInterval(3), requestedAt, .ready, reading(9)) == requestedAt.addingTimeInterval(3))
+    #expect(capturedAt(requestedAt.addingTimeInterval(3), requestedAt, .translating, nil) == requestedAt.addingTimeInterval(3))
+}
