@@ -3,10 +3,8 @@ import SwiftUI
 /// キーボードに表示する画面。本体アプリが取り込み中に残した画面を 1 枚ずつ大きく出し、「返信を書く」で、見ている画面の返信案を本体アプリに頼み、
 /// 本体アプリが保存した読み取り結果の返信案を出して、タップで入力させる。上の段に、本体アプリが置いたチャットの一覧のアイコンを並べ、選んだチャットを頼みに添える
 struct KeyboardView: View {
-    /// キーボードを出している画面の高さ (pt)。板の高さを決めるのに使う。画面がまだ分からない時は nil
-    let screenHeight: CGFloat?
-    /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
-    let needsInputModeSwitchKey: Bool
+    /// キーボード拡張がシステムから読む値。画面の高さは板の高さを決めるのに、切り替えるキーの要否はキーを出すかに使う
+    let systemState: KeyboardSystemState
     /// 切り替えるキーを押した時に呼ぶ処理。次のキーボードへ切り替える
     let onSwitchKeyboard: () -> Void
     /// 読み取り結果を置くファイルの場所。App Group を使えない時は nil
@@ -64,7 +62,7 @@ struct KeyboardView: View {
                 now: timeline.date
             )
             KeyboardPanelView(
-                screenHeight: screenHeight,
+                screenHeight: systemState.screenHeight,
                 chats: chats,
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
@@ -92,7 +90,7 @@ struct KeyboardView: View {
                 latestReading: latestReading,
                 translationState: translationState,
                 now: timeline.date,
-                needsInputModeSwitchKey: needsInputModeSwitchKey,
+                needsInputModeSwitchKey: systemState.needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
                 onInsertText: onInsertText,
                 onRequestTranslation: { screenNumber in

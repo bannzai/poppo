@@ -923,30 +923,34 @@ func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expected
     #expect(keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight) == expectedPanelHeight)
 }
 
-/// キーボードの画面 (KeyboardView) が、渡した画面の高さから決めた高さになること (開発者メニューで高さを選んでいない時)
-@Test(arguments: [(667, 423), (956, 600)] as [(CGFloat, CGFloat)])
-func keyboardViewHeightFollowsScreenHeight(screenHeight: CGFloat, expectedPanelHeight: CGFloat) {
-    #expect(
-        UIHostingController(
-            rootView: KeyboardView(
-                screenHeight: screenHeight,
-                needsInputModeSwitchKey: false,
-                onSwitchKeyboard: {},
-                latestReadingFileURL: nil,
-                keyboardCaptureStatusFileURL: nil,
-                keyboardChatsFileURL: nil,
-                keyboardScreensDirectoryURL: nil,
-                hasFullAccess: { true },
-                onInsertText: { _ in },
-                onRequestTranslation: { _, _, _ in false },
-                onRequestScreenTranslationOverlay: { _ in false },
-                onRequestScreenCropRange: { _, _, _ in false },
-                onTranslationOutcome: { _ in }
-            )
+/// キーボードの画面 (KeyboardView) が、システムから読んだ画面の高さから決めた高さになり、作り直さなくても、後から変わった画面の高さに追従すること
+/// (開発者メニューで高さを選んでいない時)
+@Test(.timeLimit(.minutes(1))) @MainActor func keyboardViewHeightFollowsScreenHeight() async throws {
+    let systemState = KeyboardSystemState()
+    let hostingController = UIHostingController(
+        rootView: KeyboardView(
+            systemState: systemState,
+            onSwitchKeyboard: {},
+            latestReadingFileURL: nil,
+            keyboardCaptureStatusFileURL: nil,
+            keyboardChatsFileURL: nil,
+            keyboardScreensDirectoryURL: nil,
+            hasFullAccess: { true },
+            onInsertText: { _ in },
+            onRequestTranslation: { _, _, _ in false },
+            onRequestScreenTranslationOverlay: { _ in false },
+            onRequestScreenCropRange: { _, _, _ in false },
+            onTranslationOutcome: { _ in }
         )
-        // 375: iPhone SE の画面の幅。10000: 高さを制限しない大きさ
-        .sizeThatFits(in: CGSize(width: 375, height: 10000)).height == expectedPanelHeight
     )
+    // nil: まだ測れていない時
+    for (screenHeight, expectedPanelHeight) in [(nil, 600), (667, 423), (956, 600), (667, 423)] as [(CGFloat?, CGFloat)] {
+        systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: screenHeight)
+        // 375: iPhone SE の画面の幅。10000: 高さを制限しない大きさ。描き直しは次の run loop になるため、変わるまで待つ (変わらなければ時間の上限で落ちる)
+        while hostingController.sizeThatFits(in: CGSize(width: 375, height: 10000)).height != expectedPanelHeight {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
 }
 
 /// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さのまま (画面の高さで下げない)、
@@ -1170,38 +1174,37 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
     #expect(mergedScreenMessages(screenMessages: [olderMessages, [message("Alexandrla Johnson\nGo now"), olderMessages[1]]]) == olderMessages)
 }
 
-/// キーボードの画面を作り直すための値の組を、最初と、切り替えるキーの要否だけ・画面の高さだけ・両方が変わった時に返し、どちらも変わらない時は返さないこと
-@Test func keyboardViewUpdateGateReturnsValuesOnlyWhenChanged() {
-    var gate = KeyboardViewUpdateGate()
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: 667))
-    #expect(gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667) == nil)
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: true, measuredScreenHeight: 667)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: true, screenHeight: 667))
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: true, measuredScreenHeight: 375)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: true, screenHeight: 375))
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: 667))
-    #expect(gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667) == nil)
+/// システムから読んだ値を渡すと、変わった値に置き換わり、画面の高さが取れない時 (nil) は、最後に測れた高さが残ること (一度も測れていなければ nil のまま)
+@Test @MainActor func keyboardSystemStateKeepsLastScreenHeightWhenScreenIsUnavailable() {
+    let systemState = KeyboardSystemState()
+    systemState.update(needsInputModeSwitchKey: true, measuredScreenHeight: nil)
+    #expect(systemState.needsInputModeSwitchKey)
+    #expect(systemState.screenHeight == nil)
+
+    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
+    #expect(!systemState.needsInputModeSwitchKey)
+    #expect(systemState.screenHeight == 667)
+
+    systemState.update(needsInputModeSwitchKey: true, measuredScreenHeight: nil)
+    #expect(systemState.needsInputModeSwitchKey)
+    #expect(systemState.screenHeight == 667)
 }
 
-/// 画面が取れない時 (nil) は、まだ一度も取れていなければ nil のまま、取れた後なら最後に取れた高さを使うこと
-@Test func keyboardViewUpdateGateKeepsLastScreenHeightWhenScreenIsUnavailable() {
-    var gate = KeyboardViewUpdateGate()
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: nil)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: nil))
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: false, screenHeight: 667))
-    #expect(gate.valuesToShow(needsInputModeSwitchKey: false, measuredScreenHeight: nil) == nil)
-    #expect(
-        gate.valuesToShow(needsInputModeSwitchKey: true, measuredScreenHeight: nil)
-            == KeyboardViewSystemValues(needsInputModeSwitchKey: true, screenHeight: 667))
+/// 監視している側への変化の知らせは、切り替えるキーの要否か画面の高さが変わった時だけ届き、同じ値と、取れない画面の高さ (nil) では届かないこと
+@Test(
+    arguments: [(false, 667, false), (false, nil, false), (true, 667, true), (false, 375, true)] as [(Bool, CGFloat?, Bool)]
+)
+@MainActor func keyboardSystemStateNotifiesOnlyWhenChanged(needsInputModeSwitchKey: Bool, measuredScreenHeight: CGFloat?, isNotified: Bool) async {
+    let systemState = KeyboardSystemState()
+    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: 667)
+    await confirmation(expectedCount: isNotified ? 1 : 0) { notified in
+        withObservationTracking {
+            _ = (systemState.needsInputModeSwitchKey, systemState.screenHeight)
+        } onChange: {
+            notified()
+        }
+        systemState.update(needsInputModeSwitchKey: needsInputModeSwitchKey, measuredScreenHeight: measuredScreenHeight)
+    }
 }
 
 #if DEBUG

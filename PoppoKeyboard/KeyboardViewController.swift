@@ -8,8 +8,8 @@ final class KeyboardViewController: UIInputViewController {
     private var hostingController: UIHostingController<KeyboardView>?
     /// 覆う範囲を渡す Darwin notification の状態の値を置くための token。最初に送る時に 1 回だけ登録する。登録できなかった時は nil のまま
     private var keyboardCoverageNotifyToken: Int32?
-    /// システムから読んだ値で画面を作り直すかを決める状態。値が変わっていない時に作り直さないために持つ
-    private var keyboardViewUpdateGate = KeyboardViewUpdateGate()
+    /// システムから読んだ、切り替えるキーの要否と画面の高さ。キーボードの画面 (KeyboardView) が監視する
+    private let keyboardSystemState = KeyboardSystemState()
     /// 測った覆う範囲を送るかを、view の出入りの時点ごとに決める状態。同じ値を送り直さないために持つ
     private var keyboardCoverageSignalGate = KeyboardCoverageSignalGate()
     /// keyboardShownSignalInterval 秒ごとに、出入りの合図を決める状態 (keyboardVisibilitySignalGate) に .tick を渡す timer。
@@ -47,10 +47,7 @@ final class KeyboardViewController: UIInputViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
 
-        let hosting = UIHostingController(
-            // screenHeight: まだ window に載っておらず、画面が分からない。viewWillAppear で測って作り直す
-            rootView: keyboardView(systemValues: KeyboardViewSystemValues(needsInputModeSwitchKey: needsInputModeSwitchKey, screenHeight: nil))
-        )
+        let hosting = UIHostingController(rootView: keyboardView())
         addChild(hosting)
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         hosting.view.backgroundColor = .clear
@@ -79,7 +76,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        updateKeyboardViewIfNeeded()
+        updateKeyboardSystemState()
         postKeyboardVisibilitySignalIfNeeded(moment: .willAppear)
         postKeyboardCoverageIfNeeded(moment: .willAppear)
         keyboardShownSignalTimer?.invalidate()
@@ -146,20 +143,15 @@ final class KeyboardViewController: UIInputViewController {
         super.viewWillLayoutSubviews()
         // needsInputModeSwitchKey と画面の高さをレイアウトのたびに読み直す。Xcode のキーボードのテンプレート
         // (Custom Keyboard Extension の KeyboardViewController.swift) が needsInputModeSwitchKey を viewWillLayoutSubviews で読んでいるのに合わせた
-        updateKeyboardViewIfNeeded()
+        updateKeyboardSystemState()
     }
 
-    /// 今の needsInputModeSwitchKey と画面の高さを読み、画面に渡した値から変わっていれば (KeyboardViewUpdateGate)、今の値で画面を作り直す
-    private func updateKeyboardViewIfNeeded() {
-        guard
-            let systemValues = keyboardViewUpdateGate.valuesToShow(
-                needsInputModeSwitchKey: needsInputModeSwitchKey,
-                measuredScreenHeight: view.window?.windowScene?.screen.bounds.height
-            )
-        else {
-            return
-        }
-        hostingController?.rootView = keyboardView(systemValues: systemValues)
+    /// 今の needsInputModeSwitchKey と画面の高さを読み、キーボードの画面が監視している状態 (keyboardSystemState) に渡す
+    private func updateKeyboardSystemState() {
+        keyboardSystemState.update(
+            needsInputModeSwitchKey: needsInputModeSwitchKey,
+            measuredScreenHeight: view.window?.windowScene?.screen.bounds.height
+        )
     }
 
     /// view の出入りの時点 (moment) で、キーボードが出た・出ている・引っ込んだことを、本体アプリへの合図として送る。
@@ -217,11 +209,10 @@ final class KeyboardViewController: UIInputViewController {
         )
     }
 
-    /// システムから読んだ値の組 (systemValues) を渡して、キーボードの画面を作って返す
-    private func keyboardView(systemValues: KeyboardViewSystemValues) -> KeyboardView {
+    /// キーボードの画面を作って返す
+    private func keyboardView() -> KeyboardView {
         KeyboardView(
-            screenHeight: systemValues.screenHeight,
-            needsInputModeSwitchKey: systemValues.needsInputModeSwitchKey,
+            systemState: keyboardSystemState,
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
             latestReadingFileURL: latestReadingFileURL(),
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
