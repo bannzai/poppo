@@ -1020,15 +1020,22 @@ private let screenChangeTestReading = LatestReading(
     #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
 }
 
-/// 開発者メニューで選んだ高さを消せない時 (書き込めないディレクトリのファイル) は、エラーを投げること
-@Test func removeKeyboardPanelHeightThrowsWhenFileCannotBeRemoved() throws {
+/// 選んだキーボードの板の高さ (height) を書いたファイルを、書き込めないディレクトリに作って返す (ファイルを書き換えることも消すこともできない)。
+/// 呼ぶたびに別のディレクトリを作るため、テストどうしで混ざらない。権限を戻すのは呼ぶ側
+private func makeUnwritableKeyboardPanelHeightFile(height: CGFloat) throws -> URL {
     let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     let fileURL = directoryURL.appending(path: "height.json")
-    try saveKeyboardPanelHeight(height: 480, fileURL: fileURL)
+    try saveKeyboardPanelHeight(height: height, fileURL: fileURL)
     try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directoryURL.path)
+    return fileURL
+}
+
+/// 開発者メニューで選んだ高さを消せない時 (書き込めないディレクトリのファイル) は、エラーを投げること
+@Test func removeKeyboardPanelHeightThrowsWhenFileCannotBeRemoved() throws {
+    let fileURL = try makeUnwritableKeyboardPanelHeightFile(height: 480)
     defer {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directoryURL.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fileURL.deletingLastPathComponent().path)
     }
 
     #expect(throws: (any Error).self) {
@@ -1104,3 +1111,97 @@ private let screenChangeTestReading = LatestReading(
             [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")], fragmentMessages,
         ]) == [message("Please bring the blue folder tomorrow"), message("See you at the station entrance")] + fragmentMessages)
 }
+
+/// 文が同じ 20 文字以上の発言が、名前が 1 文字だけ違う発言どうしだけの時は、1 文字だけ違う 20 文字以上の発言を読み違いとみなさず、どちらも残すこと
+/// (名前が 1 文字だけ違う別の人が同じ文を送った時に、それを根拠に重ねて、言い直した発言を消さない)
+@Test func mergedScreenMessagesKeepsOneCharacterDifferenceBesideOnlyMisreadNameSameMessage() {
+    let olderMessages = [
+        ExtractedMessage(text: "来週の月曜日の午後に駅前のカフェで会いましょう", isFromUser: false),
+        ExtractedMessage(text: "See you at the station entrance", isFromUser: false, speakerName: "Mika"),
+    ]
+    let newerMessages = [
+        ExtractedMessage(text: "来週の火曜日の午後に駅前のカフェで会いましょう", isFromUser: false),
+        ExtractedMessage(text: "See you at the station entrance", isFromUser: false, speakerName: "Mila"),
+    ]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, newerMessages]) == olderMessages + newerMessages)
+}
+
+/// 文が同じ 20 文字以上の発言の片方だけが 2 行以上に読まれた時 (2 行目は絵文字だけ) は、1 行目を除かずに数えて、重ねる根拠にすること:
+/// 1 文字読み違えた発言は前の画面の文を残し、同じ発言は長い方を残す
+@Test(arguments: [
+    ("See you at the station entrance", "See you at the station entrance\n👍"),
+    ("See you at the station entrance\n👍", "See you at the station entrance"),
+])
+func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderText: String, newerText: String) {
+    let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
+    #expect(
+        mergedScreenMessages(screenMessages: [
+            [message("Thanks. The second screen feels crowded to me."), message(olderText)],
+            [message("Thanks. The second screen feels crowdea to me."), message(newerText)],
+        ]) == [message("Thanks. The second screen feels crowded to me."), message("See you at the station entrance\n👍")])
+}
+
+/// どちらも 2 行以上で 1 行目が違う時は、1 行目も文字数に数えること: 2 行目が 20 文字に足りなくても、全体で 20 文字以上なら、
+/// 1 行目の名前を 1 文字読み違えた発言を読み違いとみなし、前の画面の文を残して重ねる
+@Test func mergedScreenMessagesCountsFirstLineWhenFirstLinesDiffer() {
+    let message = { (text: String) in ExtractedMessage(text: text, isFromUser: false) }
+    let olderMessages = [message("Alexandria Johnson\nGo now"), message("See you at the station entrance")]
+    #expect(mergedScreenMessages(screenMessages: [olderMessages, [message("Alexandrla Johnson\nGo now"), olderMessages[1]]]) == olderMessages)
+}
+
+#if DEBUG
+/// 開発者メニューで高さを選ぶと、ファイルに書いて選んである値を変え、前のエラーの文を消すこと。戻すと、ファイルを消して決めてある高さに戻すこと
+@Test func debugKeyboardPanelHeightIsSavedAndReset() {
+    let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    var selectedKeyboardPanelHeight = keyboardPanelHeight
+    var operationError: String? = "前の操作のエラー"
+
+    saveDebugKeyboardPanelHeight(
+        height: 520, fileURL: fileURL, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == 520)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 520)
+    #expect(operationError == nil)
+
+    operationError = "前の操作のエラー"
+    resetDebugKeyboardPanelHeight(fileURL: fileURL, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == keyboardPanelHeight)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == nil)
+    #expect(operationError == nil)
+}
+
+/// App Group を使えない時 (置き場所が nil) は、高さを選んでも戻しても、選んである値を変えずに、使えないことを伝える文を出すこと
+@Test func debugKeyboardPanelHeightIsKeptWhenAppGroupIsUnavailable() {
+    var selectedKeyboardPanelHeight: CGFloat = 480
+    var operationError: String?
+
+    saveDebugKeyboardPanelHeight(height: 520, fileURL: nil, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == 480)
+    #expect(operationError == debugAppGroupUnavailableMessage)
+
+    operationError = nil
+    resetDebugKeyboardPanelHeight(fileURL: nil, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == 480)
+    #expect(operationError == debugAppGroupUnavailableMessage)
+}
+
+/// 高さを書けない時と消せない時 (書き込めないディレクトリのファイル) は、選んである値とファイルの高さを変えずに、エラーの文を出すこと
+@Test func debugKeyboardPanelHeightIsKeptWhenFileCannotBeChanged() throws {
+    let fileURL = try makeUnwritableKeyboardPanelHeightFile(height: 480)
+    defer {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fileURL.deletingLastPathComponent().path)
+    }
+    var selectedKeyboardPanelHeight: CGFloat = 480
+    var operationError: String?
+
+    saveDebugKeyboardPanelHeight(
+        height: 520, fileURL: fileURL, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == 480)
+    #expect(operationError?.isEmpty == false)
+
+    operationError = nil
+    resetDebugKeyboardPanelHeight(fileURL: fileURL, selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight, operationError: &operationError)
+    #expect(selectedKeyboardPanelHeight == 480)
+    #expect(operationError?.isEmpty == false)
+    #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)
+}
+#endif
