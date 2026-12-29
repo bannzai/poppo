@@ -33,10 +33,9 @@ nonisolated func captureScreensDirectoryURL() -> URL {
     URL.applicationSupportDirectory.appending(path: "capture-screens", directoryHint: .isDirectory)
 }
 
-/// キーボードに並べる小さい画像の幅 (画素)。
-/// 120: キーボードの並びの画像 (高さ keyboardScreenThumbnailDisplayHeight の 56pt。幅は、画面の全体なら 26pt、キーボードより上だけなら、
-/// 板の高さ keyboardPanelHeight の時に 50pt 前後。幅 402pt・高さ 874pt の画面での計算で、実測ではない) を、3 倍の画面で、画面の全体なら 1 画素ずつ、
-/// キーボードより上だけなら 1 画素より少し粗く出す大きさ。文字は読めず、どの画面かを見分けられるだけの大きさにする。
+/// 残した画面ごとに作る小さい画像の幅 (画素)。キーボードは、小さい画像の並びをなくしたため、この画像を読まない (開発者メニューの見本と、残した画面の保存と消去が使う。
+/// 作るのをやめるのは、本体アプリをキーボードの新しい形に合わせる変更で行う)。
+/// 120: キーボードに高さ 56pt の小さい画像を並べていた時に、3 倍の画面でおよそ 1 画素ずつ出せる大きさとして決めた。文字は読めず、どの画面かを見分けられるだけの大きさ。
 nonisolated let keyboardScreenThumbnailWidth = 120
 
 /// キーボードで拡大して見る画像の幅 (画素)。

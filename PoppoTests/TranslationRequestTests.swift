@@ -672,3 +672,23 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(chatState == 11)
 }
 #endif
+
+/// 「返信を書く」は、作っている間とフルアクセスを許可されていない間だけ押せないこと (作れなかった後・届かなかった後は、もう一度押せる)
+@Test func canRequestKeyboardReplyExceptWhileTranslatingOrWithoutFullAccess() {
+    #expect(!canRequestKeyboardReply(translationState: .translating))
+    #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired))
+    #expect(canRequestKeyboardReply(translationState: .ready))
+    #expect(canRequestKeyboardReply(translationState: .notSent))
+    #expect(canRequestKeyboardReply(translationState: .notReceived))
+    #expect(canRequestKeyboardReply(translationState: .noResponse))
+    #expect(canRequestKeyboardReply(translationState: .noReadingSaved(.noMessages)))
+}
+
+/// 返信案の表示は、開いていて取り込み中の時だけ重ねて出すこと (開いたまま取り込みが止まった時は出さず、取り込みを始める案内を隠さない)
+@Test func showsKeyboardRepliesOnlyWhileOpenedAndCapturing() {
+    #expect(showsKeyboardReplies(isOpened: true, translationState: .ready))
+    #expect(showsKeyboardReplies(isOpened: true, translationState: .translating))
+    #expect(showsKeyboardReplies(isOpened: true, translationState: .noResponse))
+    #expect(!showsKeyboardReplies(isOpened: true, translationState: .notCapturing))
+    #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
+}

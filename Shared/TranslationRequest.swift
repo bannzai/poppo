@@ -176,9 +176,9 @@ enum KeyboardTranslationState: Equatable {
     case notCapturing
     /// 取り込み中だが、キーボードがフルアクセスを許可されていない。フルアクセスの無いキーボードは、本体アプリへ翻訳の頼みを知らせられない
     /// (実機で、Darwin notification の登録と送信が NOTIFY_STATUS_SERVER_NOT_FOUND で失敗する。2026-12-20 の測定:
-    /// https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。「翻訳」は押せず、設定でフルアクセスを許可する案内を出す
+    /// https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。「返信を書く」は押せず、設定でフルアクセスを許可する案内を出す
     case fullAccessRequired
-    /// 取り込み中で、頼んでいない。「翻訳」を押せる
+    /// 取り込み中で、頼んでいない。「返信を書く」を押せる
     case ready
     /// 頼んだ後、本体アプリがまだ扱い終えていない
     case translating
@@ -190,6 +190,17 @@ enum KeyboardTranslationState: Equatable {
     case noReadingSaved(KeyboardTranslationFailure)
     /// 本体アプリは頼みを受け取ったが、頼んでから keyboardTranslationRequestTimeout 秒経っても扱い終えない
     case noResponse
+}
+
+/// キーボードの「返信を書く」を押せるかを返す。作っている間 (頼みを重ねない) と、フルアクセスを許可されていない間 (本体アプリへ頼みを知らせられない) は押せない
+func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool {
+    translationState != .translating && translationState != .fullAccessRequired
+}
+
+/// キーボードに、返信案の表示を重ねて出すかを返す。isOpened は、利用者が返信案の表示を開いているか。
+/// 取り込み中でない時は、開いていても出さない (本体アプリが読み取り結果を消していて出す返信案が無く、下の、取り込みを始める案内を隠さないため)
+func showsKeyboardReplies(isOpened: Bool, translationState: KeyboardTranslationState) -> Bool {
+    isOpened && translationState != .notCapturing
 }
 
 /// キーボードが翻訳を頼んでから、本体アプリが扱い終えるのを待つ秒数。過ぎたら、本体アプリが応えないことを出す。

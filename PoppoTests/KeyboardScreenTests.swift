@@ -823,8 +823,8 @@ private let screenChangeTestReading = LatestReading(
         ("Poppo のキーボードが出た", chat, keyboardShown, true),
         // Poppo のキーボードが出ている間に届いた発言は、キーボードの板 (keyboardPanelHeight) に隠れて映らない
         ("Poppo のキーボードが出ている間に新しい発言が届いた", screensShown, newMessage, false),
-        ("キーボードに訳文と返信案が出た", keyboardShown, readingShown, false),
-        ("キーボードに画面の画像が並んだ", readingShown, screensShown, false),
+        ("キーボードに返信案が出た", keyboardShown, readingShown, false),
+        ("キーボードに残した画面が出た", readingShown, screensShown, false),
         ("Poppo のキーボードで書きかけの文を入れた", screensShown, draftTyped, false),
         ("システムのキーボードで書きかけの文を打った", systemKeyboardShown, systemKeyboardDraftTyped, false),
     ] {
@@ -1048,5 +1048,26 @@ private let screenChangeTestReading = LatestReading(
     #expect(keyboardScreenNumberShownFirst(screens: screens) { cropRanges[$0] } == 2)
     #expect(keyboardScreenNumberShownFirst(screens: Array(screens.suffix(1))) { cropRanges[$0] } == 3)
     #expect(keyboardScreenNumberShownFirst(screens: screens) { _ in nil } == 3)
+    #expect(keyboardScreenNumberShownFirst(screens: screens) { _ in cropRanges[3] } == 3)
     #expect(keyboardScreenNumberShownFirst(screens: []) { cropRanges[$0] } == nil)
+}
+
+/// キーボードが今見せる画面は、見ている画面が残っていればその画面、残っていない時 (まだ決めていない・一覧から外れた・前の回の番号) は始めに見せる画面であること
+@Test func keyboardScreenNumberToShowKeepsShownScreenWhileListed() {
+    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+    #expect(keyboardScreenNumberToShow(shownScreenNumber: 1, screens: screens) { _ in nil } == 1)
+    #expect(keyboardScreenNumberToShow(shownScreenNumber: nil, screens: screens) { _ in nil } == 3)
+    #expect(keyboardScreenNumberToShow(shownScreenNumber: 9, screens: screens) { _ in nil } == 3)
+    #expect(keyboardScreenNumberToShow(shownScreenNumber: 1, screens: Array(screens.suffix(2))) { _ in nil } == 3)
+    #expect(keyboardScreenNumberToShow(shownScreenNumber: 1, screens: []) { _ in nil } == nil)
+}
+
+/// 見ている画面の位置の文は、新しい方から何枚目か / 全部で何枚か であること。見ている画面が一覧に無い時と、画面が無い時は nil
+@Test func keyboardScreenPositionTextCountsFromNewestScreen() {
+    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+    #expect(keyboardScreenPositionText(screens: screens, shownScreenNumber: 3) == "1 / 3")
+    #expect(keyboardScreenPositionText(screens: screens, shownScreenNumber: 1) == "3 / 3")
+    #expect(keyboardScreenPositionText(screens: screens, shownScreenNumber: 9) == nil)
+    #expect(keyboardScreenPositionText(screens: screens, shownScreenNumber: nil) == nil)
+    #expect(keyboardScreenPositionText(screens: [], shownScreenNumber: 1) == nil)
 }

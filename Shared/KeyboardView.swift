@@ -314,7 +314,8 @@ struct KeyboardContentView: View {
     let showsRepliesWhenOpened: Bool
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
-    /// 今見ている画面の番号。画面の並びをまだ出していない時は nil
+    /// 今見ている画面の番号。画面の並びをまだ出していない時は nil。並びを出した時と、残した画面が入れ替わった時に、
+    /// 残っていない番号を選び直す (keyboardScreenNumberToShow)
     @State private var shownScreenNumber: UInt32?
     /// 返信案を重ねて出しているか。利用者がまだ出しても閉じてもいない時は nil (showsRepliesWhenOpened に従う)
     @State private var isShowingReplies: Bool?
@@ -359,14 +360,22 @@ struct KeyboardContentView: View {
         .padding(.vertical, keyboardContentVerticalPadding)
         .overlay {
             // ?? showsRepliesWhenOpened: 利用者がまだ出しても閉じてもいない間は、板を出した時の指定に従う
-            if isShowingReplies ?? showsRepliesWhenOpened {
+            if showsKeyboardReplies(isOpened: isShowingReplies ?? showsRepliesWhenOpened, translationState: translationState) {
                 replySheet
+            }
+        }
+        // 取り込みが止まった時は、返信案の表示を閉じる (取り込みを始め直した時に、前の回に開いた表示が出てこないようにする)
+        .onChange(of: translationState) {
+            if translationState == .notCapturing {
+                isShowingReplies = false
             }
         }
     }
 
-    /// 上の段。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、見ている画面の位置 (画面がある時)
+    /// 上の段。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、
+    /// 返信案を開くボタン (読み取り結果がある時)、見ている画面の位置 (画面がある時)
     private var topBar: some View {
+        // 8: 切り替えるキー・チャットの並び・右の表示が別のかたまりに見える間隔
         HStack(spacing: 8) {
             if needsInputModeSwitchKey {
                 Button(action: onSwitchKeyboard) {
@@ -409,18 +418,33 @@ struct KeyboardContentView: View {
             // スクロールの端のぼかしを出さない (端のチャットのアイコンがぼけて見分けられなくなるため)
             .scrollEdgeEffectHidden()
             .accessibilityIdentifier("keyboard_chat_list")
-            if translationState != .notCapturing, !screens.isEmpty {
-                // 見ている画面が、新しい方から何枚目か / 全部で何枚か
-                Text(
-                    verbatim:
-                        "\((screens.reversed().firstIndex { $0.number == shownScreenNumber } ?? 0) + 1) / \(screens.count)"
-                )
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.poppoSecondaryText)
-                .accessibilityIdentifier("keyboard_screen_position")
+            if translationState != .notCapturing {
+                // 出来ている返信案を、新しく頼まずに開く (取り込み中にスクリーンショットを撮って作った返信案と、閉じた返信案を見るため)
+                if latestReading != nil {
+                    Button {
+                        isShowingReplies = true
+                    } label: {
+                        Image(systemName: "text.bubble")
+                            .foregroundStyle(.poppoAccent)
+                            // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
+                            .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    // ja: 返信案
+                    .accessibilityLabel(Text("Reply suggestions"))
+                    .accessibilityIdentifier("keyboard_show_replies")
+                }
+                if let screenPositionText = keyboardScreenPositionText(screens: screens, shownScreenNumber: shownScreenNumber) {
+                    Text(verbatim: screenPositionText)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.poppoSecondaryText)
+                        .accessibilityIdentifier("keyboard_screen_position")
+                }
             }
         }
-        .frame(height: keyboardTopBarHeight)
+        // 文字を大きくする設定で、画面の位置の文字が段からはみ出さないよう、高さは下限だけを決める
+        .frame(minHeight: keyboardTopBarHeight)
     }
 
     /// 残した画面の並び。1 枚を板の幅いっぱいに出し、新しい順に左から並べて、横に 1 枚ずつ送る。
@@ -448,9 +472,11 @@ struct KeyboardContentView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $shownScreenNumber)
         .onAppear {
-            if shownScreenNumber == nil {
-                shownScreenNumber = keyboardScreenNumberShownFirst(screens: screens, loadScreenCropRange: loadScreenCropRange)
-            }
+            shownScreenNumber = keyboardScreenNumberToShow(shownScreenNumber: shownScreenNumber, screens: screens, loadScreenCropRange: loadScreenCropRange)
+        }
+        // 見ている画面が一覧から外れた時 (残す数・秒数の上限) に、見せる画面を選び直す
+        .onChange(of: screens.map(\.number)) {
+            shownScreenNumber = keyboardScreenNumberToShow(shownScreenNumber: shownScreenNumber, screens: screens, loadScreenCropRange: loadScreenCropRange)
         }
         .scrollIndicators(.hidden)
         // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため)
@@ -459,7 +485,7 @@ struct KeyboardContentView: View {
     }
 
     /// 「返信を書く」のボタン。押すと、番号 screenNumber の画面 (nil の時は、本体アプリが最後に受け取った映像) の返信案を本体アプリに頼み、返信案を重ねて出す。
-    /// 作っている間と、フルアクセスを許可されていない間 (本体アプリへ知らせられない) は押せない
+    /// 押せない間は canRequestKeyboardReply のとおり
     private func writeReplyButton(screenNumber: UInt32?) -> some View {
         Button {
             onRequestTranslation(screenNumber)
@@ -469,13 +495,13 @@ struct KeyboardContentView: View {
             Label("Write a reply", systemImage: "square.and.pencil")
                 .font(.footnote.weight(.semibold))
                 .frame(maxWidth: .infinity)
-                // 44: 押せる面の最小の高さ (Apple の Human Interface Guidelines の 44pt)
-                .frame(height: 44)
+                // 44: 押せる面の最小の高さ (Apple の Human Interface Guidelines の 44pt)。文字を大きくする設定で文字が面からはみ出さないよう、下限だけを決める
+                .frame(minHeight: 44)
                 .foregroundStyle(.poppoOnAccent)
                 .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
         }
         .buttonStyle(.plain)
-        .disabled(translationState == .translating || translationState == .fullAccessRequired)
+        .disabled(!canRequestKeyboardReply(translationState: translationState))
         .accessibilityIdentifier("keyboard_write_reply")
     }
 

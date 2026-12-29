@@ -25,7 +25,7 @@ nonisolated func keyboardScreenNumber(capturedAt: Date, previousNumber: UInt32?)
 nonisolated let keyboardScreenCountLimit = 8
 
 /// キーボードに並べる画面を残す秒数の上限。過ぎた画面はキーボードに並べず、本体アプリが次に画面を残す時に消す。
-/// 600 秒 (10 分): 会話をさかのぼって読んでから返信を書くまでの間は選べるようにし、ほかのアプリで前に見ていた画面を長く残さないための見積もり (実測はしていない)
+/// 600 秒 (10 分): 会話をさかのぼって読んでから返信を書くまでの間はキーボードで見られるようにし、ほかのアプリで前に見ていた画面を長く残さないための見積もり (実測はしていない)
 nonisolated let keyboardScreenLifetime: TimeInterval = 600
 
 /// キーボードと共有する場所の、残した画面の小さい画像と一覧を置くディレクトリ。App Group を使えない時は nil
@@ -70,6 +70,24 @@ nonisolated func keyboardScreensWithinLifetime(screens: [KeyboardScreen], now: D
 nonisolated func keyboardScreenNumberShownFirst(screens: [KeyboardScreen], loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?) -> UInt32? {
     // ?? 1: 範囲を読めない画面は、キーボードが映っていないものとして扱う
     screens.last { (loadScreenCropRange($0.number)?.visibleBottomEdge ?? 1) >= 1 }?.number ?? screens.last?.number
+}
+
+/// キーボードが今見せる画面の番号を返す。shownScreenNumber は今見ている画面の番号 (まだ決めていない時は nil)、screens は残した画面 (古い順)。
+/// 見ている画面が screens に残っていればその番号。残っていない時 (まだ決めていない・残す数や秒数の上限で一覧から外れた・取り込みを始め直して前の回の画面が消えた) は、
+/// 始めに見せる画面 (keyboardScreenNumberShownFirst)
+nonisolated func keyboardScreenNumberToShow(
+    shownScreenNumber: UInt32?,
+    screens: [KeyboardScreen],
+    loadScreenCropRange: (UInt32) -> KeyboardScreenCropRange?
+) -> UInt32? {
+    screens.contains { $0.number == shownScreenNumber }
+        ? shownScreenNumber : keyboardScreenNumberShownFirst(screens: screens, loadScreenCropRange: loadScreenCropRange)
+}
+
+/// キーボードの上の段に出す、見ている画面の位置の文 (「2 / 5」の形。新しい方から何枚目か / 全部で何枚か) を返す。
+/// screens は残した画面 (古い順)、shownScreenNumber は今見ている画面の番号。見ている画面が screens に無い時 (画面が無い時を含む) は nil
+nonisolated func keyboardScreenPositionText(screens: [KeyboardScreen], shownScreenNumber: UInt32?) -> String? {
+    screens.reversed().firstIndex { $0.number == shownScreenNumber }.map { "\($0 + 1) / \(screens.count)" }
 }
 
 /// キーボードで選ばれている画面を、翻訳の頼みと一緒に本体アプリへ渡す Darwin notification の名前。
