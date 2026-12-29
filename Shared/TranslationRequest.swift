@@ -197,11 +197,12 @@ func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool
     translationState != .translating && translationState != .fullAccessRequired
 }
 
-/// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) のボタンとその下に、頼みの状態と結果を出すかを返す。
-/// replyRequest は、このキーボードで最後に「返信を書く」を押した画面の番号と、押したか。最後に押した画面の時だけ出す
-/// (読み取り結果は 1 つだけで、ほかの画面の下に出すと、その画面の返信案に見えるため)
-func showsKeyboardReplyResult(screenNumber: UInt32?, replyRequest: (screenNumber: UInt32?, isRequested: Bool)) -> Bool {
-    replyRequest.isRequested && replyRequest.screenNumber == screenNumber
+/// 「返信を書く」を押した画面のボタンの下に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、
+/// resultCapturedAt は、押した頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil)。
+/// いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけ返す。ほかの画面の頼みや、後から撮ったスクリーンショットで
+/// 読み取り結果が入れ替わった時は nil (別の画面の返信案を、押した画面の返信案として出さない)
+nonisolated func keyboardReplyResultReading(latestReading: LatestReading?, resultCapturedAt: Date?) -> LatestReading? {
+    latestReading.flatMap { $0.capturedAt == resultCapturedAt ? $0 : nil }
 }
 
 /// キーボードに、返信案の表示を重ねて出すかを返す。isOpened は、利用者が返信案の表示を開いているか。

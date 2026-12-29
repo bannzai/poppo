@@ -91,16 +91,6 @@
         }
       }
     },
-    "No reply suggestions yet" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだ返信案がありません"
-          }
-        }
-      }
-    },
     "No response from '%@'" : {
       "localizations" : {
         "ja" : {

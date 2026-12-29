@@ -693,13 +693,14 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
 }
 
-/// 頼みの状態と結果は、最後に「返信を書く」を押した画面のボタンの下にだけ出すこと (ほかの画面・まだ押していない時は出さない。
-/// 画面が 1 枚も無い時に押した頼みは、番号が nil の所に出す)
-@Test func showsKeyboardReplyResultOnlyUnderRequestedScreen() {
-    #expect(showsKeyboardReplyResult(screenNumber: 2, replyRequest: (2, true)))
-    #expect(!showsKeyboardReplyResult(screenNumber: 3, replyRequest: (2, true)))
-    #expect(!showsKeyboardReplyResult(screenNumber: 2, replyRequest: (2, false)))
-    #expect(showsKeyboardReplyResult(screenNumber: nil, replyRequest: (nil, true)))
-    #expect(!showsKeyboardReplyResult(screenNumber: nil, replyRequest: (nil, false)))
-    #expect(!showsKeyboardReplyResult(screenNumber: 2, replyRequest: (nil, true)))
+/// 押した画面のボタンの下に出す読み取り結果は、いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけであること。
+/// まだ出来ていない時・作れなかった時 (時刻が nil)・後から別の読み取り結果に入れ替わった時・読み取り結果が無い時は nil
+@Test func keyboardReplyResultReadingIsLatestReadingOnlyWhenMadeByRequest() {
+    let capturedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    let latestReading = LatestReading(capturedAt: capturedAt, messages: [], replySuggestions: [])
+    #expect(keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: capturedAt)?.capturedAt == capturedAt)
+    #expect(keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: nil) == nil)
+    #expect(keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: capturedAt.addingTimeInterval(-5)) == nil)
+    #expect(keyboardReplyResultReading(latestReading: nil, resultCapturedAt: capturedAt) == nil)
+    #expect(keyboardReplyResultReading(latestReading: nil, resultCapturedAt: nil) == nil)
 }

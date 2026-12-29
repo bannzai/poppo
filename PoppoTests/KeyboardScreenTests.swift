@@ -1181,3 +1181,23 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
     #expect(loadKeyboardPanelHeight(fileURL: fileURL) == 480)
 }
 #endif
+
+/// 頼みの状態と結果は、最後に「返信を書く」を押した画面のボタンの下にだけ出すこと (まだ押していない時は出さない)。
+/// 押した画面がもう残っていない時と、画面が無い時に押した後で画面が残った時は、今見ている画面に出すこと。画面が 1 枚も無い時は、番号が nil の所に出すこと
+@Test func showsKeyboardReplyResultUnderRequestedScreenOrShownScreen() {
+    let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
+    let shows = { (screenNumber: UInt32?, isRequested: Bool, requestedScreenNumber: UInt32?, screens: [KeyboardScreen]) in
+        showsKeyboardReplyResult(
+            screenNumber: screenNumber, isRequested: isRequested, requestedScreenNumber: requestedScreenNumber, screens: screens, shownScreenNumber: 3)
+    }
+    #expect(shows(2, true, 2, screens))
+    #expect(!shows(3, true, 2, screens))
+    #expect(!shows(2, false, 2, screens))
+    #expect(shows(3, true, 9, screens))
+    #expect(!shows(2, true, 9, screens))
+    #expect(shows(3, true, nil, screens))
+    #expect(!shows(nil, true, nil, screens))
+    #expect(shows(nil, true, nil, []))
+    #expect(shows(nil, true, 2, []))
+    #expect(!shows(nil, false, nil, []))
+}
