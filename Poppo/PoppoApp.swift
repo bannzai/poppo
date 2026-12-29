@@ -22,10 +22,10 @@ struct PoppoApp: App {
         now: { Date() }
     )
 
-    /// キーボードの「翻訳」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
+    /// キーボードの「返信を書く」の頼みの受け取り。.task が走り直しても二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var translationRequestReceiver = TranslationRequestReceiver()
 
-    /// キーボードが、拡大して見ている画面に訳文を重ねた画像を頼んだ知らせの受け取り。Darwin notification の登録を二重にしないよう、アプリの入口で 1 つだけ持つ
+    /// キーボードが、見ている画面に訳文を重ねた画像を頼んだ知らせの受け取り。Darwin notification の登録を二重にしないよう、アプリの入口で 1 つだけ持つ
     @State private var screenTranslationOverlayRequestReceiver = ScreenTranslationOverlayRequestReceiver()
     /// キーボードで訳す範囲を動かした知らせを受け取るもの
     @State private var screenCropRangeRequestReceiver = ScreenCropRangeRequestReceiver()
@@ -33,7 +33,7 @@ struct PoppoApp: App {
     @State private var takenScreenshotReceiver = TakenScreenshotReceiver()
 
     #if DEBUG
-    /// 開発用の通しの確認 (作り物のチャットの画面を流し、本物のキーボードの「翻訳」から結果が出るまでを確かめる)。
+    /// 開発用の通しの確認 (作り物のチャットの画面を流し、本物のキーボードの「返信を書く」から結果が出るまでを確かめる)。
     /// 動いている間だけキーボードの頼みの宛先にするため、アプリの入口で 1 つだけ持つ
     @State private var debugKeyboardTranslationSession = DebugKeyboardTranslationSession()
     #endif
@@ -41,7 +41,7 @@ struct PoppoApp: App {
     /// 本体アプリの画面の状態 (前面で操作できる・前面だが操作できない・背面)
     @Environment(\.scenePhase) private var scenePhase
 
-    /// キーボードの「翻訳」の頼みと、キーボードが頼みの結果として見たものの知らせを扱わせる取り込みの controller。本体アプリの controller を返す。
+    /// キーボードの「返信を書く」の頼みと、キーボードが頼みの結果として見たものの知らせを扱わせる取り込みの controller。本体アプリの controller を返す。
     /// DEBUG ビルドで開発用の通しの確認が動いている間だけ、その確認の controller を返す
     /// (確認は本体アプリの取り込み中には始まらず、確認の画面を離れると止まるため、その間、本体アプリの controller は取り込み中でない。
     /// 取り込み中でない controller に頼みを渡すと「取り込み中でない」と書いて、確認の controller が書いた状態を消す)
@@ -101,7 +101,7 @@ struct PoppoApp: App {
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
 /// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は、キーボードで選ばれているチャットか読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、
 /// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態を置く場所、
-/// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧を置く場所、
+/// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧を置く場所、
 /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面の小さい画像と一覧、元の大きさの画面を置く場所 (どちらかが nil なら残さない)、
 /// diagnosticsFileURL は診断の記録を置く場所、
 /// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)

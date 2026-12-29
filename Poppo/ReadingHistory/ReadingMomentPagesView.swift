@@ -77,8 +77,8 @@ struct ReadingMomentPagesView: View {
                 PoppoEmptyStateView(
                     // ja: まだ読み取りがありません
                     title: Text("No readings yet"),
-                    // ja: キーボードの左でこのチャットを選んで「翻訳」を押すと翻訳と返信案がここに残ります
-                    description: Text("Pick this chat on the left of the keyboard and tap '\(Text("Translate"))' and the translations and replies stay here")
+                    // ja: キーボードの上でこのチャットを選んで「返信を書く」を押すと翻訳と返信案がここに残ります
+                    description: Text("Pick this chat at the top of the keyboard and tap '\(Text("Write a reply"))' and the translations and replies stay here")
                 ) {
                     EmptyView()
                 }

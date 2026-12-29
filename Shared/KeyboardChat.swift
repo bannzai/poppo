@@ -112,7 +112,7 @@ struct ChatIconView: View {
     }
 }
 
-/// キーボードの左に並べるチャット 1 つ。本体アプリのチャットの記録 (Chat) のうち、キーボードが並べて選ばせるのに要る項目だけを持つ
+/// キーボードの上の段に並べるチャット 1 つ。本体アプリのチャットの記録 (Chat) のうち、キーボードが並べて選ばせるのに要る項目だけを持つ
 /// (画面から読んだままの名前・セクション・訳す言語・相手との関係は、キーボードが使わないため共有する場所に置かない)。
 /// 本体アプリが App Group に書き、キーボードが読む
 nonisolated struct KeyboardChat: Codable, Equatable, Identifiable, Sendable {
@@ -124,21 +124,21 @@ nonisolated struct KeyboardChat: Codable, Equatable, Identifiable, Sendable {
     let icon: ChatIcon?
 }
 
-/// キーボードの左に並べるチャットの一覧を置くファイルの場所を返す。本体アプリが書き、キーボードが読む App Group の共有コンテナの中にある。
+/// キーボードの上の段に並べるチャットの一覧を置くファイルの場所を返す。本体アプリが書き、キーボードが読む App Group の共有コンテナの中にある。
 /// App Group を使えない時は nil
 func keyboardChatsFileURL() -> URL? {
     FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
         .appendingPathComponent("keyboard-chats.json")
 }
 
-/// fileURL に保存してあるチャットの一覧を返す。保存していない時と、読めない中身の時は空 (キーボードは左の並びを出さない)
+/// fileURL に保存してあるチャットの一覧を返す。保存していない時と、読めない中身の時は空 (キーボードはチャットの並びを出さない)
 nonisolated func loadKeyboardChats(fileURL: URL) -> [KeyboardChat] {
     // 空: 一覧を読めない時は、チャットを選ばせず、画面から読んだ名前でチャットを決める今までの動きにするため
     (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode([KeyboardChat].self, from: $0) } ?? []
 }
 
 /// キーボードで選ばれているチャットを本体アプリに渡す、Darwin notification の状態の値の名前。
-/// キーボードは「翻訳」を頼む直前に、選ばれているチャットの値 (chatSelectionState(chatID:)) をこの名前の状態に置き、
+/// キーボードは「返信を書く」を頼む直前に、選ばれているチャットの値 (chatSelectionState(chatID:)) をこの名前の状態に置き、
 /// 本体アプリは頼みが届いた時にこの状態を読む。この名前では知らせを送らない (状態の値を置くためだけに使う)。
 /// 頼みの番号 (translationRequestDarwinNotificationName の状態) と分けてあるのは、64 ビットの 1 つの値に、頼みの番号とチャットの識別子の両方が収まらないため
 let keyboardSelectedChatDarwinNotificationName = "com.bannzai.poppo.keyboard-selected-chat"

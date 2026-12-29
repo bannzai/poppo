@@ -96,8 +96,8 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     #expect(keyboardChatIDSelectedByTap(tappedChatID: tappedChatID, selectedChatID: tappedChatID) == nil)
 }
 
-/// キーボードの左に並べるチャットの一覧を、書いたとおりの順と中身 (アイコンの 3 つの形) で読めること。
-/// ファイルが無い時と、壊れている時は空を返すこと (キーボードは左の並びを出さない)
+/// キーボードの上の段に並べるチャットの一覧を、書いたとおりの順と中身 (アイコンの 3 つの形) で読めること。
+/// ファイルが無い時と、壊れている時は空を返すこと (キーボードはチャットの並びを出さない)
 @Test func keyboardChatsSaveAndLoad() throws {
     let fileURL = temporaryFileURL()
     #expect(loadKeyboardChats(fileURL: fileURL) == [])
@@ -114,7 +114,7 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     #expect(loadKeyboardChats(fileURL: fileURL) == [])
 }
 
-/// 履歴のチャットを、キーボードの左に並べる一覧として、履歴の並びのまま、識別子・名前・アイコンだけで書くこと。
+/// 履歴のチャットを、キーボードの上の段に並べる一覧として、履歴の並びのまま、識別子・名前・アイコンだけで書くこと。
 /// 履歴の場所か書く場所が nil の時は何も書かないこと。書いたファイルは、書き直した後も、端末のバックアップから外してあり、
 /// 置き換えに使う一時ファイルを同じ場所に残さないこと
 @Test func saveKeyboardChatsWritesIDTitleAndIconOfHistoryChats() throws {
@@ -152,7 +152,7 @@ func chatIconEmojiIsLastEmojiOfText(text: String, expectedEmoji: String?) {
     )
 }
 
-/// キーボードの左に並べる一覧を書けない時 (書く場所のディレクトリが無い) は、エラーを投げること
+/// キーボードの上の段に並べる一覧を書けない時 (書く場所のディレクトリが無い) は、エラーを投げること
 /// (「全部消す」が、消したチャットの名前を共有する場所に残したまま、消せたものとして終わらないようにするため)
 @Test func saveKeyboardChatsThrowsWhenListCannotBeWritten() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()

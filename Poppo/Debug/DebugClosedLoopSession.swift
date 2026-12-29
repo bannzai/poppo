@@ -77,8 +77,6 @@ struct ClosedLoopDeviceScreenView: View {
     let keyboardReading: LatestReading?
     /// キーボードに並べる、取り込み中に残した画面 (古い順)
     let keyboardScreens: [KeyboardScreen]
-    /// キーボードに並べる画面の小さい画像 (画面の番号ごと)
-    let keyboardScreenThumbnails: [UInt32: UIImage]
     /// キーボードが「何分前の内容か」を出すのに使う今の時刻
     let now: Date
 
@@ -141,7 +139,6 @@ struct ClosedLoopDeviceScreenView: View {
                     isDarkMode: screen.isDarkMode,
                     keyboardReading: keyboardReading,
                     keyboardScreens: keyboardScreens,
-                    keyboardScreenThumbnails: keyboardScreenThumbnails,
                     now: now
                 )
             } else {
@@ -157,7 +154,6 @@ struct ClosedLoopDeviceScreenView: View {
                     isDarkMode: screen.isDarkMode,
                     keyboardReading: keyboardReading,
                     keyboardScreens: keyboardScreens,
-                    keyboardScreenThumbnails: keyboardScreenThumbnails,
                     now: now
                 )
                 // ずらす幅の元は、出きった Poppo のキーボードが覆う高さ。システムのキーボードはこれより低いが、動きの途中の見え方を確かめるのは Poppo のキーボードだけ
@@ -174,7 +170,7 @@ struct ClosedLoopDeviceScreenView: View {
     }
 }
 
-/// 通しの再現で Poppo のキーボードの板の左に並べる、作り物のチャット (絵文字のアイコン・色つきの頭文字のアイコン・アイコンを選んでいないもの)。
+/// 通しの再現で Poppo のキーボードの板の上の段に並べる、作り物のチャット (絵文字のアイコン・色つきの頭文字のアイコン・アイコンを選んでいないもの)。
 /// 板に出したチャットの名前と頭文字を、読み取りが発言として読まないことを確かめるために並べる。先頭のチャットを選んだ見た目にする
 private let closedLoopKeyboardChats = [
     KeyboardChat(id: UUID(), title: "Mika", icon: .emoji(character: "🌸")),
@@ -193,8 +189,6 @@ private struct ClosedLoopKeyboardAreaView: View {
     let keyboardReading: LatestReading?
     /// キーボードに並べる、取り込み中に残した画面 (古い順)
     let keyboardScreens: [KeyboardScreen]
-    /// キーボードに並べる画面の小さい画像 (画面の番号ごと)
-    let keyboardScreenThumbnails: [UInt32: UIImage]
     /// キーボードが「何分前の内容か」を出すのに使う今の時刻
     let now: Date
 
@@ -208,24 +202,22 @@ private struct ClosedLoopKeyboardAreaView: View {
                     selectedChatID: closedLoopKeyboardChats.first?.id,
                     onSelectChat: { _ in },
                     screens: keyboardScreens,
-                    screenThumbnails: keyboardScreenThumbnails,
-                    // 利用者が選び直していない時の板 (新しい方から keyboardScreenInitiallySelectedCount 枚が選ばれている) を描く
-                    selectedScreenNumbers: selectedKeyboardScreenNumbers(screens: keyboardScreens, selectionChanges: [:]),
-                    // 描くだけの板で、画面を押して拡大することは無い
+                    // 描くだけの板で、残した画面の画像は出さない (画像の代わりに地の色の面が出る)
                     loadLargeScreenImage: { _ in nil },
                     loadScreenTranslationOverlay: { _ in (nil, nil) },
                     onRequestScreenTranslationOverlay: { _ in false },
                     loadScreenCropRange: { _ in nil },
                     onRequestScreenCropRange: { _, _, _ in false },
-                    onToggleScreen: { _ in },
                     latestReading: keyboardReading,
-                    // 取り込み中で、翻訳を頼んでいない時の板 (利用者が読み取り結果を見ている時の板) を描く
+                    // 取り込み中で、返信案を頼んでいない時の板を描く
                     translationState: .ready,
                     now: now,
                     needsInputModeSwitchKey: false,
                     onSwitchKeyboard: {},
                     onInsertText: { _ in },
-                    onRequestTranslation: {}
+                    onRequestTranslation: { _ in },
+                    // 読み取り結果がある時は、返信案を重ねて出した板 (利用者が返信案を見ている時の板) を描く
+                    showsRepliesWhenOpened: keyboardReading != nil
                 )
             case .systemKana:
                 ClosedLoopSystemKeyboardView(
@@ -370,7 +362,6 @@ final class ClosedLoopFrameRenderer {
                 screen: screen,
                 keyboardReading: keyboardReading,
                 keyboardScreens: [],
-                keyboardScreenThumbnails: [:],
                 now: now
             )
         )
@@ -389,20 +380,17 @@ final class ClosedLoopFrameRenderer {
         window.isHidden = false
     }
 
-    /// screen と keyboardReading の画面を描いて、画像にして返す。keyboardScreens と keyboardScreenThumbnails は、キーボードに並べる
-    /// 残した画面 (古い順) と、その小さい画像 (画面の番号ごと)。描けなかった時は nil を返す
+    /// screen と keyboardReading の画面を描いて、画像にして返す。keyboardScreens は、キーボードに出す残した画面 (古い順)。描けなかった時は nil を返す
     func renderFrame(
         screen: ClosedLoopScreen,
         keyboardReading: LatestReading?,
         keyboardScreens: [KeyboardScreen],
-        keyboardScreenThumbnails: [UInt32: UIImage],
         now: Date
     ) async -> CGImage? {
         hostingController.rootView = ClosedLoopDeviceScreenView(
             screen: screen,
             keyboardReading: keyboardReading,
             keyboardScreens: keyboardScreens,
-            keyboardScreenThumbnails: keyboardScreenThumbnails,
             now: now
         )
         // キーボードの色 (端末の外観で変わる色) を、画面の状態の外観で描かせる
@@ -437,7 +425,7 @@ nonisolated struct ClosedLoopStep: Equatable, Sendable {
     let screen: ClosedLoopScreen
 }
 
-/// 再現する時に、キーボードの「翻訳」を押す段
+/// 再現する時に、キーボードの「返信を書く」を押す段
 nonisolated enum ClosedLoopTranslationRequestMode: Equatable, Sendable {
     /// どの段でも、映像を渡した後に押す。キーボードが出ていない段・システムのキーボードの段・出てくる途中の段の画面も読ませ、
     /// 画面の読み取り (キーボードの部分を除く処理・発言の抜き出し) を最も多くの画面で確かめる
@@ -446,7 +434,7 @@ nonisolated enum ClosedLoopTranslationRequestMode: Equatable, Sendable {
     case whilePoppoKeyboardShown
 }
 
-/// mode のとき、step の段で、映像を渡した後にキーボードの「翻訳」を押すかを返す
+/// mode のとき、step の段で、映像を渡した後にキーボードの「返信を書く」を押すかを返す
 nonisolated func closedLoopRequestsTranslation(step: ClosedLoopStep, mode: ClosedLoopTranslationRequestMode) -> Bool {
     switch mode {
     case .everyStep:
@@ -541,11 +529,11 @@ final class ClosedLoopScreenSampleGate {
 /// 正解に無い原文の翻訳は、日本語の文字を含む原文 (キーボードの訳文を読み直したもの) はそのまま、それ以外は「（訳）」を前に付けて返す
 /// (本物の翻訳も、読み直した文に何かの訳文を返すため。読み直しが起きた時に、次の画面のキーボードへその文が出るようにする)。
 /// 取り込みの controller は、大きく変わった画面をキーボードに並べるために残す (一時の場所に置き、流し終えた時に消す)。各段の画面のキーボードには、
-/// その時点で残っている画面の小さい画像を並べる。キーボードが出てくる途中の段の画面は、落ち着いた画面として残させない
+/// その時点で残っている画面を出す (画像は出さず、地の色の面を出す)。キーボードが出てくる途中の段の画面は、落ち着いた画面として残させない
 /// (本物の出てくる動きは 0.25 秒で、画面が落ち着いたかを確かめる間隔 screenSampleInterval の間は続かないため)。
-/// キーボードの「翻訳」は、translationRequestMode が押すと決めた段で、その段の映像を渡した後に押し、読み取りが終わるまで待つ (押さない段の映像は、翻訳のためには読まれない。キーボードに並べる画面として残す時に、途切れた発言を切り落とす位置を決めるためには読まれる)。
-/// 押す時に選ばれている画面は、Poppo のキーボードが出きった段では、その時点で残っている画面を利用者が選び直していない時のもの
-/// (新しい方から keyboardScreenInitiallySelectedCount 枚)。ほかの段では、キーボードに画面が並んでいない時の頼み (最後に受け取った映像を読む) にする。
+/// キーボードの「返信を書く」は、translationRequestMode が押すと決めた段で、その段の映像を渡した後に押し、読み取りが終わるまで待つ (押さない段の映像は、翻訳のためには読まれない。キーボードに並べる画面として残す時に、途切れた発言を切り落とす位置を決めるためには読まれる)。
+/// 押す時に返信を書く画面は、Poppo のキーボードが出きった段では、その時点で残っている画面のうち、キーボードが始めに見せる 1 枚
+/// (keyboardScreenNumberShownFirst。利用者が横に送っていない時に見ている画面)。ほかの段では、キーボードに画面が並んでいない時の頼み (最後に受け取った映像を読む) にする。
 /// frameDirectoryURL を渡すと、各段の画面の画像を PNG でそこへ書き出す (目で確かめるため)。
 /// startedAt は最初の段の 0 秒に当たる時刻
 func runClosedLoopSession(
@@ -597,7 +585,7 @@ func runClosedLoopSession(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         selectedChatReadingMethod: { .textRecognition },
-        // false: この再現は、キーボードの「翻訳」の頼みで読んだ結果を確かめる。先に作る処理が足す文字の読み取りと翻訳で、読んだ回数の記録を変えないため
+        // false: この再現は、キーボードの「返信を書く」の頼みで読んだ結果を確かめる。先に作る処理が足す文字の読み取りと翻訳で、読んだ回数の記録を変えないため
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
@@ -616,7 +604,6 @@ func runClosedLoopSession(
     controller.start()
     var latestReadings: [LatestReading?] = []
     var keyboardScreens: [[KeyboardScreen]] = []
-    let screenThumbnailCache = KeyboardScreenThumbnailCache()
     for (index, step) in steps.enumerated() {
         let frameDate = startedAt.addingTimeInterval(step.seconds)
         clock.advance(date: frameDate)
@@ -626,7 +613,6 @@ func runClosedLoopSession(
                 screen: step.screen,
                 keyboardReading: loadLatestReading(fileURL: latestReadingFileURL),
                 keyboardScreens: shownKeyboardScreens,
-                keyboardScreenThumbnails: screenThumbnailCache.thumbnails(screens: shownKeyboardScreens, directoryURL: keyboardScreensDirectoryURL),
                 now: frameDate
             )
         else {
@@ -649,13 +635,14 @@ func runClosedLoopSession(
             controller.handleTranslationRequest(
                 requestNumber: UInt64(index + 1),
                 chatSelectionState: chatSelectionState(chatID: nil),
-                screenSelectionState: step.screen.keyboard == .poppo && step.screen.keyboardVisibleFraction >= 1
-                    ? keyboardScreenSelectionState(
-                        screens: keptKeyboardScreens,
-                        selectedNumbers: selectedKeyboardScreenNumbers(screens: keptKeyboardScreens, selectionChanges: [:])
-                    )
-                    // 空: キーボードに画面が並んでいない時の頼み (Poppo のキーボードが出きっていない段では、利用者は画面を選べない)
-                    : keyboardScreenSelectionState(screens: [], selectedNumbers: [])
+                screenSelectionState: keyboardReplyScreenSelectionState(
+                    screens: keptKeyboardScreens,
+                    // nil: キーボードに画面が出ていない時の頼み (Poppo のキーボードが出きっていない段では、利用者は画面を見ていない)
+                    screenNumber: step.screen.keyboard == .poppo && step.screen.keyboardVisibleFraction >= 1
+                        ? keyboardScreenNumberShownFirst(screens: keptKeyboardScreens) {
+                            loadKeyboardScreenCropRange(directoryURL: keyboardScreensDirectoryURL, number: $0)
+                        } : nil
+                )
             )
             while let readingTask = controller.readingTask {
                 await readingTask.value

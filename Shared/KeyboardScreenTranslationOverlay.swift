@@ -3,7 +3,7 @@ import UIKit
 import notify
 
 /// directoryURL (キーボードと共有する場所の、残した画面を置くディレクトリ) の、番号 number の画面の、
-/// 拡大して見る画像の文字に訳文を重ねた画像 (JPEG) のファイル。本体アプリが、キーボードに頼まれた時に作る
+/// 大きく出す画像の文字に訳文を重ねた画像 (JPEG) のファイル。本体アプリが、キーボードに頼まれた時に作る
 nonisolated func keyboardScreenTranslatedImageFileURL(directoryURL: URL, number: UInt32) -> URL {
     directoryURL.appendingPathComponent("\(number)-translated.jpg")
 }
@@ -40,7 +40,7 @@ nonisolated func loadKeyboardScreenTranslationFailure(directoryURL: URL, number:
     return (reason, writtenAt)
 }
 
-/// キーボードが、拡大して見ている画面の文字に訳文を重ねた画像を本体アプリに頼む Darwin notification の名前。
+/// キーボードが、見ている画面の文字に訳文を重ねた画像を本体アプリに頼む Darwin notification の名前。
 /// 状態の値 (64 ビット) に、頼む画面の番号 (KeyboardScreen.number) を載せてから知らせる
 let keyboardScreenTranslationOverlayRequestDarwinNotificationName = "com.bannzai.poppo.keyboard-screen-translation-overlay-request"
 
@@ -58,10 +58,10 @@ func postKeyboardScreenTranslationOverlayRequest(screenNumber: UInt32, notifyTok
 
 /// キーボードが、訳文を重ねた画像を頼んでから、画像も作れなかった理由も届かない時に、待つのをやめるまでの秒数。
 /// 20 秒: 1 枚の画面の文字の読み取りと翻訳にかかる時間の見積もり (測っていない) より長くし、
-/// 「翻訳」の頼みを待つ上限 (keyboardTranslationRequestTimeout。複数の画面の読み取りと返信案の生成を含む) より短くした
+/// 「返信を書く」の頼みを待つ上限 (keyboardTranslationRequestTimeout。複数の画面の読み取りと返信案の生成を含む) より短くした
 nonisolated let keyboardScreenTranslationOverlayRequestTimeout: TimeInterval = 20
 
-/// キーボードの、拡大した画面に訳文を重ねる表示の状態
+/// キーボードの、画面に訳文を重ねる表示の状態
 nonisolated enum KeyboardScreenTranslationOverlayState: Equatable {
     /// 訳文を重ねていない (元の画面を出している)
     case hidden
@@ -75,7 +75,7 @@ nonisolated enum KeyboardScreenTranslationOverlayState: Equatable {
     case failed(KeyboardTranslationFailure?)
 }
 
-/// 拡大した画面に訳文を重ねる表示の状態を返す。requestedAt は利用者が訳文を重ねるよう求めた時刻 (求めていない時と、元の画面に戻した時は nil)、
+/// 画面に訳文を重ねる表示の状態を返す。requestedAt は利用者が訳文を重ねるよう求めた時刻 (求めていない時と、元の画面に戻した時は nil)、
 /// canRequest はキーボードが本体アプリに頼めるか (フルアクセスを許可されているか)、isRequestSent は本体アプリに頼みを知らせられたか、hasTranslatedImage は訳文を重ねた画像を読み込めたか、
 /// failure は本体アプリが書いた作れなかった理由と、それが書かれた時刻 (無い時は nil)、now は今の時刻。
 /// 画像がある時は、作れなかった理由が残っていても、頼めなくても、画像を出す。画像が無く頼めない時は fullAccessRequired。求めた時刻より前に書かれた理由は、前に求めた時の結果なので使わない

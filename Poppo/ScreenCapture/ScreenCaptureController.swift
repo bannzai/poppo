@@ -34,7 +34,7 @@ final class ScreenCaptureController {
     /// 取り込みが読み取った時点を履歴に保存した回数 (足した・置き換えた時に 1 増える)。
     /// 一覧と会話の画面は、開いている間に取り込みが履歴を変えた時に読み直すため、この値の変化を見る
     private(set) var readingHistoryRevision = 0
-    /// 取り込みの間の翻訳 (キーボードの「翻訳」の頼み・撮ったスクリーンショット・訳文を重ねる頼み。訳文を重ねた画像を先に作っておく処理は含めない) が、訳す言語が端末に入っていないために最後に失敗した時の、
+    /// 取り込みの間の翻訳 (キーボードの「返信を書く」の頼み・撮ったスクリーンショット・訳文を重ねる頼み。訳文を重ねた画像を先に作っておく処理は含めない) が、訳す言語が端末に入っていないために最後に失敗した時の、
     /// 原文の言語 (source) と訳す先の言語 (target)。本体アプリの画面は、この値がある間、言語のダウンロードを促す。
     /// その後に同じ原文の言語を訳せた時・ダウンロードが終わった時 (finishLanguageDownload(source:target:))・次の取り込みが始まった時と、まだ失敗していない時は nil。
     /// 取り込みが終わっても残す (キーボードの案内を見た利用者が、取り込みを止めてから本体アプリを開いてもダウンロードできるようにするため)
@@ -46,7 +46,7 @@ final class ScreenCaptureController {
     private let latestReadingFileURL: URL?
     /// キーボードに読ませる、取り込みと翻訳の頼みの状態 (KeyboardCaptureStatus) を置く場所。nil なら置かない
     private let keyboardCaptureStatusFileURL: URL?
-    /// キーボードの左に並べるチャットの一覧 (KeyboardChat) を置く場所。nil なら置かない
+    /// キーボードの上の段に並べるチャットの一覧 (KeyboardChat) を置く場所。nil なら置かない
     private let keyboardChatsFileURL: URL?
     /// 診断の記録を置くファイルの場所。nil の時は保存しない
     private let diagnosticsFileURL: URL?
@@ -135,9 +135,9 @@ final class ScreenCaptureController {
     /// latestFrame を動画に書き直さなくてよいか (appendToCaptureVideo(image:receivedAt:) が true を返したか)。
     /// false の映像は、次に動画に書く時か、翻訳を頼まれた時か、取り込みが終わる時・対象を選び直す時に書く
     private var latestFrameAppendedToCaptureVideo = false
-    /// 読み取りが途中の間に届いた頼み (キーボードの「翻訳」の頼みと、取り込み中に撮ったスクリーンショット: handleTakenScreenshot) のうち最後のもの。途中の読み取りが終わった後に、頼まれた時の画面を読む。待っている頼みが無い時は nil
+    /// 読み取りが途中の間に届いた頼み (キーボードの「返信を書く」の頼みと、取り込み中に撮ったスクリーンショット: handleTakenScreenshot) のうち最後のもの。途中の読み取りが終わった後に、頼まれた時の画面を読む。待っている頼みが無い時は nil
     private var translationRequestWaitingForReading: TranslationRequestScreen?
-    /// 今の取り込みで最後に受け取った頼みの番号 (キーボードの「翻訳」の頼みの番号か、取り込み中に撮ったスクリーンショットを受け取った時刻から作った番号)。まだ受け取っていない時は nil。
+    /// 今の取り込みで最後に受け取った頼みの番号 (キーボードの「返信を書く」の頼みの番号か、取り込み中に撮ったスクリーンショットを受け取った時刻から作った番号)。まだ受け取っていない時は nil。
     /// キーボードと共有する状態のファイルに書く (KeyboardCaptureStatus.receivedTranslationRequestNumber)
     private var receivedTranslationRequestNumber: UInt64?
     /// 最後に扱い終えた頼みの番号 (number) と、読み取り結果を作れなかった理由 (failure。作れた時は nil)。まだ扱い終えていない時は nil。
@@ -146,7 +146,7 @@ final class ScreenCaptureController {
     /// 今の取り込みで Translation で訳した発言の原文と訳文の控え。まだ訳していない時と、捨てた後は nil。
     /// 取り込みが始まった時・対象を選び直した時・終わった時に捨てる。訳した時と選択 (翻訳を作る方法・返信案を作るモデル・訳す先の言語) が違う読み取りでは使わずに作り直す
     private var rememberedTranslations: RememberedTranslations?
-    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
+    /// キーボードに並べる画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧を置く場所 (キーボードと共有する場所)。nil の時は画面を残さない
     private let keyboardScreensDirectoryURL: URL?
     /// キーボードに並べる画面の、文字が読める元の大きさの画面を置く場所 (本体アプリの中)。nil の時は画面を残さない
     private let captureScreensDirectoryURL: URL?
@@ -190,8 +190,8 @@ final class ScreenCaptureController {
     /// selectedChatPartnerRelationship・generateTranslationsAndReplies・selectedChatReadingMethod・readChatFromImage は、取り込んだ画面を読む時に使う処理
     /// (simulator では翻訳と生成が動かないため、テストで差し替える)。返信案は、画面を読むたびに selectedReplyModel が返したモデルで、
     /// selectedChatReadingMethod が返した方法で作る。文字を読む方法 (textRecognition) の翻訳は、selectedTranslationMethod が返した方法で作る。
-    /// keyboardChatsFileURL はキーボードの左に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
-    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・拡大して見る画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
+    /// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
+    /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
     /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
     /// 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
@@ -291,7 +291,7 @@ final class ScreenCaptureController {
     /// (取り込みを止めた時や次に読んだ時に、消す前に読んだ画面と動画を残し直さないため)。
     /// 消す前に受け取った画面の読み取りは、消した後に終わっても時点を残さず、読み取りを待っている頼みは読まずに扱い終える。取り込み中なら、消した後に受け取る画面のために新しい動画を書き始め、
     /// 診断の記録の取り込みの動画の記録の id をその動画のものにする。
-    /// 消せた時は、キーボードの左に並べるチャットの一覧も書き直す (消したチャットの名前を、キーボードと共有する場所に残さないため)。
+    /// 消せた時は、キーボードの上の段に並べるチャットの一覧も書き直す (消したチャットの名前を、キーボードと共有する場所に残さないため)。
     /// 閉じている途中の前の取り込みの動画は、閉じ終えた後に消す。消せなかった時 (キーボードに並べるために残した画面を消せなかった時を含む。
     /// その時も、記録とファイルを消すことと一覧を書き直すことは行う) と、一覧を書き直せなかった時はエラーを投げる
     /// (消せなかった時も、新しい動画を書き始めることと、閉じ終えた後に消し直すことはする。取り込みを動画なしで続けないため)
@@ -400,7 +400,7 @@ final class ScreenCaptureController {
         }
     }
 
-    /// キーボードの「翻訳」の頼み (番号 requestNumber) を受け取った時に呼ぶ。頼まれた時に最後に受け取っていた映像 (今の画面) を読んで、
+    /// キーボードの「返信を書く」の頼み (番号 requestNumber) を受け取った時に呼ぶ。頼まれた時に最後に受け取っていた映像 (今の画面) を読んで、
     /// 翻訳と返信案を作り、読み取り結果として保存する。chatSelectionState は、頼まれた時にキーボードで選ばれていたチャットを表す値
     /// (chatSelectionState(chatID:)。選ばれていない時は 0)。選ばれているチャットが履歴にある時は、画面から読んだ名前が違っても、
     /// そのチャットで選んである言語と相手との関係で作り、読み取った時点をそのチャットに入れる。同じ画面・同じ発言でも、頼まれるたびに画面を読み直し、返信案を作り直す (前に訳した発言の訳文は使い回す)。
@@ -414,7 +414,7 @@ final class ScreenCaptureController {
     /// 扱い終えたら (読み取り結果を作れなかった時を含む)、キーボードと共有する状態のファイルに requestNumber と、作れなかった時はその理由を書く。
     /// 取り込み中でない時と、読める画面が無い時 (screenSelectionState が 0 で、映像をまだ 1 枚も受け取っていない) は、読まずに扱い終えたものとして書く (キーボードを待たせ続けないため)。
     /// screenSelectionState が 0 でない時は、最後に受け取った映像が無くても、選ばれていた残した画面を読む。
-    /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「翻訳」を押した時の画面を訳すため)。
+    /// 前の頼みの読み取りが途中の時は、その読み取りが終わった後に、頼まれた時の画面を読む (待っている間に画面が変わっても、利用者が「返信を書く」を押した時の画面を訳すため)。
     /// 待っている間に次の頼みが届いた時は、最後の頼みだけを扱う。
     /// 読み取りの途中か待っている間に、取り込みが始め直された・対象が選び直された時は、前の対象の画面について届いた頼みを、
     /// 読み取り結果を作れなかったものとして扱い終える (頼まれていない画面の取り込みに、前の画面の読み取り結果を残さないため)。
@@ -458,11 +458,11 @@ final class ScreenCaptureController {
         status == .capturing ? captureStartedAt.map { (captureCount, $0) } : nil
     }
 
-    /// キーボードが、拡大して見ている画面 (番号 screenNumber) の文字に訳文を重ねた画像を頼んだ時に呼ぶ。
-    /// 本体アプリの中の元の大きさの画面を読み、文字の位置に訳文を重ねて (makeScreenTranslationOverlayImage)、拡大して見る画像と同じ切り出しと幅で
+    /// キーボードが、見ている画面 (番号 screenNumber) の文字に訳文を重ねた画像を頼んだ時に呼ぶ。
+    /// 本体アプリの中の元の大きさの画面を読み、文字の位置に訳文を重ねて (makeScreenTranslationOverlayImage)、大きく出す画像と同じ切り出しと幅で
     /// キーボードと共有する場所に書く (keyboardScreenTranslatedImageFileURL)。作れなかった時は、理由を同じ場所に書く (keyboardScreenTranslationFailureFileURL)。
     /// 訳す先は、アプリ全体で選ばれている言語 (チャットごとの言語は使わない: 画面がどのチャットかを決める前に訳すため)。
-    /// 「翻訳」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
+    /// 「返信を書く」の頼みと違い、読み取り結果・履歴・診断の記録・キーボードと共有する状態は変えず、返信案も作らない。
     /// 訳す先の言語が、前に画像を作った時から選び直されていた時 (本体アプリを起動してから初めて頼まれた時を含む) は、残している画面の
     /// 訳文を重ねた画像と作れなかった理由をすべて消してから作る (前の言語の画像を、今の言語の結果として出さないため。キーボードは、画像が消えたことを見て待つ表示に戻す)。
     /// 先に作っておく時 (isPrefetch) も、画像を作る処理は頼まれた時と同じ。ただし、足りない言語の記録 missingTranslationLanguages は、
@@ -546,7 +546,7 @@ final class ScreenCaptureController {
                         try await self.translateForScreenTranslationOverlay(screenNumber: screenNumber, captureCount: captureCount, texts: $0, targetLanguage: $1)
                     }
                 ).flatMap {
-                    // 元の拡大して見る画像と同じ範囲 (Poppo のキーボードが映っていれば、その上だけ) で切り出す。?? 1: キーボードが映っていない画面は、画面の下の端まで
+                    // 元の大きく出す画像と同じ範囲 (Poppo のキーボードが映っていれば、その上だけ) で切り出す。?? 1: キーボードが映っていない画面は、画面の下の端まで
                     makeKeyboardScreenImage(image: $0, verticalRange: 0...(poppoKeyboardTopEdge(image: image) ?? 1), width: keyboardScreenLargeImageWidth)
                         .map { .success($0) } ?? .failure(.failed)
                 }
@@ -636,7 +636,7 @@ final class ScreenCaptureController {
 
     /// 取り込み中に利用者が撮ったスクリーンショット (image) を受け取った時に呼ぶ。image を読んで翻訳と返信案を作り、読み取り結果として保存する
     /// (結果は、次にキーボードが出た時に読まれる。撮った時にキーボードが出たままかは実機で確かめていない)。
-    /// キーボードの「翻訳」の頼みと同じに扱う: 受け取った時刻から作った番号 (translationRequestNumber(date:)) の頼みとして、
+    /// キーボードの「返信を書く」の頼みと同じに扱う: 受け取った時刻から作った番号 (translationRequestNumber(date:)) の頼みとして、
     /// 受け取ったこと・扱い終えたこと・作れなかった理由を、キーボードと共有する状態のファイルと診断の記録に書く。
     /// 前の頼みの読み取りが途中の時の扱いも handleTranslationRequest と同じ。
     /// チャットは画面から読んだ名前で決める (キーボードで選ばれていたチャットは、キーボードの頼みと違って届かないため)。
@@ -675,7 +675,7 @@ final class ScreenCaptureController {
     /// 範囲を、その画面で選べる範囲に収めて (keyboardScreenCropRangeSetByUser(cropRange:topEdge:bottomEdge:)) 覚え、キーボードと共有する場所の範囲を書き換える。
     /// その画面の、途切れた発言から範囲を決める処理がまだ終わっていなければ止める (利用者が動かした範囲を、後から書き換えないため)。
     /// 取り込み中でない時・残した画面に無い番号の時は何もしない。書けない時は範囲を覚えない
-    /// (キーボードは、前の範囲の線に戻る。キーボードに出ている範囲と、「翻訳」で読む範囲が食い違わないようにするため)
+    /// (キーボードは、前の範囲の線に戻る。キーボードに出ている範囲と、「返信を書く」で読む範囲が食い違わないようにするため)
     func handleScreenCropRangeRequest(screenNumber: UInt32, topEdge: Double, bottomEdge: Double) {
         guard status == .capturing, keyboardScreens.contains(where: { $0.number == screenNumber }), let cropRange = keyboardScreenCropRanges[screenNumber],
             let keyboardScreensDirectoryURL
@@ -831,7 +831,7 @@ final class ScreenCaptureController {
         return forgetKeyboardScreens()
     }
 
-    /// キーボードに並べるために残した画面 (小さい画像・拡大して見る画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
+    /// キーボードに並べるために残した画面 (小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
     /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にして、そのエラーを返す。消せた時は nil。
     /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す
     @discardableResult private func forgetKeyboardScreens() -> (any Error)? {
@@ -880,8 +880,8 @@ final class ScreenCaptureController {
     /// 落ち着いた画面は、前に残した画面 (lastKeptScreen) から大きく変わっている時 (isScreenChangedLargely) と、まだ 1 枚も残していない時に、
     /// キーボードに並べる画面として残す。確かめ直す時は true を返す: まだ落ち着いていない (前に見た画面が無い・大きく変わっている) 時
     /// (スクロールやキーボードの出入りの途中の画面を残さず、止まった後の画面を残すため、次の映像が届かなくても確かめ直す)。captureCount は、確かめるのを予約した時の取り込みの回。
-    /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像と拡大して見る画像もキーボードより上だけにする。
-    /// 小さい画像も拡大して見る画像も、途切れた発言を切り落とさない (owner の決定 2026-12-28: 残す画面は切り落とさず、訳す範囲を選べるようにする)。
+    /// Poppo のキーボードが映っている画面は、キーボードより上だけを比べ、小さい画像と大きく出す画像もキーボードより上だけにする。
+    /// 小さい画像も大きく出す画像も、途切れた発言を切り落とさない (owner の決定 2026-12-28: 残す画面は切り落とさず、訳す範囲を選べるようにする)。
     /// 訳す範囲は、始めは映っている範囲の全体にして残し、残した後に、画面の文字を読んで途切れた発言を外した範囲に書き換える
     /// (updateCropRangeFromCutOffMessageEdges。文字を読み終えるのを待たずに残す: 待つ間は次の画面を確かめられず、残る画面が減るため)。
     /// 取り込みの回が変わった時・映像が無い時・画像にできない時は残さない。
@@ -1008,7 +1008,7 @@ final class ScreenCaptureController {
     /// 取り込み中でない時も、画面の状態は覚える (次に取り込みを始めた時の、記録の最初の状態にする)。
     /// 映像を扱うかは、画面の状態で変えない: 本体アプリの画面が見えている間に届いた映像も、最後の映像として持ち、動画に書き、落ち着けばキーボードに並べる画面として残す
     /// (owner が 2026-12-16 に決めた。背面の時だけ映像を扱う判定があると、実機で画面の状態が背面にならない時に映像が 1 枚も残らず、
-    /// キーボードの「翻訳」で読む画面が無くなるため。本体アプリの画面も画面全体の取り込みに映り、キーボードに並ぶ。読むのは利用者が選んだ画面だけ。
+    /// キーボードの「返信を書く」で読む画面が無くなるため。本体アプリの画面も画面全体の取り込みに映り、キーボードに出る。読むのは、利用者が「返信を書く」を押した画面だけ。
     /// documents/DIRECTION.md「決めたこと」)
     func handle(scenePhase newScenePhase: ScenePhase) {
         if status == .capturing, newScenePhase != scenePhase {
@@ -1705,7 +1705,7 @@ final class ScreenCaptureController {
     /// (保存してある時点を読み直して、利用者が付けたメモとチャットを残す。新しい画面でチャットの名前を読めなかった時は、置き換える時点の名前を残す)、
     /// nil なら新しい時点を足す (入れるチャットが消えていた時は、チャットを決めずに足す: readingMomentInExistingChat)。画面の画像は本体アプリの中のファイルに置き、今の取り込みの id と、動画にその画面がある時はその中の位置を持たせる (captureVideoRecordingPosition(captureRecording:recorder:shownAt:))。
     /// 保存できた時は readingHistoryRevision を 1 増やし、その画面を読んだ時にキーボードで選ばれていたチャットを覚え (lastCaptureReadingSelectedChatID)、
-    /// キーボードの左に並べるチャットの一覧を書き直す (画面から読んだ名前のチャットが足された時に、キーボードに並ぶようにするため)。
+    /// キーボードの上の段に並べるチャットの一覧を書き直す (画面から読んだ名前のチャットが足された時に、キーボードに並ぶようにするため)。
     /// 保存できない時は、時点を残さず、lastCaptureReadingMoment も変えずに取り込みを続ける
     /// (キーボードへの受け渡しには関わらないため。次の画面は、保存してある前の時点と比べる)
     private func saveCaptureReadingMoment(captureReading: CaptureReading, replacing replacedReadingMoment: ReadingMoment?) {
@@ -1854,7 +1854,7 @@ final class ScreenCaptureController {
     }
 }
 
-/// 頼み 1 つ (キーボードの「翻訳」の頼みか、取り込み中に撮ったスクリーンショット) と、頼まれた時の画面
+/// 頼み 1 つ (キーボードの「返信を書く」の頼みか、取り込み中に撮ったスクリーンショット) と、頼まれた時の画面
 private struct TranslationRequestScreen {
     /// 頼みの番号
     let requestNumber: UInt64

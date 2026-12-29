@@ -402,7 +402,7 @@ struct DebugMenuView: View {
                 }
                 .accessibilityIdentifier("debug_open_keyboard_translation_session")
             } footer: {
-                Text(verbatim: "本物のキーボードの「翻訳」を押してから、翻訳と返信案がキーボードに出るまでを simulator で確かめる")
+                Text(verbatim: "本物のキーボードの「返信を書く」を押してから、返信案がキーボードに出るまでを simulator で確かめる")
             }
             Section {
                 NavigationLink {
@@ -456,7 +456,7 @@ struct DebugMenuView: View {
                 Button {
                     changeReadingHistoryAndReloadCount { try addDebugUserMadeChatSamples(directoryURL: $0, keyboardChatsFileURL: keyboardChatsFileURL()) }
                 } label: {
-                    Text(verbatim: "自分で足したチャットの見本を入れる (アイコン 2 種類。キーボードの左の並びにも出る)")
+                    Text(verbatim: "自分で足したチャットの見本を入れる (アイコン 2 種類。キーボードの上の段の並びにも出る)")
                 }
                 .accessibilityIdentifier("debug_add_user_made_chat_samples")
                 Button(role: .destructive) {
@@ -721,7 +721,7 @@ struct DebugMenuView: View {
             } footer: {
                 Text(
                     verbatim:
-                        "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される。キーボードは取り込み中でない時に取り込みを始める案内を出すため、simulator で読み取り結果と「翻訳」のボタンを出すには「キーボードに取り込み中と知らせる」も押す (アプリを開き直すと取り込み中でない状態に戻る)。「見本の画面をキーボードに並べる」は、取り込み中に大きく変わった画面の代わりに、見本のチャットの画面を「翻訳」の下に並べる (アプリを開き直すと消える)"
+                        "保存した後に、入力欄でキーボードを Poppo に切り替えると表示を確かめられる。取り込みが止まった時と、アプリを終了して開き直した時に、保存した見本も削除される。キーボードは取り込み中でない時に取り込みを始める案内を出すため、simulator で残した画面と「返信を書く」のボタンを出すには「キーボードに取り込み中と知らせる」も押す (アプリを開き直すと取り込み中でない状態に戻る)。「見本の画面をキーボードに並べる」は、取り込み中に大きく変わった画面の代わりに、見本のチャットの画面をキーボードに出す (アプリを開き直すと消える)"
                 )
             }
             Section {
@@ -842,7 +842,7 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "画面の取り込みの診断の記録")
             } footer: {
-                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。翻訳・返信案の生成・保存は、キーボードで「翻訳」を頼まれるたびに 1 回進む。文字の読み取りと、発言が無かった・キーボードが映っていた・直近の読み取り結果が映っていた回数は、頼みで読んだ画面ごとに進む (画面を 2 枚選んだ頼みでは 2 回)。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
+                Text(verbatim: "直近の 1 回の取り込みの記録。始めた時刻があり、止めた時刻が「なし」のまま取り込み中の表示が出ていない時は、止まる前にアプリが終了している。翻訳・返信案の生成・保存は、キーボードで「返信を書く」を頼まれるたびに 1 回進む。文字の読み取りと、発言が無かった・キーボードが映っていた・直近の読み取り結果が映っていた回数は、頼みで読んだ画面ごとに進む。取り込みの途中で返信案を作るモデルを選び直すと、返信案の生成の回数には選び直す前のモデルの分も入る")
             }
             Section {
                 DebugKeyboardVisibilityEventRow(
@@ -910,7 +910,7 @@ struct DebugMenuView: View {
                 Text(verbatim: "訳文を重ねた画像の頼みの控え")
             } footer: {
                 Text(
-                    verbatim: "キーボードで拡大した画像をタップした時の頼みについて、本体アプリで起きたことを、起きた順に「時刻 画面の番号 起きたこと」で並べる (新しい方から \(screenTranslationOverlayEventLimit) 件)。"
+                    verbatim: "キーボードで画面の画像をタップした時の頼みについて、本体アプリで起きたことを、起きた順に「時刻 画面の番号 起きたこと」で並べる (新しい方から \(screenTranslationOverlayEventLimit) 件)。"
                         + "started は作り始めた、wroteImage は画像を書いた、wroteFailure は作れなかった (か画像を書けなかった) 理由を書いた、ignored… は始めなかった理由。"
                         + "startedPrefetch は、タップされる前に先に作り始めた (キーボードが映っている間の、新しい \(screenTranslationOverlayPrefetchCount) 枚)、droppedPrefetchForNewerScreen は、もっと新しい画面を優先して止めた。"
                         + "wroteFailure は理由を書けた時だけで、書けなかった時は failedToWriteFailure。"
@@ -1035,7 +1035,7 @@ struct DebugMenuView: View {
     #if targetEnvironment(simulator)
     /// キーボードに並べる画面として、見本のチャットの画面 (DebugSampleChat の全部) を、今の 1 秒ずつ前の時刻に残した画面として置く。
     /// 前に並べた画面は消してから置くため、何度実行しても見本の画面だけが並ぶ。
-    /// simulator では取り込みが始まらないため、キーボードに画面の画像が並んだ表示と、選ぶ・外す操作を確かめるのに使う
+    /// simulator では取り込みが始まらないため、キーボードに残した画面を 1 枚ずつ出す表示と、横に送る操作を確かめるのに使う
     private func saveSampleKeyboardScreens() {
         guard let keyboardScreensDirectoryURL = keyboardScreensDirectoryURL() else {
             latestReadingOperationError = debugAppGroupUnavailableMessage
@@ -1304,7 +1304,7 @@ struct DebugScreenCaptureDiagnosticsRows: View {
         LabeledContent {
             Text(verbatim: String(diagnostics.translationRequests.receivedCount))
         } label: {
-            Text(verbatim: "キーボードの「翻訳」の頼みを受け取った数")
+            Text(verbatim: "キーボードの「返信を書く」の頼みを受け取った数")
         }
         .accessibilityIdentifier("debug_translation_request_received_count")
         LabeledContent {
@@ -1394,7 +1394,7 @@ struct DebugScreenReadingStageRow: View {
 
 /// 開発者メニューで診断の記録の表示を確かめる時に使う、見本の診断の記録。
 /// 取り込み中に文字を 12 回読み、そのうち 3 回で翻訳と保存まで進み、返信案の生成は 1 回失敗した、という値。
-/// 「翻訳」の頼みは、受け取ったものをすべて扱い終え、そのうち 1 つは読み取り結果を作れず、最後の頼みの結果はキーボードが読めた、という値
+/// 「返信を書く」の頼みは、受け取ったものをすべて扱い終え、そのうち 1 つは読み取り結果を作れず、最後の頼みの結果はキーボードが読めた、という値
 private let debugSampleDiagnostics = ScreenCaptureDiagnostics(
     startedAt: Date(timeIntervalSinceReferenceDate: 800_000_000),
     stoppedAt: nil,

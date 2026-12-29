@@ -33,7 +33,7 @@ final class VideoFileScreenCaptureSource: ScreenCaptureSource {
     /// 映像を 1 枚渡すたびに呼ぶ処理
     var onFrameImage: ((_ receivedAt: Date, _ makeImage: @escaping () throws -> CGImage) -> Void)?
     /// 映像を 1 枚渡す前に、その映像の時刻を渡して呼ぶ処理。時計はまだその映像の時刻まで進めていない。
-    /// 録画の中で、その映像より前に起きた出来事 (キーボードの「翻訳」の頼み) を先に渡すのに使う。start() を呼ぶ前に設定する
+    /// 録画の中で、その映像より前に起きた出来事 (キーボードの「返信を書く」の頼み) を先に渡すのに使う。start() を呼ぶ前に設定する
     var beforeFrame: ((_ receivedAt: Date) async -> Void)?
     /// 最後の映像を渡した後に呼ぶ処理。動画を読めなかった時と、途中で止めた時は呼ばない。start() を呼ぶ前に設定する
     var afterLastFrame: (() async -> Void)?
@@ -159,7 +159,7 @@ struct CaptureVideoReplayResult {
 /// 文字の読み取りは本物の Vision を使う。翻訳と返信案は偽物で、開発用のチャットの画面の正解の訳 (debugChatScreenTranslatedText) と返信案を返す。
 /// 読み取り結果は latestReadingFileURL に置く。流し始める前に、開発用のチャットの画面の読み取り結果 (録画の時にキーボードに出していたもの) を置き、
 /// 流し終えて結果を取った後に controller が消す。キーボードが読む場所 (App Group) は渡さない (キーボードの表示を書き換えないため)。
-/// translationRequestSeconds は、キーボードの「翻訳」を押したことにする時刻 (録画の先頭からの秒)。録画の中の時刻の順に、その時刻より後の映像を渡す前に
+/// translationRequestSeconds は、キーボードの「返信を書く」を押したことにする時刻 (録画の先頭からの秒)。録画の中の時刻の順に、その時刻より後の映像を渡す前に
 /// controller に頼み、その時までに渡した最後の映像の読み取りが終わるまで待つ (最後の映像より後の頼みは、最後の映像の後に頼む)。
 /// 頼まれない映像は読まれない (翻訳のためには頼まれた時だけ画面を読み、この流し方は画面を残す場所を渡さないため、残す時の読み取りも行われない)。
 /// startedAt は録画の先頭を取り込んだことにする時刻 (動画に書く間隔には録画の中の時刻の差だけが効く)。
@@ -277,7 +277,7 @@ func replayCaptureVideo(
     return result
 }
 
-/// 録画 (videoFileURL) を流す時に、キーボードの「翻訳」を押したことにする時刻 (録画の先頭からの秒) を返す。
+/// 録画 (videoFileURL) を流す時に、キーボードの「返信を書く」を押したことにする時刻 (録画の先頭からの秒) を返す。
 /// 録画の先頭から captureVideoReplayTranslationRequestInterval 秒ごとと、録画の終わり。
 /// 録画のどの画面も読まれるようにして、読み取り (キーボードの部分を除く処理・発言の抜き出し) を録画の全体で確かめるため
 func captureVideoReplayTranslationRequestSeconds(videoFileURL: URL) async throws -> [Double] {
@@ -285,7 +285,7 @@ func captureVideoReplayTranslationRequestSeconds(videoFileURL: URL) async throws
     return Array(Set(Array(stride(from: 0, through: duration, by: captureVideoReplayTranslationRequestInterval)) + [duration])).sorted()
 }
 
-/// 録画を流す時に、キーボードの「翻訳」を押したことにする間隔 (秒)。
+/// 録画を流す時に、キーボードの「返信を書く」を押したことにする間隔 (秒)。
 /// 2 秒: 取り込みが画面を自動で読んでいた時の読む間隔と同じにし、録画の見本の確かめ方 (どの画面が読まれるか) を変えないため
 let captureVideoReplayTranslationRequestInterval: TimeInterval = 2
 

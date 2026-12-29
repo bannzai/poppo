@@ -4,7 +4,7 @@ import notify
 
 @testable import Poppo
 
-// キーボードの「翻訳」の頼みと、本体アプリが置く取り込みの状態の扱い (Shared/TranslationRequest.swift) を確かめる
+// キーボードの「返信を書く」の頼みと、本体アプリが置く取り込みの状態の扱い (Shared/TranslationRequest.swift) を確かめる
 
 /// 頼んだ時刻として使う時刻
 private let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
@@ -50,14 +50,14 @@ private let sentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: 
     }
 }
 
-/// 取り込み中で頼んでいない時は、本体アプリが前の頼みで読み取り結果を作れなかった状態を置いていても「翻訳」を押せること
+/// 取り込み中で頼んでいない時は、本体アプリが前の頼みで読み取り結果を作れなかった状態を置いていても「返信を書く」を押せること
 /// (キーボードを開き直した時に、前の結果を出さない)
 @Test func keyboardTranslationStateIsReadyWithoutPendingRequest() {
     #expect(keyboardTranslationState(captureStatus: capturingStatus(received: nil, handled: nil, failure: nil), hasFullAccess: true, pendingRequest: nil, now: requestedAt) == .ready)
     #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 5, handled: 5, failure: .failed), hasFullAccess: true, pendingRequest: nil, now: requestedAt) == .ready)
 }
 
-/// キーボードが頼みを本体アプリへ送れなかった時は、時間を待たずに「送れなかった」になること (何も出さずに「翻訳」を押せる状態へ戻さない)。
+/// キーボードが頼みを本体アプリへ送れなかった時は、時間を待たずに「送れなかった」になること (何も出さずに「返信を書く」を押せる状態へ戻さない)。
 /// 本体アプリが同じ番号を扱い終えた状態を置いていても、送れていない頼みの結果としては出さないこと
 @Test func keyboardTranslationStateIsNotSentWhenRequestCouldNotBePosted() {
     let unsentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: false)
@@ -126,8 +126,8 @@ private let sentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: 
     }
 }
 
-/// 頼みを扱い終えた時は、読み取り結果を作れていれば「翻訳」を押せる状態に戻り、作れていなければ、その理由つきの「作れなかった」になること。
-/// 扱い終えた番号が頼みの番号より大きい (後の頼みを扱い終えた) 時は、作れたかが分からないため「翻訳」を押せる状態にすること
+/// 頼みを扱い終えた時は、読み取り結果を作れていれば「返信を書く」を押せる状態に戻り、作れていなければ、その理由つきの「作れなかった」になること。
+/// 扱い終えた番号が頼みの番号より大きい (後の頼みを扱い終えた) 時は、作れたかが分からないため「返信を書く」を押せる状態にすること
 @Test(arguments: KeyboardTranslationFailure.allCases)
 func keyboardTranslationStateShowsResultOfHandledRequest(failure: KeyboardTranslationFailure) {
     // 時間切れの後でも、扱い終えていれば結果を出す
@@ -141,7 +141,7 @@ func keyboardTranslationStateShowsResultOfHandledRequest(failure: KeyboardTransl
     #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 6, handled: 6, failure: failure), hasFullAccess: true, pendingRequest: sentRequest, now: now) == .ready)
 }
 
-/// 今の取り込みを始める前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) は、頼んでいないものとして「翻訳」を押せる状態にし、
+/// 今の取り込みを始める前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) は、頼んでいないものとして「返信を書く」を押せる状態にし、
 /// 始めた時刻ちょうどか後に頼んだ頼みは、扱い終えるまで「翻訳中」にすること。
 /// キーボードが取り込みの止まったことを見ないまま次の取り込みが始まっても、前の頼みを待ち続けないため
 @Test func keyboardTranslationStateIgnoresRequestFromBeforeCaptureStarted() {
@@ -404,46 +404,6 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             }
         ) == nil
     )
-}
-
-/// 「翻訳」を押せるのは、作っている間でなく、フルアクセスを許可されていて、読む画面がある時だけであること: 作っている間と、フルアクセスが要る間は、画面が選ばれていても押せない。
-/// 画面が並んでいて 1 枚も選ばれていない間は押せない。画面が 1 枚も並んでいない時は押せる (最後に受け取った映像を読む)
-@Test func canRequestKeyboardTranslationNeedsSelectedScreenAndNoPendingRequest() {
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
-
-    #expect(canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: [1]))
-    #expect(canRequestKeyboardTranslation(translationState: .ready, screens: [], selectedScreenNumbers: []))
-    #expect(!canRequestKeyboardTranslation(translationState: .ready, screens: screens, selectedScreenNumbers: []))
-    #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: screens, selectedScreenNumbers: [1]))
-    #expect(!canRequestKeyboardTranslation(translationState: .translating, screens: [], selectedScreenNumbers: []))
-    #expect(!canRequestKeyboardTranslation(translationState: .fullAccessRequired, screens: screens, selectedScreenNumbers: [1]))
-    #expect(!canRequestKeyboardTranslation(translationState: .fullAccessRequired, screens: [], selectedScreenNumbers: []))
-    // 送れなかった・届かなかった・作れなかった・応えが無かった後は、頼み直せる
-    for translationState in [KeyboardTranslationState.notSent, .notReceived, .noReadingSaved(.failed), .noResponse] {
-        #expect(canRequestKeyboardTranslation(translationState: translationState, screens: screens, selectedScreenNumbers: [1]))
-    }
-}
-
-/// 画面の並びを出すのは、画面が 1 枚以上あり、取り込み中の時だけであること (取り込み中でない時は、前の取り込みの一覧が残っていても出さない)
-@Test func showsKeyboardScreenListOnlyWhileCapturingWithScreens() {
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
-
-    #expect(showsKeyboardScreenList(translationState: .ready, screens: screens))
-    #expect(showsKeyboardScreenList(translationState: .translating, screens: screens))
-    #expect(showsKeyboardScreenList(translationState: .noReadingSaved(.noMessages), screens: screens))
-    #expect(!showsKeyboardScreenList(translationState: .notCapturing, screens: screens))
-    #expect(!showsKeyboardScreenList(translationState: .ready, screens: []))
-}
-
-/// 拡大した画面を出すのは、画面の並びを出していて、その画面がまだ並んでいる時だけであること:
-/// 並びから外れた画面 (残す数・秒数の上限を過ぎた) と、並びを出さない時 (取り込み中でない) は出さない
-@Test func showsEnlargedKeyboardScreenOnlyWhileScreenIsListed() {
-    let screens = [KeyboardScreen(number: 1, capturedAt: Date(timeIntervalSinceReferenceDate: 1))]
-
-    #expect(showsEnlargedKeyboardScreen(enlargedScreenNumber: 1, translationState: .ready, screens: screens))
-    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 2, translationState: .ready, screens: screens))
-    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 1, translationState: .notCapturing, screens: screens))
-    #expect(!showsEnlargedKeyboardScreen(enlargedScreenNumber: 2, translationState: .notCapturing, screens: screens))
 }
 
 /// 頼みの番号と、キーボードが見たものを状態の値に載せて戻すと、同じ番号と見たものが戻ること (見たものの種類ごと)。
@@ -712,3 +672,23 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(chatState == 11)
 }
 #endif
+
+/// 「返信を書く」は、作っている間とフルアクセスを許可されていない間だけ押せないこと (作れなかった後・届かなかった後は、もう一度押せる)
+@Test func canRequestKeyboardReplyExceptWhileTranslatingOrWithoutFullAccess() {
+    #expect(!canRequestKeyboardReply(translationState: .translating))
+    #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired))
+    #expect(canRequestKeyboardReply(translationState: .ready))
+    #expect(canRequestKeyboardReply(translationState: .notSent))
+    #expect(canRequestKeyboardReply(translationState: .notReceived))
+    #expect(canRequestKeyboardReply(translationState: .noResponse))
+    #expect(canRequestKeyboardReply(translationState: .noReadingSaved(.noMessages)))
+}
+
+/// 返信案の表示は、開いていて取り込み中の時だけ重ねて出すこと (開いたまま取り込みが止まった時は出さず、取り込みを始める案内を隠さない)
+@Test func showsKeyboardRepliesOnlyWhileOpenedAndCapturing() {
+    #expect(showsKeyboardReplies(isOpened: true, translationState: .ready))
+    #expect(showsKeyboardReplies(isOpened: true, translationState: .translating))
+    #expect(showsKeyboardReplies(isOpened: true, translationState: .noResponse))
+    #expect(!showsKeyboardReplies(isOpened: true, translationState: .notCapturing))
+    #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
+}

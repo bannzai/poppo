@@ -160,7 +160,7 @@ struct ReadingHistoryView: View {
     }
 
     /// 一覧の上のタブの並び。左から「すべて」(一覧) と、タブに並べるチャットのアイコンと名前を横に並べ、押すとそのタブを見せる。
-    /// 見せているタブには枠を付ける (キーボードの左のチャットの並びの、選んだ印と同じ)
+    /// 見せているタブには枠を付ける (キーボードの上の段のチャットの並びの、選んだ印と同じ)
     private var chatTabs: some View {
         ScrollView(.horizontal) {
             // 8: 隣のタブと別の物に見える間隔 (会話の画面の時刻のチップの並びと同じ)
@@ -209,7 +209,7 @@ struct ReadingHistoryView: View {
             .background(.poppoSurface, in: .capsule)
             .overlay {
                 if isSelected {
-                    // 2: キーボードの左のチャットの並びの、選んだ印の枠と同じ太さ
+                    // 2: キーボードの上の段のチャットの並びの、選んだ印の枠と同じ太さ
                     Capsule().strokeBorder(.poppoAccent, lineWidth: 2)
                 }
             }

@@ -1,7 +1,7 @@
 import Foundation
 import notify
 
-/// キーボードの「翻訳」の頼みを本体アプリに知らせる Darwin notification の名前。
+/// キーボードの「返信を書く」の頼みを本体アプリに知らせる Darwin notification の名前。
 /// 頼みの番号 (translationRequestNumber(date:)) を、この名前の Darwin notification の状態の値 (64 ビット) に載せてから知らせる。
 /// 知らせは取りこぼしやまとめられることがある (SDK の usr/include/notify.h: 「Notifications may be coalesced in some cases.」) ため、
 /// 本体アプリは届いた時に状態の値を読み、最後の頼みだけを扱う
@@ -76,7 +76,7 @@ private func translationRequestFailureDiagnosisStepText(notifyToken: Int32?, not
 }
 #endif
 
-/// キーボードの「翻訳」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
+/// キーボードの「返信を書く」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
 /// キーボードの拡張は開くたびに作り直されることがあり、番号を覚えておけないため、時刻 (1970 年からのミリ秒) を番号にする。
 /// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない
 func translationRequestNumber(date: Date) -> UInt64 {
@@ -93,7 +93,7 @@ func translationRequestDate(requestNumber: UInt64) -> Date {
 /// 0: キーボードが番号を載せる前に本体アプリが読む値と同じにして、頼みを表さない値を 1 つにするため (頼みの番号は 1970 年からのミリ秒で、0 にならない)
 nonisolated let translationRequestNumberNotRequested: UInt64 = 0
 
-/// キーボードの「翻訳」の頼みを本体アプリに知らせ、知らせられた時に true を返す。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
+/// キーボードの「返信を書く」の頼みを本体アプリに知らせ、知らせられた時に true を返す。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
 /// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
 /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
 /// selectedChatNotifyToken・selectedScreensNotifyToken・translationRequestNotifyToken は、keyboardSelectedChatDarwinNotificationName・
@@ -124,7 +124,7 @@ func postTranslationRequest(
     return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
 }
 
-/// 本体アプリが、キーボードの「翻訳」の頼みを扱い終えたのに、読み取り結果 (LatestReading) を作れなかった理由。
+/// 本体アプリが、キーボードの「返信を書く」の頼みを扱い終えたのに、読み取り結果 (LatestReading) を作れなかった理由。
 /// キーボードは、理由ごとに、利用者が次に何をすればよいかを出す (keyboardTranslationStatusText(translationState:))
 enum KeyboardTranslationFailure: String, Codable, Equatable, CaseIterable, Error {
     /// 読む画面が無い (今の取り込みで映像をまだ 1 枚も受け取っていない・選ばれた画面がもう残っていない)
@@ -139,7 +139,7 @@ enum KeyboardTranslationFailure: String, Codable, Equatable, CaseIterable, Error
     case failed
 }
 
-/// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。
+/// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「返信を書く」の頼みの状態。
 /// フルアクセスを許可されていないキーボードは共有の場所に書けないため、本体アプリだけが書く
 struct KeyboardCaptureStatus: Codable, Equatable {
     /// 本体アプリが今の取り込みを始めた時刻。取り込み中でない時は nil で、キーボードは翻訳を頼めず、取り込みを始める案内を出す。
@@ -176,9 +176,9 @@ enum KeyboardTranslationState: Equatable {
     case notCapturing
     /// 取り込み中だが、キーボードがフルアクセスを許可されていない。フルアクセスの無いキーボードは、本体アプリへ翻訳の頼みを知らせられない
     /// (実機で、Darwin notification の登録と送信が NOTIFY_STATUS_SERVER_NOT_FOUND で失敗する。2026-12-20 の測定:
-    /// https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。「翻訳」は押せず、設定でフルアクセスを許可する案内を出す
+    /// https://github.com/bannzai/poppo/issues/159#issuecomment-7882195174 )。「返信を書く」は押せず、設定でフルアクセスを許可する案内を出す
     case fullAccessRequired
-    /// 取り込み中で、頼んでいない。「翻訳」を押せる
+    /// 取り込み中で、頼んでいない。「返信を書く」を押せる
     case ready
     /// 頼んだ後、本体アプリがまだ扱い終えていない
     case translating
@@ -192,25 +192,15 @@ enum KeyboardTranslationState: Equatable {
     case noResponse
 }
 
-/// キーボードの「翻訳」を押せるかを返す。作っている間 (translationState が translating) は押せない
-/// (前の頼みの結果を待っている間に頼み直しても、同じ画面を読み直すだけのため)。
-/// フルアクセスを許可されていない間 (fullAccessRequired) も押せない (押しても本体アプリへ知らせられないため)。
-/// 画面が並んでいて (screens)、1 枚も選ばれていない (selectedScreenNumbers が空) 間も押せない (読む画面が無いため)。
-/// 画面が 1 枚も並んでいない時は押せる (本体アプリは、最後に受け取った映像を読む)
-func canRequestKeyboardTranslation(translationState: KeyboardTranslationState, screens: [KeyboardScreen], selectedScreenNumbers: Set<UInt32>) -> Bool {
-    translationState != .translating && translationState != .fullAccessRequired && (screens.isEmpty || !selectedScreenNumbers.isEmpty)
+/// キーボードの「返信を書く」を押せるかを返す。作っている間 (頼みを重ねない) と、フルアクセスを許可されていない間 (本体アプリへ頼みを知らせられない) は押せない
+func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool {
+    translationState != .translating && translationState != .fullAccessRequired
 }
 
-/// キーボードに画面の並びを出すかを返す。画面が 1 枚も無い時 (screens が空) は出さない。
-/// 取り込み中でない時 (translationState が notCapturing) も、本体アプリが画面を持っておらず訳せないため出さない
-func showsKeyboardScreenList(translationState: KeyboardTranslationState, screens: [KeyboardScreen]) -> Bool {
-    !screens.isEmpty && translationState != .notCapturing
-}
-
-/// キーボードに、番号 enlargedScreenNumber の画面を拡大して出すかを返す。画面の並びを出していて (showsKeyboardScreenList)、その画面がまだ並んでいる時だけ出す
-/// (並びから外れた画面 (残す数・秒数の上限を過ぎた・取り込みが止まった) は、翻訳する画面に選ぶ・外すの対象でなくなるため)
-func showsEnlargedKeyboardScreen(enlargedScreenNumber: UInt32, translationState: KeyboardTranslationState, screens: [KeyboardScreen]) -> Bool {
-    showsKeyboardScreenList(translationState: translationState, screens: screens) && screens.contains { $0.number == enlargedScreenNumber }
+/// キーボードに、返信案の表示を重ねて出すかを返す。isOpened は、利用者が返信案の表示を開いているか。
+/// 取り込み中でない時は、開いていても出さない (本体アプリが読み取り結果を消していて出す返信案が無く、下の、取り込みを始める案内を隠さないため)
+func showsKeyboardReplies(isOpened: Bool, translationState: KeyboardTranslationState) -> Bool {
+    isOpened && translationState != .notCapturing
 }
 
 /// キーボードが翻訳を頼んでから、本体アプリが扱い終えるのを待つ秒数。過ぎたら、本体アプリが応えないことを出す。

@@ -157,7 +157,7 @@ final class FakeScreenReader {
 
 /// 偽物の取り込みの実体 (source) と、偽物の読む処理 (reader) をつないだ controller を作って返す。clock は時計、
 /// latestReadingFileURL は読み取り結果の場所、diagnosticsFileURL は診断の記録の場所、readingHistoryDirectoryURL は読み取った時点と動画を残す場所、
-/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態の場所、keyboardChatsFileURL はキーボードの左に並べるチャットの一覧の場所
+/// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態の場所、keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧の場所
 private func makeScreenReadingController(
     source: FakeScreenCaptureSource,
     reader: FakeScreenReader,
@@ -232,7 +232,7 @@ private func deliverFrame(source: FakeScreenCaptureSource, receivedAt: TimeInter
 }
 
 /// 取り込み中の controller に、receivedAt (基準の時刻からの秒) に受け取った映像として image を流し、
-/// キーボードの「翻訳」の頼みを受け取ったものとして、その画面の読み取りを頼み、読み取りが終わるまで待つ。
+/// キーボードの「返信を書く」の頼みを受け取ったものとして、その画面の読み取りを頼み、読み取りが終わるまで待つ。
 /// 時計が receivedAt より前の時は、頼む前に receivedAt まで進める (受け取るより前に頼むことは無いため)。
 /// selectedChatID は、頼んだ時にキーボードで選ばれていたチャット (nil は選ばれていない)
 private func receiveFrame(
@@ -730,7 +730,7 @@ private let otherChatLines = [
 
 /// 取り込み中に受け取った頼みと扱い終えた頼みを、診断の記録に数えて保存すること: 受け取った数・キーボードが頼んだ時刻 (番号から戻す)・
 /// 受け取った時刻・扱い終えた数・作れなかった数・最後に作れなかった理由。次の取り込みを始めると、数え直すこと
-/// (実機で「翻訳」を押しても結果が出ない時に、頼みが本体アプリに届いたか・どこで止まったかを、書き出した記録で見分けるため)
+/// (実機で「返信を書く」を押しても結果が出ない時に、頼みが本体アプリに届いたか・どこで止まったかを、書き出した記録で見分けるため)
 @Test func screenReadingRecordsTranslationRequestProgressInDiagnostics() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -810,7 +810,7 @@ private let otherChatLines = [
 
 /// キーボードが知らせた、頼みの結果として見たものを、取り込み中は診断の記録に残して保存すること: 見たもの・キーボードが頼んだ時刻 (番号から戻す)・
 /// 知らせを受け取った時刻。後の知らせで置き換わること。取り込みを止めた後の知らせでは書き換えないこと
-/// (実機で「翻訳」を押しても結果が出ない時に、キーボードが頼みを送れたか・本体アプリの応えを読めたかを、書き出した記録で見分けるため)
+/// (実機で「返信を書く」を押しても結果が出ない時に、キーボードが頼みを送れたか・本体アプリの応えを読めたかを、書き出した記録で見分けるため)
 @Test func screenReadingRecordsKeyboardTranslationOutcomeInDiagnosticsWhileCapturing() async throws {
     let source = FakeScreenCaptureSource()
     let diagnosticsFileURL = temporaryFileURL()
@@ -1333,7 +1333,7 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
 }
 
 /// 前の読み取りが途中の間に翻訳を頼まれた時は、その読み取りが終わってから、頼まれた時の最後の映像を読み、頼まれた後に届いた映像は読まないこと
-/// (利用者が「翻訳」を押した時の画面を訳すため)。読み取り結果の時刻は、待った後の時刻ではなく、頼まれた時刻にすること。
+/// (利用者が「返信を書く」を押した時の画面を訳すため)。読み取り結果の時刻は、待った後の時刻ではなく、頼まれた時刻にすること。
 /// 頼まれずに届いただけの映像は、読み取りが途中の間には画像にしないこと
 @Test func screenReadingReadsFrameAtRequestTimeForRequestArrivingDuringReading() async throws {
     let source = FakeScreenCaptureSource()
@@ -2715,7 +2715,7 @@ private func screenLines(texts: [String]) -> [RecognizedTextLine] {
 }
 
 /// 画像をモデルに直接渡す方法で読めなかった時は、モデルが画像を受け付けない・使えない時も、モデルを呼んで失敗した時も、
-/// 同じ発言の画面のまま次に「翻訳」を頼まれた時に読み直すこと (利用者が押した時に何も起きないことを避けるため)
+/// 同じ発言の画面のまま次に「返信を書く」を頼まれた時に読み直すこと (利用者が押した時に何も起きないことを避けるため)
 @Test(arguments: [true, false])
 func screenReadingRetriesSameMessagesWithImageInputOnNextTranslationRequest(modelCannotReadImage: Bool) async throws {
     let source = FakeScreenCaptureSource()
@@ -2742,7 +2742,7 @@ func screenReadingRetriesSameMessagesWithImageInputOnNextTranslationRequest(mode
 
 /// 読み取りの方法が画像で、翻訳を作る方法が「返信案を作るモデル」の時は、訳文と返信案を 1 回で作る処理を呼ばずに画像の読み取りを使い、
 /// 診断の記録の翻訳を作る方法を残さないこと (前に文字を読む方法で試した方法も消す)。
-/// 画像の方法のまま翻訳を作る方法だけを選び直しても、次の「翻訳」の頼みで画像をモデルへ送り、Translation を呼ばないこと
+/// 画像の方法のまま翻訳を作る方法だけを選び直しても、次の「返信を書く」の頼みで画像をモデルへ送り、Translation を呼ばないこと
 @Test func screenReadingWithImageInputIgnoresTranslationMethod() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -3051,7 +3051,7 @@ func captureVideoAppendsHeldFrameWhenNextFrameArrivesAfterInterval(nextFrameRece
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).isEmpty)
 }
 
-/// 読み取りの途中に届いて待っている「翻訳」の頼みの後に、利用者が履歴を全部消した時は、待っていた画面 (消す前に受け取った画面) を読まず、
+/// 読み取りの途中に届いて待っている「返信を書く」の頼みの後に、利用者が履歴を全部消した時は、待っていた画面 (消す前に受け取った画面) を読まず、
 /// 読み取り結果を保存せずに扱い終えたと書くこと (消す前の画面の内容を、消した後にキーボードへ出さないため)
 @Test func deletingAllReadingHistoryWhileRequestIsWaitingDoesNotReadThatScreen() async throws {
     let source = FakeScreenCaptureSource()
@@ -4135,7 +4135,7 @@ private func saveChat(
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).first?.targetLanguageIdentifier == "de-Latn-DE")
 }
 
-/// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、次の「翻訳」の頼みで選び直したもので読むこと
+/// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、次の「返信を書く」の頼みで選び直したもので読むこと
 @Test func screenReadingReReadsSameMessagesAfterChatChoicesChange() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()
@@ -4211,7 +4211,7 @@ private func saveChat(
     #expect(reader.replyChatPartnerRelationships == [.friendOrFamily, nil])
 }
 
-/// キーボードでチャットを選んで「翻訳」を頼んだ時は、同じ画面でも、選んだチャットの言語で訳し、選んだチャットの関係で返信案を作り、
+/// キーボードでチャットを選んで「返信を書く」を頼んだ時は、同じ画面でも、選んだチャットの言語で訳し、選んだチャットの関係で返信案を作り、
 /// 読み取った時点を選んだチャットに入れること。選ぶチャットを替えて頼んだ時は、発言が前と同じでも、替えた先のチャットに時点を足すこと。
 /// 選ばずに頼んだ時は、アプリ全体の言語と関係で作ること (名前の無い画面のため)
 @Test func screenReadingUsesLanguageAndRelationshipOfChatSelectedOnKeyboard() async throws {
@@ -4396,7 +4396,7 @@ private func saveChat(
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).map(\.chatID).contains(selectedChatID))
 }
 
-/// 取り込みで読んだ画面から新しいチャットが作られた時に、キーボードの左に並べるチャットの一覧を書き直し、
+/// 取り込みで読んだ画面から新しいチャットが作られた時に、キーボードの上の段に並べるチャットの一覧を書き直し、
 /// 履歴をすべて消した時に、一覧を空に書き直すこと (消したチャットの名前を、キーボードと共有する場所に残さないため)
 @Test func screenReadingRewritesKeyboardChatsWhenChatsChange() async throws {
     let source = FakeScreenCaptureSource()
@@ -4426,7 +4426,7 @@ private func saveChat(
     #expect(FileManager.default.fileExists(atPath: keyboardChatsFileURL.path))
 }
 
-/// 「全部消す」で、キーボードの左に並べるチャットの一覧を書き直せない時 (書く場所のディレクトリが無い) は、エラーを投げること
+/// 「全部消す」で、キーボードの上の段に並べるチャットの一覧を書き直せない時 (書く場所のディレクトリが無い) は、エラーを投げること
 /// (消したチャットの名前がキーボードと共有する場所に残った時に、消せたものとして扱わないため)。履歴のチャットは消えていること
 @Test func deleteAllReadingHistoryThrowsWhenKeyboardChatsCannotBeRewritten() throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
@@ -4715,7 +4715,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     )
 }
 
-/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像も、「翻訳」を頼まれたら読んで、
+/// 本体アプリの画面が見えている間 (visibleScenePhase が .active と、移る途中の .inactive) に届いた映像も、「返信を書く」を頼まれたら読んで、
 /// 読み取り結果を書き換えること (映像を扱うかを、本体アプリの画面の状態で変えない)。背面へ移った後に届いた映像も、同じように読むこと
 @Test(arguments: [ScenePhase.active, .inactive]) func screenReadingReadsFramesReceivedWhileAppIsVisible(visibleScenePhase: ScenePhase) async throws {
     let source = FakeScreenCaptureSource()
@@ -4748,7 +4748,7 @@ private func titledAlternatingChatLines(chatTitle: String?, texts: [String]) -> 
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
 }
 
-/// 本体アプリの画面が見えるようになる前に最後に受け取った映像を、見えるようになった時に捨てず、見えている間に「翻訳」を頼まれたら読むこと
+/// 本体アプリの画面が見えるようになる前に最後に受け取った映像を、見えるようになった時に捨てず、見えている間に「返信を書く」を頼まれたら読むこと
 @Test func screenReadingKeepsLatestFrameWhenAppBecomesVisible() async throws {
     let source = FakeScreenCaptureSource()
     let reader = FakeScreenReader()

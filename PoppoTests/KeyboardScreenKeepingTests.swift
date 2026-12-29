@@ -283,7 +283,7 @@ private func runNextScreenSample(controller: ScreenCaptureController, gate: Clos
     }
 }
 
-/// キーボードの「翻訳」を、選ばれている画面の状態の値 (screenSelectionState) を付けて頼んだことにして (頼みの番号は clock の時刻のミリ秒)、
+/// キーボードの「返信を書く」を、選ばれている画面の状態の値 (screenSelectionState) を付けて頼んだことにして (頼みの番号は clock の時刻のミリ秒)、
 /// 始まった読み取りが終わるまで待つ
 private func requestTranslation(controller: ScreenCaptureController, clock: TestClock, screenSelectionState: UInt64) async {
     controller.handleTranslationRequest(
@@ -320,7 +320,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
         .map { CGSize(width: $0.width, height: $0.height) }
 }
 
-/// 残す画面に途切れた発言があっても、小さい画像・拡大して見る画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
+/// 残す画面に途切れた発言があっても、小さい画像・大きく出す画像・訳文を重ねた画像・元の大きさの画面は切り落とさないこと。
 /// 訳す範囲は、途切れた発言を外した範囲を、キーボードと共有する場所に書くこと
 @Test func screenKeepingKeepsFullScreenImagesAndSavesCropRangeWithoutCutOffMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -352,7 +352,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 }
 
 /// キーボードで訳す範囲を動かした時は、範囲を書き換えること (小さい画像は変えない)。
-/// 「翻訳」は、訳す範囲 (本体アプリが決めた範囲も、利用者が動かした範囲も) の中の発言だけを読むこと。残した画面に無い番号の範囲は書かないこと
+/// 「返信を書く」は、訳す範囲 (本体アプリが決めた範囲も、利用者が動かした範囲も) の中の発言だけを読むこと。残した画面に無い番号の範囲は書かないこと
 @Test func screenCropRangeRequestUpdatesCropRangeAndLimitsTranslatedMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     // 上のバーのチャットの名前の行と、発言の行 (画面の上から 30%・40%・50% の位置)
@@ -556,7 +556,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
 }
 
-/// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、拡大して見る画像と、元の大きさの画面)。
+/// 落ち着いた画面を、キーボードに並べる画面として残すこと (一覧と、小さい画像と、大きく出す画像と、元の大きさの画面)。
 /// 前に残した画面から変わっていない画面は残さず、大きく変わった画面は一覧の末尾に足すこと
 @Test func screenKeepingKeepsSettledScreenAndSkipsUnchangedScreen() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -569,7 +569,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     // 小さい画像は幅 120 画素 (keyboardScreenThumbnailWidth) で、縦横比 (240:520) を保つ
     #expect(
         imageFileSize(fileURL: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)) == CGSize(width: 120, height: 260))
-    // 拡大して見る画像は幅 804 画素 (keyboardScreenLargeImageWidth) で、縦横比 (240:520) を保つ
+    // 大きく出す画像は幅 804 画素 (keyboardScreenLargeImageWidth) で、縦横比 (240:520) を保つ
     #expect(
         imageFileSize(fileURL: keyboardScreenLargeImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
             == CGSize(width: 804, height: 1742))
@@ -678,14 +678,11 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     let screens = loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL)
     #expect(screens.map(\.number) == [1001, 1005, 1009])
 
-    // 選び直していない時は、新しい方から 2 枚が選ばれている
+    // 新しい方から 2 枚を選んだ頼み (キーボードは 1 枚だけを選んで頼むが、本体アプリは複数の画面の頼みも扱う)
     await requestTranslation(
         controller: keeping.controller,
         clock: keeping.clock,
-        screenSelectionState: keyboardScreenSelectionState(
-            screens: screens,
-            selectedNumbers: selectedKeyboardScreenNumbers(screens: screens, selectionChanges: [:])
-        )
+        screenSelectionState: keyboardScreenSelectionState(screens: screens, selectedNumbers: Set(screens.suffix(2).map(\.number)))
     )
 
     #expect(keeping.recorder.recognizedLuminances == [130, 210])
@@ -788,7 +785,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     )
 }
 
-/// キーボードに並んでいて選ばれた画面は、「翻訳」を押すまでに残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎても読むこと
+/// キーボードに並んでいて選ばれた画面は、「返信を書く」を押すまでに残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎても読むこと
 /// (上限は、キーボードに並べるかを決めるだけで、選ばれた画面を読むかには効かせない)
 @Test func translationRequestReadsSelectedScreensPastLifetime() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -865,7 +862,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     gate.open()
 }
 
-/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像・拡大して見る画像・一覧、元の大きさの画面) をディレクトリごと消すこと。
+/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像・大きく出す画像・一覧、元の大きさの画面) をディレクトリごと消すこと。
 /// 消した後は、前に残した画面と同じ画面でも、最初の画面として残し直すこと (前の取り込みの画面と比べない)
 @Test func screenKeepingDeletesKeptScreensWhenCaptureStopsOrHistoryIsDeleted() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
@@ -1156,8 +1153,8 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     }
 }
 
-/// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、拡大して見る画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
-/// 読み取り結果は作らないこと (返信案を作る「翻訳」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
+/// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、大きく出す画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
+/// 読み取り結果は作らないこと (返信案を作る「返信を書く」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
 @Test func screenTranslationOverlayRequestWritesTranslatedImageOfKeptScreen() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]

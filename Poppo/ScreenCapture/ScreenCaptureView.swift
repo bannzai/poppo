@@ -144,8 +144,8 @@ struct TranslationLanguageDownloadBar: View {
             // ja: 翻訳用の言語が必要です
             Text("Translation language needed")
                 .font(.headline)
-            // ja: 言語をダウンロードしてからキーボードでもう一度「翻訳」を押してください
-            Text("Download the language and tap '\(Text("Translate"))' on the keyboard again")
+            // ja: 言語をダウンロードしてからキーボードでもう一度「返信を書く」を押してください
+            Text("Download the language and tap '\(Text("Write a reply"))' on the keyboard again")
                 .font(.footnote)
                 .foregroundStyle(.poppoSecondaryText)
         }

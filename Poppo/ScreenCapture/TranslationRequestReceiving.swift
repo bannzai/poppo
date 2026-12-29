@@ -1,7 +1,7 @@
 import Foundation
 import notify
 
-/// キーボードの「翻訳」の頼み (translationRequestDarwinNotificationName) と、キーボードが頼みの結果として見たものの知らせ
+/// キーボードの「返信を書く」の頼み (translationRequestDarwinNotificationName) と、キーボードが頼みの結果として見たものの知らせ
 /// (keyboardTranslationOutcomeDarwinNotificationName) を受け取る登録。本体アプリで 1 つ持つ
 @MainActor final class TranslationRequestReceiver {
     /// 受け取りの登録の token。まだ登録していない時と、登録できなかった時は nil
@@ -81,7 +81,7 @@ import notify
     }
 }
 
-/// キーボードが、拡大して見ている画面の文字に訳文を重ねた画像を頼んだ知らせを受け取る
+/// キーボードが、見ている画面の文字に訳文を重ねた画像を頼んだ知らせを受け取る
 /// (Darwin notification の keyboardScreenTranslationOverlayRequestDarwinNotificationName)。
 /// 登録の token を持ち続けるため class にしている
 @MainActor final class ScreenTranslationOverlayRequestReceiver {
@@ -115,7 +115,7 @@ import notify
     }
 }
 
-/// キーボードが、拡大して見ている画面の訳す範囲を利用者が動かした知らせを受け取る
+/// キーボードが、見ている画面の訳す範囲を利用者が動かした知らせを受け取る
 /// (Darwin notification の keyboardScreenCropRangeRequestDarwinNotificationName)。
 /// 登録の token を持ち続けるため class にしている
 @MainActor final class ScreenCropRangeRequestReceiver {

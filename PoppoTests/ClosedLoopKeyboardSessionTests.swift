@@ -5,7 +5,7 @@ import Testing
 
 // キーボードを出したままチャットを使う場面の、取り込みの通しの再現 (Poppo/Debug/DebugClosedLoopSession.swift) を流し、
 // キーボードに出した文・入力欄の文が翻訳に回らないことと、同じ発言が二重に読まれないことと、
-// キーボードの「翻訳」を押していない段では読み取り結果が入れ替わらないことを確かめる。
+// キーボードの「返信を書く」を押していない段では読み取り結果が入れ替わらないことを確かめる。
 // 画面のキーボードは、その時点の読み取り結果から描くため、1 度読み違えた結果が次の画面に出て、読み違いが続く・広がる場面も再現する
 
 /// 再現する場面の種類
@@ -28,7 +28,7 @@ nonisolated enum ClosedLoopSessionKind: String, CaseIterable, Sendable {
     case longDraftWithPoppo
 }
 
-/// 再現する場面と、画面の形・「翻訳」を押す段の組。テストの 1 つの場合
+/// 再現する場面と、画面の形・「返信を書く」を押す段の組。テストの 1 つの場合
 nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible {
     /// 場面の種類
     let kind: ClosedLoopSessionKind
@@ -36,10 +36,10 @@ nonisolated struct ClosedLoopSessionCase: Sendable, CustomTestStringConvertible 
     let layout: ClosedLoopChatLayout
     /// 端末が暗い外観か
     let isDarkMode: Bool
-    /// キーボードの「翻訳」を押す段
+    /// キーボードの「返信を書く」を押す段
     let translationRequestMode: ClosedLoopTranslationRequestMode
 
-    /// テストの結果に出す、この組の名前 (場面・画面の形・外観・「翻訳」を押す段)
+    /// テストの結果に出す、この組の名前 (場面・画面の形・外観・「返信を書く」を押す段)
     var testDescription: String {
         "\(kind.rawValue)-\(layout)-\(isDarkMode ? "dark" : "light")-\(translationRequestMode)"
     }
@@ -136,7 +136,7 @@ private func closedLoopDesignTeamScreen(
 private func closedLoopSteps(kind: ClosedLoopSessionKind, layout: ClosedLoopChatLayout, isDarkMode: Bool) -> [ClosedLoopStep] {
     let messages = closedLoopDesignTeamMessages
     // 始めの 3 枚 (0〜4 秒) はキーボード無し。6 秒の 1 枚は、キーボードが出てくる動きの途中 (下の端から 4 割だけ見えている) の映像。
-    // 「翻訳」を押す直前の映像が、キーボードが出てくる動きの途中の映像に当たることがあるため
+    // 「返信を書く」を押す直前の映像が、キーボードが出てくる動きの途中の映像に当たることがあるため
     var slidingKeyboardScreen = closedLoopDesignTeamScreen(layout: layout, isDarkMode: isDarkMode, messages: messages, draftText: "", keyboard: .poppo)
     slidingKeyboardScreen.keyboardVisibleFraction = 0.4
     let start =
@@ -364,10 +364,10 @@ private func closedLoopSessionResult(sessionCase: ClosedLoopSessionCase) async t
 /// 画面の形と外観の組。全員の発言が左に並ぶ形は明るい外観と暗い外観、吹き出しの形は暗い外観 (owner の端末の外観) で流す
 private nonisolated let closedLoopAppearances: [(layout: ClosedLoopChatLayout, isDarkMode: Bool)] = [(.thread, false), (.thread, true), (.bubble, true)]
 
-/// 「翻訳」を押す段: すべての段 (読み取りを最も多くの画面で確かめる) / Poppo のキーボードが出きった段だけ (利用者が実際に押せる時)
+/// 「返信を書く」を押す段: すべての段 (読み取りを最も多くの画面で確かめる) / Poppo のキーボードが出きった段だけ (利用者が実際に押せる時)
 private nonisolated let closedLoopTranslationRequestModes: [ClosedLoopTranslationRequestMode] = [.everyStep, .whilePoppoKeyboardShown]
 
-/// kinds の場面ごとの、確かめる画面の形・外観・「翻訳」を押す段の組を返す。
+/// kinds の場面ごとの、確かめる画面の形・外観・「返信を書く」を押す段の組を返す。
 /// 環境変数 POPPO_CLOSED_LOOP_ALL_CASES がある時 (xcodebuild には TEST_RUNNER_POPPO_CLOSED_LOOP_ALL_CASES=1 で渡す) は、すべての組 (場面ごとに 6 つ) を返す。
 /// 無い時は、3 つの場面 (キーボードを出して置く・返信案を入れて送る・システムの英語のキーボードで自分で打つ) の 1 つの組
 /// (全員の発言が左に並ぶ明るい画面で、すべての段で押す。返信案を入れて送る場面だけ、Poppo のキーボードが出きった段で押す) だけを返す:
@@ -391,20 +391,13 @@ private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) 
             }
 }
 
-/// 読み取り結果に同じ発言が 2 回出た時の、守られなかったことの文に入れる印。同じ発言が 2 回出ることが分かっている組で、ほかの守られなかったことと分けるために使う
+/// 読み取り結果に同じ発言が 2 回出た時の、守られなかったことの文に入れる印 (失敗の出力で、どの種類の守られなかったことかを見分けるため)
 private nonisolated let closedLoopDuplicatedMessageViolationMark = "同じ発言が 2 回出ている"
 
-/// 選ばれた 2 枚の画面を 1 つにまとめた読み取り結果に、同じ発言が 2 回出ることが分かっている組か。
-/// 暗い吹き出しの画面で、返信を送った後と、システムのキーボードから Poppo のキーボードへ切り替えた後の 2 枚は、重なった 2 つの発言のうち 1 つしか同じ発言と読めず、
-/// 重ねずに並べる (重なっていない 2 枚の画面を、同じ短い発言 1 つで重ねて別の発言を消さないことを選んだため。owner の決定: 2026-12-15。
-/// 実測: Devin の macOS セッションで、54 組のうちこの 4 組だけに同じ発言が 2 回出た)
-private nonisolated func closedLoopHasKnownDuplicatedMessages(sessionCase: ClosedLoopSessionCase) -> Bool {
-    sessionCase.layout == .bubble && sessionCase.isDarkMode && [.replyFlow, .systemKanaThenPoppo].contains(sessionCase.kind)
-}
-
-/// どの場面・画面の形・「翻訳」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと
-/// (同じ発言が 2 回出ることが分かっている組は、2 回出ることを分かっている不具合として扱う)。
-/// 「翻訳」を押していない段では、読み取り結果が前の段のまま入れ替わらないこと。
+/// どの場面・画面の形・「返信を書く」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと
+/// (キーボードは見ている 1 枚の画面だけを頼むようになり、2 枚の画面をまとめた時に同じ発言が 2 回並んでいた暗い吹き出しの 4 つの組でも、2 回出なくなった。
+/// 手元の Mac の simulator で、すべての組を流して確かめた: 2026-12-30)。
+/// 「返信を書く」を押していない段では、読み取り結果が前の段のまま入れ替わらないこと。
 /// 10 分で打ち切る: 1 つの場面は 30 枚前後の画面を描いて文字を読む (1 枚あたり数秒まで) ため
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: ClosedLoopSessionKind.allCases))
 func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: ClosedLoopSessionCase) async throws {
@@ -418,21 +411,12 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     for violation in violations.prefix(12) {
         print("CLOSED_LOOP_VIOLATION case=\(sessionCase.testDescription) \(violation)")
     }
-    let duplicatedMessageViolations = violations.filter { $0.contains(closedLoopDuplicatedMessageViolationMark) }
-    #expect(
-        violations.count == duplicatedMessageViolations.count,
-        "\(violations.count) 件: \(violations.filter { !$0.contains(closedLoopDuplicatedMessageViolationMark) }.prefix(5).joined(separator: " / "))"
-    )
-    withKnownIssue("選ばれた 2 枚の画面の重なりを同じ発言 1 つでは決めないため、同じ発言が 2 回並ぶ") {
-        #expect(duplicatedMessageViolations.isEmpty, "\(duplicatedMessageViolations.count) 件: \(duplicatedMessageViolations.prefix(5).joined(separator: " / "))")
-    } when: {
-        closedLoopHasKnownDuplicatedMessages(sessionCase: sessionCase)
-    }
+    #expect(violations.isEmpty, "\(violations.count) 件: \(violations.prefix(5).joined(separator: " / "))")
     for (index, step) in steps.enumerated() where !closedLoopRequestsTranslation(step: step, mode: sessionCase.translationRequestMode) {
         #expect(
             // 読み取り結果は読んだ時刻を持ち、段ごとに時刻が違うため、時刻が同じなら同じ読み取り結果
             result.latestReadings[index]?.capturedAt == (index == 0 ? nil : result.latestReadings[index - 1]?.capturedAt),
-            "\(step.seconds) 秒: 「翻訳」を押していないのに読み取り結果が入れ替わった"
+            "\(step.seconds) 秒: 「返信を書く」を押していないのに読み取り結果が入れ替わった"
         )
     }
     // 押す段を決める関数 (closedLoopRequestsTranslation) を使わずに、押した時にだけ読むことを確かめる: 返信する場面は 8 秒でキーボードが出きるため、
@@ -445,30 +429,37 @@ func closedLoopSessionKeepsKeyboardAndInputTextsOutOfReading(sessionCase: Closed
     }
     // 最初に押した段で、チャットの発言が読めていること (読めていない再現は、何も確かめていないため)
     #expect((result.latestReadings[try #require(steps.firstIndex { closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode) })]?.messages.count ?? 0) > 0)
-    // 最後に押した段の画面の最後の発言が、その段の読み取り結果に入っていること: キーボードを出したまま届いた発言・送った発言・移った先のチャットを、
-    // キーボードを引っ込めなくても読めている (印が映った画面は、キーボードの部分を除いて読む)。
+    // 最後に押した段で読まれる画面の段。Poppo のキーボードが出きった段で押した時は、キーボードが始めに見せる画面 (キーボードを出す前の画面。
+    // keyboardScreenNumberShownFirst) を読むため、Poppo のキーボードが映っていない最後の段 (キーボードを出したまま届いた発言・送った発言は、
+    // キーボードの板に隠れて映らず、読み取り結果に入らない)。ほかの段で押した時は、その段。
+    // 始めから Poppo のキーボードが出ている場面は、出す前の画面が無いため、読んだ発言を確かめない
+    guard
+        let readStepIndex = steps[lastRequestedIndex].screen.keyboard == .poppo && steps[lastRequestedIndex].screen.keyboardVisibleFraction >= 1
+            ? steps[...lastRequestedIndex].lastIndex(where: { $0.screen.keyboard != .poppo }) : lastRequestedIndex
+    else {
+        return
+    }
+    // 読まれる画面の最後の発言が、最後に押した段の読み取り結果に入っていること。
     // 始めの 12 文字で比べる: この比べ方を決めた時の吹き出しの画面は、収まらない長い発言の終わりを「…」に縮めて出していたため (今は縮めずに、並びの上の端で切る)。1 文字までの違いを許す: isContained と同じ、5 文字に 1 文字 (最低 1 文字) の幅を 12 文字に当てた 2 文字より狭い側
-    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[lastRequestedIndex].screen.messages.last?.text)).prefix(12))
-    let lastReadingOriginalTexts = normalizedForComparison(
-        text: (result.latestReadings[lastRequestedIndex]?.messages.map(\.originalText) ?? []).joined(separator: "\n")
-    )
+    let lastMessageTextHead = String(normalizedForComparison(text: try #require(steps[readStepIndex].screen.messages.last?.text)).prefix(12))
     #expect(
-        minimumEditDistanceToSubstring(pattern: lastMessageTextHead, text: lastReadingOriginalTexts) <= 1,
-        "最後の発言「\(lastMessageTextHead)」が最後の読み取り結果に無い: \(lastReadingOriginalTexts.suffix(200))"
+        minimumEditDistanceToSubstring(
+            pattern: lastMessageTextHead,
+            text: normalizedForComparison(text: (result.latestReadings[lastRequestedIndex]?.messages.map(\.originalText) ?? []).joined(separator: "\n"))
+        ) <= 1,
+        "最後の発言「\(lastMessageTextHead)」が最後の読み取り結果に無い"
     )
-    // Poppo のキーボードが出きった画面を読んだ場面では、印が見つかってキーボードを除いて読んだ回数が、診断の記録に数えられていること
-    if steps.contains(where: {
+    // Poppo のキーボードが出きった段で 1 度も押していない場面では、印でキーボードを除いて読んだ回数が 0 であること
+    if !steps.contains(where: {
         $0.screen.keyboard == .poppo && $0.screen.keyboardVisibleFraction >= 1 && closedLoopRequestsTranslation(step: $0, mode: sessionCase.translationRequestMode)
     }) {
-        #expect((result.diagnostics?.reading.keyboardAreaExcludedCount ?? 0) > 0)
-    } else {
         #expect(result.diagnostics?.reading.keyboardAreaExcludedCount == 0)
     }
 }
 
-/// チャットが変わらないままキーボードを出している間は、「翻訳」を押し直しても、読み取り結果が変わらないこと
+/// チャットが変わらないままキーボードを出している間は、「返信を書く」を押し直しても、読み取り結果が変わらないこと
 /// (キーボードに出した訳文を読み直して、押すたびに中身が入れ替わる繰り返しが無い)。
-/// キーボードが出きった後 (8 秒) の読み取りは、キーボードに隠れていない発言だけになるため、出す前と同じとは限らない。
+/// キーボードが出きった後 (8 秒) からは、キーボードが始めに見せる画面 (キーボードを出す前の画面) を読むため、出す前の読み取りと同じとは限らない (出す前は、その時の映像を読む)。
 /// その次の映像 (10 秒) からは、翻訳に渡る原文と読み取り結果が 10 秒の時のまま変わらないことを確かめる
 @Test(.timeLimit(.minutes(10)), arguments: closedLoopSessionCases(kinds: [.idleKeyboard]))
 func closedLoopIdleKeyboardKeepsReadingUnchanged(sessionCase: ClosedLoopSessionCase) async throws {
