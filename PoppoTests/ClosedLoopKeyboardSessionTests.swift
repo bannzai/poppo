@@ -391,7 +391,7 @@ private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) 
             }
 }
 
-/// 読み取り結果に同じ発言が 2 回出た時の、守られなかったことの文に入れる印。同じ発言が 2 回出ることが分かっている組で、ほかの守られなかったことと分けるために使う
+/// 読み取り結果に同じ発言が 2 回出た時の、守られなかったことの文に入れる印 (失敗の出力で、どの種類の守られなかったことかを見分けるため)
 private nonisolated let closedLoopDuplicatedMessageViolationMark = "同じ発言が 2 回出ている"
 
 /// どの場面・画面の形・「返信を書く」を押す段でも、キーボードに出した文と入力欄の文が翻訳・返信案の入力・読み取り結果に入らず、同じ発言が二重に読まれないこと
