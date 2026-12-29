@@ -26,24 +26,18 @@ private func writtenDebugSampleChatVideoAsset() async throws -> AVURLAsset {
 /// (iPhone の縦向きの動画と同じ持ち方。見本のチャットの動画 (writeDebugSampleChatVideo) は向きの情報を持たない)
 private func writtenRotatedChatVideoAsset(sampleChat: DebugSampleChat) async throws -> AVURLAsset {
     let sidewaysImage = CIImage(cgImage: try debugSampleChatScreenImage(sampleChat: sampleChat)).oriented(.left)
-    let width = Int(sidewaysImage.extent.width)
-    let height = Int(sidewaysImage.extent.height)
-    var createdPixelBuffer: CVPixelBuffer?
-    CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA, nil, &createdPixelBuffer)
-    let pixelBuffer = try #require(createdPixelBuffer)
-    CIContext().render(sidewaysImage, to: pixelBuffer)
-
+    let sidewaysCGImage = try #require(CIContext().createCGImage(sidewaysImage, from: sidewaysImage.extent))
     let fileURL = FileManager.default.temporaryDirectory.appending(path: "video-frame-selection-rotated-\(UUID().uuidString).mp4")
     let writer = try AVAssetWriter(outputURL: fileURL, fileType: .mp4)
     let input = AVAssetWriterInput(
         mediaType: .video,
-        outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: width, AVVideoHeightKey: height]
+        outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: sidewaysCGImage.width, AVVideoHeightKey: sidewaysCGImage.height]
     )
-    input.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(height), ty: 0)
+    input.transform = CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: CGFloat(sidewaysCGImage.height), ty: 0)
     let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
     try writer.start()
     writer.startSession(atSourceTime: .zero)
-    try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: pixelBuffer), with: .zero)
+    try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: try debugPixelBuffer(image: sidewaysCGImage)), with: .zero)
     receiver.finish()
     writer.endSession(atSourceTime: CMTime(value: 1, timescale: 1))
     await writer.finishWriting()

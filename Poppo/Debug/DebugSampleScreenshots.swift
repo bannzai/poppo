@@ -352,7 +352,7 @@ func writeDebugSampleChatVideo(fileURL: URL) async throws {
 }
 
 /// 画像 (image) を、動画に書くための同じ大きさの BGRA の pixel buffer にして返す。作れなかった時は CocoaError.fileWriteUnknown を投げる
-nonisolated private func debugPixelBuffer(image: CGImage) throws -> CVPixelBuffer {
+nonisolated func debugPixelBuffer(image: CGImage) throws -> CVPixelBuffer {
     var createdPixelBuffer: CVPixelBuffer?
     guard
         CVPixelBufferCreate(kCFAllocatorDefault, image.width, image.height, kCVPixelFormatType_32BGRA, nil, &createdPixelBuffer) == kCVReturnSuccess,

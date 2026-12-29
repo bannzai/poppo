@@ -949,7 +949,7 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     print("captureVideoFileSize: \(try #require(try FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int)) bytes (10 seconds)")
 }
 
-/// 動画を閉じる前にアプリが終了しても、終了の 10 秒ほど前までの動画が残って再生できること。
+/// 動画を閉じる前にアプリが終了しても、終了の 28 秒前までの動画が残って再生できること (最後に渡した画面が 58 秒なら 30 秒まで)。
 /// 閉じていない書きかけのファイルを別の場所に写して、アプリが終了した後に残るファイルの代わりにする
 @Test(.timeLimit(.minutes(1))) func captureVideoRecorderLeavesPlayableMovieWithoutFinishing() async throws {
     let directoryURL = try makeReadingHistoryDirectoryURL()
@@ -958,7 +958,7 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     defer {
         recorder.cancel()
     }
-    for index in 0..<20 {
+    for index in 0..<30 {
         // 5 秒: 1 枚の符号化を待つ上限。テストの上限 (1 分) の中に収まる長さとして置いた
         #expect(
             await recorder.appendWaitingForWriter(
@@ -969,10 +969,11 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
         )
     }
 
-    // 最後に渡した画面は 38 秒。10 秒ごとにファイルへ書き出される (CaptureVideoRecorder の movieFragmentInterval) ため、28 秒までは残る
+    // 最後に渡した画面は 58 秒。書き出しは 10 秒ごと (CaptureVideoRecorder の movieFragmentInterval) だが、ファイルに残るのは
+    // その 2 つ前の区切りまで (iOS 27.0 の simulator の実測: 58 秒まで渡すと 30 秒、118 秒まで渡すと 90 秒)
     var playableSeconds = 0.0
     // 書き出しは別のスレッドで後から行われるため、最大 10 秒 (0.5 秒 × 20 回) 待つ
-    for _ in 0..<20 where playableSeconds < 28 {
+    for _ in 0..<20 where playableSeconds < 30 {
         try await Task.sleep(for: .milliseconds(500))
         let copiedFileURL = directoryURL.appending(path: "\(UUID().uuidString).mov")
         try FileManager.default.copyItem(at: fileURL, to: copiedFileURL)
@@ -984,7 +985,7 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
     }
 
     #expect(recorder.stopReason == nil)
-    #expect(playableSeconds >= 28)
+    #expect(playableSeconds >= 30)
 }
 
 /// 書いた動画のファイルが大きさの上限に達したら、それ以降の画面を書かずに大きさの上限で止まったと知らせること。
