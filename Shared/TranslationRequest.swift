@@ -1,7 +1,7 @@
 import Foundation
 import notify
 
-/// キーボードの「翻訳」の頼みを本体アプリに知らせる Darwin notification の名前。
+/// キーボードの「返信を書く」の頼みを本体アプリに知らせる Darwin notification の名前。
 /// 頼みの番号 (translationRequestNumber(date:)) を、この名前の Darwin notification の状態の値 (64 ビット) に載せてから知らせる。
 /// 知らせは取りこぼしやまとめられることがある (SDK の usr/include/notify.h: 「Notifications may be coalesced in some cases.」) ため、
 /// 本体アプリは届いた時に状態の値を読み、最後の頼みだけを扱う
@@ -76,7 +76,7 @@ private func translationRequestFailureDiagnosisStepText(notifyToken: Int32?, not
 }
 #endif
 
-/// キーボードの「翻訳」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
+/// キーボードの「返信を書く」の頼みに付ける番号を、頼んだ時刻 (date) から作って返す。
 /// キーボードの拡張は開くたびに作り直されることがあり、番号を覚えておけないため、時刻 (1970 年からのミリ秒) を番号にする。
 /// 同じ端末の中で後に頼んだものほど大きくなり、ミリ秒の単位で重ならない
 func translationRequestNumber(date: Date) -> UInt64 {
@@ -93,7 +93,7 @@ func translationRequestDate(requestNumber: UInt64) -> Date {
 /// 0: キーボードが番号を載せる前に本体アプリが読む値と同じにして、頼みを表さない値を 1 つにするため (頼みの番号は 1970 年からのミリ秒で、0 にならない)
 nonisolated let translationRequestNumberNotRequested: UInt64 = 0
 
-/// キーボードの「翻訳」の頼みを本体アプリに知らせ、知らせられた時に true を返す。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
+/// キーボードの「返信を書く」の頼みを本体アプリに知らせ、知らせられた時に true を返す。requestedAt は頼んだ時刻で、頼みの番号 (translationRequestNumber(date:)) にする。
 /// selectedChatID は選ばれているチャットの識別子 (選ばれていない時は nil)、screenSelectionState は選ばれている画面を表す値
 /// (keyboardScreenSelectionState(screens:selectedNumbers:))。
 /// selectedChatNotifyToken・selectedScreensNotifyToken・translationRequestNotifyToken は、keyboardSelectedChatDarwinNotificationName・
@@ -124,7 +124,7 @@ func postTranslationRequest(
     return postDarwinNotification(notificationName: translationRequestDarwinNotificationName)
 }
 
-/// 本体アプリが、キーボードの「翻訳」の頼みを扱い終えたのに、読み取り結果 (LatestReading) を作れなかった理由。
+/// 本体アプリが、キーボードの「返信を書く」の頼みを扱い終えたのに、読み取り結果 (LatestReading) を作れなかった理由。
 /// キーボードは、理由ごとに、利用者が次に何をすればよいかを出す (keyboardTranslationStatusText(translationState:))
 enum KeyboardTranslationFailure: String, Codable, Equatable, CaseIterable, Error {
     /// 読む画面が無い (今の取り込みで映像をまだ 1 枚も受け取っていない・選ばれた画面がもう残っていない)
@@ -139,7 +139,7 @@ enum KeyboardTranslationFailure: String, Codable, Equatable, CaseIterable, Error
     case failed
 }
 
-/// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「翻訳」の頼みの状態。
+/// 本体アプリが、キーボードに読ませるために App Group に置く、取り込みとキーボードの「返信を書く」の頼みの状態。
 /// フルアクセスを許可されていないキーボードは共有の場所に書けないため、本体アプリだけが書く
 struct KeyboardCaptureStatus: Codable, Equatable {
     /// 本体アプリが今の取り込みを始めた時刻。取り込み中でない時は nil で、キーボードは翻訳を頼めず、取り込みを始める案内を出す。

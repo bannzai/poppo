@@ -425,7 +425,7 @@ nonisolated struct ClosedLoopStep: Equatable, Sendable {
     let screen: ClosedLoopScreen
 }
 
-/// 再現する時に、キーボードの「翻訳」を押す段
+/// 再現する時に、キーボードの「返信を書く」を押す段
 nonisolated enum ClosedLoopTranslationRequestMode: Equatable, Sendable {
     /// どの段でも、映像を渡した後に押す。キーボードが出ていない段・システムのキーボードの段・出てくる途中の段の画面も読ませ、
     /// 画面の読み取り (キーボードの部分を除く処理・発言の抜き出し) を最も多くの画面で確かめる
@@ -434,7 +434,7 @@ nonisolated enum ClosedLoopTranslationRequestMode: Equatable, Sendable {
     case whilePoppoKeyboardShown
 }
 
-/// mode のとき、step の段で、映像を渡した後にキーボードの「翻訳」を押すかを返す
+/// mode のとき、step の段で、映像を渡した後にキーボードの「返信を書く」を押すかを返す
 nonisolated func closedLoopRequestsTranslation(step: ClosedLoopStep, mode: ClosedLoopTranslationRequestMode) -> Bool {
     switch mode {
     case .everyStep:
@@ -531,7 +531,7 @@ final class ClosedLoopScreenSampleGate {
 /// 取り込みの controller は、大きく変わった画面をキーボードに並べるために残す (一時の場所に置き、流し終えた時に消す)。各段の画面のキーボードには、
 /// その時点で残っている画面を出す (画像は出さず、地の色の面を出す)。キーボードが出てくる途中の段の画面は、落ち着いた画面として残させない
 /// (本物の出てくる動きは 0.25 秒で、画面が落ち着いたかを確かめる間隔 screenSampleInterval の間は続かないため)。
-/// キーボードの「翻訳」は、translationRequestMode が押すと決めた段で、その段の映像を渡した後に押し、読み取りが終わるまで待つ (押さない段の映像は、翻訳のためには読まれない。キーボードに並べる画面として残す時に、途切れた発言を切り落とす位置を決めるためには読まれる)。
+/// キーボードの「返信を書く」は、translationRequestMode が押すと決めた段で、その段の映像を渡した後に押し、読み取りが終わるまで待つ (押さない段の映像は、翻訳のためには読まれない。キーボードに並べる画面として残す時に、途切れた発言を切り落とす位置を決めるためには読まれる)。
 /// 押す時に返信を書く画面は、Poppo のキーボードが出きった段では、その時点で残っている画面のうち、キーボードが始めに見せる 1 枚
 /// (keyboardScreenNumberShownFirst。利用者が横に送っていない時に見ている画面)。ほかの段では、キーボードに画面が並んでいない時の頼み (最後に受け取った映像を読む) にする。
 /// frameDirectoryURL を渡すと、各段の画面の画像を PNG でそこへ書き出す (目で確かめるため)。
@@ -585,7 +585,7 @@ func runClosedLoopSession(
         selectedChatPartnerRelationship: { nil },
         generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
         selectedChatReadingMethod: { .textRecognition },
-        // false: この再現は、キーボードの「翻訳」の頼みで読んだ結果を確かめる。先に作る処理が足す文字の読み取りと翻訳で、読んだ回数の記録を変えないため
+        // false: この再現は、キーボードの「返信を書く」の頼みで読んだ結果を確かめる。先に作る処理が足す文字の読み取りと翻訳で、読んだ回数の記録を変えないため
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
         readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }

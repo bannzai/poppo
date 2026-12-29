@@ -283,7 +283,7 @@ private func runNextScreenSample(controller: ScreenCaptureController, gate: Clos
     }
 }
 
-/// キーボードの「翻訳」を、選ばれている画面の状態の値 (screenSelectionState) を付けて頼んだことにして (頼みの番号は clock の時刻のミリ秒)、
+/// キーボードの「返信を書く」を、選ばれている画面の状態の値 (screenSelectionState) を付けて頼んだことにして (頼みの番号は clock の時刻のミリ秒)、
 /// 始まった読み取りが終わるまで待つ
 private func requestTranslation(controller: ScreenCaptureController, clock: TestClock, screenSelectionState: UInt64) async {
     controller.handleTranslationRequest(
@@ -352,7 +352,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
 }
 
 /// キーボードで訳す範囲を動かした時は、範囲を書き換えること (小さい画像は変えない)。
-/// 「翻訳」は、訳す範囲 (本体アプリが決めた範囲も、利用者が動かした範囲も) の中の発言だけを読むこと。残した画面に無い番号の範囲は書かないこと
+/// 「返信を書く」は、訳す範囲 (本体アプリが決めた範囲も、利用者が動かした範囲も) の中の発言だけを読むこと。残した画面に無い番号の範囲は書かないこと
 @Test func screenCropRangeRequestUpdatesCropRangeAndLimitsTranslatedMessages() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     // 上のバーのチャットの名前の行と、発言の行 (画面の上から 30%・40%・50% の位置)
@@ -785,7 +785,7 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     )
 }
 
-/// キーボードに並んでいて選ばれた画面は、「翻訳」を押すまでに残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎても読むこと
+/// キーボードに並んでいて選ばれた画面は、「返信を書く」を押すまでに残す秒数の上限 (keyboardScreenLifetime の 600 秒) を過ぎても読むこと
 /// (上限は、キーボードに並べるかを決めるだけで、選ばれた画面を読むかには効かせない)
 @Test func translationRequestReadsSelectedScreensPastLifetime() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
@@ -1154,7 +1154,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
 }
 
 /// キーボードが、残した画面に訳文を重ねた画像を頼むと、その画面の文字を読んで訳し、拡大して見る画像と同じ幅の画像を、キーボードと共有する場所に書くこと。
-/// 読み取り結果は作らないこと (返信案を作る「翻訳」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
+/// 読み取り結果は作らないこと (返信案を作る「返信を書く」の頼みとは別)。もう一度頼んでも、画像があれば読み直さないこと
 @Test func screenTranslationOverlayRequestWritesTranslatedImageOfKeptScreen() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]

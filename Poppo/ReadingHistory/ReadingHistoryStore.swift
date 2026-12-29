@@ -445,7 +445,7 @@ nonisolated func deleteChatWithoutReadingMoments(chatID: UUID, now: Date, direct
     try saveReadingHistoryFile(value: chats.filter { $0.id != chatID }, fileURL: chatsFileURL(directoryURL: directoryURL))
 }
 
-/// 履歴 (readingHistoryDirectoryURL) のチャットの一覧を、キーボードの左に並べる一覧 (KeyboardChat) にして keyboardChatsFileURL に書く。
+/// 履歴 (readingHistoryDirectoryURL) のチャットの一覧を、キーボードの上の段に並べる一覧 (KeyboardChat) にして keyboardChatsFileURL に書く。
 /// 並びは履歴のチャットの並びのまま。前の一覧は 1 回で置き換え (書いている途中のファイルをキーボードが読まない)、端末のバックアップから外す
 /// (履歴のチャットの名前と同じ扱いにするため。saveReadingHistoryFile)。どちらかが nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。
 /// 書けなかった時はエラーを投げる (キーボードには前の一覧が並んだままになる。一覧に無いチャットが選ばれた頼みは、

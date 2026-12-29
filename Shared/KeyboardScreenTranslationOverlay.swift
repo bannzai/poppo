@@ -58,7 +58,7 @@ func postKeyboardScreenTranslationOverlayRequest(screenNumber: UInt32, notifyTok
 
 /// キーボードが、訳文を重ねた画像を頼んでから、画像も作れなかった理由も届かない時に、待つのをやめるまでの秒数。
 /// 20 秒: 1 枚の画面の文字の読み取りと翻訳にかかる時間の見積もり (測っていない) より長くし、
-/// 「翻訳」の頼みを待つ上限 (keyboardTranslationRequestTimeout。複数の画面の読み取りと返信案の生成を含む) より短くした
+/// 「返信を書く」の頼みを待つ上限 (keyboardTranslationRequestTimeout。複数の画面の読み取りと返信案の生成を含む) より短くした
 nonisolated let keyboardScreenTranslationOverlayRequestTimeout: TimeInterval = 20
 
 /// キーボードの、拡大した画面に訳文を重ねる表示の状態

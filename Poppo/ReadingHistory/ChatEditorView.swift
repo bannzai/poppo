@@ -118,7 +118,7 @@ func chatIconColorText(chatIconColor: ChatIconColor?) -> Text {
 }
 
 /// チャットを自分で足す画面。名前・アイコン・相手との関係・訳す言語を選んで作る。
-/// 足したチャットは、キーボードの左の並びから選んで「翻訳」を押すと、選んだ関係と言語で翻訳と返信案が作られ、読み取った時点がそのチャットに入る
+/// 足したチャットは、キーボードの上の段の並びから選んで「返信を書く」を押すと、選んだ関係と言語で翻訳と返信案が作られ、読み取った時点がそのチャットに入る
 struct NewChatView: View {
     /// 画面を閉じる操作
     @Environment(\.dismiss) private var dismiss

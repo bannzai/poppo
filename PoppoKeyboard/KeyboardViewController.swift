@@ -212,7 +212,7 @@ final class KeyboardViewController: UIInputViewController {
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             keyboardChatsFileURL: keyboardChatsFileURL(),
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL(),
-            // ?? false: この controller がもう無い時は、「翻訳」を押しても頼みを送れないため、許可されていないものとして返す
+            // ?? false: この controller がもう無い時は、「返信を書く」を押しても頼みを送れないため、許可されていないものとして返す
             hasFullAccess: { [weak self] in self?.isFullAccessGrantedOrNotNeeded ?? false },
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
             onRequestTranslation: { [weak self] in
@@ -263,8 +263,8 @@ final class KeyboardViewController: UIInputViewController {
 
     /// キーボードの画面 (KeyboardView) に、フルアクセスを許可されているかとして返す値。実機では hasFullAccess。
     /// simulator では、許可されていなくても true (simulator は sandbox を掛けず、フルアクセスの無いキーボードも本体アプリへ頼みを知らせられる。
-    /// RequestsOpenAccess が false だった時に、simulator の本物のキーボードの「翻訳」で頼みが届いた: https://github.com/bannzai/poppo/pull/166 。
-    /// 設定で許可していない simulator の通しの確認で「翻訳」を押せなくしないため)
+    /// RequestsOpenAccess が false だった時に、simulator の本物のキーボードの「返信を書く」で頼みが届いた: https://github.com/bannzai/poppo/pull/166 。
+    /// 設定で許可していない simulator の通しの確認で「返信を書く」を押せなくしないため)
     private var isFullAccessGrantedOrNotNeeded: Bool {
         #if targetEnvironment(simulator)
         true

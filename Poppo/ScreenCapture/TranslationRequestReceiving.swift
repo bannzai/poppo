@@ -1,7 +1,7 @@
 import Foundation
 import notify
 
-/// キーボードの「翻訳」の頼み (translationRequestDarwinNotificationName) と、キーボードが頼みの結果として見たものの知らせ
+/// キーボードの「返信を書く」の頼み (translationRequestDarwinNotificationName) と、キーボードが頼みの結果として見たものの知らせ
 /// (keyboardTranslationOutcomeDarwinNotificationName) を受け取る登録。本体アプリで 1 つ持つ
 @MainActor final class TranslationRequestReceiver {
     /// 受け取りの登録の token。まだ登録していない時と、登録できなかった時は nil

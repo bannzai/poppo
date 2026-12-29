@@ -4,7 +4,7 @@ import notify
 
 @testable import Poppo
 
-// キーボードの「翻訳」の頼みと、本体アプリが置く取り込みの状態の扱い (Shared/TranslationRequest.swift) を確かめる
+// キーボードの「返信を書く」の頼みと、本体アプリが置く取り込みの状態の扱い (Shared/TranslationRequest.swift) を確かめる
 
 /// 頼んだ時刻として使う時刻
 private let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
@@ -50,14 +50,14 @@ private let sentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: 
     }
 }
 
-/// 取り込み中で頼んでいない時は、本体アプリが前の頼みで読み取り結果を作れなかった状態を置いていても「翻訳」を押せること
+/// 取り込み中で頼んでいない時は、本体アプリが前の頼みで読み取り結果を作れなかった状態を置いていても「返信を書く」を押せること
 /// (キーボードを開き直した時に、前の結果を出さない)
 @Test func keyboardTranslationStateIsReadyWithoutPendingRequest() {
     #expect(keyboardTranslationState(captureStatus: capturingStatus(received: nil, handled: nil, failure: nil), hasFullAccess: true, pendingRequest: nil, now: requestedAt) == .ready)
     #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 5, handled: 5, failure: .failed), hasFullAccess: true, pendingRequest: nil, now: requestedAt) == .ready)
 }
 
-/// キーボードが頼みを本体アプリへ送れなかった時は、時間を待たずに「送れなかった」になること (何も出さずに「翻訳」を押せる状態へ戻さない)。
+/// キーボードが頼みを本体アプリへ送れなかった時は、時間を待たずに「送れなかった」になること (何も出さずに「返信を書く」を押せる状態へ戻さない)。
 /// 本体アプリが同じ番号を扱い終えた状態を置いていても、送れていない頼みの結果としては出さないこと
 @Test func keyboardTranslationStateIsNotSentWhenRequestCouldNotBePosted() {
     let unsentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: false)
@@ -126,8 +126,8 @@ private let sentRequest = (number: UInt64(5), requestedAt: requestedAt, isSent: 
     }
 }
 
-/// 頼みを扱い終えた時は、読み取り結果を作れていれば「翻訳」を押せる状態に戻り、作れていなければ、その理由つきの「作れなかった」になること。
-/// 扱い終えた番号が頼みの番号より大きい (後の頼みを扱い終えた) 時は、作れたかが分からないため「翻訳」を押せる状態にすること
+/// 頼みを扱い終えた時は、読み取り結果を作れていれば「返信を書く」を押せる状態に戻り、作れていなければ、その理由つきの「作れなかった」になること。
+/// 扱い終えた番号が頼みの番号より大きい (後の頼みを扱い終えた) 時は、作れたかが分からないため「返信を書く」を押せる状態にすること
 @Test(arguments: KeyboardTranslationFailure.allCases)
 func keyboardTranslationStateShowsResultOfHandledRequest(failure: KeyboardTranslationFailure) {
     // 時間切れの後でも、扱い終えていれば結果を出す
@@ -141,7 +141,7 @@ func keyboardTranslationStateShowsResultOfHandledRequest(failure: KeyboardTransl
     #expect(keyboardTranslationState(captureStatus: capturingStatus(received: 6, handled: 6, failure: failure), hasFullAccess: true, pendingRequest: sentRequest, now: now) == .ready)
 }
 
-/// 今の取り込みを始める前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) は、頼んでいないものとして「翻訳」を押せる状態にし、
+/// 今の取り込みを始める前に頼んだ頼み (前の取り込みの頼みで、本体アプリはもう扱わない) は、頼んでいないものとして「返信を書く」を押せる状態にし、
 /// 始めた時刻ちょうどか後に頼んだ頼みは、扱い終えるまで「翻訳中」にすること。
 /// キーボードが取り込みの止まったことを見ないまま次の取り込みが始まっても、前の頼みを待ち続けないため
 @Test func keyboardTranslationStateIgnoresRequestFromBeforeCaptureStarted() {

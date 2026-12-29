@@ -137,7 +137,7 @@ nonisolated func captureVideoSamples() throws -> [CaptureVideoSample] {
 
 /// 開発用のチャットの画面を録画した動画を取り込みの代わりに流すと、画面の正解の発言がすべて翻訳に渡されること。
 /// 翻訳に渡された原文に、キーボードの文 (訳文・返信案の文・返信案の意味) が入らないことも確かめる。
-/// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとに「翻訳」を頼んだ時の映像だけのため)
+/// simulator で Vision が固まった時に CI の制限時間まで待たないよう、5 分で打ち切る (録画は数十秒で、読むのは 2 秒ごとに「返信を書く」を頼んだ時の映像だけのため)
 @Test(.timeLimit(.minutes(5)))
 func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation() async throws {
     let videoFileURL = try captureVideoSampleFileURL(fileName: "capture-video-dev-chat-with-keyboard.mp4")
@@ -164,7 +164,7 @@ func devChatScreenCaptureVideoPassesAllMessagesAndNoKeyboardTextsToTranslation()
     #expect(comparison.keyboardTextLines.isEmpty, replayedText)
 }
 
-/// 開発用のチャットの画面の録画 (12 秒) を、「翻訳」を押したことにする時刻を決めて流す。
+/// 開発用のチャットの画面の録画 (12 秒) を、「返信を書く」を押したことにする時刻を決めて流す。
 /// 頼みを録画の時刻で渡す流し方 (replayCaptureVideo の translationRequestSeconds) を、録画の中身によらない時刻で確かめるために使う
 private func replayedDevChatVideo(translationRequestSeconds: [Double]) async throws -> CaptureVideoReplayResult {
     try await replayCaptureVideo(
@@ -176,7 +176,7 @@ private func replayedDevChatVideo(translationRequestSeconds: [Double]) async thr
     )
 }
 
-/// 「翻訳」を 1 度も頼まずに録画を流すと、映像が届き続けても画面を 1 度も読まず、翻訳にも何も渡さないこと
+/// 「返信を書く」を 1 度も頼まずに録画を流すと、映像が届き続けても画面を 1 度も読まず、翻訳にも何も渡さないこと
 /// (取り込みが自分で画面を読み、キーボードの中身を入れ替えないこと)。
 /// 5 分で打ち切る: 読まない時は録画を流すだけで終わるが、読んでしまう不具合で Vision が固まった時に CI の制限時間まで待たないため
 @Test(.timeLimit(.minutes(5)))
@@ -225,7 +225,7 @@ func captureVideoFrameSeconds(videoFileURL: URL) async throws -> [Double] {
     return frameSeconds.sorted()
 }
 
-/// 「翻訳」を録画の途中の時刻 (5 秒) と、録画の終わりより後の時刻 (100 秒) に頼んで流すと、頼みごとに 1 度ずつ画面を読むこと。
+/// 「返信を書く」を録画の途中の時刻 (5 秒) と、録画の終わりより後の時刻 (100 秒) に頼んで流すと、頼みごとに 1 度ずつ画面を読むこと。
 /// 途中の頼みはその時刻までに届いた最後の映像 (時刻が 5 秒以下の映像のうち最後のもの) を読み、終わりより後の頼みは録画の最後の映像を読むこと。
 /// 5 分で打ち切る: 読むのは 2 回だけだが、simulator で Vision が固まった時に CI の制限時間まで待たないため
 @Test(.timeLimit(.minutes(5)))
@@ -238,7 +238,7 @@ func captureVideoReplayReadsLatestFrameForEachTranslationRequest() async throws 
 }
 
 /// 見本のチャットの動画 (2 つのチャットの画面を 1 秒ずつ映す) を流すと、2 つの画面をそれぞれ 1 回ずつ読み、その画面の発言の本文が翻訳に渡されること。
-/// 「翻訳」は録画を流す時の既定の時刻 (先頭から 2 秒ごとと録画の終わり) に頼むため、先頭の頼みで前の画面を、録画の終わりの頼みで後の画面を読む
+/// 「返信を書く」は録画を流す時の既定の時刻 (先頭から 2 秒ごとと録画の終わり) に頼むため、先頭の頼みで前の画面を、録画の終わりの頼みで後の画面を読む
 /// 1 分で打ち切る: CI の simulator で 2〜4 秒で終わる (CI の実測: run ID 46374307151) ため、Vision が固まった時に CI の制限時間まで待たないよう、十分な余裕を残して打ち切る
 @Test(.timeLimit(.minutes(1)))
 func sampleChatVideoReplayReadsEachScreenOnce() async throws {

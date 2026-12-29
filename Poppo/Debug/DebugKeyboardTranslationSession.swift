@@ -87,7 +87,7 @@ func renderDebugKeyboardTranslationFrameImages() async -> [CGImage]? {
 private let debugKeyboardTranslationFrameInterval = 2.0
 
 /// 開発用の通しの確認。作り物のチャットの画面を、取り込んだ映像として開発用の取り込みの controller へ流し続ける。
-/// 動いている間は、本物のキーボードの「翻訳」の頼みがこの controller に届く (PoppoApp が宛先を差し替える)。
+/// 動いている間は、本物のキーボードの「返信を書く」の頼みがこの controller に届く (PoppoApp が宛先を差し替える)。
 /// simulator では画面の取り込み・翻訳・返信案の生成が動かないため、差し替えるのは次の入力だけで、ほかは本体アプリと同じ処理を通す:
 /// - 映像: ScreenCaptureKit の代わりに、描いたチャットの画面 (debugKeyboardTranslationScreens) を渡す
 /// - 翻訳と返信案: Translation と Foundation Models の代わりに、決まった訳文と返信の文を返す
@@ -202,7 +202,7 @@ final class DebugKeyboardTranslationSession {
     }
 }
 
-/// 開発用の通しの確認の画面。入力欄で本物のキーボード (Poppo) を出し、「翻訳」を押してから翻訳と返信案がキーボードに出るまでを確かめる。
+/// 開発用の通しの確認の画面。入力欄で本物のキーボード (Poppo) を出し、「返信を書く」を押してから返信案がキーボードに出るまでを確かめる。
 /// 下に、キーボードが読んでいる状態 (取り込みと頼みの状態・読み取り結果・残した画面) と、頼みがどこまで進んだかの診断の記録を出す。
 /// この画面を離れた時に確認を止める: 本体アプリの取り込みを始める操作は最初の画面にあり、この画面を出している間は押せないため、
 /// 確認が動いている間に本体アプリの取り込みは始まらない

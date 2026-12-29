@@ -91,7 +91,7 @@ nonisolated func keyboardScreenPositionText(screens: [KeyboardScreen], shownScre
 }
 
 /// キーボードで選ばれている画面を、翻訳の頼みと一緒に本体アプリへ渡す Darwin notification の名前。
-/// この名前では知らせを送らず、状態の値 (64 ビット) だけを使う: キーボードが「翻訳」の頼みを知らせる前に、
+/// この名前では知らせを送らず、状態の値 (64 ビット) だけを使う: キーボードが「返信を書く」の頼みを知らせる前に、
 /// keyboardScreenSelectionState(screens:selectedNumbers:) の値を載せ、本体アプリが頼みを受け取った時に読む。
 /// フルアクセスを許可されていないキーボードは共有の場所に書けないため、選んだ画面をファイルでは渡せない
 let keyboardSelectedScreensDarwinNotificationName = "com.bannzai.poppo.keyboard-selected-screens"

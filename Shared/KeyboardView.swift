@@ -11,7 +11,7 @@ struct KeyboardView: View {
     let latestReadingFileURL: URL?
     /// 本体アプリが置く、取り込みと翻訳の頼みの状態のファイルの場所。App Group を使えない時は nil
     let keyboardCaptureStatusFileURL: URL?
-    /// 本体アプリが置く、左に並べるチャットの一覧のファイルの場所。App Group を使えない時は nil
+    /// 本体アプリが置く、上の段に並べるチャットの一覧のファイルの場所。App Group を使えない時は nil
     let keyboardChatsFileURL: URL?
     /// 本体アプリが置く、残した画面の画像と一覧のディレクトリの場所。App Group を使えない時は nil
     let keyboardScreensDirectoryURL: URL?
@@ -343,7 +343,7 @@ struct KeyboardContentView: View {
                 }
                 if screens.isEmpty {
                     Spacer()
-                    // ja: チャットの画面を送ると、ここに画面が出ます。画面をタップすると訳文が重なります
+                    // ja: チャットを動かすと、ここに画面が出ます。画面をタップすると訳文が重なります
                     Text("Scroll the chat and its screens appear here. Tap a screen to show its translation")
                         .font(.footnote)
                         .foregroundStyle(.poppoSecondaryText)
@@ -506,7 +506,7 @@ struct KeyboardContentView: View {
     }
 
     /// 板の全体に重ねて出す、返信案の表示。上に閉じるボタンと読み取り結果の古さを、その下に、作っている間は待っている印を、
-    /// 作れなかった時は理由を、出来た時は返信案を出す。返信案をタップすると、その文を入力欄に入れて閉じる
+    /// 作れなかった理由や案内があればそれを、出来ている返信案があればその下に返信案を出す (どちらも無い時は、返信案を作れないことを出す)。返信案をタップすると、その文を入力欄に入れて閉じる
     private var replySheet: some View {
         // 8: 上の段と中身が別のかたまりに見える間隔
         VStack(spacing: 8) {
@@ -553,48 +553,53 @@ struct KeyboardContentView: View {
                     .foregroundStyle(.poppoSecondaryText)
                     .accessibilityIdentifier("keyboard_replies_waiting")
                 Spacer()
-            } else if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
-                Text(translationStatusText)
-                    .font(.caption)
-                    .foregroundStyle(.poppoStale)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("keyboard_translation_status")
-                Spacer()
-            } else if let latestReading, !latestReading.replySuggestions.isEmpty {
-                ScrollView {
-                    VStack(spacing: 8) {
-                        ForEach(latestReading.replySuggestions.indices, id: \.self) { index in
-                            Button {
-                                onInsertText(latestReading.replySuggestions[index].text)
-                                isShowingReplies = false
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: latestReading.replySuggestions[index].text)
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundStyle(.poppoAccent)
-                                    Text(verbatim: latestReading.replySuggestions[index].meaning)
-                                        .font(.caption)
-                                        .foregroundStyle(.poppoSecondaryText)
+            } else {
+                // 作れなかった理由・フルアクセスの案内がある時も、前に出来た返信案があれば、その下に出す (案内だけを出して、使える返信案を隠さない)
+                if let translationStatusText = keyboardTranslationStatusText(translationState: translationState) {
+                    Text(translationStatusText)
+                        .font(.caption)
+                        .foregroundStyle(.poppoStale)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("keyboard_translation_status")
+                }
+                if let latestReading, !latestReading.replySuggestions.isEmpty {
+                    ScrollView {
+                        VStack(spacing: 8) {
+                            ForEach(latestReading.replySuggestions.indices, id: \.self) { index in
+                                Button {
+                                    onInsertText(latestReading.replySuggestions[index].text)
+                                    isShowingReplies = false
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(verbatim: latestReading.replySuggestions[index].text)
+                                            .font(.subheadline.weight(.semibold))
+                                            .foregroundStyle(.poppoAccent)
+                                        Text(verbatim: latestReading.replySuggestions[index].meaning)
+                                            .font(.caption)
+                                            .foregroundStyle(.poppoSecondaryText)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(10)
+                                    .poppoCard()
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                                .poppoCard()
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("keyboard_reply_\(index)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("keyboard_reply_\(index)")
                         }
                     }
+                    // スクロールの端のぼかしを出さない (端にかかった返信案がぼけて読めなくなるため)
+                    .scrollEdgeEffectHidden()
+                } else {
+                    if keyboardTranslationStatusText(translationState: translationState) == nil {
+                        // ja: 今この端末では返信案を作れません
+                        Text("Reply suggestions aren't available on this device right now")
+                            .font(.caption)
+                            .foregroundStyle(.poppoSecondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("keyboard_no_replies")
+                    }
+                    Spacer()
                 }
-                // スクロールの端のぼかしを出さない (端にかかった返信案がぼけて読めなくなるため)
-                .scrollEdgeEffectHidden()
-            } else {
-                // ja: 今この端末では返信案を作れません
-                Text("Reply suggestions aren't available on this device right now")
-                    .font(.caption)
-                    .foregroundStyle(.poppoSecondaryText)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("keyboard_no_replies")
-                Spacer()
             }
         }
         .padding(.horizontal, 10)
