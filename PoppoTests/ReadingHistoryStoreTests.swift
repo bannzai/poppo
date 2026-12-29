@@ -969,8 +969,8 @@ func makeSolidImage(width: Int, height: Int, gray: CGFloat) throws -> CGImage {
         )
     }
 
-    // 最後に渡した画面は 58 秒。書き出しは 10 秒ごと (CaptureVideoRecorder の movieFragmentInterval) だが、ファイルに残るのは
-    // その 2 つ前の区切りまで (iOS 27.0 の simulator の実測: 58 秒まで渡すと 30 秒、118 秒まで渡すと 90 秒)
+    // 最後に渡した画面は 58 秒。CaptureVideoRecorder は movieFragmentInterval ごとに書き出すが、ファイルに残るのは
+    // 最後の画面より 2 つ前の区切りまで (iOS 27.0 の simulator の実測: 58 秒まで渡すと 30 秒、118 秒まで渡すと 90 秒)
     var playableSeconds = 0.0
     // 書き出しは別のスレッドで後から行われるため、最大 10 秒 (0.5 秒 × 20 回) 待つ
     for _ in 0..<20 where playableSeconds < 30 {
