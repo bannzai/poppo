@@ -255,13 +255,13 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
             let bottomKeyFrame = try #require(element(keyboardView: view, key: "わ")).accessibilityFrame
             let spaceKeyFrame = try #require(element(keyboardView: view, key: "space")).accessibilityFrame
             #expect(bottomKeyFrame.maxY <= size.height + 0.5)
-            for key in ["Dakuten, handakuten, or small kana", "、", "ABC"] {
+            for key: String.LocalizationValue in ["Dakuten, handakuten, or small kana", "、", "ABC"] {
                 let keyFrame = try #require(element(keyboardView: view, key: key)).accessibilityFrame
                 #expect(abs(keyFrame.minY - bottomKeyFrame.minY) < 0.5, "\(key)")
                 #expect(abs(keyFrame.maxY - bottomKeyFrame.maxY) < 0.5, "\(key)")
             }
             let topKeyFrame = try #require(element(keyboardView: view, key: "か")).accessibilityFrame
-            for key in ["あ", "さ", "Delete"] {
+            for key: String.LocalizationValue in ["あ", "さ", "Delete"] {
                 let keyFrame = try #require(element(keyboardView: view, key: key)).accessibilityFrame
                 #expect(abs(keyFrame.minY - topKeyFrame.minY) < 0.5, "\(key)")
                 #expect(abs(keyFrame.maxY - topKeyFrame.maxY) < 0.5, "\(key)")

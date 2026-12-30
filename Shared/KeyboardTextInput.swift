@@ -230,11 +230,33 @@ let keyboardTextKeyHeight: CGFloat = 42
 
 /// 上下のキーの間隔 (point)。
 /// 6: 上下のキーを押し間違えない間隔
-let keyboardTextKeyVerticalSpacing: CGFloat = 6
+nonisolated let keyboardTextKeyVerticalSpacing: CGFloat = 6
 
 /// 左右のキーの間隔 (point)。
 /// 4: 隣のキーを押し間違えない間隔
 let keyboardTextKeyHorizontalSpacing: CGFloat = 4
+
+/// キーの面の文字か絵。1 行に収まるように縮め、高さは、縮めた時も絵の時も title3 の 1 文字の高さを下限にする
+/// (文字を大きくする設定で、日本語の並びの列どうしの行の位置をそろえるため)
+private struct KeyboardTextKeyFaceView<Label: View>: View {
+    /// キーの面に出す文字か絵
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        ZStack {
+            Text(verbatim: "あ")
+                .font(.title3)
+                .fixedSize()
+                // 0: 高さだけを決め、英語の並びの細いキーの幅を広げないため
+                .frame(width: 0)
+                .hidden()
+            label
+                .lineLimit(1)
+                // 0.3: 文字を最大にする設定でも、4 文字の「、。？！」が幅 375pt の画面のキー (約 84pt) に 1 行で収まる縮め方
+                .minimumScaleFactor(0.3)
+        }
+    }
+}
 
 /// 日本語の行のキー 1 つ。押している間は、離した時に入る文字をキーのすぐ上に出し (文字の無い向きへなぞっている間は出さない)、
 /// 指を離した時に onInput を呼ぶ。システムの操作で指の動きが取り消された時は、何も入れない
@@ -247,44 +269,43 @@ struct KeyboardKanaRowKeyView: View {
     @GestureState private var translation: CGSize?
 
     var body: some View {
-        Text(verbatim: keyboardKanaRowKeyLabel(rowCharacter: rowCharacter))
-            .font(.title3)
-            .lineLimit(1)
-            // 0.3: 文字を最大にする設定でも、4 文字の「、。？！」が幅 375pt の画面のキー (約 84pt) に 1 行で収まる縮め方
-            .minimumScaleFactor(0.3)
-            .frame(maxWidth: .infinity, minHeight: keyboardTextKeyHeight)
-            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-            .overlay {
-                if let translation, let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: translation) {
-                    Text(verbatim: character)
-                        .font(.title2.weight(.semibold))
-                        .foregroundStyle(.poppoOnAccent)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                        // 指に隠れないよう、1 つ上のキーの位置に出す (キーの高さは、文字を大きくする設定で伸びる)
-                        .visualEffect { content, proxy in
-                            content.offset(y: -(proxy.size.height + keyboardTextKeyVerticalSpacing))
-                        }
-                        .allowsHitTesting(false)
-                }
+        KeyboardTextKeyFaceView {
+            Text(verbatim: keyboardKanaRowKeyLabel(rowCharacter: rowCharacter))
+                .font(.title3)
+        }
+        .frame(maxWidth: .infinity, minHeight: keyboardTextKeyHeight)
+        .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+        .overlay {
+            if let translation, let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: translation) {
+                Text(verbatim: character)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.poppoOnAccent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                    // 指に隠れないよう、1 つ上のキーの位置に出す (キーの高さは、文字を大きくする設定で伸びる)
+                    .visualEffect { content, proxy in
+                        content.offset(y: -(proxy.size.height + keyboardTextKeyVerticalSpacing))
+                    }
+                    .allowsHitTesting(false)
             }
-            .contentShape(.rect)
-            .gesture(
-                // 0: 指を置いた時から、入る文字を出すため
-                DragGesture(minimumDistance: 0)
-                    .updating($translation) { value, translation, _ in
-                        translation = value.translation
+        }
+        .contentShape(.rect)
+        .gesture(
+            // 0: 指を置いた時から、入る文字を出すため
+            DragGesture(minimumDistance: 0)
+                .updating($translation) { value, translation, _ in
+                    translation = value.translation
+                }
+                .onEnded { value in
+                    if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: value.translation) {
+                        onInput(character)
                     }
-                    .onEnded { value in
-                        if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: value.translation) {
-                            onInput(character)
-                        }
-                    }
-            )
-            .accessibilityElement()
-            .accessibilityLabel(Text(verbatim: rowCharacter))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { onInput(rowCharacter) }
+                }
+        )
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: rowCharacter))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onInput(rowCharacter) }
     }
 }
 
@@ -422,15 +443,8 @@ struct KeyboardReplyGuidanceEditorView: View {
             }
             input = keyboardTextInputAfterKey(input: input, key: key)
         } label: {
-            // 文字を大きくする設定で、小さい文字のキーと絵のキーも行のキーと同じ高さに伸ばし、日本語の並びの列どうしで行の位置をそろえる
-            ZStack {
-                Text(verbatim: "あ")
-                    .font(.title3)
-                    .hidden()
+            KeyboardTextKeyFaceView {
                 keyLabel(key: key)
-                    .lineLimit(1)
-                    // 0.3: 行のキー (KeyboardKanaRowKeyView) と同じ縮め方
-                    .minimumScaleFactor(0.3)
             }
             .frame(maxWidth: maxWidth, minHeight: keyboardTextKeyHeight, maxHeight: maxHeight)
             .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
