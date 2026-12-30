@@ -237,7 +237,7 @@ private func withKeyboardView(
         })
 }
 
-/// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定では、文字が縮まずにキーが伸び、板からはみ出さないこと
+/// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定では、文字が縮まずにキーが伸び、板からはみ出さないこと。どちらの大きさでも、4 つの列のいちばん上の行といちばん下の行の位置がそろうこと
 @Test(.timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5])
 func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: DynamicTypeSize) async throws {
     // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
@@ -255,10 +255,21 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
             let bottomKeyFrame = try #require(element(keyboardView: view, key: "わ")).accessibilityFrame
             let spaceKeyFrame = try #require(element(keyboardView: view, key: "space")).accessibilityFrame
             #expect(bottomKeyFrame.maxY <= size.height + 0.5)
+            for key in ["Dakuten, handakuten, or small kana", "、", "ABC"] {
+                let keyFrame = try #require(element(keyboardView: view, key: key)).accessibilityFrame
+                #expect(abs(keyFrame.minY - bottomKeyFrame.minY) < 0.5, "\(key)")
+                #expect(abs(keyFrame.maxY - bottomKeyFrame.maxY) < 0.5, "\(key)")
+            }
+            let topKeyFrame = try #require(element(keyboardView: view, key: "か")).accessibilityFrame
+            for key in ["あ", "さ", "Delete"] {
+                let keyFrame = try #require(element(keyboardView: view, key: key)).accessibilityFrame
+                #expect(abs(keyFrame.minY - topKeyFrame.minY) < 0.5, "\(key)")
+                #expect(abs(keyFrame.maxY - topKeyFrame.maxY) < 0.5, "\(key)")
+            }
             #expect(bottomKeyFrame.height >= keyboardTextKeyHeight)
             #expect(spaceKeyFrame.height > bottomKeyFrame.height)
             if dynamicTypeSize == .large {
-                #expect(abs(bottomKeyFrame.maxY - (try #require(element(keyboardView: view, key: "か")).accessibilityFrame.minY) - 186) < 0.5)
+                #expect(abs(bottomKeyFrame.maxY - topKeyFrame.minY - 186) < 0.5)
                 #expect(abs(spaceKeyFrame.height - 90) < 0.5)
             } else {
                 #expect(bottomKeyFrame.height > keyboardTextKeyHeight + 0.5)

@@ -422,10 +422,19 @@ struct KeyboardReplyGuidanceEditorView: View {
             }
             input = keyboardTextInputAfterKey(input: input, key: key)
         } label: {
-            keyLabel(key: key)
-                .frame(maxWidth: maxWidth, minHeight: keyboardTextKeyHeight, maxHeight: maxHeight)
-                .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                .contentShape(.rect)
+            // 文字を大きくする設定で、小さい文字のキーと絵のキーも行のキーと同じ高さに伸ばし、日本語の並びの列どうしで行の位置をそろえる
+            ZStack {
+                Text(verbatim: "あ")
+                    .font(.title3)
+                    .hidden()
+                keyLabel(key: key)
+                    .lineLimit(1)
+                    // 0.3: 行のキー (KeyboardKanaRowKeyView) と同じ縮め方
+                    .minimumScaleFactor(0.3)
+            }
+            .frame(maxWidth: maxWidth, minHeight: keyboardTextKeyHeight, maxHeight: maxHeight)
+            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("keyboard_text_key_\(keyboardTextKeyIdentifierSuffix(key: key))")
