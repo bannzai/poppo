@@ -251,7 +251,7 @@ func keyboardScreenNumberRevealingReplyResult(
     guard showsReplyResultOnShownScreen else {
         return nil
     }
-    if oldTranslationState != translationState && translationState != .translating {
+    if (oldTranslationState != translationState && translationState != .translating) || (isNewlyRequested && translationState == .notSent) {
         return shownScreenNumber
     }
     return oldResultCapturedAt == nil && resultCapturedAt != nil ? shownScreenNumber : nil
