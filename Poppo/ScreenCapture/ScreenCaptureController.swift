@@ -156,6 +156,8 @@ final class ScreenCaptureController {
     /// キーボードと共有する場所にある、訳文を重ねた画像を作った時の、訳す先の言語。本体アプリを起動してから 1 枚も作っていない時は nil。
     /// 訳す先の言語を選び直した後に頼まれた時に、前の言語で作った画像を消すために持つ
     private var screenTranslationOverlayTargetLanguage: Locale.Language?
+    /// 訳文を重ねた画像を作り直しにした回数 (invalidateScreenTranslationOverlays)。画像を作る処理は、始めた時の値を覚え、作り終えた時に違っていれば、結果を使わずに作り直す
+    private var screenTranslationOverlayGeneration = 0
     /// 訳文を重ねた画像を作っている途中の画面のうち、利用者に頼まれてではなく、先に作っておくために始めたものの番号
     /// (prefetchScreenTranslationOverlays)。新しい画面を優先するために止めてよい処理を見分けるために持つ。利用者に頼まれた時に外す
     private var prefetchingScreenTranslationOverlayNumbers: Set<UInt32> = []
@@ -498,13 +500,7 @@ final class ScreenCaptureController {
         }
         let targetLanguage = selectedTargetLanguage()
         if screenTranslationOverlayTargetLanguage != targetLanguage {
-            // 作れなかった理由も消す: 前の言語で訳せなかった画面 (訳す言語が端末に無い・訳す文が無い) を、今の言語で先に作り直せるようにするため
-            for keyboardScreen in keyboardScreens {
-                try? FileManager.default.removeItem(
-                    at: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
-                try? FileManager.default.removeItem(
-                    at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
-            }
+            invalidateScreenTranslationOverlays(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL)
             screenTranslationOverlayTargetLanguage = targetLanguage
         }
         // 先に作っておく時は、画面が落ち着くたびに呼ばれるため、始めなかったことを控えに足さない (控えが、利用者の頼みと関係の無い行で埋まるため)
@@ -535,7 +531,7 @@ final class ScreenCaptureController {
         }
         // 前に作れなかった理由が残っていると、キーボードが、作り直している間も失敗として出すため
         try? FileManager.default.removeItem(at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: screenNumber))
-        screenTranslationOverlayTasks[screenNumber] = Task { [captureCount] in
+        screenTranslationOverlayTasks[screenNumber] = Task { [captureCount, generation = screenTranslationOverlayGeneration] in
             let result: Result<CGImage, KeyboardTranslationFailure>
             if let image = loadCaptureScreenImage(captureScreensDirectoryURL: captureScreensDirectoryURL, number: screenNumber) {
                 result = await makeScreenTranslationOverlayImage(
@@ -572,9 +568,10 @@ final class ScreenCaptureController {
                 recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .droppedCaptureEndedOrScreenRemoved)
                 return
             }
-            guard screenTranslationOverlayTargetLanguage == targetLanguage else {
-                // 作っている間に、訳す先の言語を選び直した後の頼み (この画面か、ほかの画面の) が届いた。この画面の頼みだったなら、作っている途中で始められて
-                // いないため、今の言語で作り直す (ほかの画面の頼みだった時も作り直す: どの画面の頼みだったかは覚えておらず、余分に 1 枚作るだけで済むため)
+            guard screenTranslationOverlayGeneration == generation else {
+                // 作っている間に、訳文を重ねた画像が作り直しになった (invalidateScreenTranslationOverlays): 訳す先の言語を選び直した後の頼み (この画面か、
+                // ほかの画面の) が届いたか、言語のダウンロードが終わった。この結果は、前の言語か、言語が入る前の翻訳で作ったもののため使わず、作り直す
+                // (言語を選び直した後の頼みが、この画面の頼みだったなら、作っている途中で始められていない。ほかの画面の頼みだった時も、余分に 1 枚作るだけで済む)
                 recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .remakingForChangedLanguage)
                 // 作り直しも、利用者に頼まれていなければ、先に作っておく処理 (新しい画面を優先する時に止められる処理) のままにする
                 handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: isStillPrefetch)
@@ -1565,6 +1562,20 @@ final class ScreenCaptureController {
         }
     }
 
+    /// 残している画面の、訳文を重ねた画像と作れなかった理由を消し、作っている途中の画像も、作り終えた時に使わずに作り直させる (回の番号を進める)。
+    /// 訳す先の言語を選び直した時と、言語のダウンロードが終わった時に呼ぶ: それまでに作った (作っている) 画像は、前の言語か、言語が入る前の翻訳のもの。
+    /// 作れなかった理由も消すのは、訳せなかった画面 (訳す言語が端末に無い・訳す文が無い) を、先に作っておく処理が作り直せるようにするため。
+    /// 消せないファイルは、前の画像のまま残る (次に呼ばれた時にもう一度消す)
+    private func invalidateScreenTranslationOverlays(keyboardScreensDirectoryURL: URL) {
+        for keyboardScreen in keyboardScreens {
+            try? FileManager.default.removeItem(
+                at: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+            try? FileManager.default.removeItem(
+                at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+        }
+        screenTranslationOverlayGeneration += 1
+    }
+
     /// source から target への翻訳に使う言語のダウンロードが終わった時に呼ぶ。missingTranslationLanguages が同じ言語の組なら nil に戻し、
     /// 違う組の時 (ダウンロードの間に、別の言語の翻訳が失敗した) は変えない。
     /// どちらの時も、残している画面の、訳文を重ねた画像と作れなかった理由を消す (次に頼まれた時に、入った言語も含めて作り直すため)
@@ -1572,16 +1583,9 @@ final class ScreenCaptureController {
         if let missingTranslationLanguages, missingTranslationLanguages == (source, target) {
             self.missingTranslationLanguages = nil
         }
-        // 残している画面の、訳文を重ねた画像と作れなかった理由を消す: 言語が入る前に作った画像は、その言語の文を訳さないまま残っている
-        // (言語が混ざった画面では、訳せた言語の文だけを重ねた画像を作る)。消しておくと、次に頼まれた時に、入った言語も含めて作り直す。
-        // 消せない時は、前の画像のままになる (次に訳す先の言語を選び直した時に消える)
+        // 言語が混ざった画面では、訳せた言語の文だけを重ねた画像を作るため、言語が入る前の画像には、その言語の文が訳されないまま残っている
         if let keyboardScreensDirectoryURL {
-            for keyboardScreen in keyboardScreens {
-                try? FileManager.default.removeItem(
-                    at: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
-                try? FileManager.default.removeItem(
-                    at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
-            }
+            invalidateScreenTranslationOverlays(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL)
         }
     }
 

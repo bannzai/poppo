@@ -44,7 +44,7 @@ nonisolated func overlayTextBlocks(lines: [RecognizedTextLine]) -> [(text: Strin
         .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect, lastLineHeight: CGFloat)]()) { blocks, line in
             if let lastBlock = blocks.last,
                 line.boundingBox.minY >= lastBlock.lastLineBoundingBox.midY,
-                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY <= overlayTextBlockMaximumLineGapRatio * line.boundingBox.height,
+                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY <= overlayTextBlockMaximumLineGapRatio * overlayLineHeight(line: line),
                 abs(line.boundingBox.minX - lastBlock.boundingBox.minX) <= overlayTextBlockMaximumLeftEdgeOffset,
                 max(overlayLineHeight(line: line), lastBlock.lastLineHeight)
                     <= overlayTextBlockMaximumLineHeightRatio * min(overlayLineHeight(line: line), lastBlock.lastLineHeight)
@@ -246,25 +246,34 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
 }
 
 /// 文の組 (texts) の位置 (0 始まり) を、書かれている言語ごとの組に分けて返す (組の並びは、判定できない文を入れた後の、組の最初の文の順。組の中は元の順)。
-/// targetLanguage で書かれた文 (訳す必要が無い) は、どの組にも入れない。言語を判定できない文 (短い文・記号だけの文など。overlayTextLanguageCode が nil) は、文字の数の合計がいちばん多い組に入れる
+/// targetLanguage で書かれた文 (訳す必要が無い) は、どの組にも入れない。言語を判定できない文 (短い文・記号だけの文など。overlayTextLanguageKey が nil) は、文字の数の合計がいちばん多い組に入れる
 /// (その画面の主な外国語の、短い発言とみなす)。外国語と判定できた文が無い時は、判定できない文だけの組を 1 つ返す。訳す文が 1 つも無い時 (どの文も targetLanguage で書かれている) は空を返す。
 /// 画面の全体で原文の言語を 1 つに決めると、利用者の言語の画面の文言 (例: 日本語の「新着メッセージ」) と外国語の発言が混ざった画面で、
 /// 全体が利用者の言語と判定されて、外国語の発言まで訳されなかった (owner が 2026-12-31 に実機で見た) ため、文ごとに言語を決める
 nonisolated func overlayTextLanguageGroups(texts: [String], targetLanguage: Locale.Language) -> [[Int]] {
-    let languageCodes = texts.map { overlayTextLanguageCode(text: $0, targetLanguage: targetLanguage) }
-    let foreignGroups = Dictionary(grouping: texts.indices.filter { languageCodes[$0] != nil && languageCodes[$0] != targetLanguage.languageCode }) {
-        languageCodes[$0]
+    let languageKeys = texts.map { overlayTextLanguageKey(text: $0, targetLanguage: targetLanguage) }
+    let foreignGroups = Dictionary(grouping: texts.indices.filter { languageKeys[$0] != nil && languageKeys[$0] != overlayLanguageKey(language: targetLanguage) }) {
+        languageKeys[$0]
     }
     .values
     guard let largestGroup = foreignGroups.max(by: { $0.reduce(0) { $0 + texts[$1].count } < $1.reduce(0) { $0 + texts[$1].count } }) else {
         // 外国語と判定できた文が無い時は、判定できない文だけを 1 つの組にする (短い外国語の発言だけの画面を、訳す処理に渡して確かめさせる)
-        return [texts.indices.filter { languageCodes[$0] == nil }].filter { !$0.isEmpty }
+        return [texts.indices.filter { languageKeys[$0] == nil }].filter { !$0.isEmpty }
     }
     return foreignGroups.map { group in
-        group == largestGroup ? (group + texts.indices.filter { languageCodes[$0] == nil }).sorted() : group
+        group == largestGroup ? (group + texts.indices.filter { languageKeys[$0] == nil }).sorted() : group
     }
     // ?? 0: 組は空にならない (Dictionary(grouping:) の値は 1 つ以上の要素を持つ)
     .sorted { ($0.first ?? 0) < ($1.first ?? 0) }
+}
+
+/// 言語 (language) を、訳す必要があるかを比べるための文字列にして返す: 言語のコードと、文字の体系 (例: "en-Latn"・"zh-Hans"・"zh-Hant")。
+/// 文字の体系まで含めるのは、言語のコードだけで比べると、簡体字の中国語と繁体字の中国語が同じになり、片方からもう片方へ訳す時に、訳す必要が無い文として外れるため。
+/// 体系を書いていない言語 (例: "zh-TW"・"ja") は、その言語と地域でふつう使う体系を補う (maximalIdentifier)
+nonisolated func overlayLanguageKey(language: Locale.Language) -> String {
+    // ?? "": コードか体系を決められない言語は、空の文字にして比べる (同じく決められない言語どうしだけが同じになる)
+    [Locale.Language(identifier: language.maximalIdentifier).languageCode?.identifier ?? "", Locale.Language(identifier: language.maximalIdentifier).script?.identifier ?? ""]
+        .joined(separator: "-")
 }
 
 /// 言語の判定をそのまま使う文の、文字の数の下限。これより短い文は、訳す先の言語と判定された時を除いて、判定できない文として扱う。
@@ -272,16 +281,17 @@ nonisolated func overlayTextLanguageGroups(texts: [String], targetLanguage: Loca
 /// 1 つの文として言語が決まる長さの見積もり (測っていない)
 nonisolated let overlayTextLanguageMinimumLength = 20
 
-/// 文 (text) が書かれている言語のコードを返す。判定できない時と、overlayTextLanguageMinimumLength より短い文が targetLanguage のほかの言語と判定された時は nil
-/// (短い文の判定は当てにせず、その画面の主な外国語の組に入れるため。targetLanguage と判定された短い文は、訳さない文としてそのまま返す)
-nonisolated func overlayTextLanguageCode(text: String, targetLanguage: Locale.Language) -> Locale.LanguageCode? {
-    NLLanguageRecognizer.dominantLanguage(for: text).flatMap { Locale.Language(identifier: $0.rawValue).languageCode }.flatMap {
-        text.count >= overlayTextLanguageMinimumLength || $0 == targetLanguage.languageCode ? $0 : nil
+/// 文 (text) が書かれている言語を、比べるための文字列 (overlayLanguageKey) にして返す。判定できない時と、overlayTextLanguageMinimumLength より短い文が
+/// targetLanguage のほかの言語と判定された時は nil (短い文の判定は当てにせず、その画面の主な外国語の組に入れるため。targetLanguage と判定された短い文は、
+/// 訳さない文としてそのまま返す)
+nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Language) -> String? {
+    NLLanguageRecognizer.dominantLanguage(for: text).map { overlayLanguageKey(language: Locale.Language(identifier: $0.rawValue)) }.flatMap {
+        text.count >= overlayTextLanguageMinimumLength || $0 == overlayLanguageKey(language: targetLanguage) ? $0 : nil
     }
 }
 
 /// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりを、書かれている言語ごとの組に分け (overlayTextLanguageGroups)、
-/// 組ごとに targetLanguage へ訳して (translateTexts。組の文は同じ言語)、文字の位置に訳文を重ねた画像を返す。
+/// 組ごとに targetLanguage へ訳して (translateTexts。組の文は、同じ言語と判定された文と、判定できずにその組へ入れた文)、文字の位置に訳文を重ねた画像を返す。
 /// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。訳せなかった組があっても、訳せた組の訳文は重ねる。
 /// 1 つも重ねられなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages、
 /// 訳す文が無い時 (どのかたまりも targetLanguage で書かれているか、訳文が原文と同じ) は untranslatableLanguage。

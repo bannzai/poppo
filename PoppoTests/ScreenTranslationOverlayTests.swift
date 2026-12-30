@@ -119,7 +119,8 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
 @Test func overlayTextBlocksJoinLinesWithoutAscendersAndDescenders() {
     let blocks = overlayTextBlocks(lines: [
         RecognizedTextLine(text: "Please bring the printed tickets with you when you", boundingBox: CGRect(x: 0.1, y: 0.10, width: 0.7, height: 0.023)),
-        RecognizedTextLine(text: "come.", boundingBox: CGRect(x: 0.1, y: 0.127, width: 0.1, height: 0.010)),
+        // 上に伸びる字が無い分、枠の上の端が下がり、前の行との空きが広い (0.010。補う前の枠の高さ 0.010 の 0.7 倍を超える)
+        RecognizedTextLine(text: "come.", boundingBox: CGRect(x: 0.1, y: 0.133, width: 0.1, height: 0.010)),
         RecognizedTextLine(text: "no rooms are", boundingBox: CGRect(x: 0.1, y: 0.30, width: 0.3, height: 0.010)),
         RecognizedTextLine(text: "left for Friday", boundingBox: CGRect(x: 0.1, y: 0.315, width: 0.4, height: 0.023)),
         RecognizedTextLine(text: "sure", boundingBox: CGRect(x: 0.1, y: 0.50, width: 0.1, height: 0.010)),
@@ -183,15 +184,55 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(overlayTextLanguageGroups(texts: [], targetLanguage: japanese).isEmpty)
 }
 
-/// 短い文 (20 文字より短い) は、訳す先の言語と判定された時だけ言語を返し、ほかの言語と判定された時は、判定できない文として扱うこと
-@Test func overlayTextLanguageCodeIgnoresDetectionOfShortForeignTexts() {
+/// 短い文 (20 文字より短い) は、訳す先の言語と判定された時だけ言語を返し、ほかの言語と判定された時は、判定できない文として扱うこと (19 文字は扱い、20 文字は扱わない)
+@Test func overlayTextLanguageKeyIgnoresDetectionOfShortForeignTexts() {
     let japanese = Locale.Language(identifier: "ja")
-    #expect(overlayTextLanguageCode(text: "Hi", targetLanguage: japanese) == nil)
-    #expect(overlayTextLanguageCode(text: "こんにちは", targetLanguage: japanese) == japanese.languageCode)
+    #expect(overlayTextLanguageKey(text: "Hi", targetLanguage: japanese) == nil)
+    #expect(overlayTextLanguageKey(text: "こんにちは", targetLanguage: japanese) == "ja-Jpan")
+    #expect(overlayTextLanguageKey(text: "The meeting room on the second floor is booked.", targetLanguage: japanese) == "en-Latn")
+    #expect(overlayTextLanguageKey(text: "8:34", targetLanguage: japanese) == nil)
+    // 19 文字と 20 文字 (どちらも英語と判定される文)
+    #expect("The room is booked.".count == 19)
+    #expect(overlayTextLanguageKey(text: "The room is booked.", targetLanguage: japanese) == nil)
+    #expect("The rooms are booked".count == 20)
+    #expect(overlayTextLanguageKey(text: "The rooms are booked", targetLanguage: japanese) == "en-Latn")
+}
+
+/// 言語を比べる文字列は、文字の体系まで含み、簡体字の中国語と繁体字の中国語を分けること。体系を書いていない言語は、ふつう使う体系を補うこと
+@Test func overlayLanguageKeySeparatesChineseScripts() {
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "zh-Hans")) == "zh-Hans")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "zh-Hant")) == "zh-Hant")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "zh-TW")) == "zh-Hant")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "ja")) == "ja-Jpan")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "en-US")) == "en-Latn")
+}
+
+/// 訳す先が繁体字の中国語の時、簡体字の中国語の文は、訳す文として組に入ること (言語のコードだけで比べると、訳す必要が無い文として外れる)
+@Test func overlayTextLanguageGroupsTranslateSimplifiedChineseToTraditionalChinese() {
     #expect(
-        overlayTextLanguageCode(text: "The meeting room on the second floor is booked.", targetLanguage: japanese)
-            == Locale.Language(identifier: "en").languageCode)
-    #expect(overlayTextLanguageCode(text: "8:34", targetLanguage: japanese) == nil)
+        overlayTextLanguageGroups(
+            texts: ["我们明天上午九点在二楼的会议室开会，请大家准时参加，不要迟到。"], targetLanguage: Locale.Language(identifier: "zh-Hant")) == [[0]])
+    #expect(
+        overlayTextLanguageGroups(
+            texts: ["我们明天上午九点在二楼的会议室开会，请大家准时参加，不要迟到。"], targetLanguage: Locale.Language(identifier: "zh-Hans")
+        ).isEmpty)
+}
+
+/// 枠が行の高さより低いかたまり (上下に伸びる字の無い 1 行) は、枠を行の高さまで上下に広げて塗ること (広げた範囲にある、元の枠の外の線が消える)。
+/// 枠が行の高さと同じかたまりでは、同じ位置の線が残ること
+@Test func renderTranslationOverlayExpandsRectToLineHeight() throws {
+    // 線は、元の枠 (上から 40〜50 行) の外の、上から 28〜34 行にある
+    let image = try barImage(background: 240, bar: CGRect(x: 40, y: 28, width: 100, height: 6), barLuminance: 20)
+    #expect(
+        abs(
+            try redValue(
+                image: try #require(renderTranslationOverlay(image: image, blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.3)])),
+                column: 90, row: 31) - 240) <= 8)
+    #expect(
+        abs(
+            try redValue(
+                image: try #require(renderTranslationOverlay(image: image, blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1)])),
+                column: 90, row: 31) - 20) <= 8)
 }
 
 /// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。
