@@ -338,8 +338,8 @@ struct KeyboardContentView: View {
     /// 取り込みが止まった後は nil) と、その頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil。keyboardReplyRequestAfterUpdate)。
     /// その画面に、頼みの状態 (ボタンの中) と、その頼みで出来た返信案 (画像とボタンの間) を出す (showsKeyboardReplyResult・keyboardReplyResultReading)
     @State private var replyRequest: (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?) = (nil, nil, nil)
-    /// 頼みを作り終えた時に、結果とボタンが見える所まで送る画面の番号 (その時に見ていた画面) と、送った回数。まだ 1 度も送っていない時は (nil, 0)。
-    /// 回数が増えた時にだけ、その画面が上下の位置を送る (見える画面が替わっただけでは送らない)
+    /// 頼みの結果が新しく出た時に、結果とボタンが見える所まで最後に送った画面の番号 (その時に見ていた画面) と、どの画面かを問わず送った回数の合計。
+    /// まだ 1 度も送っていない時は (nil, 0)。合計が増えた時にだけ、その画面が上下の位置を送る (見える画面が替わっただけでは送らない)
     @State private var replyResultReveal: (screenNumber: UInt32?, count: Int) = (nil, 0)
 
     var body: some View {
@@ -398,19 +398,11 @@ struct KeyboardContentView: View {
             if translationState == .notCapturing {
                 isShowingReplies = false
             }
-            updateReplyRequest()
-            if let screenNumber = keyboardScreenNumberRevealingReplyResult(
-                oldTranslationState: oldTranslationState,
-                translationState: translationState,
-                shownScreenNumber: shownScreenNumber,
-                showsReplyResultOnShownScreen: showsFinishedReplyResult(screenNumber: shownScreenNumber)
-            ) {
-                replyResultReveal = (screenNumber, replyResultReveal.count + 1)
-            }
+            updateReplyRequest(oldTranslationState: oldTranslationState)
         }
         // 状態が変わらないまま読み取り結果だけが変わった時 (1 回の読み直しの間に、頼んでから扱い終えるまでが済んだ時) にも覚える
         .onChange(of: latestReading?.capturedAt) {
-            updateReplyRequest()
+            updateReplyRequest(oldTranslationState: translationState)
         }
     }
 
@@ -505,7 +497,7 @@ struct KeyboardContentView: View {
                         loadScreenCropRange: loadScreenCropRange,
                         onRequestScreenCropRange: onRequestScreenCropRange,
                         // 0: この画面は、結果まで送る画面ではない
-                        replyResultRevealCount: replyResultReveal.screenNumber == screen.number ? replyResultReveal.count : 0,
+                        replyResultRevealCount: keyboardReplyResultRevealCount(replyResultReveal: replyResultReveal, screenNumber: screen.number),
                         writeReplyArea: writeReplyArea(screenNumber: screen.number)
                     )
                     .containerRelativeFrame(.horizontal)
@@ -577,14 +569,28 @@ struct KeyboardContentView: View {
         showsReplyResult(screenNumber: screenNumber) && translationState != .translating
     }
 
-    /// 頼みの状態か読み取り結果が変わった時に、押した記録を進める (keyboardReplyRequestAfterUpdate)。何度呼んでも、同じ状態なら同じ記録になる
-    private func updateReplyRequest() {
-        replyRequest = keyboardReplyRequestAfterUpdate(
+    /// 頼みの状態 (変わる前は oldTranslationState) か読み取り結果が変わった時に、押した記録を進め (keyboardReplyRequestAfterUpdate)、
+    /// 結果が新しく出た時は、見ている画面を結果とボタンが見える所まで送る (keyboardScreenNumberRevealingReplyResult)。
+    /// 記録は、何度呼んでも、同じ状態なら同じ記録になる
+    private func updateReplyRequest(oldTranslationState: KeyboardTranslationState) {
+        let updatedReplyRequest = keyboardReplyRequestAfterUpdate(
             replyRequest: replyRequest,
             translationState: translationState,
             isLastHandledRequestOwn: isLastHandledRequestOwn,
             latestReading: latestReading
         )
+        // 記録を進める前に比べる (進めた後は、前の記録を読めない)
+        let remembersNewResult = replyRequest.resultCapturedAt == nil && updatedReplyRequest.resultCapturedAt != nil
+        replyRequest = updatedReplyRequest
+        if let screenNumber = keyboardScreenNumberRevealingReplyResult(
+            oldTranslationState: oldTranslationState,
+            translationState: translationState,
+            remembersNewResult: remembersNewResult,
+            shownScreenNumber: shownScreenNumber,
+            showsReplyResultOnShownScreen: showsFinishedReplyResult(screenNumber: shownScreenNumber)
+        ) {
+            replyResultReveal = (screenNumber, replyResultReveal.count + 1)
+        }
     }
 
     /// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) に、頼みの状態と結果を出すかを返す (showsKeyboardReplyResult)
@@ -721,7 +727,8 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
     /// 訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
     /// 本体アプリに知らせ、知らせられた時に true を返す
     let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
-    /// この画面を見ている時に頼みを作り終えて、結果とボタンが見える所 (下の端) まで送った回数。この画面が送る画面でない時は 0。増えた時に送る
+    /// 結果とボタンが見える所 (下の端) まで送った回数 (keyboardReplyResultRevealCount。最後に送った画面には、どの画面かを問わない合計、
+    /// ほかの画面には 0)。増えた時に送る
     let replyResultRevealCount: Int
     /// 画像の下に置く、頼みの結果と「返信を書く」のボタン
     let writeReplyArea: WriteReplyArea

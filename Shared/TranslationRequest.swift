@@ -229,17 +229,26 @@ func keyboardReplyRequestAfterUpdate(
     return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
 }
 
-/// 頼みを作り終えた時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。
-/// 作っている状態 (oldTranslationState が .translating) から、作り終えた状態 (translationState がそれ以外) に変わった時で、
-/// 今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、今見ている画面の番号を返す。
-/// 状態がほかの変わり方をした時と、ほかの画面を見ている時は nil (見える画面が替わっただけでは送らない)
+/// 頼みの結果が新しく出た時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。
+/// 結果が新しく出るのは、作っている状態 (oldTranslationState が .translating) から作り終えた状態 (translationState がそれ以外) に変わった時と、
+/// 頼みで出来た読み取り結果を覚えた時 (remembersNewResult。応答が無いと出した後に遅れて扱い終えた時・状態が変わらないまま読み取り結果だけが
+/// 届いた時を含む)。そのどちらかで、今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、
+/// 今見ている画面の番号を返す。結果が新しく出ていない時と、ほかの画面を見ている時は nil (見える画面が替わっただけでは送らない)
 func keyboardScreenNumberRevealingReplyResult(
     oldTranslationState: KeyboardTranslationState,
     translationState: KeyboardTranslationState,
+    remembersNewResult: Bool,
     shownScreenNumber: UInt32?,
     showsReplyResultOnShownScreen: Bool
 ) -> UInt32? {
-    oldTranslationState == .translating && translationState != .translating && showsReplyResultOnShownScreen ? shownScreenNumber : nil
+    ((oldTranslationState == .translating && translationState != .translating) || remembersNewResult) && showsReplyResultOnShownScreen
+        ? shownScreenNumber : nil
+}
+
+/// 番号 screenNumber の画面に渡す、結果とボタンが見える所まで送った回数を返す。replyResultReveal は、最後に送った画面の番号と、
+/// どの画面かを問わず送った回数の合計。最後に送った画面にはその合計を、ほかの画面には 0 を返す (渡した数が増えた画面だけが送る)
+func keyboardReplyResultRevealCount(replyResultReveal: (screenNumber: UInt32?, count: Int), screenNumber: UInt32) -> Int {
+    replyResultReveal.screenNumber == screenNumber ? replyResultReveal.count : 0
 }
 
 /// 「返信を書く」を押した画面に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、
