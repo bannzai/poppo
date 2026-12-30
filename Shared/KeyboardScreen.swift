@@ -97,6 +97,23 @@ nonisolated func keyboardScreenPositionText(screens: [KeyboardScreen], shownScre
     screens.reversed().firstIndex { $0.number == shownScreenNumber }.map { "\($0 + 1) / \(screens.count)" }
 }
 
+/// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) のボタンとその下に、頼みの状態と結果を出すかを返す。
+/// isRequested は、このキーボードで「返信を書く」を押したか、requestedScreenNumber は最後に押した画面の番号 (画面が 1 枚も無い時に押した時は nil)、
+/// screens は残した画面 (古い順)、shownScreenNumber は今見ている画面の番号。
+/// 押した画面が残っている時は、その画面にだけ出す。押した画面がもう無い時 (残す数・秒数の上限で消えた・画面が無い時に押した後で画面が残った) は、
+/// 今見ている画面に出す (待っていること・作れなかった理由が、どこにも出なくならないため)。画面が 1 枚も無い時は、番号が nil の所に出す
+nonisolated func showsKeyboardReplyResult(
+    screenNumber: UInt32?,
+    isRequested: Bool,
+    requestedScreenNumber: UInt32?,
+    screens: [KeyboardScreen],
+    shownScreenNumber: UInt32?
+) -> Bool {
+    isRequested
+        && screenNumber
+            == (screens.contains { $0.number == requestedScreenNumber } ? requestedScreenNumber : screens.isEmpty ? nil : shownScreenNumber)
+}
+
 /// キーボードで選ばれている画面を、翻訳の頼みと一緒に本体アプリへ渡す Darwin notification の名前。
 /// この名前では知らせを送らず、状態の値 (64 ビット) だけを使う: キーボードが「返信を書く」の頼みを知らせる前に、
 /// keyboardScreenSelectionState(screens:selectedNumbers:) の値を載せ、本体アプリが頼みを受け取った時に読む。

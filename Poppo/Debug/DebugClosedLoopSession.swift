@@ -212,6 +212,8 @@ private struct ClosedLoopKeyboardAreaView: View {
                     latestReading: keyboardReading,
                     // 取り込み中で、返信案を頼んでいない時の板を描く
                     translationState: .ready,
+                    // 描くだけの板で、「返信を書く」を押すことは無い
+                    isLastHandledRequestOwn: false,
                     now: now,
                     needsInputModeSwitchKey: false,
                     onSwitchKeyboard: {},

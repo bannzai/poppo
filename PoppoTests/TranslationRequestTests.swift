@@ -692,3 +692,45 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!showsKeyboardReplies(isOpened: true, translationState: .notCapturing))
     #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
 }
+
+/// 押した画面のボタンの下に出す読み取り結果は、いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけであること。
+/// まだ出来ていない時・作れなかった時 (時刻が nil)・後から別の読み取り結果に入れ替わった時・読み取り結果が無い時は nil
+@Test func keyboardReplyResultReadingIsLatestReadingOnlyWhenMadeByRequest() {
+    let capturedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    let latestReading = LatestReading(capturedAt: capturedAt, messages: [], replySuggestions: [])
+    #expect(keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: capturedAt)?.capturedAt == capturedAt)
+    #expect(keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: nil) == nil)
+    #expect(keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: capturedAt.addingTimeInterval(-5)) == nil)
+    #expect(keyboardReplyResultReading(latestReading: nil, resultCapturedAt: capturedAt) == nil)
+    #expect(keyboardReplyResultReading(latestReading: nil, resultCapturedAt: nil) == nil)
+}
+
+/// 押した記録は、扱い終えた時 (.ready) に、最後に扱い終えた頼みが自分の頼みで、押した後に読まれた読み取り結果があれば、その読んだ時刻を覚えること。
+/// 扱い終えた時に、別の頼みが後から扱われていた時は、押していない記録になること。自分の頼みが扱い終えたのに、その読み取り結果をまだ読めていない時
+/// (押す前の読み取り結果しか無い・読み取り結果が無い) は、変わらないこと (次の読み直しで覚える)。
+/// 作っている間・作れなかった時は変わらず、覚えた後は読み取り結果が入れ替わっても変わらないこと。取り込み中でない時は、押していない記録になること
+@Test func keyboardReplyRequestAfterUpdateRemembersOwnResultOrForgetsRequest() {
+    let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    let reading = { (offset: TimeInterval) in LatestReading(capturedAt: requestedAt.addingTimeInterval(offset), messages: [], replySuggestions: []) }
+    let updated = { (resultCapturedAt: Date?, translationState: KeyboardTranslationState, isLastHandledRequestOwn: Bool, latestReading: LatestReading?) in
+        keyboardReplyRequestAfterUpdate(
+            replyRequest: (2, requestedAt, resultCapturedAt), translationState: translationState, isLastHandledRequestOwn: isLastHandledRequestOwn,
+            latestReading: latestReading)
+    }
+    #expect(updated(nil, .ready, true, reading(3)) == (2, requestedAt, requestedAt.addingTimeInterval(3)))
+    #expect(updated(nil, .ready, true, reading(0)) == (2, requestedAt, requestedAt))
+    #expect(updated(nil, .ready, false, reading(3)) == (nil, nil, nil))
+    #expect(updated(nil, .ready, true, reading(-5)) == (2, requestedAt, nil))
+    #expect(updated(nil, .ready, true, nil) == (2, requestedAt, nil))
+    #expect(updated(nil, .ready, false, nil) == (nil, nil, nil))
+    #expect(updated(nil, .translating, true, reading(3)) == (2, requestedAt, nil))
+    #expect(updated(nil, .noResponse, false, reading(3)) == (2, requestedAt, nil))
+    #expect(updated(nil, .noReadingSaved(.noMessages), true, reading(-5)) == (2, requestedAt, nil))
+    #expect(updated(requestedAt.addingTimeInterval(3), .ready, false, reading(9)) == (2, requestedAt, requestedAt.addingTimeInterval(3)))
+    #expect(updated(requestedAt.addingTimeInterval(3), .translating, false, nil) == (2, requestedAt, requestedAt.addingTimeInterval(3)))
+    #expect(updated(nil, .notCapturing, true, reading(3)) == (nil, nil, nil))
+    #expect(updated(requestedAt.addingTimeInterval(3), .notCapturing, true, reading(3)) == (nil, nil, nil))
+    #expect(
+        keyboardReplyRequestAfterUpdate(replyRequest: (nil, nil, nil), translationState: .ready, isLastHandledRequestOwn: true, latestReading: reading(3))
+            == (nil, nil, nil))
+}

@@ -197,6 +197,46 @@ func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool
     translationState != .translating && translationState != .fullAccessRequired
 }
 
+/// 頼みの状態か読み取り結果が変わった時の、「返信を書く」を押した記録を返す。replyRequest は今の記録 (最後に押した画面の番号・押した時刻
+/// (押していない時は nil)・その頼みで出来た読み取り結果の読んだ時刻 (まだ覚えていない時は nil))、isLastHandledRequestOwn は、
+/// 本体アプリが最後に扱い終えた頼みが、このキーボードが最後に頼んだ頼みか。
+/// - 取り込み中でない時は、押していない記録にする (取り込みを始め直した時に、前の回の頼みの状態と結果を出さない)
+/// - 押していない時・結果を覚えた後・扱い終えていない時 (.ready でない: 作っている・作れなかった・届いていない) は、今の記録のまま
+///   (覚えた後は、後から読み取り結果が入れ替わっても変えない)
+/// - 扱い終えた時 (.ready。作っている状態からでも、応答が無いと出した後に遅れて扱い終えた時でも) は、最後に扱い終えた頼みが自分の頼みで、
+///   いちばん新しい読み取り結果 (latestReading) が押した後に読まれたものなら、その読んだ時刻を覚える。
+///   最後に扱い終えた頼みが自分の頼みなのに、その読み取り結果をまだ読めていない時 (ファイルを読めなかった等) は、今の記録のまま (次の読み直しで覚える)。
+///   最後に扱い終えた頼みが自分の頼みでない時 (撮ったスクリーンショットなど、別の頼みが後から扱われた・取り込みを始め直して前の回の頼みが
+///   無かったことになった) は、押していない記録にする (別の読み取り結果を、押した頼みの結果として出さない)
+func keyboardReplyRequestAfterUpdate(
+    replyRequest: (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?),
+    translationState: KeyboardTranslationState,
+    isLastHandledRequestOwn: Bool,
+    latestReading: LatestReading?
+) -> (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?) {
+    guard translationState != .notCapturing else {
+        return (nil, nil, nil)
+    }
+    guard let requestedAt = replyRequest.requestedAt, replyRequest.resultCapturedAt == nil, translationState == .ready else {
+        return replyRequest
+    }
+    guard isLastHandledRequestOwn else {
+        return (nil, nil, nil)
+    }
+    guard let latestReading, latestReading.capturedAt >= requestedAt else {
+        return replyRequest
+    }
+    return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
+}
+
+/// 「返信を書く」を押した画面のボタンの下に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、
+/// resultCapturedAt は、押した頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil)。
+/// いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけ返す。ほかの画面の頼みや、後から撮ったスクリーンショットで
+/// 読み取り結果が入れ替わった時は nil (別の画面の返信案を、押した画面の返信案として出さない)
+nonisolated func keyboardReplyResultReading(latestReading: LatestReading?, resultCapturedAt: Date?) -> LatestReading? {
+    latestReading.flatMap { $0.capturedAt == resultCapturedAt ? $0 : nil }
+}
+
 /// キーボードに、返信案の表示を重ねて出すかを返す。isOpened は、利用者が返信案の表示を開いているか。
 /// 取り込み中でない時は、開いていても出さない (本体アプリが読み取り結果を消していて出す返信案が無く、下の、取り込みを始める案内を隠さないため)
 func showsKeyboardReplies(isOpened: Bool, translationState: KeyboardTranslationState) -> Bool {
