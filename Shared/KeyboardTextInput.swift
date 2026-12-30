@@ -15,8 +15,39 @@ nonisolated enum KeyboardTextKey: Hashable, Sendable {
     case symbols
     /// 英字のキーの並びに替えるキー
     case letters
+    /// 日本語のキーの並びに替えるキー
+    case kana
+    /// 日本語の並びの、1 つの行 (あ行・か行など) のキー。値はその行の 1 文字目で、句読点と記号のキーは「、」。
+    /// タップで 1 文字目、なぞって離す (フリック) と、なぞった向きの文字が入る (keyboardKanaCharacter)
+    case kanaRow(String)
+    /// 末尾の 1 文字を、濁点・半濁点・小さい文字に順に替えるキー
+    case kanaVariant
     /// 次のキーボードへ切り替えるキー (システムが求めている時だけ並べる)
     case switchKeyboard
+}
+
+/// キーボードの中で文を書く時の、キーの並びの種類
+nonisolated enum KeyboardTextLayout: Sendable {
+    /// 英字
+    case letters
+    /// 数字と記号
+    case symbols
+    /// 日本語 (ひらがなの行のキー)
+    case kana
+}
+
+/// 日本語の行のキーを押した指が、押した位置からどちらへなぞったか
+nonisolated enum KeyboardFlickDirection: Sendable {
+    /// なぞっていない (タップ)
+    case center
+    /// 左へなぞった
+    case left
+    /// 上へなぞった
+    case up
+    /// 右へなぞった
+    case right
+    /// 下へなぞった
+    case down
 }
 
 /// キーボードの中で書いている途中の文と、キーの並びの状態
@@ -25,8 +56,19 @@ nonisolated struct KeyboardTextInput: Equatable, Sendable {
     var text: String
     /// 次に押す英字を大文字にするか
     var isShifted: Bool
-    /// 数字と記号のキーの並びを出しているか (出していない時は英字)
-    var isShowingSymbols: Bool
+    /// 出しているキーの並び
+    var layout: KeyboardTextLayout
+}
+
+/// 書く画面を出した時のキーの並びを返す。preferredLanguages (利用者が端末で選んだ言語の並び。Locale.preferredLanguages) の先頭が日本語の時は日本語、
+/// ほかの言語の時と、並びが空の時は英字
+nonisolated func initialKeyboardTextLayout(preferredLanguages: [String]) -> KeyboardTextLayout {
+    preferredLanguages.first.map { Locale.Language(identifier: $0).languageCode == .japanese } == true ? .kana : .letters
+}
+
+extension EnvironmentValues {
+    /// 利用者が端末で選んだ言語の並び。書く画面を出した時のキーの並びを決める (テストは、流す端末の言語に関わらず並びを決めるために差し替える)
+    @Entry var keyboardPreferredLanguages: [String] = Locale.preferredLanguages
 }
 
 /// 英語のキーの並びを、上の行から返す。isShowingSymbols が true の時は数字と記号、false の時は英字 (isShifted が true の時は大文字)。
@@ -44,49 +86,141 @@ nonisolated func keyboardEnglishKeyRows(isShowingSymbols: Bool, isShifted: Bool,
             ["a", "s", "d", "f", "g", "h", "j", "k", "l"].map { KeyboardTextKey.character(isShifted ? $0.uppercased() : $0) },
             [.shift] + ["z", "x", "c", "v", "b", "n", "m"].map { KeyboardTextKey.character(isShifted ? $0.uppercased() : $0) } + [.delete],
         ])
-        + [[isShowingSymbols ? .letters : .symbols] + (needsInputModeSwitchKey ? [.switchKeyboard] : []) + [.space]]
+        + [[isShowingSymbols ? .letters : .symbols, .kana] + (needsInputModeSwitchKey ? [.switchKeyboard] : []) + [.space]]
+}
+
+/// 日本語のキーの並びを、左の列から、列ごとに上から返す。左の 3 列は iPhone の日本語のフリックのキーボードと同じ位置の行のキー、
+/// 右の列は削除・空白・英字の並びへ戻すキー。needsInputModeSwitchKey が true の時は、右の列のいちばん下に、次のキーボードへ切り替えるキーを入れる
+nonisolated func keyboardKanaKeyColumns(needsInputModeSwitchKey: Bool) -> [[KeyboardTextKey]] {
+    [
+        [.kanaRow("あ"), .kanaRow("た"), .kanaRow("ま"), .kanaVariant],
+        [.kanaRow("か"), .kanaRow("な"), .kanaRow("や"), .kanaRow("わ")],
+        [.kanaRow("さ"), .kanaRow("は"), .kanaRow("ら"), .kanaRow("、")],
+        [.delete, .space, .letters] + (needsInputModeSwitchKey ? [.switchKeyboard] : []),
+    ]
+}
+
+/// 日本語の行のキー (rowCharacter はその行の 1 文字目) を direction の向きへなぞって離した時に入る文字を返す。
+/// その向きに文字が無い時と、行のキーに無い rowCharacter の時は nil。向きの割り当ては iPhone の日本語のフリックのキーボードに合わせた
+nonisolated func keyboardKanaCharacter(rowCharacter: String, direction: KeyboardFlickDirection) -> String? {
+    let characters: (center: String, left: String?, up: String?, right: String?, down: String?)
+    switch rowCharacter {
+    case "あ": characters = ("あ", "い", "う", "え", "お")
+    case "か": characters = ("か", "き", "く", "け", "こ")
+    case "さ": characters = ("さ", "し", "す", "せ", "そ")
+    case "た": characters = ("た", "ち", "つ", "て", "と")
+    case "な": characters = ("な", "に", "ぬ", "ね", "の")
+    case "は": characters = ("は", "ひ", "ふ", "へ", "ほ")
+    case "ま": characters = ("ま", "み", "む", "め", "も")
+    case "や": characters = ("や", nil, "ゆ", nil, "よ")
+    case "ら": characters = ("ら", "り", "る", "れ", "ろ")
+    case "わ": characters = ("わ", "を", "ん", "ー", nil)
+    case "、": characters = ("、", "。", "？", "！", nil)
+    default: return nil
+    }
+    return switch direction {
+    case .center: characters.center
+    case .left: characters.left
+    case .up: characters.up
+    case .right: characters.right
+    case .down: characters.down
+    }
+}
+
+/// 指を置いた位置からの移動 translation (point。右と下が正) を、なぞった向きにして返す。左右と上下のうち長い方の向きを採り、同じ長さの時は上下を採る
+nonisolated func keyboardFlickDirection(translation: CGSize) -> KeyboardFlickDirection {
+    // 15: キーの高さ (42) の約 3 分の 1。タップした指の小さなずれを向きにせず、隣のキーまで届かない短いなぞりを向きにする距離 (実機の指では確かめていない)
+    if max(abs(translation.width), abs(translation.height)) < 15 {
+        .center
+    } else if abs(translation.width) > abs(translation.height) {
+        translation.width < 0 ? .left : .right
+    } else {
+        translation.height < 0 ? .up : .down
+    }
+}
+
+/// 日本語の行のキーに置いた指が translation だけ動いた所で離した時に入る文字を返す。その向きに文字が無い時は nil
+nonisolated func keyboardKanaCharacter(rowCharacter: String, translation: CGSize) -> String? {
+    keyboardKanaCharacter(rowCharacter: rowCharacter, direction: keyboardFlickDirection(translation: translation))
+}
+
+/// 日本語の行のキーの面に出す文字を返す。句読点と記号のキーは、なぞって入る文字が 1 文字目から分からないため、入る文字をすべて並べる
+nonisolated func keyboardKanaRowKeyLabel(rowCharacter: String) -> String {
+    rowCharacter == "、"
+        ? [KeyboardFlickDirection.center, .left, .up, .right, .down]
+            .compactMap { keyboardKanaCharacter(rowCharacter: rowCharacter, direction: $0) }.joined()
+        : rowCharacter
+}
+
+/// 「゛゜小」のキーで character を替えた後の文字を返す。押すたびに、濁点・半濁点・小さい文字のうちその仮名にあるものへ順に替わり、最後は元の仮名に戻る。
+/// 替えられない文字の時は nil
+nonisolated func keyboardKanaVariant(character: Character) -> Character? {
+    // 文字列 1 つが、仮名 1 つの替わる順。「つ」「う」は、よく使う小さい文字を濁点より先にする
+    for variantCycle in [
+        "あぁ", "いぃ", "うぅゔ", "えぇ", "おぉ",
+        "かが", "きぎ", "くぐ", "けげ", "こご",
+        "さざ", "しじ", "すず", "せぜ", "そぞ",
+        "ただ", "ちぢ", "つっづ", "てで", "とど",
+        "はばぱ", "ひびぴ", "ふぶぷ", "へべぺ", "ほぼぽ",
+        "やゃ", "ゆゅ", "よょ", "わゎ",
+    ].map({ Array($0) }) {
+        if let index = variantCycle.firstIndex(of: character) {
+            return variantCycle[(index + 1) % variantCycle.count]
+        }
+    }
+    return nil
 }
 
 /// input の状態で key を押した後の状態を返す。文字と空白は末尾に足し、消すキーは末尾の 1 文字を消す (空の時は何もしない)。
-/// 英字を 1 つ足すと、大文字にする状態は外れる (次の 1 文字だけを大文字にする)。切り替えるキーは状態を変えない (次のキーボードへ替えるのは呼び出し側)
+/// 文字を 1 つ足すと、大文字にする状態は外れる (次の 1 文字だけを大文字にする)。日本語の行のキーは、タップした時の文字 (行の 1 文字目) を足す
+/// (なぞった時は、呼び出し側が入る文字を .character で渡す)。濁点・半濁点・小さい文字に替えるキーは、末尾の 1 文字が替えられない時は何もしない。
+/// 次のキーボードへ切り替えるキーは状態を変えない (替えるのは呼び出し側)
 nonisolated func keyboardTextInputAfterKey(input: KeyboardTextInput, key: KeyboardTextKey) -> KeyboardTextInput {
     switch key {
-    case .character(let character):
-        KeyboardTextInput(text: input.text + character, isShifted: false, isShowingSymbols: input.isShowingSymbols)
+    case .character(let character), .kanaRow(let character):
+        KeyboardTextInput(text: input.text + character, isShifted: false, layout: input.layout)
     case .space:
-        KeyboardTextInput(text: input.text + " ", isShifted: input.isShifted, isShowingSymbols: input.isShowingSymbols)
+        KeyboardTextInput(text: input.text + " ", isShifted: input.isShifted, layout: input.layout)
     case .delete:
-        KeyboardTextInput(text: String(input.text.dropLast()), isShifted: input.isShifted, isShowingSymbols: input.isShowingSymbols)
+        KeyboardTextInput(text: String(input.text.dropLast()), isShifted: input.isShifted, layout: input.layout)
+    case .kanaVariant:
+        KeyboardTextInput(
+            text: input.text.last.flatMap { keyboardKanaVariant(character: $0) }.map { input.text.dropLast() + String($0) } ?? input.text,
+            isShifted: input.isShifted, layout: input.layout)
     case .shift:
-        KeyboardTextInput(text: input.text, isShifted: !input.isShifted, isShowingSymbols: input.isShowingSymbols)
+        KeyboardTextInput(text: input.text, isShifted: !input.isShifted, layout: input.layout)
     case .symbols:
-        KeyboardTextInput(text: input.text, isShifted: input.isShifted, isShowingSymbols: true)
+        KeyboardTextInput(text: input.text, isShifted: input.isShifted, layout: .symbols)
     case .letters:
-        KeyboardTextInput(text: input.text, isShifted: input.isShifted, isShowingSymbols: false)
+        KeyboardTextInput(text: input.text, isShifted: input.isShifted, layout: .letters)
+    case .kana:
+        KeyboardTextInput(text: input.text, isShifted: input.isShifted, layout: .kana)
     case .switchKeyboard:
         input
     }
 }
 
-/// キーを見分ける accessibilityIdentifier の末尾を返す (文字のキーは文字そのもの)
+/// キーを見分ける accessibilityIdentifier の末尾を返す (文字のキーは文字そのもの、日本語の行のキーは行の 1 文字目)
 nonisolated func keyboardTextKeyIdentifierSuffix(key: KeyboardTextKey) -> String {
     switch key {
-    case .character(let character): character
+    case .character(let character), .kanaRow(let character): character
     case .shift: "shift"
     case .delete: "delete"
     case .space: "space"
     case .symbols: "symbols"
     case .letters: "letters"
+    case .kana: "kana"
+    case .kanaVariant: "kana_variant"
     case .switchKeyboard: "switch_keyboard"
     }
 }
 
-/// key のキーの決まった幅 (point) を返す。行の幅を等分するキー (文字・大文字にするキー・消すキー) と、残りの幅を取る空白のキーは nil。
-/// 56: 並びを替えるキーの「123」「ABC」が収まり、押せる面の最小の大きさ (poppoMinimumTapSize) より広い幅
+/// 英語の並びでの、key のキーの決まった幅 (point) を返す。行の幅を等分するキー (文字・大文字にするキー・消すキー) と、残りの幅を取る空白のキーは nil。
+/// 56: 並びを替えるキーの「123」「ABC」「あ」が収まり、押せる面の最小の大きさ (poppoMinimumTapSize) より広い幅
 nonisolated func keyboardTextKeyFixedWidth(key: KeyboardTextKey) -> CGFloat? {
     switch key {
-    case .symbols, .letters, .switchKeyboard: 56
-    case .character, .shift, .delete, .space: nil
+    case .symbols, .letters, .kana, .switchKeyboard: 56
+    case .character, .shift, .delete, .space, .kanaRow, .kanaVariant: nil
     }
 }
 
@@ -94,8 +228,101 @@ nonisolated func keyboardTextKeyFixedWidth(key: KeyboardTextKey) -> CGFloat? {
 /// 42: システムの英語のキーボードのキーの高さに近く、4 行と行の間隔 (6) を足して 186pt で、高さ 500pt の板に、書いている文の欄を 200pt 以上残せる
 let keyboardTextKeyHeight: CGFloat = 42
 
+/// 上下のキーの間隔 (point)。
+/// 6: 上下のキーを押し間違えない間隔
+nonisolated let keyboardTextKeyVerticalSpacing: CGFloat = 6
+
+/// 左右のキーの間隔 (point)。
+/// 4: 隣のキーを押し間違えない間隔
+let keyboardTextKeyHorizontalSpacing: CGFloat = 4
+
+/// キーの面の文字か絵。1 行に収まるように縮め、高さは、縮めた時も絵の時も title3 の 1 文字の高さを下限にする
+/// (文字を大きくする設定で、日本語の並びの列どうしの行の位置をそろえるため)
+private struct KeyboardTextKeyFaceView<Label: View>: View {
+    /// キーの面に出す文字か絵
+    @ViewBuilder let label: Label
+
+    var body: some View {
+        ZStack {
+            Text(verbatim: "あ")
+                .font(.title3)
+                .fixedSize()
+                // 0: 高さだけを決め、英語の並びの細いキーの幅を広げないため
+                .frame(width: 0)
+                .hidden()
+            label
+                .lineLimit(1)
+                // 0.3: 文字を最大にする設定でも、4 文字の「、。？！」が幅 375pt の画面のキー (約 84pt) に 1 行で収まる縮め方
+                .minimumScaleFactor(0.3)
+        }
+    }
+}
+
+/// 日本語の行のキー 1 つ。押している間は、離した時に入る文字をキーのすぐ上に出し (文字の無い向きへなぞっている間は出さない)、
+/// 指を離した時に onInput を呼ぶ。システムの操作で指の動きが取り消された時は、何も入れない
+struct KeyboardKanaRowKeyView: View {
+    /// 行の 1 文字目 (KeyboardTextKey.kanaRow の値)
+    let rowCharacter: String
+    /// 離した向きの文字を渡して呼ぶ処理。文字の無い向きで離した時は呼ばない
+    let onInput: (String) -> Void
+    /// 押している指の、置いた位置からの移動。押していない時は nil (指の動きが取り消された時も nil に戻る)
+    @GestureState private var translation: CGSize?
+
+    var body: some View {
+        KeyboardTextKeyFaceView {
+            Text(verbatim: keyboardKanaRowKeyLabel(rowCharacter: rowCharacter))
+                .font(.title3)
+        }
+        .frame(maxWidth: .infinity, minHeight: keyboardTextKeyHeight)
+        .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+        .overlay {
+            if let translation, let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: translation) {
+                Text(verbatim: character)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(.poppoOnAccent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
+                    // 指に隠れないよう、1 つ上のキーの位置に出す (キーの高さは、文字を大きくする設定で伸びる)
+                    .visualEffect { content, proxy in
+                        content.offset(y: -(proxy.size.height + keyboardTextKeyVerticalSpacing))
+                    }
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(.rect)
+        .gesture(
+            // 0: 指を置いた時から、入る文字を出すため
+            DragGesture(minimumDistance: 0)
+                .updating($translation) { value, translation, _ in
+                    translation = value.translation
+                }
+                .onEnded { value in
+                    if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: value.translation) {
+                        onInput(character)
+                    }
+                }
+        )
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: rowCharacter))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onInput(rowCharacter) }
+        // 読み上げの操作ではなぞれないため、なぞって入る文字を、文字の名前の操作として並べる
+        .accessibilityActions {
+            ForEach([KeyboardFlickDirection.left, .up, .right, .down], id: \.self) { direction in
+                if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, direction: direction) {
+                    Button {
+                        onInput(character)
+                    } label: {
+                        Text(verbatim: character)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// キーボードの中で、選んでいるチャットの返信の指示 (Chat.replyGuidance) を書く画面。上に見出しと「キャンセル」「保存」、その下に書いている文、
-/// 下に英語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
+/// 下に英語か日本語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
 /// 「保存」で onSave を呼び、保存できた時は呼び出し側がこの画面を閉じる
 struct KeyboardReplyGuidanceEditorView: View {
     /// 指示を書くチャットの名前。見出しに出す
@@ -179,40 +406,70 @@ struct KeyboardReplyGuidanceEditorView: View {
             .accessibilityElement()
             .accessibilityValue(Text(verbatim: input.text))
             .accessibilityIdentifier("keyboard_reply_guidance_text")
-            // 6: 上下のキーを押し間違えない行の間隔
-            VStack(spacing: 6) {
-                ForEach(
-                    keyboardEnglishKeyRows(isShowingSymbols: input.isShowingSymbols, isShifted: input.isShifted, needsInputModeSwitchKey: needsInputModeSwitchKey),
-                    id: \.self
-                ) { keyRow in
-                    // 4: 隣のキーを押し間違えないキーの間隔
-                    HStack(spacing: 4) {
-                        ForEach(keyRow, id: \.self) { key in
-                            Button {
-                                if key == .switchKeyboard {
-                                    onSwitchKeyboard()
-                                }
-                                input = keyboardTextInputAfterKey(input: input, key: key)
-                            } label: {
-                                keyLabel(key: key)
-                                    // いちばん下の行は、並びを替えるキーと切り替えるキーを決まった幅にし、残りを空白のキーにする。ほかの行は幅を等分する
-                                    .frame(maxWidth: keyboardTextKeyFixedWidth(key: key) ?? .infinity, minHeight: keyboardTextKeyHeight)
-                                    .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                                    .contentShape(.rect)
+            switch input.layout {
+            case .letters, .symbols:
+                VStack(spacing: keyboardTextKeyVerticalSpacing) {
+                    ForEach(
+                        keyboardEnglishKeyRows(
+                            isShowingSymbols: input.layout == .symbols, isShifted: input.isShifted, needsInputModeSwitchKey: needsInputModeSwitchKey),
+                        id: \.self
+                    ) { keyRow in
+                        HStack(spacing: keyboardTextKeyHorizontalSpacing) {
+                            ForEach(keyRow, id: \.self) { key in
+                                // いちばん下の行は、並びを替えるキーと切り替えるキーを決まった幅にし、残りを空白のキーにする。ほかの行は幅を等分する
+                                keyButton(key: key, maxWidth: keyboardTextKeyFixedWidth(key: key) ?? .infinity, maxHeight: nil)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("keyboard_text_key_\(keyboardTextKeyIdentifierSuffix(key: key))")
                         }
                     }
                 }
+            case .kana:
+                HStack(spacing: keyboardTextKeyHorizontalSpacing) {
+                    ForEach(keyboardKanaKeyColumns(needsInputModeSwitchKey: needsInputModeSwitchKey), id: \.self) { keyColumn in
+                        VStack(spacing: keyboardTextKeyVerticalSpacing) {
+                            ForEach(keyColumn, id: \.self) { key in
+                                if case .kanaRow(let rowCharacter) = key {
+                                    KeyboardKanaRowKeyView(rowCharacter: rowCharacter) { character in
+                                        input = keyboardTextInputAfterKey(input: input, key: .character(character))
+                                    }
+                                    .accessibilityIdentifier("keyboard_text_key_\(keyboardTextKeyIdentifierSuffix(key: key))")
+                                } else {
+                                    // 切り替えるキーが無くて右の列が 1 つ少ない時は、空白のキーを縦に伸ばして列の高さをそろえる
+                                    keyButton(key: key, maxWidth: .infinity, maxHeight: key == .space ? .infinity : nil)
+                                }
+                            }
+                        }
+                    }
+                }
+                // 英語の並びと同じ 4 段の高さを下限にして、並びを替えた時に文の欄の大きさが変わらないようにする。文字を大きくする設定では、キーに合わせて伸びる
+                .frame(minHeight: keyboardTextKeyHeight * 4 + keyboardTextKeyVerticalSpacing * 3)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// 押すと input を key の後の状態にし、次のキーボードへ切り替えるキーの時は onSwitchKeyboard も呼ぶボタン。maxWidth はキーの幅の上限、maxHeight は高さの上限 (nil は keyboardTextKeyHeight のまま伸ばさない)
+    private func keyButton(key: KeyboardTextKey, maxWidth: CGFloat, maxHeight: CGFloat?) -> some View {
+        Button {
+            if key == .switchKeyboard {
+                onSwitchKeyboard()
+            }
+            input = keyboardTextInputAfterKey(input: input, key: key)
+        } label: {
+            KeyboardTextKeyFaceView {
+                keyLabel(key: key)
+            }
+            .frame(maxWidth: maxWidth, minHeight: keyboardTextKeyHeight, maxHeight: maxHeight)
+            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("keyboard_text_key_\(keyboardTextKeyIdentifierSuffix(key: key))")
     }
 
     /// key のキーの面に出す文字か絵
     @ViewBuilder private func keyLabel(key: KeyboardTextKey) -> some View {
         switch key {
-        case .character(let character):
+        case .character(let character), .kanaRow(let character):
             Text(verbatim: character)
                 .font(.title3)
         case .shift:
@@ -233,6 +490,16 @@ struct KeyboardReplyGuidanceEditorView: View {
         case .letters:
             Text(verbatim: "ABC")
                 .font(.footnote)
+        case .kana:
+            Text(verbatim: "あ")
+                .font(.footnote)
+                // ja: 日本語のキー
+                .accessibilityLabel(Text("Japanese keys"))
+        case .kanaVariant:
+            Text(verbatim: "゛゜小")
+                .font(.footnote)
+                // ja: 濁点・半濁点・小さい文字
+                .accessibilityLabel(Text("Dakuten, handakuten, or small kana"))
         case .switchKeyboard:
             Image(systemName: "globe")
                 // ja: 次のキーボード

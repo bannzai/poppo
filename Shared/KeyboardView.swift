@@ -365,6 +365,8 @@ struct KeyboardContentView: View {
     @State private var replyGuidanceEditingChatID: UUID?
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
+    /// 利用者が端末で選んだ言語の並び。返信の指示を書く画面を出した時のキーの並びを決める
+    @Environment(\.keyboardPreferredLanguages) private var preferredLanguages
     /// 今見ている画面の番号。画面の並びをまだ出していない時は nil。並びを出した時と、残した画面が入れ替わった時に、
     /// 残っていない番号を選び直す (keyboardScreenNumberToShow)
     @State private var shownScreenNumber: UInt32?
@@ -444,8 +446,10 @@ struct KeyboardContentView: View {
                         return true
                     },
                     onCancel: { replyGuidanceEditingChatID = nil },
-                    // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字の並びの、大文字にしない状態から始める
-                    input: KeyboardTextInput(text: editingChat.replyGuidance ?? "", isShifted: false, isShowingSymbols: false)
+                    // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字は、大文字にしない状態から始める
+                    input: KeyboardTextInput(
+                        text: editingChat.replyGuidance ?? "", isShifted: false,
+                        layout: initialKeyboardTextLayout(preferredLanguages: preferredLanguages))
                 )
                 .padding(.horizontal, keyboardContentHorizontalPadding)
                 .padding(.vertical, keyboardContentVerticalPadding)
