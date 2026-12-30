@@ -50,10 +50,10 @@ nonisolated extension ReadingMoment {
     }
 }
 
-/// 利用者が入力したメモ (enteredMemo) を、時点に残すメモにして返す。前後の空白と改行を除き、何も残らない時は nil (メモを外す)
-nonisolated func savedMemo(enteredMemo: String) -> String? {
-    let trimmedMemo = enteredMemo.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmedMemo.isEmpty ? nil : trimmedMemo
+/// 利用者が入力した文 (enteredText。時点のメモ・チャットの返信の指示) を、残す文にして返す。前後の空白と改行を除き、何も残らない時は nil (その項目を外す)
+nonisolated func savedText(enteredText: String) -> String? {
+    let trimmedText = enteredText.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmedText.isEmpty ? nil : trimmedText
 }
 
 /// 読み取った時の画面の画像の置き場所
@@ -95,6 +95,10 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     /// 利用者が選んだアイコン。選んでいない時は nil で、名前の頭文字を出す (ChatIconView)。
     // nil: 足す前に保存したチャットと、画面から自動で作ったチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var icon: ChatIcon? = nil
+    /// 利用者がこのチャットに書いた返信の指示 (例: 「敬語で短く」)。返信案を作るモデルへの指示の文に足す (replyGuidanceInstruction(replyGuidance:))。
+    /// 書いていない時は nil。本体アプリのチャットのメニューから書く
+    // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
+    var replyGuidance: String? = nil
 }
 
 /// 一覧のセクション。利用者が自由に作って、チャットを分ける (「Slack」「仕事」など)
@@ -215,6 +219,13 @@ nonisolated func readingTargetLanguage(
 ) -> Locale.Language {
     readingChat(selectedChatID: selectedChatID, chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)?.targetLanguageIdentifier
         .map { Locale.Language(identifier: $0) } ?? appTargetLanguage
+}
+
+/// 読み取りで返信案を作るモデルに渡す、利用者がチャットに書いた返信の指示を返す (nil は書いていない)。selectedChatID と chatTitleReadFromScreen は、
+/// 読み取りに使うチャットを決める手がかり (readingChat)、chats は履歴のチャット。読み取りに使うチャットの指示を返し、チャットが無い時は nil
+/// (指示はチャットごとに書くもので、アプリ全体の値は無い)
+nonisolated func readingReplyGuidance(selectedChatID: UUID?, chatTitleReadFromScreen: String?, chats: [Chat]) -> String? {
+    readingChat(selectedChatID: selectedChatID, chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats)?.replyGuidance
 }
 
 /// 読み取りで返信案の口調に使う相手との関係を返す (nil は未選択)。selectedChatID と chatTitleReadFromScreen は、読み取りに使うチャットを決める手がかり

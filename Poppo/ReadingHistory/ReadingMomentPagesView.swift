@@ -5,7 +5,7 @@ import SwiftUI
 /// 会話の画面。1 つのチャットの読み取った時点を、古い順に左から右へ並べて横に送って見返す。
 /// 上に時点の時刻のチップを並べ、押すとその時点へ飛ぶ。各時点のページには、その時の画面の画像・翻訳・返信案・メモを出し、
 /// 取り込みの動画が残っている時点には「この時点の動画を見る」を出す。
-/// 右上のメニューから、チャットの名前とアイコンの変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しができる
+/// 右上のメニューから、チャットの名前とアイコンの変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しと、返信の指示の書き込みができる
 /// (選び直した言語と関係は、次にこのチャットを読んだ時から使う。見返している時点の翻訳と返信案は作り直さない)。
 /// 時点がまだ無いチャット (利用者が自分で足したチャット) は、キーボードでの使い方の案内を出し、メニューからチャットを消せる。
 /// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す。
@@ -43,11 +43,15 @@ struct ReadingMomentPagesView: View {
     @State private var isRenamingChat = false
     /// 入力中のチャットの名前
     @State private var newChatTitle = ""
+    /// 返信の指示を入れる表示を出しているか
+    @State private var isEditingReplyGuidance = false
+    /// 入力中の返信の指示
+    @State private var enteredReplyGuidance = ""
     /// アイコンを変える画面を出しているか
     @State private var isChangingChatIcon = false
     /// 見せている取り込みの動画の位置。見せていない時は nil
     @State private var presentedRecordingPosition: RecordingPosition?
-    /// 直前の操作 (名前とアイコンの変更・セクションへの移動・言語と関係の選び直し・チャットを消す・メモの保存) が失敗したか
+    /// 直前の操作 (名前とアイコンの変更・セクションへの移動・言語と関係の選び直し・返信の指示の保存・チャットを消す・メモの保存) が失敗したか
     @State private var failedToChangeReadingHistory = false
     /// Translation が端末で訳せる言語。訳す先の言語の選択肢に出す。読み出すまでは空
     @State private var supportedLanguages: [Locale.Language] = []
@@ -121,6 +125,13 @@ struct ReadingMomentPagesView: View {
         // ja: チャットの名前
         .alert(Text("Chat name"), isPresented: $isRenamingChat) {
             renameChatAlertActions
+        }
+        // ja: 返信の指示
+        .alert(Text("Notes for replies"), isPresented: $isEditingReplyGuidance) {
+            replyGuidanceAlertActions
+        } message: {
+            // ja: このチャットの返信案を作る時に従う指示を書けます (例: 敬語で短く)。次に読んだ時から使います
+            Text("Write notes to follow when suggesting replies in this chat, such as “keep it short and polite”. Used from your next reading")
         }
         .sheet(isPresented: $isChangingChatIcon) {
             if let chat {
@@ -202,7 +213,7 @@ struct ReadingMomentPagesView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 右上のメニュー。チャットの名前とアイコンを変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すことができる。
+    /// 右上のメニュー。チャットの名前とアイコンを変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すこと、返信の指示を書くことができる。
     /// 時点がまだ無いチャットでは、チャットを消すこともできる
     private func chatMenu(chat: Chat) -> some View {
         Menu {
@@ -268,6 +279,15 @@ struct ReadingMomentPagesView: View {
             }
             .accessibilityIdentifier("reading_moment_chat_partner_relationship")
             Button {
+                // 書いていない時は空の欄から書き始める
+                enteredReplyGuidance = chat.replyGuidance ?? ""
+                isEditingReplyGuidance = true
+            } label: {
+                // ja: 返信の指示
+                Label("Notes for replies", systemImage: "text.bubble")
+            }
+            .accessibilityIdentifier("reading_moment_reply_guidance")
+            Button {
                 newChatTitle = chat.title
                 isRenamingChat = true
             } label: {
@@ -320,6 +340,33 @@ struct ReadingMomentPagesView: View {
             Label("More", systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("reading_moment_menu")
+    }
+
+    /// 返信の指示を入れる表示の操作 (指示の欄・保存・キャンセル)。空にして保存すると、指示を外す
+    @ViewBuilder private var replyGuidanceAlertActions: some View {
+        // ja: 例: 敬語で短く
+        TextField(text: $enteredReplyGuidance, prompt: Text("Example: keep it short and polite")) {
+            // ja: 返信の指示
+            Text("Notes for replies")
+        }
+        .accessibilityIdentifier("reading_moment_reply_guidance_field")
+        Button {
+            if let chat {
+                changeReadingHistoryAndReload {
+                    try changeChatReplyGuidance(
+                        chatID: chat.id, replyGuidance: savedText(enteredText: enteredReplyGuidance), directoryURL: $0)
+                }
+            }
+        } label: {
+            // ja: 保存
+            Text("Save")
+        }
+        .accessibilityIdentifier("reading_moment_reply_guidance_save")
+        Button(role: .cancel) {
+        } label: {
+            // ja: キャンセル
+            Text("Cancel")
+        }
     }
 
     /// チャットの名前を入れる表示の操作 (名前の欄・保存・キャンセル)
@@ -380,7 +427,7 @@ struct ReadingMomentPagesView: View {
         changeReadingHistoryAndReload { directoryURL in
             try updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
                 var updatedReadingMoment = readingMoment
-                updatedReadingMoment.memo = savedMemo(enteredMemo: memo)
+                updatedReadingMoment.memo = savedText(enteredText: memo)
                 return updatedReadingMoment
             }
         }

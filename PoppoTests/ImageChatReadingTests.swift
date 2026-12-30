@@ -334,7 +334,7 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
 /// 画像を渡したモデルへの指示の文は、訳す先の言語を英語の名前と識別子で名指しし、返信の文の書かせ方の文
 /// (会話の文から返信案を作る時と同じ文) を含むこと
 @Test func imageChatReadingInstructionsNameTargetLanguageAndIncludeReplyRules() {
-    let instructions = imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil)
+    let instructions = imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: nil)
     #expect(instructions.contains("Translate each message into Japanese (ja)."))
     #expect(instructions.contains(replySuggestionRules))
     #expect(replySuggestionRules.hasPrefix("The replies are suggestions on the person's keyboard"))
@@ -347,8 +347,8 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
 ) throws {
     let language = Locale.Language(identifier: "ja")
     #expect(
-        imageChatReadingInstructions(targetLanguage: language, chatPartnerRelationship: chatPartnerRelationship)
-            == imageChatReadingInstructions(targetLanguage: language, chatPartnerRelationship: nil) + "\n"
+        imageChatReadingInstructions(targetLanguage: language, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: nil)
+            == imageChatReadingInstructions(targetLanguage: language, chatPartnerRelationship: nil, replyGuidance: nil) + "\n"
             + (try #require(replyToneInstruction(chatPartnerRelationship: chatPartnerRelationship)))
     )
 }

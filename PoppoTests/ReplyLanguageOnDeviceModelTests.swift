@@ -67,11 +67,31 @@ func onDeviceModelRepliesInChatLanguage(input: ReplyLanguageCheckInput) async th
     var replyCount = 0
     // 3 回: モデルの答えは呼ぶたびに変わるため、1 回のたまたまの結果で決めない
     for run in 1...3 {
-        let replyTexts = try await generateReplyTexts(messages: replyLanguageCheckMessages(input: input), replyModel: .onDevice, chatPartnerRelationship: nil)
+        let replyTexts = try await generateReplyTexts(messages: replyLanguageCheckMessages(input: input), replyModel: .onDevice, chatPartnerRelationship: nil, replyGuidance: nil)
         replyCount += replyTexts.count
         japaneseReplyCount += replyTexts.filter { containsJapaneseCharacter(text: $0) }.count
         print("REPLY_LANGUAGE input=\(input.rawValue) run=\(run) replies=\(replyTexts)")
     }
     print("REPLY_LANGUAGE_SUMMARY input=\(input.rawValue) japanese=\(japaneseReplyCount) total=\(replyCount)")
+    #expect(japaneseReplyCount == 0)
+}
+
+/// 端末内のモデルで、チャットに書いた返信の指示 (replyGuidance。nil は書いていない) を渡して英語のチャットの返信の文を 3 回作り、文を出力する
+/// (指示が返信の文にどう効くかを、出力を読んで比べるための測定)。10 分で打ち切る理由と 3 回作る理由は onDeviceModelRepliesInChatLanguage と同じ。
+/// 指示を日本語で書いても相手の発言は英語なので、日本語の文字が入った返信の文が 1 つも無いこと
+@Test(
+    .enabled(if: ProcessInfo.processInfo.environment["POPPO_ON_DEVICE_MODEL_CHECK"] != nil),
+    .timeLimit(.minutes(10)),
+    arguments: [String?.none, "敬語で短く", "Always start the reply with the word Captain"]
+)
+func onDeviceModelKeepsChatLanguageWithReplyGuidance(replyGuidance: String?) async throws {
+    try #require(canGenerateReplies(replyModel: .onDevice), "端末内のモデルが使えない")
+    var japaneseReplyCount = 0
+    for run in 1...3 {
+        let replyTexts = try await generateReplyTexts(
+            messages: replyLanguageCheckEnglishMessages, replyModel: .onDevice, chatPartnerRelationship: nil, replyGuidance: replyGuidance)
+        japaneseReplyCount += replyTexts.filter { containsJapaneseCharacter(text: $0) }.count
+        print("REPLY_GUIDANCE guidance=\(replyGuidance ?? "none") run=\(run) replies=\(replyTexts)")
+    }
     #expect(japaneseReplyCount == 0)
 }

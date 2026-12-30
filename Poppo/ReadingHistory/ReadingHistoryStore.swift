@@ -489,6 +489,12 @@ nonisolated func changeChatPartnerRelationship(chatID: UUID, chatPartnerRelation
     try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.chatPartnerRelationship = chatPartnerRelationship }
 }
 
+/// directoryURL のチャット (chatID) の返信の指示を replyGuidance (nil は書いていない) にする。ほかの項目は変えない。
+/// チャットが無い時は何もしない。保存できなかった時はエラーを投げる
+nonisolated func changeChatReplyGuidance(chatID: UUID, replyGuidance: String?, directoryURL: URL) throws {
+    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.replyGuidance = replyGuidance }
+}
+
 /// directoryURL のチャット (chatID) を change で書き換えて保存する。ほかのチャットは変えない。チャットが無い時は何もしない。
 /// 保存できなかった時はエラーを投げる
 nonisolated private func changeChat(chatID: UUID, directoryURL: URL, change: (inout Chat) -> Void) throws {

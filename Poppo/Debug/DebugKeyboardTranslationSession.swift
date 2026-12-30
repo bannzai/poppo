@@ -140,19 +140,19 @@ final class DebugKeyboardTranslationSession {
             },
             selectedReplyModel: { .onDevice },
             canGenerateReplies: { _ in true },
-            generateReplyTexts: { _, _, _ in debugKeyboardTranslationLanguageServices.replyTexts },
+            generateReplyTexts: { _, _, _, _ in debugKeyboardTranslationLanguageServices.replyTexts },
             // 偽物の翻訳 (translateTexts) と偽物の返信案 (generateReplyTexts) を通すため、翻訳を作る方法は Translation にする
             selectedTranslationMethod: { .translationFramework },
             selectedTargetLanguage: { Locale.Language(identifier: "ja") },
             // 返信案は偽物が関係に関わらず同じ文を返すため、関係は使わない
             selectedChatPartnerRelationship: { nil },
-            generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
+            generateTranslationsAndReplies: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) },
             // 文字の読み取り (Vision) を通すため、画像をモデルに直接渡す方法は使わない
             selectedChatReadingMethod: { .textRecognition },
             // false: 開発用の確認は、頼まれた時に作ることだけを確かめる (流す画面に Poppo のキーボードの印が映らず、先に作る処理は始まらない)
             prefetchesScreenTranslationOverlays: { false },
             recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
-            readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+            readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
         )
         controller.start()
         self.controller = controller

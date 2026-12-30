@@ -60,7 +60,7 @@ func selectedChatPartnerRelationship(userDefaults: UserDefaults) -> ChatPartnerR
 }
 
 /// 発言 (messages) の訳文と返信案を、訳す先の言語 (targetLanguage) で generate に作らせて返す。
-/// generate は、発言を受け取って訳文と返信案を返す処理 (本物は generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:))。
+/// generate は、発言を受け取って訳文と返信案を返す処理 (本物は generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:replyGuidance:))。
 /// 訳す文が無い (どの発言も訳す先の言語で書かれている)・原文の言語を判定できない時は、generate を呼ばずに
 /// ChatReadingError.untranslatableLanguage を投げる (Translation で訳す時 (translateForeignTexts) と同じ時に訳さず、
 /// 取り込みの間に利用者の言語のチャットを読むたびにモデルを呼ばないため)
@@ -80,12 +80,13 @@ func generateTranslationsAndRepliesIfTranslatable(
     return try await generate(messages)
 }
 
-/// replyModel のモデルで、targetLanguage への訳文と、chatPartnerRelationship (nil は未選択) に合う口調の返信案を、1 回の呼び出しで作る。
+/// replyModel のモデルで、targetLanguage への訳文と、chatPartnerRelationship (nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を、1 回の呼び出しで作る。
 /// 訳せない時は generateTranslationsAndRepliesIfTranslatable(messages:targetLanguage:generate:) と同じくモデルを呼ばずにエラーを投げる
 func generateTranslationsAndRepliesIfTranslatable(
     messages: [ExtractedMessage],
     targetLanguage: Locale.Language,
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     replyModel: ReplyModel
 ) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
     try await generateTranslationsAndRepliesIfTranslatable(
@@ -96,7 +97,8 @@ func generateTranslationsAndRepliesIfTranslatable(
                 messages: $0,
                 targetLanguage: targetLanguage,
                 replyModel: replyModel,
-                chatPartnerRelationship: chatPartnerRelationship
+                chatPartnerRelationship: chatPartnerRelationship,
+                replyGuidance: replyGuidance
             )
         }
     )

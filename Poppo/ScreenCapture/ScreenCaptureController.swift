@@ -84,8 +84,8 @@ final class ScreenCaptureController {
     private let selectedReplyModel: @MainActor () -> ReplyModel
     /// 渡したモデルで返信案を作れるか (そのモデルが使えるか) を返す処理
     private let canGenerateReplies: @MainActor (ReplyModel) -> Bool
-    /// 発言から、渡したモデルで、渡した相手との関係 (nil は未選択) に合う口調の返信の文を作る処理
-    private let generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?) async throws -> [String]
+    /// 発言から、渡したモデルで、渡した相手との関係 (nil は未選択) に合う口調で、渡した返信の指示 (Chat.replyGuidance。nil は書いていない) に従う返信の文を作る処理
+    private let generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?, String?) async throws -> [String]
     /// 翻訳を作る方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedTranslationMethod: @MainActor () -> TranslationMethod
     /// アプリ全体で訳す先として選ばれている言語を返す処理。読んだ画面のチャット (Chat) で言語を選んでいない時と、チャットが分からない時に使う
@@ -94,10 +94,10 @@ final class ScreenCaptureController {
     /// アプリ全体で選ばれている相手との関係 (nil は未選択) を返す処理。キーボードでチャットが選ばれておらず、読んだ画面からチャットの名前も読めなかった時にだけ使う
     /// (readingChatPartnerRelationship(selectedChatID:chatTitleReadFromScreen:chats:appChatPartnerRelationship:))。発言を読んだ画面のたびに呼ぶ
     private let selectedChatPartnerRelationship: @MainActor () -> ChatPartnerRelationship?
-    /// 発言から、渡したモデルで、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調の返信案を 1 回の呼び出しで作る処理
+    /// 発言から、渡したモデルで、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調で、渡した返信の指示 (nil は書いていない) に従う返信案を 1 回の呼び出しで作る処理
     /// (翻訳を作る方法が TranslationMethod.replyModel の時に使う)
     private let generateTranslationsAndReplies:
-        @MainActor ([ExtractedMessage], ReplyModel, Locale.Language, ChatPartnerRelationship?) async throws -> (
+        @MainActor ([ExtractedMessage], ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
             translatedTexts: [String], replySuggestions: [ReplySuggestion]
         )
     /// 読み取りの方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
@@ -114,10 +114,10 @@ final class ScreenCaptureController {
     private(set) var cutOffMessageEdgeTasks: [UInt32: Task<Void, Never>] = [:]
     /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面を消す時に捨てる
     private var keyboardScreenCropRanges: [UInt32: KeyboardScreenCropRange] = [:]
-    /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調の返信案を作る処理
-    /// (読み取りの方法が imageInput の時に使う)。
+    /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調で、
+    /// 渡した返信の指示 (nil は書いていない) に従う返信案を作る処理 (読み取りの方法が imageInput の時に使う)。
     /// 返す replyTranslationError は、返信案が空になった時の、返信の文を訳せなかった理由 (readChat(image:...) と同じ)
-    private let readChatFromImage: @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
+    private let readChatFromImage: @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
     /// 進んでいる途中の、取り込んだ画面の読み取り。読み取っていない間は nil。
     /// 途中の間は次の読み取りを始めない。テストは、この値を待って読み取りが終わったことを知る
     @ObservationIgnored private(set) var readingTask: Task<Void, Never>?
@@ -194,7 +194,7 @@ final class ScreenCaptureController {
     /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
     /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
-    /// 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
+    /// 訳す先の言語と相手との関係と返信の指示は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
     /// (readingHistoryDirectoryURL のチャット (Chat)。チャットで言語を選んでいない時は selectedTargetLanguage が返した言語、
     /// チャットが選ばれておらず名前も読めなかった時は selectedChatPartnerRelationship が返した関係)。
     /// diagnosticsFileURL に前回の記録があれば、それを diagnostics として読み込む (アプリが終了した後でも前回の記録を見られるようにするため)。
@@ -215,18 +215,18 @@ final class ScreenCaptureController {
         translateTexts: @escaping @MainActor ([String], Locale.Language) async throws -> [String],
         selectedReplyModel: @escaping @MainActor () -> ReplyModel,
         canGenerateReplies: @escaping @MainActor (ReplyModel) -> Bool,
-        generateReplyTexts: @escaping @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?) async throws -> [String],
+        generateReplyTexts: @escaping @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?, String?) async throws -> [String],
         selectedTranslationMethod: @escaping @MainActor () -> TranslationMethod,
         selectedTargetLanguage: @escaping @MainActor () -> Locale.Language,
         selectedChatPartnerRelationship: @escaping @MainActor () -> ChatPartnerRelationship?,
         generateTranslationsAndReplies:
-            @escaping @MainActor ([ExtractedMessage], ReplyModel, Locale.Language, ChatPartnerRelationship?) async throws -> (
+            @escaping @MainActor ([ExtractedMessage], ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
                 translatedTexts: [String], replySuggestions: [ReplySuggestion]
             ),
         selectedChatReadingMethod: @escaping @MainActor () -> ChatReadingMethod,
         prefetchesScreenTranslationOverlays: @escaping @MainActor () -> Bool,
         recognizeCutOffMessageEdges: @escaping @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?),
-        readChatFromImage: @escaping @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
+        readChatFromImage: @escaping @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
     ) {
         self.selectedReplyModel = selectedReplyModel
         self.makeSource = makeSource
@@ -1168,7 +1168,7 @@ final class ScreenCaptureController {
             return didMakeScreenImage ? .noMessages : .noScreen
         }
         let extractedMessages = mergedScreenMessages(screenMessages: screensWithMessages.map(\.messages))
-        // 訳す先の言語と相手との関係は、キーボードで選ばれているチャット (選ばれていない時は読んだ画面のチャット) で選んであるものを、
+        // 訳す先の言語と相手との関係と返信の指示は、キーボードで選ばれているチャット (選ばれていない時は読んだ画面のチャット) で選んであるものを、
         // この読み取りで 1 回だけ決める (取り込みの間に別のチャットを開くと、そのチャットの選択で読む)
         let chatTitle = chatTitleReadFromScreen(lines: newestReadScreen.lines)
         // 履歴を残せない時は、チャットの選択が無いものとして決める
@@ -1185,6 +1185,7 @@ final class ScreenCaptureController {
             chats: chats,
             appChatPartnerRelationship: selectedChatPartnerRelationship()
         )
+        let replyGuidance = readingReplyGuidance(selectedChatID: selectedChatID, chatTitleReadFromScreen: chatTitle, chats: chats)
         recordReading(captureCount: captureCount) {
             $0.chatReadingMethod = chatReadingMethod
             // 画像をモデルに渡す方法では翻訳を作る方法を使わないため、前に文字を読む方法で試した方法を、成功と失敗のどちらでも残さない
@@ -1202,7 +1203,8 @@ final class ScreenCaptureController {
                 replyModel: replyModel,
                 translationMethod: readingSelection.translationMethod,
                 targetLanguage: targetLanguage,
-                chatPartnerRelationship: chatPartnerRelationship
+                chatPartnerRelationship: chatPartnerRelationship,
+                replyGuidance: replyGuidance
             ) {
             case .success(let textRecognitionReading):
                 reading = textRecognitionReading
@@ -1228,7 +1230,8 @@ final class ScreenCaptureController {
                 captureCount: captureCount,
                 replyModel: replyModel,
                 targetLanguage: targetLanguage,
-                chatPartnerRelationship: chatPartnerRelationship
+                chatPartnerRelationship: chatPartnerRelationship,
+                replyGuidance: replyGuidance
             ) {
             case .success(let imageInputReading):
                 reading = imageInputReading
@@ -1292,7 +1295,7 @@ final class ScreenCaptureController {
     }
 
     /// 画面から抜き出した発言 (extractedMessages。会話の順) から、translationMethod の方法 (Translation か、返信案を作るモデルで 1 回) と
-    /// 返信案を作るモデル (replyModel) で、発言ごとの targetLanguage への翻訳と、chatPartnerRelationship (nil は未選択) に合う口調の返信案を
+    /// 返信案を作るモデル (replyModel) で、発言ごとの targetLanguage への翻訳と、chatPartnerRelationship (nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を
     /// 作って返す (読み取りの方法が textRecognition の時)。captureCount は読み取りを始めた時の取り込みの回。
     /// 翻訳と返信案の生成の段の成功と失敗と、翻訳を試した方法を診断の記録に残す。翻訳できなかった時は、その理由を返す
     private func readScreenByTextRecognition(
@@ -1301,7 +1304,8 @@ final class ScreenCaptureController {
         replyModel: ReplyModel,
         translationMethod: TranslationMethod,
         targetLanguage: Locale.Language,
-        chatPartnerRelationship: ChatPartnerRelationship?
+        chatPartnerRelationship: ChatPartnerRelationship?,
+        replyGuidance: String?
     ) async -> Result<(messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]), KeyboardTranslationFailure> {
         recordReading(captureCount: captureCount) { $0.translationMethod = translationMethod }
         let readingSelection = ChatReadingSelection(translationMethod: translationMethod, replyModel: replyModel)
@@ -1381,7 +1385,7 @@ final class ScreenCaptureController {
                     canGenerateReplies: { _ in isReplyGenerationAvailable },
                     generateReplyTexts: { messages, replyModel in
                         do {
-                            return try await self.generateReplyTexts(messages, replyModel, chatPartnerRelationship)
+                            return try await self.generateReplyTexts(messages, replyModel, chatPartnerRelationship, replyGuidance)
                         } catch {
                             replyGenerationFailureDescription = screenReadingFailureDescription(error: error)
                             throw error
@@ -1395,7 +1399,7 @@ final class ScreenCaptureController {
                     extractedMessages: extractedMessages,
                     replyModel: replyModel,
                     canGenerateReplies: { _ in isReplyGenerationAvailable },
-                    generateTranslationsAndReplies: { try await self.generateTranslationsAndReplies($0, $1, targetLanguage, chatPartnerRelationship) }
+                    generateTranslationsAndReplies: { try await self.generateTranslationsAndReplies($0, $1, targetLanguage, chatPartnerRelationship, replyGuidance) }
                 )
                 recordReading(captureCount: captureCount) { $0.translation.recordSuccess(date: now()) }
             }
@@ -1435,7 +1439,7 @@ final class ScreenCaptureController {
     }
 
     /// 画面の画像 (image) を返信案を作るモデル (replyModel) に直接渡して、発言ごとの原文と targetLanguage への訳文と、
-    /// chatPartnerRelationship (nil は未選択) に合う口調の返信案を作って返す (読み取りの方法が imageInput の時)。captureCount は読み取りを始めた時の取り込みの回。
+    /// chatPartnerRelationship (nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を作って返す (読み取りの方法が imageInput の時)。captureCount は読み取りを始めた時の取り込みの回。
     /// モデルが発言と訳文を返した時は翻訳の段の成功を、返信案があれば返信案の生成の段の成功を (無ければ失敗を) 記録する。
     /// 返信案の生成の失敗の説明は、返信の文を訳せなかった時はその理由、モデルが返信の文を返さなかった時は「返信案が 1 つも作られなかった」。
     /// モデルが発言を 1 つも返さなかった時は、Vision で読む時と同じく発言の無い画面として数え、失敗にしない。
@@ -1447,11 +1451,12 @@ final class ScreenCaptureController {
         captureCount: Int,
         replyModel: ReplyModel,
         targetLanguage: Locale.Language,
-        chatPartnerRelationship: ChatPartnerRelationship?
+        chatPartnerRelationship: ChatPartnerRelationship?,
+        replyGuidance: String?
     ) async -> Result<(messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]), KeyboardTranslationFailure> {
         let reading: (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
         do {
-            reading = try await readChatFromImage(image, replyModel, targetLanguage, chatPartnerRelationship)
+            reading = try await readChatFromImage(image, replyModel, targetLanguage, chatPartnerRelationship, replyGuidance)
         } catch ChatReadingError.noMessages {
             recordReading(captureCount: captureCount) { $0.noMessagesCount += 1 }
             return .failure(.noMessages)

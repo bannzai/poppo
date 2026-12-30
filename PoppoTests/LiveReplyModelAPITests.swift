@@ -67,7 +67,7 @@ struct LiveReplyModelAPITests {
                 ExtractedMessage(text: "Sure, no rush!", isFromUser: false),
             ],
             replyModel: replyModel,
-            chatPartnerRelationship: nil,
+            chatPartnerRelationship: nil, replyGuidance: nil,
             apiKeyKeychainService: keychainService
         )
 
@@ -93,7 +93,7 @@ struct LiveReplyModelAPITests {
             messages: messages,
             targetLanguage: Locale.Language(identifier: "ja"),
             replyModel: replyModel,
-            chatPartnerRelationship: nil,
+            chatPartnerRelationship: nil, replyGuidance: nil,
             apiKeyKeychainService: keychainService
         )
 
@@ -119,7 +119,7 @@ struct LiveReplyModelAPITests {
                 try await generateReplyTexts(
                     messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                     replyModel: replyModel,
-                    chatPartnerRelationship: nil,
+                    chatPartnerRelationship: nil, replyGuidance: nil,
                     apiKeyKeychainService: keychainService
                 )
             }

@@ -438,7 +438,7 @@ struct DebugMenuView: View {
                     ChatReadingView(
                         screenshot: nil,
                         recognizeTextLines: { [] },
-                        readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
+                        readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
                         screenImage: nil,
                         loadScreenImageFileImage: nil
                     )
@@ -453,7 +453,7 @@ struct DebugMenuView: View {
                         ChatReadingView(
                             screenshot: nil,
                             recognizeTextLines: { try await recognizeTextLines(image: try debugSampleChatScreenImage(sampleChat: sampleChat)) },
-                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
+                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
                             screenImage: .appContainerFile,
                             loadScreenImageFileImage: { try debugSampleChatScreenImage(sampleChat: sampleChat) }
                         )
@@ -592,7 +592,7 @@ struct DebugMenuView: View {
                         ChatReadingView(
                             screenshot: sampleScreenshot,
                             recognizeTextLines: { try await recognizeTextLines(screenshot: sampleScreenshot) },
-                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2) },
+                            readChatContent: { debugSampleChatReadingContent(targetLanguage: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
                             screenImage: .photoLibraryAsset(localIdentifier: sampleScreenshot.localIdentifier),
                             loadScreenImageFileImage: nil
                         )
@@ -1607,17 +1607,20 @@ private let debugSampleMessages = [
 ]
 
 /// 開発者メニューの読み取りの画面で、読み取りの処理の代わりに返す見本の読み取り結果。
-/// 選び直した時と、チャットで選んである言語と関係で読んだ時に、その選択で読んだことを画面で確かめるため、
-/// 読み取りに渡された訳す先の言語 (targetLanguage) と相手との関係 (chatPartnerRelationship。nil は未選択) を返信案の先頭の行に出す
+/// 選び直した時と、チャットで選んである言語と関係と返信の指示で読んだ時に、その選択で読んだことを画面で確かめるため、
+/// 読み取りに渡された訳す先の言語 (targetLanguage) と相手との関係 (chatPartnerRelationship。nil は未選択) と
+/// チャットに書いた返信の指示 (replyGuidance。nil は書いていない) を返信案の先頭の行に出す
 @MainActor private func debugSampleChatReadingContent(
     targetLanguage: Locale.Language,
-    chatPartnerRelationship: ChatPartnerRelationship?
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?
 ) -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     (
         messages: debugSampleMessages,
         replySuggestions: [
             ReplySuggestion(
-                text: "読み取った時の選択: " + targetLanguage.maximalIdentifier + " / " + (chatPartnerRelationship?.rawValue ?? "未選択"),
+                text: "読み取った時の選択: " + targetLanguage.maximalIdentifier + " / " + (chatPartnerRelationship?.rawValue ?? "未選択") + " / "
+                    + (replyGuidance ?? "指示なし"),
                 meaning: ""
             )
         ] + debugSampleReplySuggestions

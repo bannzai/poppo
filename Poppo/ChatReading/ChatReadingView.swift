@@ -127,13 +127,14 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
 }
 
 /// スクリーンショットから読んだ行 (lines) か、その画像 (loadImage が読み出す) から、発言ごとの targetLanguage への翻訳と、
-/// chatPartnerRelationship (相手との関係。nil は未選択) に合う口調の返信案を作って返す。
+/// chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を作って返す。
 /// 読み取りの方法・翻訳を作る方法・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
 /// (翻訳を作る方法は、文字を読む方法 (textRecognition) の時だけ使う。画像をモデルに渡す方法では、モデルが発言・訳文・返信案をまとめて作るため)
 func readChat(
     lines: [RecognizedTextLine],
     targetLanguage: Locale.Language,
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     loadImage: @MainActor () async throws -> CGImage
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
     try await readChat(
@@ -147,12 +148,13 @@ func readChat(
                 replyModel: selectedReplyModel(userDefaults: .standard),
                 translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: targetLanguage) },
                 canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-                generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: chatPartnerRelationship) },
+                generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance) },
                 generateTranslationsAndReplies: {
                     try await generateTranslationsAndRepliesIfTranslatable(
                         messages: $0,
                         targetLanguage: targetLanguage,
                         chatPartnerRelationship: chatPartnerRelationship,
+                        replyGuidance: replyGuidance,
                         replyModel: $1
                     )
                 }
@@ -164,7 +166,8 @@ func readChat(
                 image: image,
                 replyModel: selectedReplyModel(userDefaults: .standard),
                 targetLanguage: targetLanguage,
-                chatPartnerRelationship: chatPartnerRelationship
+                chatPartnerRelationship: chatPartnerRelationship,
+                replyGuidance: replyGuidance
             )
             return (reading.messages, reading.replySuggestions)
         }
@@ -276,7 +279,7 @@ func chatReadingPhaseUnlessCancelled(
 
 /// 読み取りの画面の、読み取りを動かすタスクの id。chatTitleReadFromScreen は画面で読んだチャットの名前 (まだ読んでいない・読めなかった時は nil)、
 /// chats は履歴のチャット、appTargetLanguage・appChatPartnerRelationship はアプリ全体で選んでいる言語と関係、readRequestCount は読み直しを頼んだ回数。
-/// 読む言語 (readingTargetLanguage)・関係 (readingChatPartnerRelationship)・読み直しを頼んだ回数のどれかが変わると、違う id を返す
+/// 読む言語 (readingTargetLanguage)・関係 (readingChatPartnerRelationship)・返信の指示 (readingReplyGuidance)・読み直しを頼んだ回数のどれかが変わると、違う id を返す
 /// (id が変わると、SwiftUI が前の読み取りを取りやめて読み直す。文字を読んでチャットが分かった後に id が変わった時は、そのチャットの選択で読み直す)
 func chatReadingTaskID(
     chatTitleReadFromScreen: String?,
@@ -295,6 +298,7 @@ func chatReadingTaskID(
             appChatPartnerRelationship: appChatPartnerRelationship
         )?
         .rawValue,
+        readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: chatTitleReadFromScreen, chats: chats),
         String(readRequestCount),
     ]
 }
@@ -356,11 +360,13 @@ struct ChatReadingView: View {
     /// 画像に写っている文字を行ごとに読む処理 (本物は recognizeTextLines(screenshot:))。画面を開いて最初の読み取りで 1 度だけ呼び、
     /// 読めなかった時は読み直しを頼んだ時にもう一度呼ぶ
     let recognizeTextLines: @MainActor () async throws -> [RecognizedTextLine]
-    /// 読み取りの処理。読んだ行と、訳す先の言語と、相手との関係 (nil は未選択) を受け取り、発言ごとの翻訳と返信案を返す
-    /// (本物は readChat(lines:targetLanguage:chatPartnerRelationship:loadImage:)。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。
+    /// 読み取りの処理。読んだ行と、訳す先の言語と、相手との関係 (nil は未選択) と、チャットに書いた返信の指示 (nil は書いていない) を受け取り、発言ごとの翻訳と返信案を返す
+    /// (本物は readChat(lines:targetLanguage:chatPartnerRelationship:replyGuidance:loadImage:)。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。
     /// 開発者メニューは見本の読み取り結果を返す処理を渡す)
     let readChatContent:
-        @MainActor (_ lines: [RecognizedTextLine], _ targetLanguage: Locale.Language, _ chatPartnerRelationship: ChatPartnerRelationship?) async throws -> (
+        @MainActor (
+            _ lines: [RecognizedTextLine], _ targetLanguage: Locale.Language, _ chatPartnerRelationship: ChatPartnerRelationship?, _ replyGuidance: String?
+        ) async throws -> (
             messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
         )
     /// 読み取った時点に残す画面の画像の置き場所。写真ライブラリのスクリーンショットは photoLibraryAsset、動画の場面と見本の画像は appContainerFile。
@@ -427,7 +433,12 @@ struct ChatReadingView: View {
         )
     }
 
-    /// 読み取りを動かすタスクの id (chatReadingTaskID)。読む言語・関係・読み直しを頼んだ回数のどれかが変わると変わる
+    /// この画面の読み取りで返信案を作るモデルに渡す、チャットに書いた返信の指示 (チャットの名前を読めて、そのチャットに書いてある時だけ)
+    private var replyGuidance: String? {
+        readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: chatTitle, chats: chats)
+    }
+
+    /// 読み取りを動かすタスクの id (chatReadingTaskID)。読む言語・関係・返信の指示・読み直しを頼んだ回数のどれかが変わると変わる
     private var readingTaskID: [String?] {
         chatReadingTaskID(
             chatTitleReadFromScreen: chatTitle,
@@ -536,7 +547,7 @@ struct ChatReadingView: View {
         .task {
             supportedLanguages = await translationSupportedLanguages()
         }
-        // 最初に開いた時、読んだチャットの選択が分かって言語か関係が変わった時、言語か関係を選び直した時、読み直しを頼んだ時に読み取る。
+        // 最初に開いた時、読んだチャットが分かって言語か関係か返信の指示が変わった時、言語か関係を選び直した時、読み直しを頼んだ時に読み取る。
         // どの時も、途中の前の読み取りを取りやめて読み直す
         .task(id: readingTaskID) {
             phase = .reading
@@ -545,7 +556,7 @@ struct ChatReadingView: View {
             }
             // 読み取りに渡した言語を、読み終えた時に時点へ残すため、読む前に決める
             let readingLanguage = chatTargetLanguage
-            if let readPhase = await chatReadingPhaseUnlessCancelled(read: { try await readChatContent(lines, readingLanguage, chatPartnerRelationship) }) {
+            if let readPhase = await chatReadingPhaseUnlessCancelled(read: { try await readChatContent(lines, readingLanguage, chatPartnerRelationship, replyGuidance) }) {
                 phase = readPhase
                 recordReadContent(phase: readPhase, targetLanguage: readingLanguage)
             }
@@ -569,7 +580,7 @@ struct ChatReadingView: View {
     }
 
     /// この画面の読み取りに使う文字の行を返す。画面を開いて最初の 1 回だけ文字を読み、読み取った時点を残して、履歴のチャットを chats に読み込む。
-    /// チャットで選んである言語か関係が今の読み取りと違い、読み取りのタスクの id が変わった時 (.task(id:) がその選択で読み取りを始め直すため) と、
+    /// チャットの言語か関係か返信の指示が今の読み取りと違い、読み取りのタスクの id が変わった時 (.task(id:) がその選択で読み取りを始め直すため) と、
     /// 読んでいる途中で取りやめられた時は nil を返す。時点を残す前に取りやめられた時は、次に呼ばれた時に文字を読み直して残す。
     /// 文字を読めなかった時は、画面を失敗の状態にして nil を返す
     private func linesForReading() async -> [RecognizedTextLine]? {

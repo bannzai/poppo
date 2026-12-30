@@ -99,7 +99,7 @@ struct PoppoApp: App {
 }
 
 /// 本体アプリが使う取り込みの状態を作って返す。取り込みの実体と、取り込んだ画面を読む処理 (文字の読み取り・翻訳・返信案の生成) には、
-/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係は、キーボードで選ばれているチャットか読んだ画面のチャットで選んであるもので作る)。latestReadingFileURL は読み取り結果を置く場所、
+/// 本物を使う (返信案は選ばれているモデルで、翻訳は選ばれている方法で、訳す先の言語と相手との関係と返信の指示は、キーボードで選ばれているチャットか読んだ画面のチャットのもので作る)。latestReadingFileURL は読み取り結果を置く場所、
 /// keyboardCaptureStatusFileURL はキーボードに読ませる取り込みと翻訳の頼みの状態を置く場所、
 /// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧を置く場所、
 /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面の小さい画像と一覧、元の大きさの画面を置く場所 (どちらかが nil なら残さない)、
@@ -130,17 +130,18 @@ func makeOnDeviceScreenCaptureController(
         translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
         canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: $2) },
+        generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
         selectedTranslationMethod: { selectedTranslationMethod(userDefaults: .standard) },
         selectedTargetLanguage: { selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages) },
         selectedChatPartnerRelationship: { selectedChatPartnerRelationship(userDefaults: .standard) },
         generateTranslationsAndReplies: {
-            try await generateTranslationsAndRepliesIfTranslatable(messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyModel: $1)
+            try await generateTranslationsAndRepliesIfTranslatable(
+                messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4, replyModel: $1)
         },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
         prefetchesScreenTranslationOverlays: { prefetchesScreenTranslationOverlays(userDefaults: .standard) },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
-        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
+        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4) }
     )
 }
 

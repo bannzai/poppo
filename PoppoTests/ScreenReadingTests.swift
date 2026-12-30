@@ -50,6 +50,8 @@ final class FakeScreenReader {
     var chatPartnerRelationship: ChatPartnerRelationship?
     /// 返信の文の生成・訳文と返信案を 1 回で作る処理・画像をモデルに直接渡す読み取りに渡された相手との関係。呼ばれた順に並ぶ
     private(set) var replyChatPartnerRelationships: [ChatPartnerRelationship?] = []
+    /// 返信の文の生成・訳文と返信案を 1 回で作る処理・画像をモデルに直接渡す読み取りに渡された、チャットに書いた返信の指示。呼ばれた順に並ぶ
+    private(set) var replyGuidances: [String?] = []
     /// 返信の文の生成が呼ばれた回数
     private(set) var replyGenerationCallCount = 0
     /// 翻訳を作る方法として選ばれているもの
@@ -102,12 +104,13 @@ final class FakeScreenReader {
         return availableReplyModels.contains(replyModel)
     }
 
-    /// 呼ばれた回数を数え、渡されたモデル (replyModel) を replyGeneratedModels に、関係 (chatPartnerRelationship) を replyChatPartnerRelationships に足し、
+    /// 呼ばれた回数を数え、渡されたモデル (replyModel) を replyGeneratedModels に、関係 (chatPartnerRelationship) を replyChatPartnerRelationships に、返信の指示 (replyGuidance) を replyGuidances に足し、
     /// onGenerateReplies を実行してから、replyGenerationError を投げるか replyTexts を返す
-    func generateReplyTexts(replyModel: ReplyModel, chatPartnerRelationship: ChatPartnerRelationship?) throws -> [String] {
+    func generateReplyTexts(replyModel: ReplyModel, chatPartnerRelationship: ChatPartnerRelationship?, replyGuidance: String?) throws -> [String] {
         replyGenerationCallCount += 1
         replyGeneratedModels.append(replyModel)
         replyChatPartnerRelationships.append(chatPartnerRelationship)
+        replyGuidances.append(replyGuidance)
         onGenerateReplies?()
         if let replyGenerationError {
             throw replyGenerationError
@@ -116,17 +119,19 @@ final class FakeScreenReader {
     }
 
     /// 渡されたモデル (replyModel) を translationsAndRepliesModels に、言語 (targetLanguage) を translationTargetLanguages に、
-    /// 関係 (chatPartnerRelationship) を replyChatPartnerRelationships に足し、translationsAndRepliesError を投げるか、
+    /// 関係 (chatPartnerRelationship) を replyChatPartnerRelationships に、返信の指示 (replyGuidance) を replyGuidances に足し、translationsAndRepliesError を投げるか、
     /// 訳文 (modelTranslatedTexts。nil なら messages の頭に「モデル訳: 」を付けた文) と、返信案 1 つ (文は「Sure」、意味は「モデル訳: Sure」) を返す
     func generateTranslationsAndReplies(
         messages: [ExtractedMessage],
         replyModel: ReplyModel,
         targetLanguage: Locale.Language,
-        chatPartnerRelationship: ChatPartnerRelationship?
+        chatPartnerRelationship: ChatPartnerRelationship?,
+        replyGuidance: String?
     ) throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
         translationsAndRepliesModels.append(replyModel)
         translationTargetLanguages.append(targetLanguage)
         replyChatPartnerRelationships.append(chatPartnerRelationship)
+        replyGuidances.append(replyGuidance)
         if let translationsAndRepliesError {
             throw translationsAndRepliesError
         }
@@ -137,16 +142,18 @@ final class FakeScreenReader {
     }
 
     /// 渡されたモデル (replyModel) を imageInputReplyModels に、言語 (targetLanguage) を translationTargetLanguages に、
-    /// 関係 (chatPartnerRelationship) を replyChatPartnerRelationships に足し、imageInputError を投げるか、
+    /// 関係 (chatPartnerRelationship) を replyChatPartnerRelationships に、返信の指示 (replyGuidance) を replyGuidances に足し、imageInputError を投げるか、
     /// imageInputMessages と imageInputReplySuggestions と imageInputReplyTranslationError を返す
     func readChatFromImage(
         replyModel: ReplyModel,
         targetLanguage: Locale.Language,
-        chatPartnerRelationship: ChatPartnerRelationship?
+        chatPartnerRelationship: ChatPartnerRelationship?,
+        replyGuidance: String?
     ) throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
         imageInputReplyModels.append(replyModel)
         translationTargetLanguages.append(targetLanguage)
         replyChatPartnerRelationships.append(chatPartnerRelationship)
+        replyGuidances.append(replyGuidance)
         if let imageInputError {
             throw imageInputError
         }
@@ -187,17 +194,18 @@ private func makeScreenReadingController(
         translateTexts: { try reader.translate(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { reader.selectedReplyModel },
         canGenerateReplies: { reader.canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1, chatPartnerRelationship: $2) },
+        generateReplyTexts: { try reader.generateReplyTexts(replyModel: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
         selectedTranslationMethod: { reader.selectedTranslationMethod },
         selectedTargetLanguage: { reader.targetLanguage },
         selectedChatPartnerRelationship: { reader.chatPartnerRelationship },
         generateTranslationsAndReplies: {
-            try reader.generateTranslationsAndReplies(messages: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3)
+            try reader.generateTranslationsAndReplies(
+                messages: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4)
         },
         selectedChatReadingMethod: { reader.chatReadingMethod },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { try reader.readChatFromImage(replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
+        readChatFromImage: { try reader.readChatFromImage(replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4) }
     )
 }
 
@@ -1466,15 +1474,15 @@ func captureVideoKeepsLastFrameNotYetAppended(reselectsCapture: Bool, stopsInApp
         translateTexts: { _, _ in ["訳が 1 つだけ"] },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -3120,18 +3128,18 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         translateTexts: { try reader.translate(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
-        generateReplyTexts: { messages, _, _ in
+        generateReplyTexts: { messages, _, _, _ in
             replyGeneratedMessageTexts.append(messages.map(\.text))
             return ["Sounds good"]
         },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -3196,15 +3204,15 @@ private func leftChatLines(texts: [String]) -> [RecognizedTextLine] {
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -3333,15 +3341,15 @@ func screenReadingTranslatesNewUndetectableMessagesWithLanguageOfWholeScreen(
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -3451,15 +3459,15 @@ func screenReadingChoosesSourceLanguageOfNewMessages(
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -3505,15 +3513,15 @@ func screenReadingCountsUntranslatableWhenNoMessagesAreRemembered(texts: [String
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -3775,15 +3783,15 @@ func screenReadingAsksForMissingLanguageOnlyWhenWholeScreenRetranslationFails(is
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     controller.start()
     source.onEvent?(.started)
@@ -4133,6 +4141,58 @@ private func saveChat(
     #expect(Set(reader.translationTargetLanguages.map(\.maximalIdentifier)) == ["de-Latn-DE"])
     #expect(reader.replyChatPartnerRelationships == [.coworker])
     #expect(loadReadingMoments(directoryURL: directoryURL, now: clock.now).first?.targetLanguageIdentifier == "de-Latn-DE")
+}
+
+/// 取り込みで読んだ画面のチャットに返信の指示を書いてある時は、その指示を返信案を作る処理に渡すこと。
+/// 文字を読む方法 (翻訳と返信案を別に作る・1 回で作る) と、画像をモデルに渡す方法のどれでも渡すこと
+@Test(arguments: [
+    (ChatReadingMethod.textRecognition, TranslationMethod.translationFramework),
+    (ChatReadingMethod.textRecognition, TranslationMethod.replyModel),
+    (ChatReadingMethod.imageInput, TranslationMethod.translationFramework),
+])
+func screenReadingPassesReplyGuidanceOfReadChat(chatReadingMethod: ChatReadingMethod, translationMethod: TranslationMethod) async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = titledChatLines(chatTitle: "Harbor Books")
+    reader.chatReadingMethod = chatReadingMethod
+    reader.selectedTranslationMethod = translationMethod
+    let clock = TestClock(now: Date(timeIntervalSinceReferenceDate: 1000))
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil, readAt: clock.now, directoryURL: directoryURL)
+    try changeChatReplyGuidance(
+        chatID: try #require(loadChats(directoryURL: directoryURL).first).id, replyGuidance: "Keep it short", directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+    clock.now = Date(timeIntervalSinceReferenceDate: 1001)
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2))
+
+    #expect(reader.replyGuidances == ["Keep it short"])
+}
+
+/// キーボードでチャットを選んで「返信を書く」を頼んだ時は、選んだチャットに書いた返信の指示を渡し、
+/// チャットが無い画面 (名前を読めず、選んでもいない) では、指示を渡さないこと
+@Test func screenReadingPassesReplyGuidanceOfChatSelectedOnKeyboard() async throws {
+    let source = FakeScreenCaptureSource()
+    let reader = FakeScreenReader()
+    reader.lines = chatLines
+    let directoryURL = try makeReadingHistoryDirectoryURL()
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", directoryURL: directoryURL)
+    let controller = makeScreenReadingController(
+        source: source, reader: reader, clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)), latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
+    )
+    controller.start()
+    source.onEvent?(.started)
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1001, image: try makeScreenImage(gray: 0.2), selectedChatID: chatID)
+    #expect(reader.replyGuidances == ["Keep it short"])
+
+    await receiveFrame(source: source, controller: controller, receivedAt: 1004, image: try makeScreenImage(gray: 0.2))
+    #expect(reader.replyGuidances == ["Keep it short", nil])
 }
 
 /// 取り込みの間に、同じ発言の画面のまま、読んでいるチャットの言語か関係を選び直した時は、次の「返信を書く」の頼みで選び直したもので読むこと

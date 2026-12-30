@@ -410,6 +410,7 @@ struct ScreenshotGridCell: View {
                                     lines: $0,
                                     targetLanguage: $1,
                                     chatPartnerRelationship: $2,
+                                    replyGuidance: $3,
                                     loadImage: { try await screenshotImage(screenshot: screenshot) }
                                 )
                             },

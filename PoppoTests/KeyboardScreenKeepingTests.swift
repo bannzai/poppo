@@ -125,15 +125,15 @@ private func makeKeyboardScreenKeepingController(
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { recorder.targetLanguage },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { recorder.prefetchesScreenTranslationOverlays },
         recognizeCutOffMessageEdges: { _, keyboardTopEdge in await recorder.recognizeCutOffMessageEdges(keyboardTopEdge: keyboardTopEdge) },
-        readChatFromImage: { _, _, _, _ in ([], [], nil) }
+        readChatFromImage: { _, _, _, _, _ in ([], [], nil) }
     )
 }
 
@@ -1342,15 +1342,15 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { targetLanguage },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in ([], [], nil) }
+        readChatFromImage: { _, _, _, _, _ in ([], [], nil) }
     )
     controller.start()
     source.onEvent?(.started)
