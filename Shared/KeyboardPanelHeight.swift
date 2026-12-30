@@ -33,24 +33,32 @@ nonisolated func removeKeyboardPanelHeight(fileURL: URL) throws {
 /// 高さ 667pt の画面 (iPhone SE) では板が 423pt になり、入力欄が見えると分かっている 440pt ( https://github.com/bannzai/poppo/issues/265 ) より低い
 nonisolated let keyboardPanelReservedScreenHeight: CGFloat = 244
 
-/// 高さ screenHeight (pt) の画面で、入力欄がキーボードの上に見えるように決めた板の高さ (pt) を返す。keyboardPanelHeight を上限に、
-/// 画面の高さが足りない時は keyboardPanelReservedScreenHeight を残した高さまで下げ、選べる範囲の下の端 (keyboardPanelHeightRange) より低くはしない
-/// (横向きのように画面がとても低い時も、返信案を選べる高さを残すため)。screenHeight が nil (画面がまだ分からない) の時は keyboardPanelHeight を返す
-func keyboardPanelHeightLimitedByScreen(screenHeight: CGFloat?) -> CGFloat {
-    screenHeight.map { min(max($0 - keyboardPanelReservedScreenHeight, keyboardPanelHeightRange.lowerBound), keyboardPanelHeight) }
+/// 高さ screenHeight (pt) の画面で、入力欄がキーボードの上に見えるように決めた板の高さ (pt) を返す。上限は、isExpanded (利用者が板を高くしているか) が
+/// false の時は keyboardPanelHeight、true の時は keyboardPanelExpandedHeight。画面の高さが足りない時は keyboardPanelReservedScreenHeight を残した高さまで下げ、
+/// 選べる範囲の下の端 (keyboardPanelHeightRange) より低くはしない (横向きのように画面がとても低い時も、返信案を選べる高さを残すため)。
+/// screenHeight が nil (画面がまだ分からない) の時は上限を返す
+func keyboardPanelHeightLimitedByScreen(screenHeight: CGFloat?, isExpanded: Bool) -> CGFloat {
+    screenHeight.map {
+        min(max($0 - keyboardPanelReservedScreenHeight, keyboardPanelHeightRange.lowerBound), isExpanded ? keyboardPanelExpandedHeight : keyboardPanelHeight)
+    }
         // 画面が分からない間は、下げる根拠が無いため、決めてある高さのままにする
-        ?? keyboardPanelHeight
+        ?? (isExpanded ? keyboardPanelExpandedHeight : keyboardPanelHeight)
 }
 
-/// 高さ screenHeight (pt。分からない時は nil) の画面で、キーボードの板に使う高さ (pt) を返す。開発者メニューのあるビルドで、fileURL に開発者メニューで選んだ高さが
+/// 利用者が板を高くしている時の、板の高さの上限 (pt)。
+/// 600: owner が実機 (ビルド 30) で見て、画面を読むのにちょうどよいとした高さ。入力欄がほとんど隠れてキーボードを閉じにくいため、ふだんは keyboardPanelHeight にし、
+/// 高くした時は、上の段の閉じるボタンで閉じる
+nonisolated let keyboardPanelExpandedHeight: CGFloat = 600
+
+/// 高さ screenHeight (pt。分からない時は nil) の画面で、キーボードの板に使う高さ (pt) を返す。isExpanded は利用者が板を高くしているか。開発者メニューのあるビルドで、fileURL に開発者メニューで選んだ高さが
 /// ある時はその高さ (見比べるために選んだ値のため、画面の高さでは下げない)、ほか (選んでいない・fileURL が nil (App Group を使えない)・開発者メニューの無いビルド) は、
-/// 画面の高さから決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:))。
+/// 画面の高さと isExpanded から決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:isExpanded:))。
 /// 開発者メニューの無いビルドでは、前のビルドで選んだ高さが端末に残っていても読まない (直す画面が無いため)
-func keyboardPanelHeightInUse(fileURL: URL?, screenHeight: CGFloat?) -> CGFloat {
+func keyboardPanelHeightInUse(fileURL: URL?, screenHeight: CGFloat?, isExpanded: Bool) -> CGFloat {
     #if DEBUG
-    fileURL.flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight)
+    fileURL.flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight, isExpanded: isExpanded)
     #else
-    keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight)
+    keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight, isExpanded: isExpanded)
     #endif
 }
 

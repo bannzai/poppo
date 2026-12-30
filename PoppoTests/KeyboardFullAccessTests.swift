@@ -38,6 +38,7 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
         rootView: KeyboardView(
             systemState: KeyboardSystemState(),
             onSwitchKeyboard: {},
+            onDismissKeyboard: {},
             latestReadingFileURL: nil,
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
             keyboardChatsFileURL: nil,

@@ -51,9 +51,10 @@ nonisolated func loadKeyboardReplyGuidanceRequests(directoryURL: URL) -> [Keyboa
         .sorted { $0.requestedAt < $1.requestedAt }
 }
 
+/// 引数は requests を先に置く (呼び出し側が、頼みを一覧より先に読むため。理由は KeyboardView の呼び出しのコメント)。
 /// 本体アプリが置いたチャットの一覧 (chats) に、キーボードが書いてまだ本体アプリが扱っていない返信の指示の頼み (requests。保存を押した時刻の古い順) を当てた一覧を返す。
 /// 頼みのあるチャットは、指示を、いちばん新しい頼みの指示にする (保存を押した直後から、キーボードに書いた指示が出るようにする)。頼みの無いチャットはそのまま
-nonisolated func keyboardChatsApplyingReplyGuidanceRequests(chats: [KeyboardChat], requests: [KeyboardReplyGuidanceRequest]) -> [KeyboardChat] {
+nonisolated func keyboardChatsApplyingReplyGuidanceRequests(requests: [KeyboardReplyGuidanceRequest], chats: [KeyboardChat]) -> [KeyboardChat] {
     chats.map { chat in
         requests.last { $0.chatID == chat.id }.map { KeyboardChat(id: chat.id, title: chat.title, icon: chat.icon, replyGuidance: $0.replyGuidance) } ?? chat
     }

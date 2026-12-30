@@ -103,6 +103,7 @@ private func pressWriteReply(keyboardView: UIView) async throws {
             rootView: KeyboardView(
                 systemState: KeyboardSystemState(),
                 onSwitchKeyboard: {},
+                onDismissKeyboard: {},
                 latestReadingFileURL: nil,
                 keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
                 keyboardChatsFileURL: nil,
@@ -158,12 +159,13 @@ private func press(keyboardView: UIView, key: String.LocalizationValue) async th
 }
 
 /// チャットが 1 つ (chat) ある一覧と、選んだチャット (selectedChatID。nil は選んでいない) で、キーボードの画面を出して operation を呼ぶ。
-/// hasFullAccess はフルアクセスがあるか、pendingRequests は本体アプリがまだ扱っていない返信の指示の頼み、onSaveReplyGuidance は「保存」で、キーボードが頼みを読むディレクトリの場所を添えて呼ぶ処理。選んだチャットは、キーボードが読む UserDefaults に置き、終わったら元に戻す
+/// hasFullAccess はフルアクセスがあるか、pendingRequests は本体アプリがまだ扱っていない返信の指示の頼み、onDismissKeyboard は閉じるボタンで呼ぶ処理、onSaveReplyGuidance は「保存」で、キーボードが頼みを読むディレクトリの場所を添えて呼ぶ処理。選んだチャットは、キーボードが読む UserDefaults に置き、終わったら元に戻す
 private func withKeyboardView(
     chat: KeyboardChat,
     selectedChatID: UUID?,
     hasFullAccess: Bool,
     pendingRequests: [KeyboardReplyGuidanceRequest],
+    onDismissKeyboard: @escaping () -> Void,
     onSaveReplyGuidance: @escaping (_ requestsDirectoryURL: URL, _ chatID: UUID, _ replyGuidance: String) -> Bool,
     operation: (UIView) async throws -> Void
 ) async throws {
@@ -185,6 +187,7 @@ private func withKeyboardView(
             rootView: KeyboardView(
                 systemState: KeyboardSystemState(),
                 onSwitchKeyboard: {},
+                onDismissKeyboard: onDismissKeyboard,
                 latestReadingFileURL: nil,
                 keyboardCaptureStatusFileURL: nil,
                 keyboardChatsFileURL: keyboardChatsFileURL,
@@ -216,6 +219,7 @@ private func withKeyboardView(
     try await withKeyboardView(
         chat: chat, selectedChatID: chat.id, hasFullAccess: true,
         pendingRequests: [KeyboardReplyGuidanceRequest(chatID: chat.id, replyGuidance: "Yo", requestedAt: Date(timeIntervalSinceReferenceDate: 1000))],
+        onDismissKeyboard: {},
         onSaveReplyGuidance: { requestsDirectoryURL, chatID, replyGuidance in
             savedChatIDs.append(chatID)
             savedReplyGuidances.append(replyGuidance)
@@ -255,11 +259,23 @@ private func withKeyboardView(
 func keyboardReplyGuidanceButtonIsHiddenWithoutSelectedChatOrFullAccess(selectsChat: Bool, hasFullAccess: Bool) async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
     try await withKeyboardView(
-        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, pendingRequests: [], onSaveReplyGuidance: { _, _, _ in false },
+        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, pendingRequests: [], onDismissKeyboard: {}, onSaveReplyGuidance: { _, _, _ in false },
         operation: { view in
             try await wait { !accessibilityElements(element: view, label: "Mika").isEmpty }
             // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、出ないことを見る
             try await Task.sleep(for: .milliseconds(1500))
             #expect(element(keyboardView: view, key: "Notes for replies") == nil)
+        })
+}
+
+/// 上の段の閉じるボタンを押すと、キーボードを閉じる処理が 1 回呼ばれること。取り込み中でない時 (案内だけの時) にも押せること
+@Test(.timeLimit(.minutes(1))) func keyboardDismissButtonCallsDismiss() async throws {
+    var dismissCount = 0
+    try await withKeyboardView(
+        chat: KeyboardChat(id: UUID(), title: "Mika", icon: nil), selectedChatID: nil, hasFullAccess: true, pendingRequests: [],
+        onDismissKeyboard: { dismissCount += 1 }, onSaveReplyGuidance: { _, _, _ in false },
+        operation: { view in
+            try await press(keyboardView: view, key: "Hide the keyboard")
+            #expect(dismissCount == 1)
         })
 }

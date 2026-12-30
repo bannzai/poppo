@@ -17,8 +17,9 @@ struct DebugMenuView: View {
     @Environment(KeyboardVisibilityRecorder.self) private var keyboardVisibilityRecorder
     /// キーボードを出すための入力欄に入力している文。どこにも保存しない
     @State private var keyboardVisibilityText = ""
-    /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、この端末の画面の高さから決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:))
-    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL(), screenHeight: debugScreenHeight())
+    /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、この端末の画面の高さから決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:isExpanded:) の、高くしていない時)
+    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(
+        fileURL: keyboardPanelHeightFileURL(), screenHeight: debugScreenHeight(), isExpanded: false)
     /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
     @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
@@ -784,7 +785,7 @@ struct DebugMenuView: View {
                 Text(verbatim: "キーボードの高さ")
             } footer: {
                 Text(
-                    verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は、この端末の画面では \(Int(keyboardPanelHeightLimitedByScreen(screenHeight: debugScreenHeight()))) pt)。"
+                    verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は、この端末の画面では \(Int(keyboardPanelHeightLimitedByScreen(screenHeight: debugScreenHeight(), isExpanded: false))) pt)。"
                         + "変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す"
                 )
             }
@@ -1576,7 +1577,7 @@ func saveDebugKeyboardPanelHeight(height: CGFloat, fileURL: URL?, selectedKeyboa
 }
 
 /// fileURL (nil は App Group を使えない) の、選んだキーボードの板の高さを消し、消せた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) を、
-/// 高さ screenHeight (pt。分からない時は nil) の画面で選んでいない時の高さ (keyboardPanelHeightLimitedByScreen(screenHeight:)) に戻す。
+/// 高さ screenHeight (pt。分からない時は nil) の画面で選んでいない時の高さ (keyboardPanelHeightLimitedByScreen(screenHeight:isExpanded:) の、高くしていない時) に戻す。
 /// operationError は、消せなかった時に画面に出す文になり、消せた時は nil になる。何度実行しても、選んでいない状態になる
 func resetDebugKeyboardPanelHeight(fileURL: URL?, screenHeight: CGFloat?, selectedKeyboardPanelHeight: inout CGFloat, operationError: inout String?) {
     guard let fileURL else {
@@ -1585,7 +1586,7 @@ func resetDebugKeyboardPanelHeight(fileURL: URL?, screenHeight: CGFloat?, select
     }
     do {
         try removeKeyboardPanelHeight(fileURL: fileURL)
-        selectedKeyboardPanelHeight = keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight)
+        selectedKeyboardPanelHeight = keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight, isExpanded: false)
         operationError = nil
     } catch {
         operationError = error.localizedDescription

@@ -111,6 +111,36 @@
         }
       }
     },
+    "Hide the keyboard" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを閉じる"
+          }
+        }
+      }
+    },
+    "Make the keyboard shorter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを低くする"
+          }
+        }
+      }
+    },
+    "Make the keyboard taller" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを高くする"
+          }
+        }
+      }
+    },
     "Next keyboard" : {
       "localizations" : {
         "ja" : {

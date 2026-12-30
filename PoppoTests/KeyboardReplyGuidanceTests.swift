@@ -163,13 +163,13 @@ private func temporaryDirectoryURL() -> URL {
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
     #expect(
         keyboardChatsApplyingReplyGuidanceRequests(
-            chats: [requestedChat, clearedChat, untouchedChat],
             requests: [
                 KeyboardReplyGuidanceRequest(chatID: requestedChat.id, replyGuidance: "Older", requestedAt: Date(timeIntervalSinceReferenceDate: 999)),
                 KeyboardReplyGuidanceRequest(chatID: requestedChat.id, replyGuidance: "New", requestedAt: requestedAt),
                 KeyboardReplyGuidanceRequest(chatID: clearedChat.id, replyGuidance: nil, requestedAt: requestedAt),
                 KeyboardReplyGuidanceRequest(chatID: UUID(), replyGuidance: "No chat", requestedAt: requestedAt),
-            ]
+            ],
+            chats: [requestedChat, clearedChat, untouchedChat]
         ) == [
             KeyboardChat(id: requestedChat.id, title: "Mika", icon: .emoji(character: "🌿"), replyGuidance: "New"),
             KeyboardChat(id: clearedChat.id, title: "Jonas", icon: nil, replyGuidance: nil),
