@@ -75,7 +75,7 @@ extension ShapeStyle where Self == Color {
 let poppoCardCornerRadius: CGFloat = 16
 
 /// 小さい部品 (スクリーンショットの縮小画像・キーボードを切り替えるキー) の角の丸さ。
-/// 12: 幅が 44〜120pt の部品で、カード (16) と同じ丸みに見える比率にした
+/// 12: 幅が押せる面の最小の大きさ (poppoMinimumTapSize) から 120pt の部品で、カード (16) と同じ丸みに見える比率にした
 let poppoSmallCornerRadius: CGFloat = 12
 
 /// 押せる面の最小の幅と高さ (point)。
