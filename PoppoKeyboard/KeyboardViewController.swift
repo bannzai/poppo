@@ -235,7 +235,11 @@ final class KeyboardViewController: UIInputViewController {
                 self?.requestScreenCropRange(screenNumber: $0, topEdge: $1, bottomEdge: $2) ?? false
             },
             onTranslationOutcome: { [weak self] in self?.postTranslationOutcome(outcomeState: $0) },
-            onSaveReplyGuidance: { saveReplyGuidance(chatID: $0, replyGuidance: $1, requestedAt: Date(), directoryURL: keyboardReplyGuidanceRequestsDirectoryURL()) }
+            onSaveReplyGuidance: {
+                saveReplyGuidance(
+                    chatID: $0, replyGuidance: $1, requestedAt: Date(), directoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
+                    notificationName: keyboardReplyGuidanceRequestDarwinNotificationName)
+            }
         )
     }
 

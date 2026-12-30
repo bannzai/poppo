@@ -96,7 +96,7 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     // nil: 足す前に保存したチャットと、画面から自動で作ったチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var icon: ChatIcon? = nil
     /// 利用者がこのチャットに書いた返信の指示 (例: 「敬語で短く」)。返信案を作るモデルへの指示の文に足す (replyGuidanceInstruction(replyGuidance:))。
-    /// 書いていない時は nil。本体アプリのチャットのメニューから書く
+    /// 書いていない時は nil。本体アプリのチャットのメニューか、Poppo のキーボードの中 (KeyboardReplyGuidanceRequest で本体アプリに渡る) から書く
     // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var replyGuidance: String? = nil
     /// 返信の指示を最後に書き換えた時刻 (本体アプリで保存した時刻か、キーボードで保存を押した時刻)。1 度も書き換えていない時は nil。

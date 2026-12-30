@@ -1,7 +1,12 @@
 import Foundation
 import Testing
+import notify
 
 @testable import Poppo
+
+/// テストが頼みを書く時に送る知らせの名前。本物の名前 (keyboardReplyGuidanceRequestDarwinNotificationName) と別にする
+/// (Darwin notification は simulator の全体で共有され、本物の名前で送ると、並行して動く、知らせの受け取りのテストに届く)
+private let testNotificationName = "com.bannzai.poppo.tests.keyboard-reply-guidance-request"
 
 /// テストごとの、空の一時ディレクトリの場所を返す (ディレクトリは作らない)
 private func temporaryDirectoryURL() -> URL {
@@ -81,10 +86,10 @@ private func temporaryDirectoryURL() -> URL {
     let clearedChatID = UUID()
 
     #expect(
-        saveReplyGuidance(chatID: chatID, replyGuidance: "Be formal", requestedAt: Date(timeIntervalSinceReferenceDate: 1002), directoryURL: directoryURL))
+        saveReplyGuidance(chatID: chatID, replyGuidance: "Be formal", requestedAt: Date(timeIntervalSinceReferenceDate: 1002), directoryURL: directoryURL, notificationName: testNotificationName))
     #expect(
-        saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL))
-    #expect(saveReplyGuidance(chatID: clearedChatID, replyGuidance: "", requestedAt: Date(timeIntervalSinceReferenceDate: 1001), directoryURL: directoryURL))
+        saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL, notificationName: testNotificationName))
+    #expect(saveReplyGuidance(chatID: clearedChatID, replyGuidance: "", requestedAt: Date(timeIntervalSinceReferenceDate: 1001), directoryURL: directoryURL, notificationName: testNotificationName))
     #expect(
         loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL) == [
             KeyboardReplyGuidanceRequest(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000)),
@@ -95,20 +100,55 @@ private func temporaryDirectoryURL() -> URL {
 
 /// 場所が無い時と、場所に書けない時 (ディレクトリを作る所がファイル) は、保存できないと答えること
 @Test func saveReplyGuidanceFailsWithoutWritableDirectory() throws {
-    #expect(!saveReplyGuidance(chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: nil))
+    #expect(!saveReplyGuidance(chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: nil, notificationName: testNotificationName))
     let fileURL = temporaryDirectoryURL().appendingPathExtension("txt")
     try Data().write(to: fileURL)
     #expect(
         !saveReplyGuidance(
             chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000),
-            directoryURL: fileURL.appendingPathComponent("requests", isDirectory: true)))
+            directoryURL: fileURL.appendingPathComponent("requests", isDirectory: true), notificationName: testNotificationName))
+}
+
+/// 頼みを書けた時は、渡した名前の知らせを送り、書けなかった時は送らないこと
+@Test func saveReplyGuidancePostsNotificationOnlyWhenRequestIsSaved() throws {
+    // このテストだけの名前: ほかのテストが送る知らせを数えないため
+    let notificationName = "com.bannzai.poppo.tests.keyboard-reply-guidance-request.\(UUID().uuidString)"
+    var notifyToken: Int32 = 0
+    #expect(notify_register_check(notificationName, &notifyToken) == UInt32(NOTIFY_STATUS_OK))
+    defer { notify_cancel(notifyToken) }
+    var isPosted: Int32 = 0
+    // 登録した直後の 1 回目は、送られていなくても 1 を返すため、読み捨てる (notify_check の仕様)
+    notify_check(notifyToken, &isPosted)
+
+    #expect(!saveReplyGuidance(chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(), directoryURL: nil, notificationName: notificationName))
+    notify_check(notifyToken, &isPosted)
+    #expect(isPosted == 0)
+
+    #expect(
+        saveReplyGuidance(
+            chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(), directoryURL: temporaryDirectoryURL(), notificationName: notificationName))
+    notify_check(notifyToken, &isPosted)
+    #expect(isPosted != 0)
+}
+
+/// 指示を書き直す欄に出す今の指示は、履歴に保存してある指示で、書いていない時・チャットが無い時・場所が無い時は nil であること
+@Test func currentReplyGuidanceReadsSavedGuidance() throws {
+    let directoryURL = temporaryDirectoryURL()
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    #expect(currentReplyGuidance(chatID: chatID, directoryURL: directoryURL) == nil)
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
+    #expect(currentReplyGuidance(chatID: chatID, directoryURL: directoryURL) == "Keep it short")
+    #expect(currentReplyGuidance(chatID: UUID(), directoryURL: directoryURL) == nil)
+    #expect(currentReplyGuidance(chatID: chatID, directoryURL: nil) == nil)
 }
 
 /// 読めない中身のファイルが混ざっていても、読める頼みは読めること
 @Test func loadKeyboardReplyGuidanceRequestsSkipsUnreadableFiles() throws {
     let directoryURL = temporaryDirectoryURL()
     let chatID = UUID()
-    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL))
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL, notificationName: testNotificationName))
     try Data("broken".utf8).write(to: directoryURL.appendingPathComponent("broken.json"))
     #expect(
         loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL)
@@ -152,10 +192,10 @@ private func temporaryDirectoryURL() -> URL {
     try changeChatReplyGuidance(chatID: clearedChatID, replyGuidance: "Old", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: readingHistoryDirectoryURL)
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
     #expect(
-        saveReplyGuidance(chatID: chatID, replyGuidance: "Older", requestedAt: Date(timeIntervalSinceReferenceDate: 999), directoryURL: requestsDirectoryURL))
-    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "  Keep it short ", requestedAt: requestedAt, directoryURL: requestsDirectoryURL))
-    #expect(saveReplyGuidance(chatID: clearedChatID, replyGuidance: "", requestedAt: requestedAt, directoryURL: requestsDirectoryURL))
-    #expect(saveReplyGuidance(chatID: UUID(), replyGuidance: "No chat", requestedAt: requestedAt, directoryURL: requestsDirectoryURL))
+        saveReplyGuidance(chatID: chatID, replyGuidance: "Older", requestedAt: Date(timeIntervalSinceReferenceDate: 999), directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "  Keep it short ", requestedAt: requestedAt, directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
+    #expect(saveReplyGuidance(chatID: clearedChatID, replyGuidance: "", requestedAt: requestedAt, directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
+    #expect(saveReplyGuidance(chatID: UUID(), replyGuidance: "No chat", requestedAt: requestedAt, directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
 
     for _ in 1...2 {
         try applyKeyboardReplyGuidanceRequests(
@@ -180,7 +220,7 @@ private func temporaryDirectoryURL() -> URL {
     let requestsDirectoryURL = temporaryDirectoryURL()
     let chatID = UUID()
     _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
-    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL))
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
     try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: nil, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
     try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: nil, keyboardChatsFileURL: keyboardChatsFileURL)
     try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: nil)
@@ -197,7 +237,7 @@ private func temporaryDirectoryURL() -> URL {
     try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
     let chatID = UUID()
     _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
-    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL))
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
     let blockingFileURL = temporaryDirectoryURL().appendingPathExtension("txt")
     try Data().write(to: blockingFileURL)
 
@@ -223,7 +263,7 @@ private func temporaryDirectoryURL() -> URL {
     try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
     let chatID = UUID()
     _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
-    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "From keyboard", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL))
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "From keyboard", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL, notificationName: testNotificationName))
     let blockingFileURL = temporaryDirectoryURL().appendingPathExtension("txt")
     try Data().write(to: blockingFileURL)
     #expect(throws: (any Error).self) {

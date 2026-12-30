@@ -491,6 +491,12 @@ nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, 
     }
 }
 
+/// directoryURL (履歴の場所。作れない時は nil) の、チャット (chatID) に今書いてある返信の指示を返す。書いていない時・チャットが無い時・場所が無い時は nil。
+/// 指示を書き直す欄を出す時に、保存してある今の指示から書き始めるために読む (キーボードからも書き換わるため、画面が前に読んだ値を使わない)
+nonisolated func currentReplyGuidance(chatID: UUID, directoryURL: URL?) -> String? {
+    directoryURL.flatMap { loadChats(directoryURL: $0).first { $0.id == chatID }?.replyGuidance }
+}
+
 /// キーボードが書いた頼み (request) を、チャット (chat。履歴に無い時は nil) に当てるかを返す。チャットの指示を最後に書き換えた時刻より後に保存を押した頼みと、
 /// 1 度も書き換えていないチャットへの頼みは当てる。書き換えた時刻と同じかそれより前の頼み (もう当てた頼み・後から本体アプリで書き直す前の頼み) は当てない。
 /// 履歴に無いチャットへの頼みは当てる扱いにする (保存の処理が、無いチャットには何もしない)

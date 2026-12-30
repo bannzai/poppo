@@ -58,10 +58,11 @@ nonisolated func keyboardChatsApplyingReplyGuidanceRequests(chats: [KeyboardChat
 let keyboardReplyGuidanceRequestDarwinNotificationName = "com.bannzai.poppo.keyboard-reply-guidance-request"
 
 /// キーボードの中で書いた、チャット (chatID) の返信の指示 (replyGuidance。空の文は指示を外す) を、本体アプリへ渡す頼みにして directoryURL に書き、
-/// 書いたことを本体アプリに知らせる。requestedAt は保存を押した時刻。頼みを書けた時に true を返す
+/// 書いたことを notificationName の Darwin notification で本体アプリに知らせる (キーボードは keyboardReplyGuidanceRequestDarwinNotificationName を渡す)。
+/// requestedAt は保存を押した時刻。頼みを書けた時に true を返す
 /// (知らせを送れなくても true: 本体アプリは、次に起動した時・画面の状態が変わった時にも頼みを読む)。
 /// directoryURL が nil の時 (App Group を使えない) と、書けなかった時 (フルアクセスが無い など) は false
-func saveReplyGuidance(chatID: UUID, replyGuidance: String, requestedAt: Date, directoryURL: URL?) -> Bool {
+func saveReplyGuidance(chatID: UUID, replyGuidance: String, requestedAt: Date, directoryURL: URL?, notificationName: String) -> Bool {
     guard let directoryURL,
         (try? saveKeyboardReplyGuidanceRequest(
             request: KeyboardReplyGuidanceRequest(chatID: chatID, replyGuidance: replyGuidance.isEmpty ? nil : replyGuidance, requestedAt: requestedAt),
@@ -70,6 +71,6 @@ func saveReplyGuidance(chatID: UUID, replyGuidance: String, requestedAt: Date, d
     else {
         return false
     }
-    postDarwinNotification(notificationName: keyboardReplyGuidanceRequestDarwinNotificationName)
+    postDarwinNotification(notificationName: notificationName)
     return true
 }

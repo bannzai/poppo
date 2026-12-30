@@ -158,11 +158,12 @@ private func press(keyboardView: UIView, key: String.LocalizationValue) async th
 }
 
 /// チャットが 1 つ (chat) ある一覧と、選んだチャット (selectedChatID。nil は選んでいない) で、キーボードの画面を出して operation を呼ぶ。
-/// hasFullAccess はフルアクセスがあるか、onSaveReplyGuidance は「保存」で呼ぶ処理。選んだチャットは、キーボードが読む UserDefaults に置き、終わったら元に戻す
+/// hasFullAccess はフルアクセスがあるか、pendingRequests は本体アプリがまだ扱っていない返信の指示の頼み、onSaveReplyGuidance は「保存」で呼ぶ処理。選んだチャットは、キーボードが読む UserDefaults に置き、終わったら元に戻す
 private func withKeyboardView(
     chat: KeyboardChat,
     selectedChatID: UUID?,
     hasFullAccess: Bool,
+    pendingRequests: [KeyboardReplyGuidanceRequest],
     onSaveReplyGuidance: @escaping (UUID, String) -> Bool,
     operation: (UIView) async throws -> Void
 ) async throws {
@@ -171,6 +172,10 @@ private func withKeyboardView(
     defer { try? FileManager.default.removeItem(at: directoryURL) }
     let keyboardChatsFileURL = directoryURL.appendingPathComponent("keyboard-chats.json")
     try JSONEncoder().encode([chat]).write(to: keyboardChatsFileURL)
+    let requestsDirectoryURL = directoryURL.appendingPathComponent("requests", isDirectory: true)
+    for request in pendingRequests {
+        try saveKeyboardReplyGuidanceRequest(request: request, directoryURL: requestsDirectoryURL)
+    }
     let previousSelectedChatIDText = UserDefaults.standard.string(forKey: keyboardSelectedChatIDUserDefaultsKey)
     // ?? "": 選んでいない時は、キーボードが選んでいない時に置く空の文にする
     UserDefaults.standard.set(selectedChatID?.uuidString ?? "", forKey: keyboardSelectedChatIDUserDefaultsKey)
@@ -184,7 +189,7 @@ private func withKeyboardView(
                 keyboardCaptureStatusFileURL: nil,
                 keyboardChatsFileURL: keyboardChatsFileURL,
                 keyboardScreensDirectoryURL: nil,
-                keyboardReplyGuidanceRequestsDirectoryURL: nil,
+                keyboardReplyGuidanceRequestsDirectoryURL: requestsDirectoryURL,
                 hasFullAccess: { hasFullAccess },
                 onInsertText: { _ in },
                 onRequestTranslation: { _, _, _ in false },
@@ -200,7 +205,8 @@ private func withKeyboardView(
     }
 }
 
-/// チャットを選んでいてフルアクセスがある時は、返信の指示を書くボタンが出て、押すと、チャットに書いてある指示から書き始める画面が出ること。
+/// チャットを選んでいてフルアクセスがある時は、返信の指示を書くボタンが出て、押すと、本体アプリがまだ扱っていない頼みの指示 (無ければチャットに書いてある指示) から
+/// 書き始める画面が出ること。
 /// キーを押して「保存」を押すと、選んだチャットと書いた文が渡り、保存できなかった時は画面が閉じずに文が出て、保存できた時は画面が閉じること。
 /// 「キャンセル」では、保存の処理を呼ばずに閉じること
 @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTypedTextForSelectedChat() async throws {
@@ -209,6 +215,7 @@ private func withKeyboardView(
     var savedChatIDs: [UUID] = []
     try await withKeyboardView(
         chat: chat, selectedChatID: chat.id, hasFullAccess: true,
+        pendingRequests: [KeyboardReplyGuidanceRequest(chatID: chat.id, replyGuidance: "Yo", requestedAt: Date(timeIntervalSinceReferenceDate: 1000))],
         onSaveReplyGuidance: {
             savedChatIDs.append($0)
             savedReplyGuidances.append($1)
@@ -220,10 +227,10 @@ private func withKeyboardView(
             try await press(keyboardView: view, key: "a")
             try await press(keyboardView: view, key: "Save")
             try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
-            #expect(savedReplyGuidances == ["Hia"])
+            #expect(savedReplyGuidances == ["Yoa"])
             try await press(keyboardView: view, key: "Save")
             try await wait { element(keyboardView: view, key: "Save") == nil }
-            #expect(savedReplyGuidances == ["Hia", "Hia"])
+            #expect(savedReplyGuidances == ["Yoa", "Yoa"])
             #expect(savedChatIDs == [chat.id, chat.id])
 
             try await press(keyboardView: view, key: "Notes for replies")
@@ -238,7 +245,7 @@ private func withKeyboardView(
 func keyboardReplyGuidanceButtonIsHiddenWithoutSelectedChatOrFullAccess(selectsChat: Bool, hasFullAccess: Bool) async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
     try await withKeyboardView(
-        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, onSaveReplyGuidance: { _, _ in false },
+        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, pendingRequests: [], onSaveReplyGuidance: { _, _ in false },
         operation: { view in
             try await wait { !accessibilityElements(element: view, label: "Mika").isEmpty }
             // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、出ないことを見る

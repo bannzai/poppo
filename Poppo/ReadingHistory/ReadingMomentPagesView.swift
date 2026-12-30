@@ -280,7 +280,8 @@ struct ReadingMomentPagesView: View {
             .accessibilityIdentifier("reading_moment_chat_partner_relationship")
             Button {
                 // 書いていない時は空の欄から書き始める
-                enteredReplyGuidance = chat.replyGuidance ?? ""
+                // 履歴から読み直す: この画面を開いている間に、キーボードで書いた指示が保存されていることがある (画面が持つチャットは開いた時のもの)
+                enteredReplyGuidance = currentReplyGuidance(chatID: chat.id, directoryURL: directoryURL) ?? ""
                 isEditingReplyGuidance = true
             } label: {
                 // ja: 返信の指示
