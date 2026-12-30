@@ -31,12 +31,25 @@ private func isScrolledToBottom(scrollView: UIScrollView) -> Bool {
     scrollView.contentOffset.y >= scrollView.contentSize.height - scrollView.bounds.height - 1
 }
 
-/// element とその中の読み上げの要素から、accessibilityIdentifier が identifier のものをすべて返す
-private func accessibilityElements(element: NSObject, identifier: String) -> [NSObject] {
+/// element とその中の読み上げの要素から、読み上げの文 (accessibilityLabel) が label のものをすべて返す
+private func accessibilityElements(element: NSObject, label: String) -> [NSObject] {
     // ?? []: 中に要素の無いものは、自分だけを調べる
-    ((element as? UIAccessibilityIdentification)?.accessibilityIdentifier == identifier ? [element] : [])
+    (element.accessibilityLabel == label ? [element] : [])
         + ((element.accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((element as? UIView)?.subviews ?? []))
-        .flatMap { accessibilityElements(element: $0, identifier: identifier) }
+        .flatMap { accessibilityElements(element: $0, label: label) }
+}
+
+/// UI の自動操作の設定を入れて operation を呼び、終わったら元の値に戻す。設定を入れないと SwiftUI の読み上げの要素が作られず、
+/// ボタンを押せない (iOS 27 の simulator で、設定を入れる前は 0 個で、入れた後に作られることを確かめた)。
+/// 公開の API が無いため、テストの中だけで libAccessibility の関数を名前で呼ぶ
+private func withAccessibilityAutomation(operation: () async throws -> Void) async throws {
+    let library = try #require(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW))
+    let setAutomationEnabled = unsafeBitCast(
+        try #require(dlsym(library, "_AXSSetAutomationEnabled")), to: (@convention(c) (Int32) -> Void).self)
+    let wasEnabled = unsafeBitCast(try #require(dlsym(library, "_AXSAutomationEnabled")), to: (@convention(c) () -> Int32).self)()
+    setAutomationEnabled(1)
+    defer { setAutomationEnabled(wasEnabled) }
+    try await operation()
 }
 
 /// condition が true になるまで待つ。ならないままの時は、呼び出し側のテストの制限時間で落ちる
@@ -47,15 +60,19 @@ private func wait(condition: () -> Bool) async throws {
     }
 }
 
-/// keyboardView で今見えている画面の「返信を書く」を押す
-private func pressWriteReply(keyboardView: UIView) throws {
-    #expect(
-        try #require(
-            accessibilityElements(element: keyboardView, identifier: "keyboard_write_reply").first {
-                // 1: 横に送り終えた位置の端数の誤差
-                abs($0.accessibilityFrame.midX - UIAccessibility.convertToScreenCoordinates(keyboardView.bounds, in: keyboardView).midX) < 1
-            }
-        ).accessibilityActivate())
+/// keyboardView で今見えている画面の「返信を書く」を返す。まだ読み上げの要素が作られていない時は nil
+private func shownWriteReplyButton(keyboardView: UIView) -> NSObject? {
+    // 端末の言語の訳で出るため、画面と同じ Bundle の訳で探す
+    accessibilityElements(element: keyboardView, label: String(localized: "Write a reply", bundle: .main)).first {
+        // 1: 横に送り終えた位置の端数の誤差
+        abs($0.accessibilityFrame.midX - UIAccessibility.convertToScreenCoordinates(keyboardView.bounds, in: keyboardView).midX) < 1
+    }
+}
+
+/// keyboardView で今見えている画面の「返信を書く」が出るのを待って押す
+private func pressWriteReply(keyboardView: UIView) async throws {
+    try await wait { shownWriteReplyButton(keyboardView: keyboardView) != nil }
+    #expect(try #require(shownWriteReplyButton(keyboardView: keyboardView)).accessibilityActivate())
 }
 
 /// 画面 A で「返信を書く」を押して頼みを送れなかった後、画面 B に移ってもう一度押して同じく送れなかった時に、画面 B が下の端まで自動で送られること。
@@ -77,41 +94,46 @@ private func pressWriteReply(keyboardView: UIView) throws {
         fileURL: keyboardCaptureStatusFileURL
     )
     var requestCount = 0
-    try await withDisplayedView(
-        rootView: KeyboardView(
-            systemState: KeyboardSystemState(),
-            onSwitchKeyboard: {},
-            latestReadingFileURL: nil,
-            keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
-            keyboardChatsFileURL: nil,
-            keyboardScreensDirectoryURL: directoryURL,
-            hasFullAccess: { true },
-            onInsertText: { _ in },
-            onRequestTranslation: { _, _, _ in
-                requestCount += 1
-                return false
-            },
-            onRequestScreenTranslationOverlay: { _ in false },
-            onRequestScreenCropRange: { _, _, _ in false },
-            onTranslationOutcome: { _ in }
-        ),
-        size: CGSize(width: 393, height: keyboardPanelHeight)
-    ) { view in
-        try await wait { shownPageScrollView(keyboardView: view) != nil }
-        let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
-        #expect(!isScrolledToBottom(scrollView: firstPageScrollView))
-        try pressWriteReply(keyboardView: view)
-        try await wait { isScrolledToBottom(scrollView: firstPageScrollView) }
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardView(
+                systemState: KeyboardSystemState(),
+                onSwitchKeyboard: {},
+                latestReadingFileURL: nil,
+                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
+                keyboardChatsFileURL: nil,
+                keyboardScreensDirectoryURL: directoryURL,
+                hasFullAccess: { true },
+                onInsertText: { _ in },
+                onRequestTranslation: { _, _, _ in
+                    requestCount += 1
+                    return false
+                },
+                onRequestScreenTranslationOverlay: { _ in false },
+                onRequestScreenCropRange: { _, _, _ in false },
+                onTranslationOutcome: { _ in }
+            ),
+            size: CGSize(width: 393, height: keyboardPanelHeight)
+        ) { view in
+            try await wait { shownPageScrollView(keyboardView: view) != nil }
+            let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            #expect(!isScrolledToBottom(scrollView: firstPageScrollView))
+            try await pressWriteReply(keyboardView: view)
+            try await wait { isScrolledToBottom(scrollView: firstPageScrollView) }
 
-        let pagerScrollView = try #require(scrollViews(view: view, isVertical: false).first)
-        pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
-        try await wait { shownPageScrollView(keyboardView: view).map { $0 !== firstPageScrollView } ?? false }
-        let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
-        // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、送られないことを見る
-        try await Task.sleep(for: .milliseconds(1500))
-        #expect(!isScrolledToBottom(scrollView: secondPageScrollView))
-        try pressWriteReply(keyboardView: view)
-        try await wait { isScrolledToBottom(scrollView: secondPageScrollView) }
-        #expect(requestCount == 2)
+            let pagerScrollView = try #require(scrollViews(view: view, isVertical: false).first)
+            // 指で送ったことを delegate に知らせる: 位置を変えるだけでは、SwiftUI の scrollPosition が見ている画面の番号を更新しない (iOS 27 の simulator で確かめた)
+            pagerScrollView.delegate?.scrollViewWillBeginDragging?(pagerScrollView)
+            pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
+            pagerScrollView.delegate?.scrollViewDidEndDragging?(pagerScrollView, willDecelerate: false)
+            try await wait { shownPageScrollView(keyboardView: view).map { $0 !== firstPageScrollView } ?? false }
+            let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、送られないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(!isScrolledToBottom(scrollView: secondPageScrollView))
+            try await pressWriteReply(keyboardView: view)
+            try await wait { isScrolledToBottom(scrollView: secondPageScrollView) }
+            #expect(requestCount == 2)
+        }
     }
 }
