@@ -1,13 +1,13 @@
 import Foundation
 
 /// キーボードの中で利用者が書いた、チャットの返信の指示 (Chat.replyGuidance) を本体アプリへ渡す頼み 1 つ。
-/// キーボードが App Group に書き (フルアクセスが要る)、本体アプリが読んでチャットに保存し、ファイルを消す
+/// キーボードが App Group に頼みごとに 1 つのファイルとして書き (フルアクセスが要る)、本体アプリが読んでチャットに保存し、読んだファイルを消す
 nonisolated struct KeyboardReplyGuidanceRequest: Codable, Equatable, Sendable {
     /// 指示を書いたチャットの識別子 (Chat の id)
     let chatID: UUID
     /// 書いた指示。空にして保存した時 (指示を外す) は nil
     let replyGuidance: String?
-    /// 利用者が保存を押した時刻。本体アプリが、読んだ後に書き直された頼みを消さないために比べる
+    /// 利用者が保存を押した時刻。同じチャットに頼みが複数ある時に、新しい方を後から当てる順を決める
     let requestedAt: Date
 }
 
@@ -18,34 +18,36 @@ func keyboardReplyGuidanceRequestsDirectoryURL() -> URL? {
         .appendingPathComponent("keyboard-reply-guidance-requests", isDirectory: true)
 }
 
-/// directoryURL の中の、チャット (chatID) の返信の指示の頼みのファイルの場所を返す。チャットごとに 1 つで、書き直すと前の頼みを置き換える
-nonisolated func keyboardReplyGuidanceRequestFileURL(directoryURL: URL, chatID: UUID) -> URL {
-    directoryURL.appendingPathComponent("\(chatID.uuidString).json")
+/// directoryURL の中の、頼み (request) のファイルの場所を返す。名前は、チャットの識別子と、保存を押した時刻 (2001-01-01 からの秒)。
+/// 頼みごとに別のファイルにする (同じチャットに書き直した時に、本体アプリが読んでいる途中の前の頼みを置き換えないため。本体アプリは読んだ頼みのファイルだけを消す)
+nonisolated func keyboardReplyGuidanceRequestFileURL(directoryURL: URL, request: KeyboardReplyGuidanceRequest) -> URL {
+    directoryURL.appendingPathComponent("\(request.chatID.uuidString)-\(request.requestedAt.timeIntervalSinceReferenceDate).json")
 }
 
-/// request を directoryURL に保存する (ディレクトリが無ければ作る)。同じチャットの前の頼みは置き換える。保存できなかった時はエラーを投げる。
+/// request を directoryURL に保存する (ディレクトリが無ければ作る)。保存できなかった時はエラーを投げる。
 /// 利用者が書いた文のため、バックアップから外す (履歴のチャットと同じ扱い)
 nonisolated func saveKeyboardReplyGuidanceRequest(request: KeyboardReplyGuidanceRequest, directoryURL: URL) throws {
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    var fileURL = keyboardReplyGuidanceRequestFileURL(directoryURL: directoryURL, chatID: request.chatID)
+    var fileURL = keyboardReplyGuidanceRequestFileURL(directoryURL: directoryURL, request: request)
     try JSONEncoder().encode(request).write(to: fileURL, options: .atomic)
     var resourceValues = URLResourceValues()
     resourceValues.isExcludedFromBackup = true
     try fileURL.setResourceValues(resourceValues)
 }
 
-/// directoryURL に保存してある返信の指示の頼みを、すべて返す (並びは決めない)。ディレクトリが無い時は空。読めない中身のファイルは飛ばす
+/// directoryURL に保存してある返信の指示の頼みを、保存を押した時刻の古い順にすべて返す。ディレクトリが無い時は空。読めない中身のファイルは飛ばす
 nonisolated func loadKeyboardReplyGuidanceRequests(directoryURL: URL) -> [KeyboardReplyGuidanceRequest] {
     // 空: ディレクトリがまだ無い (キーボードが 1 度も書いていない) 時は、頼みが無い
     ((try? FileManager.default.contentsOfDirectory(at: directoryURL, includingPropertiesForKeys: nil)) ?? [])
         .compactMap { fileURL in (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(KeyboardReplyGuidanceRequest.self, from: $0) } }
+        .sorted { $0.requestedAt < $1.requestedAt }
 }
 
-/// 本体アプリが置いたチャットの一覧 (chats) に、キーボードが書いてまだ本体アプリが扱っていない返信の指示の頼み (requests) を当てた一覧を返す。
-/// 頼みのあるチャットは、指示を頼みの指示にする (保存を押した直後から、キーボードに書いた指示が出るようにする)。頼みの無いチャットはそのまま
+/// 本体アプリが置いたチャットの一覧 (chats) に、キーボードが書いてまだ本体アプリが扱っていない返信の指示の頼み (requests。保存を押した時刻の古い順) を当てた一覧を返す。
+/// 頼みのあるチャットは、指示を、いちばん新しい頼みの指示にする (保存を押した直後から、キーボードに書いた指示が出るようにする)。頼みの無いチャットはそのまま
 nonisolated func keyboardChatsApplyingReplyGuidanceRequests(chats: [KeyboardChat], requests: [KeyboardReplyGuidanceRequest]) -> [KeyboardChat] {
     chats.map { chat in
-        requests.first { $0.chatID == chat.id }.map { KeyboardChat(id: chat.id, title: chat.title, icon: chat.icon, replyGuidance: $0.replyGuidance) } ?? chat
+        requests.last { $0.chatID == chat.id }.map { KeyboardChat(id: chat.id, title: chat.title, icon: chat.icon, replyGuidance: $0.replyGuidance) } ?? chat
     }
 }
 

@@ -72,30 +72,50 @@ private func temporaryDirectoryURL() -> URL {
     #expect(keyboardTextKeyFixedWidth(key: .delete) == nil)
 }
 
-/// キーボードが書いた返信の指示の頼みを保存して読み出せ、同じチャットの頼みは書き直すと置き換わり、空の文は指示を外す頼み (nil) になること。
-/// ディレクトリがまだ無い時は頼みが無いこと。場所が無い時は保存できないと答えること
-@Test func saveReplyGuidanceWritesOneRequestPerChat() throws {
+/// キーボードが書いた返信の指示の頼みを保存して読み出せ、空の文は指示を外す頼み (nil) になること。同じチャットに書き直した頼みは、前の頼みを置き換えず、
+/// 保存を押した時刻の古い順に並ぶこと。ディレクトリがまだ無い時は頼みが無いこと
+@Test func saveReplyGuidanceWritesEachRequestInOrder() throws {
     let directoryURL = temporaryDirectoryURL()
     #expect(loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL).isEmpty)
     let chatID = UUID()
-    let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
-
-    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: requestedAt, directoryURL: directoryURL))
-    #expect(saveReplyGuidance(chatID: UUID(), replyGuidance: "", requestedAt: requestedAt, directoryURL: directoryURL))
-    #expect(
-        Set(loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL).map(\.replyGuidance)) == ["Keep it short", nil])
+    let clearedChatID = UUID()
 
     #expect(
-        saveReplyGuidance(chatID: chatID, replyGuidance: "Be formal", requestedAt: Date(timeIntervalSinceReferenceDate: 1001), directoryURL: directoryURL))
+        saveReplyGuidance(chatID: chatID, replyGuidance: "Be formal", requestedAt: Date(timeIntervalSinceReferenceDate: 1002), directoryURL: directoryURL))
     #expect(
-        loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL).first { $0.chatID == chatID }
-            == KeyboardReplyGuidanceRequest(chatID: chatID, replyGuidance: "Be formal", requestedAt: Date(timeIntervalSinceReferenceDate: 1001)))
-    #expect(loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL).count == 2)
-
-    #expect(!saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: requestedAt, directoryURL: nil))
+        saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL))
+    #expect(saveReplyGuidance(chatID: clearedChatID, replyGuidance: "", requestedAt: Date(timeIntervalSinceReferenceDate: 1001), directoryURL: directoryURL))
+    #expect(
+        loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL) == [
+            KeyboardReplyGuidanceRequest(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000)),
+            KeyboardReplyGuidanceRequest(chatID: clearedChatID, replyGuidance: nil, requestedAt: Date(timeIntervalSinceReferenceDate: 1001)),
+            KeyboardReplyGuidanceRequest(chatID: chatID, replyGuidance: "Be formal", requestedAt: Date(timeIntervalSinceReferenceDate: 1002)),
+        ])
 }
 
-/// 頼みのあるチャットだけ、指示が頼みの指示 (外す頼みは nil) になり、頼みの無いチャットと、名前・アイコンは変わらないこと
+/// 場所が無い時と、場所に書けない時 (ディレクトリを作る所がファイル) は、保存できないと答えること
+@Test func saveReplyGuidanceFailsWithoutWritableDirectory() throws {
+    #expect(!saveReplyGuidance(chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: nil))
+    let fileURL = temporaryDirectoryURL().appendingPathExtension("txt")
+    try Data().write(to: fileURL)
+    #expect(
+        !saveReplyGuidance(
+            chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000),
+            directoryURL: fileURL.appendingPathComponent("requests", isDirectory: true)))
+}
+
+/// 読めない中身のファイルが混ざっていても、読める頼みは読めること
+@Test func loadKeyboardReplyGuidanceRequestsSkipsUnreadableFiles() throws {
+    let directoryURL = temporaryDirectoryURL()
+    let chatID = UUID()
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL))
+    try Data("broken".utf8).write(to: directoryURL.appendingPathComponent("broken.json"))
+    #expect(
+        loadKeyboardReplyGuidanceRequests(directoryURL: directoryURL)
+            == [KeyboardReplyGuidanceRequest(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000))])
+}
+
+/// 頼みのあるチャットだけ、指示が、いちばん新しい頼みの指示 (外す頼みは nil) になり、頼みの無いチャットと、名前・アイコンは変わらないこと
 @Test func keyboardChatsApplyingReplyGuidanceRequestsOverridesOnlyRequestedChats() {
     let requestedChat = KeyboardChat(id: UUID(), title: "Mika", icon: .emoji(character: "🌿"), replyGuidance: "Old")
     let clearedChat = KeyboardChat(id: UUID(), title: "Jonas", icon: nil, replyGuidance: "Old")
@@ -105,6 +125,7 @@ private func temporaryDirectoryURL() -> URL {
         keyboardChatsApplyingReplyGuidanceRequests(
             chats: [requestedChat, clearedChat, untouchedChat],
             requests: [
+                KeyboardReplyGuidanceRequest(chatID: requestedChat.id, replyGuidance: "Older", requestedAt: Date(timeIntervalSinceReferenceDate: 999)),
                 KeyboardReplyGuidanceRequest(chatID: requestedChat.id, replyGuidance: "New", requestedAt: requestedAt),
                 KeyboardReplyGuidanceRequest(chatID: clearedChat.id, replyGuidance: nil, requestedAt: requestedAt),
                 KeyboardReplyGuidanceRequest(chatID: UUID(), replyGuidance: "No chat", requestedAt: requestedAt),
@@ -117,7 +138,7 @@ private func temporaryDirectoryURL() -> URL {
 }
 
 /// 本体アプリが頼みを扱うと、チャットに指示が保存され (前後の空白は除く。外す頼みは外す)、扱った頼みのファイルが消え、キーボードが読む一覧に指示が入ること。
-/// 履歴に無いチャットの頼みは、保存せずに消すこと。もう一度呼んでも結果が変わらないこと
+/// 同じチャットの頼みが 2 つある時は、新しい頼みの指示が残ること。履歴に無いチャットの頼みは、保存せずに消すこと。もう一度呼んでも結果が変わらないこと
 @Test func applyKeyboardReplyGuidanceRequestsSavesGuidanceAndRemovesRequests() throws {
     let requestsDirectoryURL = temporaryDirectoryURL()
     let readingHistoryDirectoryURL = temporaryDirectoryURL()
@@ -130,6 +151,8 @@ private func temporaryDirectoryURL() -> URL {
         id: clearedChatID, title: "Jonas", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
     try changeChatReplyGuidance(chatID: clearedChatID, replyGuidance: "Old", directoryURL: readingHistoryDirectoryURL)
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    #expect(
+        saveReplyGuidance(chatID: chatID, replyGuidance: "Older", requestedAt: Date(timeIntervalSinceReferenceDate: 999), directoryURL: requestsDirectoryURL))
     #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "  Keep it short ", requestedAt: requestedAt, directoryURL: requestsDirectoryURL))
     #expect(saveReplyGuidance(chatID: clearedChatID, replyGuidance: "", requestedAt: requestedAt, directoryURL: requestsDirectoryURL))
     #expect(saveReplyGuidance(chatID: UUID(), replyGuidance: "No chat", requestedAt: requestedAt, directoryURL: requestsDirectoryURL))
@@ -145,15 +168,78 @@ private func temporaryDirectoryURL() -> URL {
     }
 }
 
-/// 頼みが無い時と、場所が無い時は、何もしない (キーボードが読む一覧も書かない) こと
-@Test func applyKeyboardReplyGuidanceRequestsDoesNothingWithoutRequests() throws {
+/// 頼みが無い時と、3 つの場所のどれかが無い時は、何もしない (キーボードが読む一覧も書かず、頼みも消さない) こと
+@Test func applyKeyboardReplyGuidanceRequestsDoesNothingWithoutRequestsOrLocations() throws {
     let readingHistoryDirectoryURL = temporaryDirectoryURL()
     try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
     let keyboardChatsFileURL = temporaryDirectoryURL().appendingPathExtension("json")
     try applyKeyboardReplyGuidanceRequests(
         requestsDirectoryURL: temporaryDirectoryURL(), readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
-    try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: nil, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
     #expect(!FileManager.default.fileExists(atPath: keyboardChatsFileURL.path))
+
+    let requestsDirectoryURL = temporaryDirectoryURL()
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL))
+    try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: nil, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+    try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: nil, keyboardChatsFileURL: keyboardChatsFileURL)
+    try applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: nil)
+    #expect(!FileManager.default.fileExists(atPath: keyboardChatsFileURL.path))
+    #expect(loadChats(directoryURL: readingHistoryDirectoryURL).first?.replyGuidance == nil)
+    #expect(loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).count == 1)
+}
+
+/// キーボードが読む一覧を書き直せなかった時 (書く所がファイルの下) は、エラーを投げ、頼みが残ること。書けるようになってからもう一度呼ぶと、
+/// 一覧に指示が入り、頼みが消えること (頼みを先に消すと、一覧が古い指示のまま直らない)
+@Test func applyKeyboardReplyGuidanceRequestsKeepsRequestsWhenKeyboardChatsCannotBeSaved() throws {
+    let requestsDirectoryURL = temporaryDirectoryURL()
+    let readingHistoryDirectoryURL = temporaryDirectoryURL()
+    try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL))
+    let blockingFileURL = temporaryDirectoryURL().appendingPathExtension("txt")
+    try Data().write(to: blockingFileURL)
+
+    #expect(throws: (any Error).self) {
+        try applyKeyboardReplyGuidanceRequests(
+            requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+            keyboardChatsFileURL: blockingFileURL.appendingPathComponent("keyboard-chats.json"))
+    }
+    #expect(loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).count == 1)
+
+    let keyboardChatsFileURL = temporaryDirectoryURL().appendingPathExtension("json")
+    try applyKeyboardReplyGuidanceRequests(
+        requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).first?.replyGuidance == "Keep it short")
+    #expect(loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).isEmpty)
+}
+
+/// キーの accessibilityIdentifier の末尾は、文字のキーは文字そのもの、ほかのキーは種類ごとの決まった語であること
+@Test func keyboardTextKeyIdentifierSuffixNamesEachKey() {
+    #expect(keyboardTextKeyIdentifierSuffix(key: .character("a")) == "a")
+    #expect(keyboardTextKeyIdentifierSuffix(key: .character("!")) == "!")
+    #expect(
+        [KeyboardTextKey.shift, .delete, .space, .symbols, .letters, .switchKeyboard].map { keyboardTextKeyIdentifierSuffix(key: $0) }
+            == ["shift", "delete", "space", "symbols", "letters", "switch_keyboard"])
+}
+
+/// 返信の指示の頼みを書いた知らせは、受け取りを 2 回始めても 1 回だけ届くこと
+@MainActor @Test func keyboardReplyGuidanceRequestReceiverHandlesOneNotificationOnceAfterStartingTwice() async throws {
+    let receiver = KeyboardReplyGuidanceRequestReceiver()
+    var receivedCount = 0
+    // 2 回: 2 回目の start が受け取りの登録を足さないことを確かめるため
+    for _ in 0..<2 {
+        receiver.start { receivedCount += 1 }
+    }
+    #expect(postDarwinNotification(notificationName: keyboardReplyGuidanceRequestDarwinNotificationName))
+    // 知らせは main の queue に届くため、届くまで待つ (100 回 × 20 ミリ秒 = 2 秒まで: 手元の simulator では 0.1 秒以内に届く。届かない時にテストを止めないための上限)
+    for _ in 0..<100 where receivedCount == 0 {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    // 2 つ目が遅れて届かないことを見るために少し待つ (0.2 秒: 1 つ目が届くまでの時間より長い)
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(receivedCount == 1)
 }
 
 /// 本体アプリが書くキーボードの一覧に、チャットの返信の指示が入り、指示のキーが無い古い一覧も読めること

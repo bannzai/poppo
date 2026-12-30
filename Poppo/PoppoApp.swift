@@ -93,19 +93,11 @@ struct PoppoApp: App {
                     // キーボードの中で書いた返信の指示を、知らせが届いた時にチャットへ保存する (取り込み中は、本体アプリは背面にいる)。
                     // 保存できない時は頼みを残す: 次の知らせと、下の、画面の状態が変わった時にもう一度扱うため
                     keyboardReplyGuidanceRequestReceiver.start {
-                        try? applyKeyboardReplyGuidanceRequests(
-                            requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
-                            readingHistoryDirectoryURL: readingHistoryDirectoryURL(),
-                            keyboardChatsFileURL: keyboardChatsFileURL()
-                        )
+                        try? applySharedKeyboardReplyGuidanceRequests()
                     }
                     // 本体アプリが動いていない間にキーボードが書いた頼み (知らせを受け取れなかった) を、起動した時と画面の状態が変わるたびに扱う。
                     // 保存できない時は頼みを残す: 次に画面の状態が変わった時にもう一度扱うため
-                    try? applyKeyboardReplyGuidanceRequests(
-                        requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
-                        readingHistoryDirectoryURL: readingHistoryDirectoryURL(),
-                        keyboardChatsFileURL: keyboardChatsFileURL()
-                    )
+                    try? applySharedKeyboardReplyGuidanceRequests()
                     // 起動した時と、本体アプリの画面の状態が変わるたびに書き直す: 本体アプリでチャットを足す・名前やアイコンを変える・消す操作は、
                     // 前面にいる間に行われ、キーボードは本体アプリが前面を離れてから開かれるため、離れる時に書けば、キーボードが読む一覧は今のチャットに合う。
                     // 背面で画面を読んでチャットが足された時は、読んだ時に書き直す (ScreenCaptureController)

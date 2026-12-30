@@ -461,11 +461,11 @@ nonisolated func saveKeyboardChats(readingHistoryDirectoryURL: URL?, keyboardCha
     )
 }
 
-/// キーボードが書いた返信の指示の頼み (requestsDirectoryURL の KeyboardReplyGuidanceRequest) を、履歴のチャットに保存し、扱った頼みのファイルを消し、
-/// キーボードが読むチャットの一覧を書き直す (saveKeyboardChats)。指示は前後の空白と改行を除き、何も残らない時は外す (savedText)。
-/// 頼みのチャットが履歴に無い時 (書いた後に消えた) は、保存せずに頼みを消す。読んだ後にキーボードが書き直した頼み (中身が変わった) は消さず、次に呼ばれた時に扱う。
+/// キーボードが書いた返信の指示の頼み (requestsDirectoryURL の KeyboardReplyGuidanceRequest) を、保存を押した時刻の古い順に履歴のチャットに保存し、
+/// キーボードが読むチャットの一覧を書き直し (saveKeyboardChats)、最後に、扱った頼みのファイルを消す。指示は前後の空白と改行を除き、何も残らない時は外す (savedText)。
+/// 頼みのチャットが履歴に無い時 (書いた後に消えた) は、保存せずに頼みを消す。扱っている間にキーボードが書いた頼みは別のファイルなので消さず、次に呼ばれた時に扱う。
 /// どれかの場所が nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。頼みが無い時も何もしない。
-/// 何度呼んでも、同じ頼みからは同じ結果になる。保存か書き直しに失敗した時はエラーを投げ、扱えなかった頼みは残る (次に呼ばれた時に扱う)
+/// 何度呼んでも、同じ頼みからは同じ結果になる。チャットの保存か一覧の書き直しに失敗した時はエラーを投げ、頼みはすべて残る (次に呼ばれた時にもう一度扱う)
 nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) throws {
     guard let requestsDirectoryURL, let readingHistoryDirectoryURL, let keyboardChatsFileURL else {
         return
@@ -478,11 +478,21 @@ nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, 
         try changeChatReplyGuidance(
             // ?? "": 指示を外す頼み (nil) は、空の文と同じく外す
             chatID: request.chatID, replyGuidance: savedText(enteredText: request.replyGuidance ?? ""), directoryURL: readingHistoryDirectoryURL)
-        if loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).contains(request) {
-            try FileManager.default.removeItem(at: keyboardReplyGuidanceRequestFileURL(directoryURL: requestsDirectoryURL, chatID: request.chatID))
-        }
     }
     try saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+    for request in requests {
+        try FileManager.default.removeItem(at: keyboardReplyGuidanceRequestFileURL(directoryURL: requestsDirectoryURL, request: request))
+    }
+}
+
+/// 本体アプリとキーボードが実際に使う場所 (App Group の頼みのディレクトリ・履歴のディレクトリ・キーボードが読む一覧) で、
+/// キーボードが書いた返信の指示の頼みを扱う (applyKeyboardReplyGuidanceRequests)
+func applySharedKeyboardReplyGuidanceRequests() throws {
+    try applyKeyboardReplyGuidanceRequests(
+        requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
+        readingHistoryDirectoryURL: readingHistoryDirectoryURL(),
+        keyboardChatsFileURL: keyboardChatsFileURL()
+    )
 }
 
 /// directoryURL のチャット (chatID) の、一覧と会話の画面に出す名前を title に書き換える。前後の空白を除いて空になる時と、チャットが無い時は何もしない。

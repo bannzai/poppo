@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// キーボードの中で文を書く時のキー 1 つ (Poppo のキーボードの中の入力欄には、システムのキーボードを出せないため、キーを自分で並べる)
+/// キーボードの中で文を書く時のキー 1 つ。キーボード拡張の中の入力欄にはシステムのキーボードが出ないため、キーを自分で並べる
+/// (実測: 2026-12-30 に iOS 27.0 の simulator で、Poppo のキーボードの中に置いた入力欄をタップしても、システムのキーボードは出なかった)
 nonisolated enum KeyboardTextKey: Hashable, Sendable {
     /// 文字を 1 つ足すキー。値は足す文字
     case character(String)
@@ -94,7 +95,7 @@ nonisolated func keyboardTextKeyFixedWidth(key: KeyboardTextKey) -> CGFloat? {
 let keyboardTextKeyHeight: CGFloat = 42
 
 /// キーボードの中で、選んでいるチャットの返信の指示 (Chat.replyGuidance) を書く画面。上に見出しと「キャンセル」「保存」、その下に書いている文、
-/// 下に英語のキーを並べる。キーボードの中の入力欄にはシステムのキーボードを出せないため、キーを押すたびに自分で文を書き換える。
+/// 下に英語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
 /// 「保存」で onSave を呼び、保存できた時は呼び出し側がこの画面を閉じる
 struct KeyboardReplyGuidanceEditorView: View {
     /// 指示を書くチャットの名前。見出しに出す
@@ -169,6 +170,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 }
                 .font(.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない内側の余白
                 .padding(12)
             }
             // 短い文は欄の上の端から出し、長くなって欄に収まらない時は、末尾 (次の文字が入る位置) が見えるようにする
@@ -197,7 +199,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                                 keyLabel(key: key)
                                     // いちばん下の行は、並びを替えるキーと切り替えるキーを決まった幅にし、残りを空白のキーにする。ほかの行は幅を等分する
                                     .frame(maxWidth: keyboardTextKeyFixedWidth(key: key) ?? .infinity, minHeight: keyboardTextKeyHeight)
-                                    .background(.poppoSurface, in: .rect(cornerRadius: 6))
+                                    .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
                                     .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
