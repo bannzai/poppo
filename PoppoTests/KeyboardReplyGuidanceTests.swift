@@ -475,3 +475,32 @@ func keyboardTextInputAfterKanaVariantKeyKeepsOtherCharacters(text: String) {
     #expect(loadChats(directoryURL: directoryURL).first?.replyGuidance == nil)
     #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL) == [KeyboardChat(id: chatID, title: "Mika", icon: nil)])
 }
+
+/// キーボードが一覧を読む時、頼みを先に読み、その後に一覧を読むこと: 頼みを読んだ後に、本体アプリが頼みをチャットに保存して一覧を書き直し、頼みを消しても、
+/// 新しい指示が出ること (一覧を先に読むと、古い一覧と、消えた後の頼みを読んで、古い指示が出る)
+@Test func loadKeyboardChatsApplyingReplyGuidanceRequestsReadsRequestsBeforeChats() throws {
+    let requestsDirectoryURL = temporaryDirectoryURL()
+    let readingHistoryDirectoryURL = temporaryDirectoryURL()
+    try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
+    let keyboardChatsFileURL = temporaryDirectoryURL().appendingPathExtension("json")
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
+    try saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+    #expect(
+        saveReplyGuidance(
+            chatID: chatID, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL,
+            notificationName: testNotificationName))
+
+    let chats = try loadKeyboardChatsApplyingReplyGuidanceRequests(requests: loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL)) {
+        // 頼みを読んだ後・一覧を読む前に、本体アプリが頼みを扱い終える
+        try? applyKeyboardReplyGuidanceRequests(
+            requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+        return loadKeyboardChats(fileURL: keyboardChatsFileURL)
+    }
+    #expect(loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).isEmpty)
+    #expect(chats.map(\.replyGuidance) == ["Keep it short"])
+    #expect(
+        loadKeyboardChatsApplyingReplyGuidanceRequests(requestsDirectoryURL: requestsDirectoryURL, chatsFileURL: keyboardChatsFileURL).map(\.replyGuidance)
+            == ["Keep it short"])
+    #expect(loadKeyboardChatsApplyingReplyGuidanceRequests(requestsDirectoryURL: nil, chatsFileURL: nil).isEmpty)
+}

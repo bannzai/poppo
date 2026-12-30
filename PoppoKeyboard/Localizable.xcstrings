@@ -121,12 +121,42 @@
         }
       }
     },
+    "Hide the keyboard" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを閉じる"
+          }
+        }
+      }
+    },
     "Japanese keys" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "日本語のキー"
+          }
+        }
+      }
+    },
+    "Make the keyboard shorter" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを低くする"
+          }
+        }
+      }
+    },
+    "Make the keyboard taller" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キーボードを高くする"
           }
         }
       }

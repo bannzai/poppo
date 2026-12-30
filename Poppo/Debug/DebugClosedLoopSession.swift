@@ -221,6 +221,10 @@ private struct ClosedLoopKeyboardAreaView: View {
                     now: now,
                     needsInputModeSwitchKey: false,
                     onSwitchKeyboard: {},
+                    // 描くだけの板で、閉じることも高さを替えることもしない (板は、高くしていない時の高さで描く)
+                    onDismissKeyboard: {},
+                    isPanelExpanded: false,
+                    onTogglePanelExpanded: {},
                     onInsertText: { _ in },
                     onRequestTranslation: { _ in },
                     // 読み取り結果がある時は、返信案を重ねて出した板 (利用者が返信案を見ている時の板) を描く

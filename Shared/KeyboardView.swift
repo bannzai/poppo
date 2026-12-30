@@ -7,6 +7,8 @@ struct KeyboardView: View {
     let systemState: KeyboardSystemState
     /// 切り替えるキーを押した時に呼ぶ処理。次のキーボードへ切り替える
     let onSwitchKeyboard: () -> Void
+    /// キーボードを閉じるボタンを押した時に呼ぶ処理
+    let onDismissKeyboard: () -> Void
     /// 読み取り結果を置くファイルの場所。App Group を使えない時は nil
     let latestReadingFileURL: URL?
     /// 本体アプリが置く、取り込みと翻訳の頼みの状態のファイルの場所。App Group を使えない時は nil
@@ -48,6 +50,9 @@ struct KeyboardView: View {
     /// 同じ文書に UserDefaults の記述は無く、フルアクセス無しの実機で、開き直した後も残るかは未確認。残らない時は、選んでいない状態に戻る
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
     @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
+    /// 板を高くしているか。利用者が上の段のボタンで切り替え、キーボードを出し直しても残るよう、キーボード自身の UserDefaults に置く
+    // false: 選ぶ前は、入力欄と発言が上に多く残る、低い方の高さにする
+    @AppStorage(keyboardPanelIsExpandedUserDefaultsKey) private var isPanelExpanded = false
     /// キーボードの中で返信の指示を保存できた回数。変わると、チャットの一覧とまだ扱われていない頼みをすぐ読み直す
     /// (保存した直後にもう一度書く画面を開いた時に、保存した指示から書き始めるため)
     @State private var replyGuidanceSaveCount = 0
@@ -58,12 +63,8 @@ struct KeyboardView: View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             // 保存した回数を読んでおく: 保存した直後に、次の 1 秒ごとの更新を待たずに、下の一覧と頼みを読み直すため (回数が変わると、この中身を作り直す)
             let _ = replyGuidanceSaveCount
-            // 一覧を読めない時は空: チャットの並びを出さず、チャットを選ばせない
-            let chats = keyboardChatsApplyingReplyGuidanceRequests(
-                chats: keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? [],
-                // 場所が無い時は空: 書いた頼みが無く、本体アプリが置いた一覧の指示をそのまま出す
-                requests: keyboardReplyGuidanceRequestsDirectoryURL.map { loadKeyboardReplyGuidanceRequests(directoryURL: $0) } ?? []
-            )
+            let chats = loadKeyboardChatsApplyingReplyGuidanceRequests(
+                requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL, chatsFileURL: keyboardChatsFileURL)
             // 一覧を読めない時は空: 画面を出さず、本体アプリは最後に受け取った映像を読む
             let screens =
                 keyboardScreensDirectoryURL.map { keyboardScreensWithinLifetime(screens: loadKeyboardScreens(directoryURL: $0), now: timeline.date) } ?? []
@@ -116,6 +117,9 @@ struct KeyboardView: View {
                 now: timeline.date,
                 needsInputModeSwitchKey: systemState.needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
+                onDismissKeyboard: onDismissKeyboard,
+                isPanelExpanded: isPanelExpanded,
+                onTogglePanelExpanded: { isPanelExpanded.toggle() },
                 onInsertText: onInsertText,
                 onRequestTranslation: { screenNumber in
                     let requestedAt = Date()
@@ -151,6 +155,9 @@ struct KeyboardView: View {
 
 /// 選んだチャットの識別子を、キーボード拡張の UserDefaults に置く時の key
 let keyboardSelectedChatIDUserDefaultsKey = "keyboardSelectedChatID"
+
+/// 板を高くしているかを置く、キーボード拡張自身の UserDefaults のキー
+let keyboardPanelIsExpandedUserDefaultsKey = "keyboardPanelIsExpanded"
 
 /// キーボードで選ばれているチャットの識別子を返す。selectedChatIDText は、キーボードが覚えておいた識別子 (UUID の文字列。選んでいない時は空文字)。
 /// 選んでいない時と、選んだ後に一覧 (chats) から消えたチャットを覚えている時は、選ばれていないものとして nil を返す
@@ -208,6 +215,12 @@ struct KeyboardPanelView: View {
     let needsInputModeSwitchKey: Bool
     /// 切り替えるキーを押した時に呼ぶ処理
     let onSwitchKeyboard: () -> Void
+    /// キーボードを閉じるボタンを押した時に呼ぶ処理
+    let onDismissKeyboard: () -> Void
+    /// 板を高くしているか (利用者が、上の段の高さを切り替えるボタンで選ぶ)
+    let isPanelExpanded: Bool
+    /// 高さを切り替えるボタンを押した時に呼ぶ処理
+    let onTogglePanelExpanded: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
     /// 「返信を書く」を押した時に、返信を書く画面の番号 (画面が 1 枚も無い時は nil) を渡して呼ぶ処理
@@ -234,11 +247,15 @@ struct KeyboardPanelView: View {
             now: now,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: onSwitchKeyboard,
+            onDismissKeyboard: onDismissKeyboard,
+            isPanelExpanded: isPanelExpanded,
+            canTogglePanelHeight: canToggleKeyboardPanelHeight(fileURL: keyboardPanelHeightFileURL(), screenHeight: screenHeight),
+            onTogglePanelExpanded: onTogglePanelExpanded,
             onInsertText: onInsertText,
             onRequestTranslation: onRequestTranslation,
             showsRepliesWhenOpened: showsRepliesWhenOpened
         )
-        .frame(height: keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL(), screenHeight: screenHeight))
+        .frame(height: keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL(), screenHeight: screenHeight, isExpanded: isPanelExpanded))
         .poppoThemed()
         // 地は角を丸めた板にして、左右を少し空ける。システムが敷くキーボードの地は上の角が丸く、
         // 四角い地を端まで敷くと角からはみ出して帯に見えた (simulator の画面で確かめた)。
@@ -355,6 +372,14 @@ struct KeyboardContentView: View {
     let needsInputModeSwitchKey: Bool
     /// 切り替えるキーを押した時に呼ぶ処理
     let onSwitchKeyboard: () -> Void
+    /// キーボードを閉じるボタンを押した時に呼ぶ処理
+    let onDismissKeyboard: () -> Void
+    /// 板を高くしているか (利用者が、上の段の高さを切り替えるボタンで選ぶ)
+    let isPanelExpanded: Bool
+    /// この画面で板の高さを切り替えられるか (canToggleKeyboardPanelHeight)。切り替えられない時は、高さを切り替えるボタンを出さない
+    let canTogglePanelHeight: Bool
+    /// 高さを切り替えるボタンを押した時に呼ぶ処理
+    let onTogglePanelExpanded: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
     let onInsertText: (String) -> Void
     /// 「返信を書く」を押した時に、返信を書く画面の番号 (画面が 1 枚も無い時は nil) を渡して呼ぶ処理
@@ -473,7 +498,7 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 上の段。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、
+    /// 上の段。右の端に、板の高さを切り替えるボタン (この画面で切り替えられる時) と、キーボードを閉じるボタンを置く。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、
     /// 選んだチャットの返信の指示を書くボタン (チャットを選んでいて、フルアクセスがある時)、返信案を開くボタン (読み取り結果がある時)、見ている画面の位置 (画面がある時)
     private var topBar: some View {
         // 8: 切り替えるキー・チャットの並び・右の表示が別のかたまりに見える間隔
@@ -557,9 +582,40 @@ struct KeyboardContentView: View {
                         .accessibilityIdentifier("keyboard_screen_position")
                 }
             }
+            if canTogglePanelHeight {
+                topBarIconButton(
+                    systemImageName: isPanelExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                    // ja: キーボードを低くする / キーボードを高くする
+                    accessibilityLabel: isPanelExpanded ? Text("Make the keyboard shorter") : Text("Make the keyboard taller"),
+                    accessibilityIdentifier: "keyboard_toggle_height",
+                    action: onTogglePanelExpanded
+                )
+            }
+            topBarIconButton(
+                systemImageName: "keyboard.chevron.compact.down",
+                // ja: キーボードを閉じる
+                accessibilityLabel: Text("Hide the keyboard"),
+                accessibilityIdentifier: "keyboard_dismiss",
+                action: onDismissKeyboard
+            )
         }
         // 文字を大きくする設定で、画面の位置の文字が段からはみ出さないよう、高さは下限だけを決める
         .frame(minHeight: keyboardTopBarHeight)
+    }
+
+    /// 上の段の右の端に置く、絵だけのボタン (高さを切り替える・キーボードを閉じる)。systemImageName は絵、accessibilityLabel は読み上げの文、
+    /// accessibilityIdentifier は画面の操作のツールが見つけるための名前、action は押した時に呼ぶ処理
+    private func topBarIconButton(systemImageName: String, accessibilityLabel: Text, accessibilityIdentifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImageName)
+                .foregroundStyle(.poppoSecondaryText)
+                // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
+                .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 
     /// 残した画面の並び。1 枚を板の幅いっぱいに出し、新しい順に左から並べて、横に 1 枚ずつ送る。
@@ -602,7 +658,7 @@ struct KeyboardContentView: View {
 
     /// 頼みの結果と、その下の「返信を書く」のボタン。押すと、番号 screenNumber の画面 (nil の時は、本体アプリが最後に受け取った映像) の返信案を
     /// 本体アプリに頼む。作っている間は、頼んだ画面のボタンの中に待っている印と文を出し (板の全体は覆わない)、出来たら、頼んだ画面の画像と
-    /// ボタンの間に、返信案 (作れなかった時は理由) を出す (ボタンは結果の下へ動く)。押せない間は canRequestKeyboardReply のとおり
+    /// ボタンの間に、返信案 (作れなかった時は理由) を出す (ボタンは結果の下へ動く)。押せない間は canRequestKeyboardReply のとおり (作っている間も、ほかの画面のボタンは押せる)
     private func writeReplyArea(screenNumber: UInt32?) -> some View {
         // 8: 結果とボタンが別のかたまりに見える間隔
         VStack(spacing: 8) {
@@ -639,7 +695,7 @@ struct KeyboardContentView: View {
                 .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
             }
             .buttonStyle(.plain)
-            .disabled(!canRequestKeyboardReply(translationState: translationState))
+            .disabled(!canRequestKeyboardReply(translationState: translationState, isRequestedScreen: showsReplyResult(screenNumber: screenNumber)))
             .accessibilityIdentifier("keyboard_write_reply")
         }
     }
