@@ -81,6 +81,16 @@
         }
       }
     },
+    "Dakuten, handakuten, or small kana" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "濁点・半濁点・小さい文字"
+          }
+        }
+      }
+    },
     "Delete" : {
       "localizations" : {
         "ja" : {
@@ -117,6 +127,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "キーボードを閉じる"
+          }
+        }
+      }
+    },
+    "Japanese keys" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "日本語のキー"
           }
         }
       }
