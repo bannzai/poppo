@@ -757,8 +757,8 @@ private let screenChangeTestReading = LatestReading(
     replySuggestions: [ReplySuggestion(text: "Sounds good, thanks!", meaning: "いいですね、ありがとう！")]
 )
 
-/// 描いた画面の変わり方ごとに、変わった升の割合 (screenChangeRatio) を測り、残すべき変わり方 (別のチャット・送った画面・キーボードが出た) は
-/// 大きく変わったとし、残すべきでない変わり方 (キーボードに隠れた所に新しい発言が届いた・書きかけの文を打った・キーボードに返信案が出た・キーボードに残した画面が出た) は大きく変わったとしないこと。
+/// 描いた画面の変わり方ごとに、変わった升の割合 (screenChangeRatio) を測り、残すべき変わり方 (別のチャット・送った画面・新しい発言・キーボードが出た) は
+/// 大きく変わったとし、残すべきでない変わり方 (書きかけの文を打った・キーボードに返信案が出た・キーボードに残した画面が出た) は大きく変わったとしないこと。
 /// 測った値は SCREEN_CHANGE_RATIO の行に出す (screenLuminanceCellChangeThreshold と screenLargeChangeRatio を選ぶ根拠)。
 /// キーボードに残した画面が出ただけで大きく変わったとすると、残した画面がキーボードに出るたびに次の画面を残し、止まらなくなる
 @MainActor @Test func drawnScreenChangeRatios() async throws {
@@ -822,8 +822,7 @@ private let screenChangeTestReading = LatestReading(
         ("別のチャットを開いた", chat, otherChat, true),
         ("発言 1 つぶん送った", chat, scrolledChat, true),
         ("Poppo のキーボードが出た", chat, keyboardShown, true),
-        // Poppo のキーボードが出ている間に届いた発言は、キーボードの板 (keyboardPanelHeight) に隠れて映らない
-        ("Poppo のキーボードが出ている間に新しい発言が届いた", screensShown, newMessage, false),
+        ("Poppo のキーボードが出ている間に新しい発言が届いた", screensShown, newMessage, true),
         ("キーボードに返信案が出た", keyboardShown, readingShown, false),
         ("キーボードに残した画面が出た", readingShown, screensShown, false),
         ("Poppo のキーボードで書きかけの文を入れた", screensShown, draftTyped, false),
@@ -906,17 +905,17 @@ private let screenChangeTestReading = LatestReading(
     }
 }
 
-/// 画面の高さから決める板の高さは、600pt を上限に、画面の低い端末では 244pt を残した高さまで下がり、280pt より低くならないこと。
-/// 画面が分からない時は 600pt になること
+/// 画面の高さから決める板の高さは、500pt を上限に、画面の低い端末では 244pt を残した高さまで下がり、280pt より低くならないこと。
+/// 画面が分からない時は 500pt になること
 @Test(
     arguments: [
         // iPhone SE (第 3 世代)・iPhone 17 Pro Max
-        (667, 423), (956, 600),
-        // 600pt に届く境目 (844pt) の前後
-        (843, 599), (844, 600), (845, 600),
+        (667, 423), (956, 500),
+        // 500pt に届く境目 (744pt) の前後
+        (743, 499), (744, 500), (745, 500),
         // 280pt で止まる境目 (524pt) の前後と、横向きの低い画面
         (525, 281), (524, 280), (523, 280), (375, 280), (0, 280),
-        (nil, 600),
+        (nil, 500),
     ] as [(CGFloat?, CGFloat)]
 )
 func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expectedPanelHeight: CGFloat) {
@@ -944,7 +943,7 @@ func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expected
         )
     )
     // nil: まだ測れていない時
-    for (screenHeight, expectedPanelHeight) in [(nil, 600), (667, 423), (956, 600), (667, 423)] as [(CGFloat?, CGFloat)] {
+    for (screenHeight, expectedPanelHeight) in [(nil, 500), (667, 423), (956, 500), (667, 423)] as [(CGFloat?, CGFloat)] {
         systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: screenHeight)
         // 375: iPhone SE の画面の幅。10000: 高さを制限しない大きさ。描き直しは次の run loop になるため、変わるまで待つ (変わらなければ時間の上限で落ちる)
         while hostingController.sizeThatFits(in: CGSize(width: 375, height: 10000)).height != expectedPanelHeight {

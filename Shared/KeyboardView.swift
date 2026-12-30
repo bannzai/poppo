@@ -267,9 +267,9 @@ struct KeyboardMarkerView: View {
 }
 
 /// キーボードの板の高さ (開発者メニューで高さを選んでいない時の値)。画面の低い端末では、これより低くする (keyboardPanelHeightLimitedByScreen(screenHeight:))。
-/// 600: owner が実機 (ビルド 30) で、開発者メニューで選べる上限のこの高さを選んだ (2026-12-29。documents/DIRECTION.md「決めたこと」)。
-/// 残した画面を板の全体に出して読むため、高い方がよい。前の値は 440 (見積もり)、その前は 340
-let keyboardPanelHeight: CGFloat = 600
+/// 500: owner が実機 (ビルド 32) で決めた (2026-12-30。documents/DIRECTION.md「決めたこと」)。600 では、チャットアプリの画面がほとんど隠れ、
+/// キーボードを閉じる操作ができなかった。前の値は 600 (owner が実機のビルド 30 で選んだ)、その前は 440・340 (見積もり)
+let keyboardPanelHeight: CGFloat = 500
 
 /// キーボードの地の上下の端から中身までの余白。
 /// 8: 中身どうしの間隔 (8) と同じにして、限られた高さを余白で使いすぎない
@@ -493,6 +493,8 @@ struct KeyboardContentView: View {
                         onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
                         loadScreenCropRange: loadScreenCropRange,
                         onRequestScreenCropRange: onRequestScreenCropRange,
+                        isShown: screen.number == shownScreenNumber,
+                        showsReplyResult: showsFinishedReplyResult(screenNumber: screen.number),
                         writeReplyArea: writeReplyArea(screenNumber: screen.number)
                     )
                     .containerRelativeFrame(.horizontal)
@@ -516,11 +518,17 @@ struct KeyboardContentView: View {
     }
 
     /// 「返信を書く」のボタンと、その下に続ける結果。押すと、番号 screenNumber の画面 (nil の時は、本体アプリが最後に受け取った映像) の返信案を
-    /// 本体アプリに頼む。作っている間は、頼んだ画面のボタンの中に待っている印と文を出し (板の全体は覆わない)、出来たら、頼んだ画面のボタンの下に
-    /// 返信案 (作れなかった時は理由) を続けて出す。押せない間は canRequestKeyboardReply のとおり
+    /// 本体アプリに頼む。作っている間は、頼んだ画面のボタンの中に待っている印と文を出し (板の全体は覆わない)、出来たら、頼んだ画面の画像と
+    /// ボタンの間に、返信案 (作れなかった時は理由) を出す (ボタンは結果の下へ動く)。押せない間は canRequestKeyboardReply のとおり
     private func writeReplyArea(screenNumber: UInt32?) -> some View {
-        // 8: ボタンと結果が別のかたまりに見える間隔
+        // 8: 結果とボタンが別のかたまりに見える間隔
         VStack(spacing: 8) {
+            if showsFinishedReplyResult(screenNumber: screenNumber) {
+                replyResult(
+                    reading: keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: replyRequest.resultCapturedAt),
+                    closesReplySheet: false
+                )
+            }
             Button {
                 // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、押した時刻にしない (読み取り結果の読んだ時刻と比べる)。
                 // 頼む前に記録する: 本体アプリは頼みを受け取った時刻を読み取り結果の読んだ時刻にするため、頼んだ後の時刻を押した時刻にすると、
@@ -550,13 +558,12 @@ struct KeyboardContentView: View {
             .buttonStyle(.plain)
             .disabled(!canRequestKeyboardReply(translationState: translationState))
             .accessibilityIdentifier("keyboard_write_reply")
-            if showsReplyResult(screenNumber: screenNumber), translationState != .translating {
-                replyResult(
-                    reading: keyboardReplyResultReading(latestReading: latestReading, resultCapturedAt: replyRequest.resultCapturedAt),
-                    closesReplySheet: false
-                )
-            }
         }
+    }
+
+    /// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) に、作り終えた頼みの結果を出すかを返す (作っている間は出さない)
+    private func showsFinishedReplyResult(screenNumber: UInt32?) -> Bool {
+        showsReplyResult(screenNumber: screenNumber) && translationState != .translating
     }
 
     /// 頼みの状態か読み取り結果が変わった時に、押した記録を進める (keyboardReplyRequestAfterUpdate)。何度呼んでも、同じ状態なら同じ記録になる
@@ -703,8 +710,14 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
     /// 訳す範囲を利用者が動かし終えた時に、画面の番号と、動かした後の範囲の端 (画面の高さを 1 とした位置) を渡して呼ぶ処理。
     /// 本体アプリに知らせ、知らせられた時に true を返す
     let onRequestScreenCropRange: (_ screenNumber: UInt32, _ topEdge: Double, _ bottomEdge: Double) -> Bool
-    /// 画像の下に置く「返信を書く」のボタンと、その下に続ける結果
+    /// この画面が、横に送る並びの中で今見えている画面か
+    let isShown: Bool
+    /// この画面に、作り終えた頼みの結果を出しているか。出し始めた時に、この画面が見えていれば、結果とボタンが見える所 (下の端) まで送る
+    let showsReplyResult: Bool
+    /// 画像の下に置く、頼みの結果と「返信を書く」のボタン
     let writeReplyArea: WriteReplyArea
+    /// 画像と結果を上下に送る位置
+    @State private var verticalScrollPosition = ScrollPosition(edge: .top)
     /// 大きく出す画像。まだ読んでいない時と、読めなかった時は nil (読めるまで 1 秒ごとに読み直す)
     @State private var image: UIImage?
     /// 訳文を重ねるよう求めた時刻と、本体アプリに頼みを知らせられたかと、
@@ -729,7 +742,7 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
             now: now
         )
         return ScrollView {
-            // 8: 画像と「返信を書く」のボタンが別のかたまりに見える間隔
+            // 8: 画像と、その下の結果・「返信を書く」のボタンが別のかたまりに見える間隔
             VStack(spacing: 8) {
                 Group {
                     if let image {
@@ -784,6 +797,16 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
                 .frame(maxWidth: .infinity)
                 .clipShape(.rect(cornerRadius: poppoSmallCornerRadius))
                 writeReplyArea
+            }
+        }
+        .scrollPosition($verticalScrollPosition)
+        // 結果を出し始めた時に、この画面を見ていれば、結果とボタンが見える所まで送る。ほかの画面を見ている時は送らない
+        // (後でこの画面に戻った時に、勝手に送られた位置になっていないようにする。見える画面が替わっただけでは送らない)
+        .onChange(of: showsReplyResult) {
+            if showsReplyResult, isShown {
+                withAnimation {
+                    verticalScrollPosition.scrollTo(edge: .bottom)
+                }
             }
         }
         // スクロールの端のぼかしを出さない (端にかかった文字がぼけて読めなくなるため)

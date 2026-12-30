@@ -27,7 +27,8 @@ nonisolated func removeKeyboardPanelHeight(fileURL: URL) throws {
 }
 
 /// 画面の高さのうち、キーボードの板に使わずに残す高さ (pt)。システムがキーボードの板の上下に置く余白と帯、チャットアプリの上のバー、入力欄が入る。
-/// 244: 高さ 844pt の画面 (iPhone 16e) で板が 600pt のままになる、いちばん大きい値。この画面では、システムの余白と帯 (93pt。iPhone 17 の simulator での実測:
+/// 244: 板の高さの上限が 600pt だった時に、高さ 844pt の画面 (iPhone 16e) で板が 600pt のままになる、いちばん大きい値として決めた
+/// (上限が 500pt の今は、高さ 744pt より低い画面で板が下がる)。高さ 844pt の画面では、システムの余白と帯 (93pt。iPhone 17 の simulator での実測:
 /// https://github.com/bannzai/poppo/pull/93 ) を引いた 151pt に、上のバー (ステータスバーと合わせて約 91pt) と 1 行の入力欄 (約 50pt) が収まる見積もり。
 /// 高さ 667pt の画面 (iPhone SE) では板が 423pt になり、入力欄が見えると分かっている 440pt ( https://github.com/bannzai/poppo/issues/265 ) より低い
 nonisolated let keyboardPanelReservedScreenHeight: CGFloat = 244
