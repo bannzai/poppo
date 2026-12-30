@@ -229,20 +229,32 @@ func keyboardReplyRequestAfterUpdate(
     return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
 }
 
-/// 頼みの結果が新しく出た時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。
-/// 結果が新しく出るのは、作っている状態 (oldTranslationState が .translating) から作り終えた状態 (translationState がそれ以外) に変わった時と、
-/// 頼みで出来た読み取り結果を覚えた時 (remembersNewResult。応答が無いと出した後に遅れて扱い終えた時・状態が変わらないまま読み取り結果だけが
-/// 届いた時を含む)。そのどちらかで、今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、
-/// 今見ている画面の番号を返す。結果が新しく出ていない時と、ほかの画面を見ている時は nil (見える画面が替わっただけでは送らない)
+/// 頼みの結果が新しく出た時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。結果が新しく出るのは次の 3 つの時。
+/// - 作っている状態 (oldTranslationState が .translating) から、作り終えた状態 (translationState がそれ以外) に変わった時
+/// - 頼みを本体アプリへ送れなかった状態 (.notSent) に変わった時 (作っている状態を通らずに、頼めなかった理由が出る)
+/// - 頼みで出来た読み取り結果を覚えた時 (読んだ時刻が、変わる前 (oldResultCapturedAt) は nil で、変わった後 (resultCapturedAt) は nil でない。
+///   応答が無いと出した後に遅れて扱い終えた時・状態が変わらないまま読み取り結果だけが届いた時を含む)
+///
+/// そのどれかで、今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、今見ている画面の番号を返す。
+/// 結果が新しく出ていない時と、ほかの画面を見ている時は nil (見える画面が替わっただけでは送らない)
 func keyboardScreenNumberRevealingReplyResult(
     oldTranslationState: KeyboardTranslationState,
     translationState: KeyboardTranslationState,
-    remembersNewResult: Bool,
+    oldResultCapturedAt: Date?,
+    resultCapturedAt: Date?,
     shownScreenNumber: UInt32?,
     showsReplyResultOnShownScreen: Bool
 ) -> UInt32? {
-    ((oldTranslationState == .translating && translationState != .translating) || remembersNewResult) && showsReplyResultOnShownScreen
-        ? shownScreenNumber : nil
+    guard showsReplyResultOnShownScreen else {
+        return nil
+    }
+    if oldTranslationState == .translating && translationState != .translating {
+        return shownScreenNumber
+    }
+    if oldTranslationState != .notSent && translationState == .notSent {
+        return shownScreenNumber
+    }
+    return oldResultCapturedAt == nil && resultCapturedAt != nil ? shownScreenNumber : nil
 }
 
 /// 番号 screenNumber の画面に渡す、結果とボタンが見える所まで送った回数を返す。replyResultReveal は、最後に送った画面の番号と、

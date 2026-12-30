@@ -496,7 +496,6 @@ struct KeyboardContentView: View {
                         onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
                         loadScreenCropRange: loadScreenCropRange,
                         onRequestScreenCropRange: onRequestScreenCropRange,
-                        // 0: この画面は、結果まで送る画面ではない
                         replyResultRevealCount: keyboardReplyResultRevealCount(replyResultReveal: replyResultReveal, screenNumber: screen.number),
                         writeReplyArea: writeReplyArea(screenNumber: screen.number)
                     )
@@ -579,13 +578,14 @@ struct KeyboardContentView: View {
             isLastHandledRequestOwn: isLastHandledRequestOwn,
             latestReading: latestReading
         )
-        // 記録を進める前に比べる (進めた後は、前の記録を読めない)
-        let remembersNewResult = replyRequest.resultCapturedAt == nil && updatedReplyRequest.resultCapturedAt != nil
+        // 記録を進める前に読む (進めた後は、前の記録を読めない)
+        let oldResultCapturedAt = replyRequest.resultCapturedAt
         replyRequest = updatedReplyRequest
         if let screenNumber = keyboardScreenNumberRevealingReplyResult(
             oldTranslationState: oldTranslationState,
             translationState: translationState,
-            remembersNewResult: remembersNewResult,
+            oldResultCapturedAt: oldResultCapturedAt,
+            resultCapturedAt: updatedReplyRequest.resultCapturedAt,
             shownScreenNumber: shownScreenNumber,
             showsReplyResultOnShownScreen: showsFinishedReplyResult(screenNumber: shownScreenNumber)
         ) {
