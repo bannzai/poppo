@@ -197,21 +197,32 @@ func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool
     translationState != .translating && translationState != .fullAccessRequired
 }
 
-/// 「返信を書く」を押した頼みで出来た読み取り結果の、読んだ時刻を返す (まだ出来ていない・作れなかった・押していない時は nil)。
-/// resultCapturedAt は既に覚えてある時刻 (覚えた後は、そのまま返す: 後から撮ったスクリーンショットで読み取り結果が入れ替わっても、
-/// 押した頼みの結果を取り違えない)、requestedAt は押した時刻 (押していない時は nil)。
-/// まだ覚えていない時は、頼みを扱い終えた状態 (.ready。作っている状態からでも、応答が無い・届いていないと出した後に遅れて扱い終えた時でも) で、
-/// いちばん新しい読み取り結果 (latestReading) が押した後に読まれたものなら、その読んだ時刻。押す前の読み取り結果は、押した頼みの結果にしない
-func keyboardReplyResultCapturedAt(
-    resultCapturedAt: Date?,
-    requestedAt: Date?,
+/// 頼みの状態か読み取り結果が変わった時の、「返信を書く」を押した記録を返す。replyRequest は今の記録 (最後に押した画面の番号・押した時刻
+/// (押していない時は nil)・その頼みで出来た読み取り結果の読んだ時刻 (まだ覚えていない時は nil))、isLastHandledRequestOwn は、
+/// 本体アプリが最後に扱い終えた頼みが、このキーボードが最後に頼んだ頼みか。
+/// - 取り込み中でない時は、押していない記録にする (取り込みを始め直した時に、前の回の頼みの状態と結果を出さない)
+/// - 押していない時・結果を覚えた後・扱い終えていない時 (.ready でない: 作っている・作れなかった・届いていない) は、今の記録のまま
+///   (覚えた後は、後から読み取り結果が入れ替わっても変えない)
+/// - 扱い終えた時 (.ready。作っている状態からでも、応答が無いと出した後に遅れて扱い終えた時でも) は、最後に扱い終えた頼みが自分の頼みで、
+///   いちばん新しい読み取り結果 (latestReading) が押した後に読まれたものなら、その読んだ時刻を覚える。
+///   そうでない時 (撮ったスクリーンショットなど、別の頼みが後から扱われた・取り込みを始め直して前の回の頼みが無かったことになった) は、
+///   押していない記録にする (別の読み取り結果を、押した頼みの結果として出さない)
+func keyboardReplyRequestAfterUpdate(
+    replyRequest: (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?),
     translationState: KeyboardTranslationState,
+    isLastHandledRequestOwn: Bool,
     latestReading: LatestReading?
-) -> Date? {
-    resultCapturedAt
-        ?? requestedAt.flatMap { requestedAt in
-            translationState == .ready ? latestReading.flatMap { $0.capturedAt >= requestedAt ? $0.capturedAt : nil } : nil
-        }
+) -> (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?) {
+    guard translationState != .notCapturing else {
+        return (nil, nil, nil)
+    }
+    guard let requestedAt = replyRequest.requestedAt, replyRequest.resultCapturedAt == nil, translationState == .ready else {
+        return replyRequest
+    }
+    guard isLastHandledRequestOwn, let latestReading, latestReading.capturedAt >= requestedAt else {
+        return (nil, nil, nil)
+    }
+    return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
 }
 
 /// 「返信を書く」を押した画面のボタンの下に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、

@@ -89,6 +89,8 @@ struct KeyboardView: View {
                 onRequestScreenCropRange: onRequestScreenCropRange,
                 latestReading: latestReading,
                 translationState: translationState,
+                // ?? false: このキーボードがまだ頼んでいない時は、扱い終えた頼みは自分の頼みではない
+                isLastHandledRequestOwn: pendingTranslationRequest.map { captureStatus?.handledTranslationRequestNumber == $0.number } ?? false,
                 now: timeline.date,
                 needsInputModeSwitchKey: systemState.needsInputModeSwitchKey,
                 onSwitchKeyboard: onSwitchKeyboard,
@@ -170,6 +172,9 @@ struct KeyboardPanelView: View {
     let latestReading: LatestReading?
     /// 翻訳の頼みの状態。「返信を書く」を押せるかと、案内・作っている間の表示を決める
     let translationState: KeyboardTranslationState
+    /// 本体アプリが最後に扱い終えた頼みが、このキーボードが最後に頼んだ頼みか (頼みの番号が同じか)。
+    /// いちばん新しい読み取り結果が、押した頼みで出来たものかを決める (keyboardReplyRequestAfterUpdate)
+    let isLastHandledRequestOwn: Bool
     /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
     let now: Date
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
@@ -196,6 +201,7 @@ struct KeyboardPanelView: View {
             onRequestScreenCropRange: onRequestScreenCropRange,
             latestReading: latestReading,
             translationState: translationState,
+            isLastHandledRequestOwn: isLastHandledRequestOwn,
             now: now,
             needsInputModeSwitchKey: needsInputModeSwitchKey,
             onSwitchKeyboard: onSwitchKeyboard,
@@ -306,6 +312,9 @@ struct KeyboardContentView: View {
     let latestReading: LatestReading?
     /// 翻訳の頼みの状態。「返信を書く」を押せるかと、案内・作っている間の表示を決める
     let translationState: KeyboardTranslationState
+    /// 本体アプリが最後に扱い終えた頼みが、このキーボードが最後に頼んだ頼みか (頼みの番号が同じか)。
+    /// いちばん新しい読み取り結果が、押した頼みで出来たものかを決める (keyboardReplyRequestAfterUpdate)
+    let isLastHandledRequestOwn: Bool
     /// 今の時刻。「何分前の内容か」と、読み取り結果が古いかの判定に使う
     let now: Date
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
@@ -326,7 +335,7 @@ struct KeyboardContentView: View {
     /// 返信案を重ねて出しているか。利用者がまだ出しても閉じてもいない時は nil (showsRepliesWhenOpened に従う)
     @State private var isShowingReplies: Bool?
     /// このキーボードで最後に「返信を書く」を押した画面の番号 (画面が 1 枚も無い時に押した時は nil) と、押した時刻 (まだ押していない時と、
-    /// 取り込みが止まった後は nil) と、その頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil。keyboardReplyResultCapturedAt)。
+    /// 取り込みが止まった後は nil) と、その頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil。keyboardReplyRequestAfterUpdate)。
     /// その画面のボタンの下に、頼みの状態と、その頼みで出来た返信案を出す (showsKeyboardReplyResult・keyboardReplyResultReading)
     @State private var replyRequest: (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?) = (nil, nil, nil)
 
@@ -352,15 +361,22 @@ struct KeyboardContentView: View {
                         .accessibilityIdentifier("keyboard_translation_status")
                 }
                 if screens.isEmpty {
-                    Spacer()
-                    // ja: チャットを動かすと、ここに画面が出ます。画面をタップすると訳文が重なります
-                    Text("Scroll the chat and its screens appear here. Tap a screen to show its translation")
-                        .font(.footnote)
-                        .foregroundStyle(.poppoSecondaryText)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("keyboard_no_screens")
-                    writeReplyArea(screenNumber: nil)
-                    Spacer()
+                    // ボタンの下に続く返信案が板に収まらない時に、上下に送って読めるようにする
+                    ScrollView {
+                        // 8: 案内とボタンが別のかたまりに見える間隔
+                        VStack(spacing: 8) {
+                            // ja: チャットを動かすと、ここに画面が出ます。画面をタップすると訳文が重なります
+                            Text("Scroll the chat and its screens appear here. Tap a screen to show its translation")
+                                .font(.footnote)
+                                .foregroundStyle(.poppoSecondaryText)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .accessibilityIdentifier("keyboard_no_screens")
+                            writeReplyArea(screenNumber: nil)
+                        }
+                    }
+                    // スクロールの端のぼかしを出さない (端にかかった返信案がぼけて読めなくなるため)
+                    .scrollEdgeEffectHidden()
                 } else {
                     screenPager
                 }
@@ -378,13 +394,12 @@ struct KeyboardContentView: View {
         .onChange(of: translationState) {
             if translationState == .notCapturing {
                 isShowingReplies = false
-                replyRequest = (nil, nil, nil)
             }
-            rememberReplyResult()
+            updateReplyRequest()
         }
-        // 読み取り結果が、状態より後の読み直しで届いた時にも覚える
+        // 状態が変わらないまま読み取り結果だけが変わった時 (1 回の読み直しの間に、頼んでから扱い終えるまでが済んだ時) にも覚える
         .onChange(of: latestReading?.capturedAt) {
-            rememberReplyResult()
+            updateReplyRequest()
         }
     }
 
@@ -542,23 +557,14 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 押した頼みを扱い終えた状態 (.ready) を見た時に、その頼みで出来た読み取り結果の読んだ時刻を 1 度だけ覚える (keyboardReplyResultCapturedAt)。
-    /// その時に、押した後に読まれた読み取り結果が無ければ、押した記録を消す (取り込みを始め直して前の回の頼みが無かったことになった時などに、
-    /// 後から出来た別の読み取り結果を、押した頼みの結果として覚えないため)。何度呼んでも、覚えた後・消した後は変わらない
-    private func rememberReplyResult() {
-        guard replyRequest.requestedAt != nil, replyRequest.resultCapturedAt == nil, translationState == .ready else {
-            return
-        }
-        if let resultCapturedAt = keyboardReplyResultCapturedAt(
-            resultCapturedAt: nil,
-            requestedAt: replyRequest.requestedAt,
+    /// 頼みの状態か読み取り結果が変わった時に、押した記録を進める (keyboardReplyRequestAfterUpdate)。何度呼んでも、同じ状態なら同じ記録になる
+    private func updateReplyRequest() {
+        replyRequest = keyboardReplyRequestAfterUpdate(
+            replyRequest: replyRequest,
             translationState: translationState,
+            isLastHandledRequestOwn: isLastHandledRequestOwn,
             latestReading: latestReading
-        ) {
-            replyRequest.resultCapturedAt = resultCapturedAt
-        } else {
-            replyRequest = (nil, nil, nil)
-        }
+        )
     }
 
     /// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) のボタンとその下に、頼みの状態と結果を出すかを返す (showsKeyboardReplyResult)
