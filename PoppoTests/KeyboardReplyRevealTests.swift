@@ -113,15 +113,19 @@ private func pressWriteReply(keyboardView: UIView) async throws {
     #expect(try #require(shownWriteReplyButton(keyboardView: keyboardView)).accessibilityActivate())
 }
 
-/// 取り込み中で、残した画面が 2 枚ある (番号 1 と 2) キーボードの画面を出して operation を呼ぶ。onRequestTranslation は「返信を書く」で呼ぶ処理
-/// (本体アプリへ頼みを送れたかを返す)。高さの選択は、テストごとの UserDefaults に置く (ほかのテストと共有しない)
-private func withTwoScreenKeyboardView(onRequestTranslation: @escaping () -> Bool, operation: (UIView) async throws -> Void) async throws {
+/// 取り込み中で、残した画面が 2 枚ある (番号 1 と 2) キーボードの画面を出して operation を呼ぶ。onRequestTranslation は「返信を書く」で、頼んだ時刻を渡して呼ぶ処理
+/// (本体アプリへ頼みを送れたかを返す)。operation には、画面と、キーボードが読む読み取り結果・取り込みの状態のファイルの場所を渡す (テストが、本体アプリの代わりに書く)。高さの選択は、テストごとの UserDefaults に置く (ほかのテストと共有しない)
+private func withTwoScreenKeyboardView(
+    onRequestTranslation: @escaping (_ requestedAt: Date) -> Bool,
+    operation: (UIView, _ latestReadingFileURL: URL, _ keyboardCaptureStatusFileURL: URL) async throws -> Void
+) async throws {
     let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directoryURL) }
     try JSONEncoder().encode([KeyboardScreen(number: 1, capturedAt: Date()), KeyboardScreen(number: 2, capturedAt: Date())])
         .write(to: keyboardScreensListFileURL(directoryURL: directoryURL))
     let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
+    let latestReadingFileURL = directoryURL.appendingPathComponent("latest-reading.json")
     try save(
         keyboardCaptureStatus: KeyboardCaptureStatus(
             captureStartedAt: Date(),
@@ -140,14 +144,14 @@ private func withTwoScreenKeyboardView(onRequestTranslation: @escaping () -> Boo
                 systemState: KeyboardSystemState(),
                 onSwitchKeyboard: {},
                 onDismissKeyboard: {},
-                latestReadingFileURL: nil,
+                latestReadingFileURL: latestReadingFileURL,
                 keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
                 keyboardChatsFileURL: nil,
                 keyboardScreensDirectoryURL: directoryURL,
                 keyboardReplyGuidanceRequestsDirectoryURL: nil,
                 hasFullAccess: { true },
                 onInsertText: { _ in },
-                onRequestTranslation: { _, _, _ in onRequestTranslation() },
+                onRequestTranslation: { requestedAt, _, _ in onRequestTranslation(requestedAt) },
                 onRequestScreenTranslationOverlay: { _ in false },
                 onRequestScreenCropRange: { _, _, _ in false },
                 onTranslationOutcome: { _ in },
@@ -156,7 +160,7 @@ private func withTwoScreenKeyboardView(onRequestTranslation: @escaping () -> Boo
             .defaultAppStorage(try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))),
             // 393: iPhone 16 の画面の幅 (pt)。画像がこの幅いっぱいに出て、中身がキーボードの高さに収まらず、下へ送る余地ができる
             size: CGSize(width: 393, height: keyboardPanelHeight),
-            operation: operation
+            operation: { try await operation($0, latestReadingFileURL, keyboardCaptureStatusFileURL) }
         )
     }
 }
@@ -177,11 +181,11 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
 @Test(.timeLimit(.minutes(1))) func keyboardScreenIsScrolledToReplyResultWhenRequestIsNotSentAgainOnAnotherScreen() async throws {
     var requestCount = 0
     try await withTwoScreenKeyboardView(
-        onRequestTranslation: {
+        onRequestTranslation: { _ in
             requestCount += 1
             return false
         },
-        operation: { view in
+        operation: { view, _, _ in
             try await wait { shownPageScrollView(keyboardView: view) != nil }
             let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
             #expect(!isScrolledToBottom(scrollView: firstPageScrollView))
@@ -200,22 +204,23 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
 }
 
 /// 画面 A で「返信を書く」を押して作っている間 (頼みを送れて、本体アプリがまだ扱い終えていない)、画面 A のボタンは押せず、
-/// 画面 B のボタンは押せて、押すと 2 つ目の頼みが送られること。
+/// 画面 B のボタンは押せて、押すと 2 つ目の頼みが送られること。その後、本体アプリが 1 つ目の頼みを扱い終えても、どの画面にも結果が出ず、
+/// 2 つ目の頼みを扱い終えると、画面 B にだけ結果が出ること (本体アプリの代わりに、テストが読み取り結果と取り込みの状態を書く)。
 /// 画面 B のボタンは、横へ送らずに、読み上げの要素から直接押す: このテストの送り方 (位置を書き換えて delegate に知らせる) では、待っている印が動いている間、
 /// 横の位置が 1 枚目に戻った (2026-12-31 に iOS 27.0 の simulator で確かめた。指で送った時にも戻るかは、simulator では作っている状態を保てず、確かめていない)
 @Test(.timeLimit(.minutes(1))) func keyboardWriteReplyCanBePressedOnAnotherScreenWhileWriting() async throws {
-    var requestCount = 0
+    var requestedAts: [Date] = []
     try await withTwoScreenKeyboardView(
         onRequestTranslation: {
-            requestCount += 1
+            requestedAts.append($0)
             return true
         },
-        operation: { view in
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
             try await wait { shownPageScrollView(keyboardView: view) != nil }
             try await pressWriteReply(keyboardView: view)
             // 作っている間は、文が「返信を作っています」に替わり、押せない印 (notEnabled) が付く
             try await wait { shownButton(keyboardView: view, key: "Writing replies")?.accessibilityTraits.contains(.notEnabled) == true }
-            #expect(requestCount == 1)
+            #expect(requestedAts.count == 1)
 
             // 見えていない方の画面 (画面 B) の「返信を書く」
             let otherPageButton = try #require(
@@ -224,8 +229,55 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
                 })
             #expect(!otherPageButton.accessibilityTraits.contains(.notEnabled))
             #expect(otherPageButton.accessibilityActivate())
-            try await wait { requestCount == 2 }
+            try await wait { requestedAts.count == 2 }
+
+            // 本体アプリが 1 つ目の頼みを扱い終える: 2 つ目の頼みを待っている間で、どの画面にも結果を出さない
+            try saveHandledReply(
+                replyText: "First reply", requestedAt: requestedAts[0], latestReadingFileURL: latestReadingFileURL,
+                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL)
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、出ないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(replyElements(keyboardView: view, replyText: "First reply").isEmpty)
+
+            // 本体アプリが 2 つ目の頼みを扱い終える: 画面 B (見えていない方) にだけ結果が出る
+            try saveHandledReply(
+                replyText: "Second reply", requestedAt: requestedAts[1], latestReadingFileURL: latestReadingFileURL,
+                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL)
+            try await wait { !replyElements(keyboardView: view, replyText: "Second reply").isEmpty }
+            #expect(
+                replyElements(keyboardView: view, replyText: "Second reply").allSatisfy {
+                    !isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: view)
+                })
+            #expect(replyElements(keyboardView: view, replyText: "First reply").isEmpty)
         })
+}
+
+/// 本体アプリが、時刻 requestedAt に頼まれた頼みを扱い終えたことにする: 返信案 (replyText) が 1 つの読み取り結果と、その頼みを扱い終えた取り込みの状態を書く
+private func saveHandledReply(replyText: String, requestedAt: Date, latestReadingFileURL: URL, keyboardCaptureStatusFileURL: URL) throws {
+    try save(
+        latestReading: LatestReading(
+            capturedAt: Date(),
+            messages: [TranslatedMessage(originalText: "Are you free today?", translatedText: "今日は空いていますか？")],
+            replySuggestions: [ReplySuggestion(text: replyText, meaning: "返信の意味")]
+        ),
+        fileURL: latestReadingFileURL
+    )
+    try save(
+        keyboardCaptureStatus: KeyboardCaptureStatus(
+            // 取り込みを始めた時刻は、どの頼みよりも前にする (頼みが、この取り込みのものとして扱われる)
+            captureStartedAt: Date(timeIntervalSinceReferenceDate: 0),
+            receivedTranslationRequestNumber: translationRequestNumber(date: .distantFuture),
+            handledTranslationRequestNumber: translationRequestNumber(date: requestedAt),
+            handledTranslationRequestFailure: nil
+        ),
+        fileURL: keyboardCaptureStatusFileURL
+    )
+}
+
+/// keyboardView の中の、読み上げの文に返信案の文 (replyText) を含む要素をすべて返す
+private func replyElements(keyboardView: UIView, replyText: String) -> [NSObject] {
+    // ?? false: 読み上げの文の無い要素は当たらない
+    accessibilityElements(element: keyboardView) { $0?.contains(replyText) ?? false }
 }
 
 /// 上の段の高さを切り替えるボタンを押すたびに、板を高くしているかの選択が替わり、ボタンの読み上げの文が替わること (高さ 874pt の画面)。
