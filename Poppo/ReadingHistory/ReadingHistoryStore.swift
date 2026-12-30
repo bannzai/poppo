@@ -491,6 +491,15 @@ nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, 
     }
 }
 
+/// 本体アプリの欄に入力した返信の指示 (enteredReplyGuidance) を、directoryURL のチャット (chatID) に保存し、キーボードが読むチャットの一覧 (keyboardChatsFileURL) を書き直す。
+/// 指示は前後の空白と改行を除き、何も残らない時は外す (savedText)。changedAt は保存した時刻。
+/// 一覧をすぐ書き直すのは、本体アプリを前面にしたまま、本体アプリの入力欄で Poppo のキーボードを開いた時に、キーボードが古い指示から書き始めないようにするため。
+/// 保存か書き直しに失敗した時はエラーを投げる
+nonisolated func saveReplyGuidanceEnteredInApp(chatID: UUID, enteredReplyGuidance: String, changedAt: Date, directoryURL: URL, keyboardChatsFileURL: URL?) throws {
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: savedText(enteredText: enteredReplyGuidance), changedAt: changedAt, directoryURL: directoryURL)
+    try saveKeyboardChats(readingHistoryDirectoryURL: directoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+}
+
 /// directoryURL (履歴の場所。作れない時は nil) の、チャット (chatID) に今書いてある返信の指示を返す。書いていない時・チャットが無い時・場所が無い時は nil。
 /// 指示を書き直す欄を出す時に、保存してある今の指示から書き始めるために読む (キーボードからも書き換わるため、画面が前に読んだ値を使わない)
 nonisolated func currentReplyGuidance(chatID: UUID, directoryURL: URL?) -> String? {

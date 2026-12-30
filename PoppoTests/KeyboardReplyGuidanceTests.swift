@@ -349,3 +349,26 @@ private func temporaryDirectoryURL() -> URL {
     try Data(#"[{"id":"\#(chatID.uuidString)","title":"Mika"}]"#.utf8).write(to: keyboardChatsFileURL)
     #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL) == [KeyboardChat(id: chatID, title: "Mika", icon: nil)])
 }
+
+/// 本体アプリの欄で保存した返信の指示は、前後の空白を除いてチャットに入り、書き換えた時刻が残り、キーボードが読む一覧にもすぐ入ること。
+/// 空にして保存すると、チャットと一覧の両方で指示が外れること
+@Test func saveReplyGuidanceEnteredInAppUpdatesChatAndKeyboardChats() throws {
+    let directoryURL = temporaryDirectoryURL()
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let keyboardChatsFileURL = temporaryDirectoryURL().appendingPathExtension("json")
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+
+    try saveReplyGuidanceEnteredInApp(
+        chatID: chatID, enteredReplyGuidance: " Keep it short\n", changedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: directoryURL,
+        keyboardChatsFileURL: keyboardChatsFileURL)
+    #expect(loadChats(directoryURL: directoryURL).first?.replyGuidance == "Keep it short")
+    #expect(loadChats(directoryURL: directoryURL).first?.replyGuidanceChangedAt == Date(timeIntervalSinceReferenceDate: 1000))
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).first?.replyGuidance == "Keep it short")
+
+    try saveReplyGuidanceEnteredInApp(
+        chatID: chatID, enteredReplyGuidance: " ", changedAt: Date(timeIntervalSinceReferenceDate: 1001), directoryURL: directoryURL,
+        keyboardChatsFileURL: keyboardChatsFileURL)
+    #expect(loadChats(directoryURL: directoryURL).first?.replyGuidance == nil)
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL) == [KeyboardChat(id: chatID, title: "Mika", icon: nil)])
+}

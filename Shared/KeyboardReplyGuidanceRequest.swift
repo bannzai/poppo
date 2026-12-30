@@ -26,7 +26,7 @@ nonisolated func keyboardReplyGuidanceRequestFileURL(directoryURL: URL, request:
     directoryURL.appendingPathComponent("\(request.chatID.uuidString)-\(request.requestedAt.timeIntervalSinceReferenceDate).json")
 }
 
-/// request を directoryURL に保存する (ディレクトリが無ければ作る)。保存できなかった時はエラーを投げる。
+/// request を directoryURL に保存する (ディレクトリが無ければ作る)。保存できなかった時はエラーを投げ、頼みのファイルを残さない。
 /// 利用者が書いた文のため、バックアップから外す (履歴のチャットと同じ扱い)
 nonisolated func saveKeyboardReplyGuidanceRequest(request: KeyboardReplyGuidanceRequest, directoryURL: URL) throws {
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
@@ -34,7 +34,13 @@ nonisolated func saveKeyboardReplyGuidanceRequest(request: KeyboardReplyGuidance
     try JSONEncoder().encode(request).write(to: fileURL, options: .atomic)
     var resourceValues = URLResourceValues()
     resourceValues.isExcludedFromBackup = true
-    try fileURL.setResourceValues(resourceValues)
+    do {
+        try fileURL.setResourceValues(resourceValues)
+    } catch {
+        // 外せなかった頼みは消す: 保存できなかったと利用者に出すのに、残った頼みを本体アプリが後で保存しないようにする (消せない時も、元のエラーを投げる)
+        try? FileManager.default.removeItem(at: fileURL)
+        throw error
+    }
 }
 
 /// directoryURL に保存してある返信の指示の頼みを、保存を押した時刻の古い順にすべて返す。ディレクトリが無い時は空。読めない中身のファイルは飛ばす

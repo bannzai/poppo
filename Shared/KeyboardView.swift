@@ -48,11 +48,16 @@ struct KeyboardView: View {
     /// 同じ文書に UserDefaults の記述は無く、フルアクセス無しの実機で、開き直した後も残るかは未確認。残らない時は、選んでいない状態に戻る
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
     @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
+    /// キーボードの中で返信の指示を保存できた回数。変わると、チャットの一覧とまだ扱われていない頼みをすぐ読み直す
+    /// (保存した直後にもう一度書く画面を開いた時に、保存した指示から書き始めるため)
+    @State private var replyGuidanceSaveCount = 0
 
     var body: some View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時と、フルアクセスの許可が変わった時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            // 保存した回数を読んでおく: 保存した直後に、次の 1 秒ごとの更新を待たずに、下の一覧と頼みを読み直すため (回数が変わると、この中身を作り直す)
+            let _ = replyGuidanceSaveCount
             // 一覧を読めない時は空: チャットの並びを出さず、チャットを選ばせない
             let chats = keyboardChatsApplyingReplyGuidanceRequests(
                 chats: keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? [],
@@ -77,7 +82,13 @@ struct KeyboardView: View {
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
                 canEditReplyGuidance: hasFullAccess(),
-                onSaveReplyGuidance: onSaveReplyGuidance,
+                onSaveReplyGuidance: { chatID, replyGuidance in
+                    guard onSaveReplyGuidance(chatID, replyGuidance) else {
+                        return false
+                    }
+                    replyGuidanceSaveCount += 1
+                    return true
+                },
                 screens: screens,
                 // 場所が無い時は screens も空で、出す画面が無い
                 loadLargeScreenImage: { screenNumber in

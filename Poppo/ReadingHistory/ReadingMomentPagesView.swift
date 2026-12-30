@@ -354,8 +354,9 @@ struct ReadingMomentPagesView: View {
         Button {
             if let chat {
                 changeReadingHistoryAndReload {
-                    try changeChatReplyGuidance(
-                        chatID: chat.id, replyGuidance: savedText(enteredText: enteredReplyGuidance), changedAt: Date(), directoryURL: $0)
+                    try saveReplyGuidanceEnteredInApp(
+                        chatID: chat.id, enteredReplyGuidance: enteredReplyGuidance, changedAt: Date(), directoryURL: $0,
+                        keyboardChatsFileURL: keyboardChatsFileURL())
                 }
             }
         } label: {
