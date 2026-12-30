@@ -522,9 +522,11 @@ struct KeyboardContentView: View {
         // 8: ボタンと結果が別のかたまりに見える間隔
         VStack(spacing: 8) {
             Button {
-                onRequestTranslation(screenNumber)
-                // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、押した時刻にしない (読み取り結果の読んだ時刻と比べる)
+                // Date(): now は 1 秒ごとの予定の時刻で、実際の時刻より最大 1 秒古いため、押した時刻にしない (読み取り結果の読んだ時刻と比べる)。
+                // 頼む前に記録する: 本体アプリは頼みを受け取った時刻を読み取り結果の読んだ時刻にするため、頼んだ後の時刻を押した時刻にすると、
+                // 読んだ時刻の方が早くなることがある
                 replyRequest = (screenNumber, Date(), nil)
+                onRequestTranslation(screenNumber)
             } label: {
                 // 6: 待っている印と文が 1 つの表示に見える間隔 (訳文を待つ表示の印と文の間隔と同じ)
                 HStack(spacing: 6) {

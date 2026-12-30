@@ -205,8 +205,9 @@ func canRequestKeyboardReply(translationState: KeyboardTranslationState) -> Bool
 ///   (覚えた後は、後から読み取り結果が入れ替わっても変えない)
 /// - 扱い終えた時 (.ready。作っている状態からでも、応答が無いと出した後に遅れて扱い終えた時でも) は、最後に扱い終えた頼みが自分の頼みで、
 ///   いちばん新しい読み取り結果 (latestReading) が押した後に読まれたものなら、その読んだ時刻を覚える。
-///   そうでない時 (撮ったスクリーンショットなど、別の頼みが後から扱われた・取り込みを始め直して前の回の頼みが無かったことになった) は、
-///   押していない記録にする (別の読み取り結果を、押した頼みの結果として出さない)
+///   最後に扱い終えた頼みが自分の頼みなのに、その読み取り結果をまだ読めていない時 (ファイルを読めなかった等) は、今の記録のまま (次の読み直しで覚える)。
+///   最後に扱い終えた頼みが自分の頼みでない時 (撮ったスクリーンショットなど、別の頼みが後から扱われた・取り込みを始め直して前の回の頼みが
+///   無かったことになった) は、押していない記録にする (別の読み取り結果を、押した頼みの結果として出さない)
 func keyboardReplyRequestAfterUpdate(
     replyRequest: (screenNumber: UInt32?, requestedAt: Date?, resultCapturedAt: Date?),
     translationState: KeyboardTranslationState,
@@ -219,8 +220,11 @@ func keyboardReplyRequestAfterUpdate(
     guard let requestedAt = replyRequest.requestedAt, replyRequest.resultCapturedAt == nil, translationState == .ready else {
         return replyRequest
     }
-    guard isLastHandledRequestOwn, let latestReading, latestReading.capturedAt >= requestedAt else {
+    guard isLastHandledRequestOwn else {
         return (nil, nil, nil)
+    }
+    guard let latestReading, latestReading.capturedAt >= requestedAt else {
+        return replyRequest
     }
     return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
 }

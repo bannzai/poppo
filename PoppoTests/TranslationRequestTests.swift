@@ -706,7 +706,8 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 }
 
 /// 押した記録は、扱い終えた時 (.ready) に、最後に扱い終えた頼みが自分の頼みで、押した後に読まれた読み取り結果があれば、その読んだ時刻を覚えること。
-/// 扱い終えた時に、別の頼みが後から扱われていた・押す前の読み取り結果しか無い・読み取り結果が無い時は、押していない記録になること。
+/// 扱い終えた時に、別の頼みが後から扱われていた時は、押していない記録になること。自分の頼みが扱い終えたのに、その読み取り結果をまだ読めていない時
+/// (押す前の読み取り結果しか無い・読み取り結果が無い) は、変わらないこと (次の読み直しで覚える)。
 /// 作っている間・作れなかった時は変わらず、覚えた後は読み取り結果が入れ替わっても変わらないこと。取り込み中でない時は、押していない記録になること
 @Test func keyboardReplyRequestAfterUpdateRemembersOwnResultOrForgetsRequest() {
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
@@ -719,8 +720,9 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(updated(nil, .ready, true, reading(3)) == (2, requestedAt, requestedAt.addingTimeInterval(3)))
     #expect(updated(nil, .ready, true, reading(0)) == (2, requestedAt, requestedAt))
     #expect(updated(nil, .ready, false, reading(3)) == (nil, nil, nil))
-    #expect(updated(nil, .ready, true, reading(-5)) == (nil, nil, nil))
-    #expect(updated(nil, .ready, true, nil) == (nil, nil, nil))
+    #expect(updated(nil, .ready, true, reading(-5)) == (2, requestedAt, nil))
+    #expect(updated(nil, .ready, true, nil) == (2, requestedAt, nil))
+    #expect(updated(nil, .ready, false, nil) == (nil, nil, nil))
     #expect(updated(nil, .translating, true, reading(3)) == (2, requestedAt, nil))
     #expect(updated(nil, .noResponse, false, reading(3)) == (2, requestedAt, nil))
     #expect(updated(nil, .noReadingSaved(.noMessages), true, reading(-5)) == (2, requestedAt, nil))
