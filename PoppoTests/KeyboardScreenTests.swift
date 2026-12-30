@@ -919,7 +919,19 @@ private let screenChangeTestReading = LatestReading(
     ] as [(CGFloat?, CGFloat)]
 )
 func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expectedPanelHeight: CGFloat) {
-    #expect(keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight) == expectedPanelHeight)
+    #expect(keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight, isExpanded: false) == expectedPanelHeight)
+}
+
+/// 利用者が板を高くしている時は、上限が 600pt になり、画面の高さが足りない時は、高くしていない時と同じく、画面の高さから 244pt を引いた高さまで下がること
+@Test(arguments: [(874, 600), (845, 600), (844, 600), (843, 599), (744, 500), (667, 423), (375, 280), (nil, 600)] as [(CGFloat?, CGFloat)])
+func keyboardPanelHeightIsLimitedByScreenHeightWhenExpanded(screenHeight: CGFloat?, expectedPanelHeight: CGFloat) {
+    #expect(keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight, isExpanded: true) == expectedPanelHeight)
+}
+
+/// 板の高さを切り替えられるのは、高くした時と、していない時で高さが違う画面だけであること (高さ 744pt 以下の画面では、どちらも同じ高さまで下がる)
+@Test(arguments: [(874, true), (745, true), (744, false), (667, false), (375, false), (nil, true)] as [(CGFloat?, Bool)])
+func canToggleKeyboardPanelHeightOnlyWhenHeightsDiffer(screenHeight: CGFloat?, expectedCanToggle: Bool) {
+    #expect(canToggleKeyboardPanelHeight(fileURL: nil, screenHeight: screenHeight) == expectedCanToggle)
 }
 
 /// キーボードの画面 (KeyboardView) が、システムから読んだ画面の高さから決めた高さになり、作り直さなくても、後から変わった画面の高さに追従すること
@@ -930,6 +942,7 @@ func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expected
         rootView: KeyboardView(
             systemState: systemState,
             onSwitchKeyboard: {},
+            onDismissKeyboard: {},
             latestReadingFileURL: nil,
             keyboardCaptureStatusFileURL: nil,
             keyboardChatsFileURL: nil,
@@ -954,20 +967,59 @@ func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expected
     }
 }
 
+/// キーボードの画面 (KeyboardView) の高さが、板を高くしているかの選択 (キーボードの UserDefaults) に、作り直さなくても追従すること
+/// (高さ 874pt の画面。選択はテストごとの UserDefaults に置く)
+@Test(.timeLimit(.minutes(1))) @MainActor func keyboardViewHeightFollowsExpandedSelection() async throws {
+    let userDefaults = try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))
+    let systemState = KeyboardSystemState()
+    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: 874)
+    let hostingController = UIHostingController(
+        rootView: KeyboardView(
+            systemState: systemState,
+            onSwitchKeyboard: {},
+            onDismissKeyboard: {},
+            latestReadingFileURL: nil,
+            keyboardCaptureStatusFileURL: nil,
+            keyboardChatsFileURL: nil,
+            keyboardScreensDirectoryURL: nil,
+            keyboardReplyGuidanceRequestsDirectoryURL: nil,
+            hasFullAccess: { true },
+            onInsertText: { _ in },
+            onRequestTranslation: { _, _, _ in false },
+            onRequestScreenTranslationOverlay: { _ in false },
+            onRequestScreenCropRange: { _, _, _ in false },
+            onTranslationOutcome: { _ in },
+            onSaveReplyGuidance: { _, _ in false }
+        )
+        .defaultAppStorage(userDefaults)
+    )
+    for (isExpanded, expectedPanelHeight) in [(false, 500), (true, 600), (false, 500)] as [(Bool, CGFloat)] {
+        userDefaults.set(isExpanded, forKey: keyboardPanelIsExpandedUserDefaultsKey)
+        // 393: iPhone 16 の画面の幅。10000: 高さを制限しない大きさ。描き直しは次の run loop になるため、変わるまで待つ (変わらなければ時間の上限で落ちる)。
+        // 20 ミリ秒: 画面の更新に main thread を空ける間隔
+        while hostingController.sizeThatFits(in: CGSize(width: 393, height: 10000)).height != expectedPanelHeight {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
 /// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さのまま (画面の高さで下げない)、
 /// 選んでいない時・消した後・置き場所が無い時は画面の高さから決めた高さになること。
 /// 消す処理は、ファイルが無い時に何度呼んでもエラーにならないこと
 @Test func keyboardPanelHeightInUseIsSelectedHeightOrDefault() throws {
     let fileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
-    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667) == 423)
-    #expect(keyboardPanelHeightInUse(fileURL: nil, screenHeight: 667) == 423)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667, isExpanded: false) == 423)
+    #expect(keyboardPanelHeightInUse(fileURL: nil, screenHeight: 667, isExpanded: false) == 423)
+    #expect(keyboardPanelHeightInUse(fileURL: nil, screenHeight: 874, isExpanded: true) == 600)
 
     try saveKeyboardPanelHeight(height: 520, fileURL: fileURL)
-    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667) == 520)
+    // 開発者メニューで高さを選んでいる間は、切り替えても高さが変わらないため、切り替えられない
+    #expect(!canToggleKeyboardPanelHeight(fileURL: fileURL, screenHeight: 874))
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667, isExpanded: false) == 520)
 
     try removeKeyboardPanelHeight(fileURL: fileURL)
     try removeKeyboardPanelHeight(fileURL: fileURL)
-    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667) == 423)
+    #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667, isExpanded: false) == 423)
 }
 
 /// 2 枚の画面に重なる発言が 2 つだけで、後の画面が 1 つの発言の 1 文字を読み違えた時も、重ねて 1 つにまとめること (同じ発言が 2 回並ばない。

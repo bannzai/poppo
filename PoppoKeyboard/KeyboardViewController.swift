@@ -48,6 +48,9 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidLoad()
 
         let hosting = UIHostingController(rootView: keyboardView())
+        // 中身の高さが変わった時 (利用者が板の高さを切り替えた時) に、キーボードの高さを中身に合わせ直させる。
+        // 設定しないと、開いたまま中身だけが高くなり、上の段がキーボードの外にはみ出して見えなくなる (2026-12-31 に iOS 27.0 の simulator で確かめた)
+        hosting.sizingOptions = .intrinsicContentSize
         addChild(hosting)
         hosting.view.translatesAutoresizingMaskIntoConstraints = false
         hosting.view.backgroundColor = .clear
@@ -214,6 +217,7 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardView(
             systemState: keyboardSystemState,
             onSwitchKeyboard: { [weak self] in self?.advanceToNextInputMode() },
+            onDismissKeyboard: { [weak self] in self?.dismissKeyboard() },
             latestReadingFileURL: latestReadingFileURL(),
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             keyboardChatsFileURL: keyboardChatsFileURL(),

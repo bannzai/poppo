@@ -673,15 +673,20 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 }
 #endif
 
-/// 「返信を書く」は、作っている間とフルアクセスを許可されていない間だけ押せないこと (作れなかった後・届かなかった後は、もう一度押せる)
-@Test func canRequestKeyboardReplyExceptWhileTranslatingOrWithoutFullAccess() {
-    #expect(!canRequestKeyboardReply(translationState: .translating))
-    #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired))
-    #expect(canRequestKeyboardReply(translationState: .ready))
-    #expect(canRequestKeyboardReply(translationState: .notSent))
-    #expect(canRequestKeyboardReply(translationState: .notReceived))
-    #expect(canRequestKeyboardReply(translationState: .noResponse))
-    #expect(canRequestKeyboardReply(translationState: .noReadingSaved(.noMessages)))
+/// 「返信を書く」は、作っている間の頼んだ画面と、フルアクセスを許可されていない間だけ押せないこと。
+/// 作っている間も、ほかの画面は押せること (作れなかった後・届かなかった後は、頼んだ画面ももう一度押せる)
+@Test func canRequestKeyboardReplyExceptOnRequestedScreenWhileTranslatingOrWithoutFullAccess() {
+    #expect(!canRequestKeyboardReply(translationState: .translating, isRequestedScreen: true))
+    #expect(canRequestKeyboardReply(translationState: .translating, isRequestedScreen: false))
+    #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired, isRequestedScreen: true))
+    #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired, isRequestedScreen: false))
+    for isRequestedScreen in [true, false] {
+        #expect(canRequestKeyboardReply(translationState: .ready, isRequestedScreen: isRequestedScreen))
+        #expect(canRequestKeyboardReply(translationState: .notSent, isRequestedScreen: isRequestedScreen))
+        #expect(canRequestKeyboardReply(translationState: .notReceived, isRequestedScreen: isRequestedScreen))
+        #expect(canRequestKeyboardReply(translationState: .noResponse, isRequestedScreen: isRequestedScreen))
+        #expect(canRequestKeyboardReply(translationState: .noReadingSaved(.noMessages), isRequestedScreen: isRequestedScreen))
+    }
 }
 
 /// 返信案の表示は、開いていて取り込み中の時だけ重ねて出すこと (開いたまま取り込みが止まった時は出さず、取り込みを始める案内を隠さない)
