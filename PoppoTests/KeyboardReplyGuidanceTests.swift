@@ -93,6 +93,25 @@ func keyboardKanaCharacterFollowsKanaTable(rowCharacter: String, characters: [St
         [KeyboardFlickDirection.center, .left, .up, .right, .down].map { keyboardKanaCharacter(rowCharacter: rowCharacter, direction: $0) } == characters)
 }
 
+/// 句読点と記号のキーの面には、なぞって入る文字がすべて並び、ほかの行のキーの面には行の 1 文字目だけが出ること
+@Test func keyboardKanaRowKeyLabelListsPunctuation() {
+    #expect(keyboardKanaRowKeyLabel(rowCharacter: "、") == "、。？！")
+    #expect(keyboardKanaRowKeyLabel(rowCharacter: "あ") == "あ")
+    #expect(keyboardKanaRowKeyLabel(rowCharacter: "わ") == "わ")
+}
+
+/// 指を離した位置から、その向きの文字が決まること。短いずれは 1 文字目で、文字の無い向き (や行の左右・わ行の下) では何も入らないこと
+@Test func keyboardKanaCharacterFollowsFingerTranslation() {
+    #expect(keyboardKanaCharacter(rowCharacter: "な", translation: CGSize(width: 5, height: -5)) == "な")
+    #expect(keyboardKanaCharacter(rowCharacter: "な", translation: CGSize(width: -35, height: 4)) == "に")
+    #expect(keyboardKanaCharacter(rowCharacter: "な", translation: CGSize(width: 4, height: -35)) == "ぬ")
+    #expect(keyboardKanaCharacter(rowCharacter: "な", translation: CGSize(width: 35, height: 4)) == "ね")
+    #expect(keyboardKanaCharacter(rowCharacter: "な", translation: CGSize(width: 4, height: 35)) == "の")
+    #expect(keyboardKanaCharacter(rowCharacter: "や", translation: CGSize(width: -35, height: 0)) == nil)
+    #expect(keyboardKanaCharacter(rowCharacter: "や", translation: CGSize(width: 35, height: 0)) == nil)
+    #expect(keyboardKanaCharacter(rowCharacter: "わ", translation: CGSize(width: 0, height: 35)) == nil)
+}
+
 /// なぞった向きは、左右と上下のうち長い方の向きで、15pt より短いずれはタップ、同じ長さの時は上下であること
 @Test func keyboardFlickDirectionUsesLongerAxisBeyondThreshold() {
     #expect(keyboardFlickDirection(translation: .zero) == .center)

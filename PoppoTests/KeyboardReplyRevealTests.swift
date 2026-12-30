@@ -164,6 +164,7 @@ private func withKeyboardView(
     selectedChatID: UUID?,
     hasFullAccess: Bool,
     pendingRequests: [KeyboardReplyGuidanceRequest],
+    preferredLanguages: [String],
     onSaveReplyGuidance: @escaping (_ requestsDirectoryURL: URL, _ chatID: UUID, _ replyGuidance: String) -> Bool,
     operation: (UIView) async throws -> Void
 ) async throws {
@@ -197,7 +198,8 @@ private func withKeyboardView(
                 onRequestScreenCropRange: { _, _, _ in false },
                 onTranslationOutcome: { _ in },
                 onSaveReplyGuidance: { onSaveReplyGuidance(requestsDirectoryURL, $0, $1) }
-            ),
+            )
+            .environment(\.keyboardPreferredLanguages, preferredLanguages),
             // 393: iPhone 16 の画面の幅 (pt)
             size: CGSize(width: 393, height: keyboardPanelHeight),
             operation: operation
@@ -205,28 +207,19 @@ private func withKeyboardView(
     }
 }
 
-/// 返信の指示を書く画面のキーを、英字の並びにする (画面を出した時の並びは、テストを流す端末の言語で変わるため)
-private func showLetterKeys(keyboardView: UIView) async throws {
-    try await wait { element(keyboardView: keyboardView, key: "Save") != nil }
-    if element(keyboardView: keyboardView, key: "ABC") != nil {
-        try await press(keyboardView: keyboardView, key: "ABC")
-    }
-}
-
-/// 日本語の並びに替えて、行のキー・「゛゜小」・空白・削除を押すと、書いた文が保存の処理に渡ること。英字の並びへ戻すと、日本語の行のキーが消えること
+/// 端末の言語が日本語の時は、書く画面が日本語の並びで開き、行のキー・「゛゜小」・空白・削除を押すと、書いた文が保存の処理に渡ること。
+/// 英字の並びへ替えると日本語の行のキーが消え、日本語の並びへ戻すと出ること
 @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTextTypedWithKanaKeys() async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
     var savedReplyGuidances: [String] = []
     try await withKeyboardView(
-        chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [],
+        chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"],
         onSaveReplyGuidance: { _, _, replyGuidance in
             savedReplyGuidances.append(replyGuidance)
             return true
         },
         operation: { view in
             try await press(keyboardView: view, key: "Notes for replies")
-            try await showLetterKeys(keyboardView: view)
-            try await press(keyboardView: view, key: "Japanese keys")
             try await press(keyboardView: view, key: "た")
             try await press(keyboardView: view, key: "は")
             try await press(keyboardView: view, key: "Dakuten, handakuten, or small kana")
@@ -237,9 +230,39 @@ private func showLetterKeys(keyboardView: UIView) async throws {
             try await press(keyboardView: view, key: "ABC")
             try await wait { element(keyboardView: view, key: "た") == nil }
             try await press(keyboardView: view, key: "a")
+            try await press(keyboardView: view, key: "Japanese keys")
+            try await press(keyboardView: view, key: "わ")
             try await press(keyboardView: view, key: "Save")
-            #expect(savedReplyGuidances == ["たば 、a"])
+            #expect(savedReplyGuidances == ["たば 、aわ"])
         })
+}
+
+/// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定でも板からはみ出さないこと
+@Test(.timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5])
+func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: DynamicTypeSize) async throws {
+    // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
+    let size = CGSize(width: 375, height: keyboardPanelHeight)
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+            )
+            .environment(\.dynamicTypeSize, dynamicTypeSize),
+            size: size
+        ) { view in
+            try await wait { element(keyboardView: view, key: "わ") != nil }
+            let bottomKeyFrame = try #require(element(keyboardView: view, key: "わ")).accessibilityFrame
+            let spaceKeyFrame = try #require(element(keyboardView: view, key: "space")).accessibilityFrame
+            #expect(bottomKeyFrame.maxY <= size.height + 0.5)
+            #expect(bottomKeyFrame.height >= keyboardTextKeyHeight)
+            #expect(spaceKeyFrame.height > bottomKeyFrame.height)
+            if dynamicTypeSize == .large {
+                #expect(abs(bottomKeyFrame.maxY - (try #require(element(keyboardView: view, key: "か")).accessibilityFrame.minY) - 186) < 0.5)
+                #expect(abs(spaceKeyFrame.height - 90) < 0.5)
+            }
+        }
+    }
 }
 
 /// チャットを選んでいてフルアクセスがある時は、返信の指示を書くボタンが出て、押すと、本体アプリがまだ扱っていない頼みの指示 (無ければチャットに書いてある指示) から
@@ -253,6 +276,7 @@ private func showLetterKeys(keyboardView: UIView) async throws {
     try await withKeyboardView(
         chat: chat, selectedChatID: chat.id, hasFullAccess: true,
         pendingRequests: [KeyboardReplyGuidanceRequest(chatID: chat.id, replyGuidance: "Yo", requestedAt: Date(timeIntervalSinceReferenceDate: 1000))],
+        preferredLanguages: ["en-US", "ja-JP"],
         onSaveReplyGuidance: { requestsDirectoryURL, chatID, replyGuidance in
             savedChatIDs.append(chatID)
             savedReplyGuidances.append(replyGuidance)
@@ -264,7 +288,6 @@ private func showLetterKeys(keyboardView: UIView) async throws {
         },
         operation: { view in
             try await press(keyboardView: view, key: "Notes for replies")
-            try await showLetterKeys(keyboardView: view)
             try await press(keyboardView: view, key: "a")
             try await press(keyboardView: view, key: "Save")
             try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
@@ -281,7 +304,6 @@ private func showLetterKeys(keyboardView: UIView) async throws {
 
             // 保存した直後 (1 秒ごとの更新を待たない) に開き直しても、保存した指示から書き始める
             try await press(keyboardView: view, key: "Notes for replies")
-            try await showLetterKeys(keyboardView: view)
             try await press(keyboardView: view, key: "b")
             try await press(keyboardView: view, key: "Save")
             try await wait { element(keyboardView: view, key: "Save") == nil }
@@ -294,7 +316,7 @@ private func showLetterKeys(keyboardView: UIView) async throws {
 func keyboardReplyGuidanceButtonIsHiddenWithoutSelectedChatOrFullAccess(selectsChat: Bool, hasFullAccess: Bool) async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
     try await withKeyboardView(
-        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, pendingRequests: [], onSaveReplyGuidance: { _, _, _ in false },
+        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, pendingRequests: [], preferredLanguages: ["en-US"], onSaveReplyGuidance: { _, _, _ in false },
         operation: { view in
             try await wait { !accessibilityElements(element: view, label: "Mika").isEmpty }
             // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、出ないことを見る

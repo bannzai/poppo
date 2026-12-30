@@ -66,6 +66,11 @@ nonisolated func initialKeyboardTextLayout(preferredLanguages: [String]) -> Keyb
     preferredLanguages.first.map { Locale.Language(identifier: $0).languageCode == .japanese } == true ? .kana : .letters
 }
 
+extension EnvironmentValues {
+    /// 利用者が端末で選んだ言語の並び。書く画面を出した時のキーの並びを決める (テストは、流す端末の言語に関わらず並びを決めるために差し替える)
+    @Entry var keyboardPreferredLanguages: [String] = Locale.preferredLanguages
+}
+
 /// 英語のキーの並びを、上の行から返す。isShowingSymbols が true の時は数字と記号、false の時は英字 (isShifted が true の時は大文字)。
 /// needsInputModeSwitchKey (システムが、次のキーボードへ切り替えるキーを求めているか) が true の時は、いちばん下の行に切り替えるキーを入れる。
 /// 英字の並びは QWERTY、数字と記号の並びは、指示の文でよく使う記号 (句読点・かっこ・引用符) を選んだ
@@ -132,6 +137,19 @@ nonisolated func keyboardFlickDirection(translation: CGSize) -> KeyboardFlickDir
     } else {
         translation.height < 0 ? .up : .down
     }
+}
+
+/// 日本語の行のキーに置いた指が translation だけ動いた所で離した時に入る文字を返す。その向きに文字が無い時は nil
+nonisolated func keyboardKanaCharacter(rowCharacter: String, translation: CGSize) -> String? {
+    keyboardKanaCharacter(rowCharacter: rowCharacter, direction: keyboardFlickDirection(translation: translation))
+}
+
+/// 日本語の行のキーの面に出す文字を返す。句読点と記号のキーは、なぞって入る文字が 1 文字目から分からないため、入る文字をすべて並べる
+nonisolated func keyboardKanaRowKeyLabel(rowCharacter: String) -> String {
+    rowCharacter == "、"
+        ? [KeyboardFlickDirection.center, .left, .up, .right, .down]
+            .compactMap { keyboardKanaCharacter(rowCharacter: rowCharacter, direction: $0) }.joined()
+        : rowCharacter
 }
 
 /// 「゛゜小」のキーで character を替えた後の文字を返す。押すたびに、濁点・半濁点・小さい文字のうちその仮名にあるものへ順に替わり、最後は元の仮名に戻る。
@@ -229,22 +247,24 @@ struct KeyboardKanaRowKeyView: View {
     @GestureState private var translation: CGSize?
 
     var body: some View {
-        // 句読点と記号のキーは、なぞって入る文字が 1 文字目から分からないため、すべて並べる
-        Text(verbatim: rowCharacter == "、" ? "、。？！" : rowCharacter)
+        Text(verbatim: keyboardKanaRowKeyLabel(rowCharacter: rowCharacter))
             .font(.title3)
+            .lineLimit(1)
+            // 0.3: 文字を最大にする設定でも、4 文字の「、。？！」が幅 375pt の画面のキー (約 84pt) に 1 行で収まる縮め方
+            .minimumScaleFactor(0.3)
             .frame(maxWidth: .infinity, minHeight: keyboardTextKeyHeight)
             .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
             .overlay {
-                if let translation,
-                    let character = keyboardKanaCharacter(rowCharacter: rowCharacter, direction: keyboardFlickDirection(translation: translation))
-                {
+                if let translation, let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: translation) {
                     Text(verbatim: character)
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(.poppoOnAccent)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
-                        // 指に隠れないよう、1 つ上のキーの位置に出す
-                        .offset(y: -(keyboardTextKeyHeight + keyboardTextKeyVerticalSpacing))
+                        // 指に隠れないよう、1 つ上のキーの位置に出す (キーの高さは、文字を大きくする設定で伸びる)
+                        .visualEffect { content, proxy in
+                            content.offset(y: -(proxy.size.height + keyboardTextKeyVerticalSpacing))
+                        }
                         .allowsHitTesting(false)
                 }
             }
@@ -256,7 +276,7 @@ struct KeyboardKanaRowKeyView: View {
                         translation = value.translation
                     }
                     .onEnded { value in
-                        if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, direction: keyboardFlickDirection(translation: value.translation)) {
+                        if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, translation: value.translation) {
                             onInput(character)
                         }
                     }
@@ -387,13 +407,14 @@ struct KeyboardReplyGuidanceEditorView: View {
                         }
                     }
                 }
-                // 英語の並びと同じ 4 段の高さにして、並びを替えた時に文の欄の大きさが変わらないようにする
-                .frame(height: keyboardTextKeyHeight * 4 + keyboardTextKeyVerticalSpacing * 3)
+                // 英語の並びと同じ 4 段の高さを下限にして、並びを替えた時に文の欄の大きさが変わらないようにする。文字を大きくする設定では、キーに合わせて伸びる
+                .frame(minHeight: keyboardTextKeyHeight * 4 + keyboardTextKeyVerticalSpacing * 3)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    /// 押すと input を key の後の状態にするボタン。maxWidth はキーの幅の上限、maxHeight は高さの上限 (nil は keyboardTextKeyHeight のまま伸ばさない)
+    /// 押すと input を key の後の状態にし、次のキーボードへ切り替えるキーの時は onSwitchKeyboard も呼ぶボタン。maxWidth はキーの幅の上限、maxHeight は高さの上限 (nil は keyboardTextKeyHeight のまま伸ばさない)
     private func keyButton(key: KeyboardTextKey, maxWidth: CGFloat, maxHeight: CGFloat?) -> some View {
         Button {
             if key == .switchKeyboard {
