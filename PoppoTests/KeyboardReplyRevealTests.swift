@@ -126,6 +126,7 @@ private func pressWriteReply(keyboardView: UIView) async throws {
             pagerScrollView.delegate?.scrollViewWillBeginDragging?(pagerScrollView)
             pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
             pagerScrollView.delegate?.scrollViewDidEndDragging?(pagerScrollView, willDecelerate: false)
+            // ?? false: 真ん中に画面が無い間 (横に送っている途中) は、まだ替わっていないとして待つ
             try await wait { shownPageScrollView(keyboardView: view).map { $0 !== firstPageScrollView } ?? false }
             let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
             // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、送られないことを見る
