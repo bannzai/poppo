@@ -229,19 +229,22 @@ func keyboardReplyRequestAfterUpdate(
     return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
 }
 
-/// 頼みの結果が新しく出た時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。結果が新しく出るのは次の 2 つの時。
+/// 頼みの結果が新しく出た時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。結果が新しく出るのは次の 3 つの時。
 /// - 頼みの状態が、作っている状態 (.translating) のほかの状態に変わった時 (oldTranslationState と translationState が違う)。返信案が出来た時・
 ///   作れなかった時・頼みを本体アプリへ送れなかった時 (作っている状態を通らない)・応答が無いと出した後に遅れて扱い終えた時を含む
 /// - 状態が変わらないまま、頼みで出来た読み取り結果を覚えた時 (読んだ時刻が、変わる前 (oldResultCapturedAt) は nil で、
 ///   変わった後 (resultCapturedAt) は nil でない)
+/// - 「返信を書く」を新しく押し (isNewlyRequested)、その頼みを本体アプリへ送れなかった時 (.notSent)。前の頼みも送れていなかった時は、
+///   状態が .notSent のまま変わらず、読み取り結果も届かない
 ///
-/// そのどちらかで、今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、今見ている画面の番号を返す。
+/// そのどれかで、今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、今見ている画面の番号を返す。
 /// 結果が新しく出ていない時と、ほかの画面を見ている時は nil (見える画面が替わっただけでは送らない)
 func keyboardScreenNumberRevealingReplyResult(
     oldTranslationState: KeyboardTranslationState,
     translationState: KeyboardTranslationState,
     oldResultCapturedAt: Date?,
     resultCapturedAt: Date?,
+    isNewlyRequested: Bool,
     shownScreenNumber: UInt32?,
     showsReplyResultOnShownScreen: Bool
 ) -> UInt32? {

@@ -398,11 +398,15 @@ struct KeyboardContentView: View {
             if translationState == .notCapturing {
                 isShowingReplies = false
             }
-            updateReplyRequest(oldTranslationState: oldTranslationState)
+            updateReplyRequest(oldTranslationState: oldTranslationState, isNewlyRequested: false)
         }
         // 状態が変わらないまま読み取り結果だけが変わった時 (1 回の読み直しの間に、頼んでから扱い終えるまでが済んだ時) にも覚える
         .onChange(of: latestReading?.capturedAt) {
-            updateReplyRequest(oldTranslationState: translationState)
+            updateReplyRequest(oldTranslationState: translationState, isNewlyRequested: false)
+        }
+        // 続けて頼みを送れなかった時は、頼みの状態も読み取り結果も変わらないため、押したことでも確かめる (nil になるのは、押した記録を消した時)
+        .onChange(of: replyRequest.requestedAt) { _, requestedAt in
+            updateReplyRequest(oldTranslationState: translationState, isNewlyRequested: requestedAt != nil)
         }
     }
 
@@ -568,10 +572,10 @@ struct KeyboardContentView: View {
         showsReplyResult(screenNumber: screenNumber) && translationState != .translating
     }
 
-    /// 頼みの状態 (変わる前は oldTranslationState) か読み取り結果が変わった時に、押した記録を進め (keyboardReplyRequestAfterUpdate)、
+    /// 頼みの状態 (変わる前は oldTranslationState) か読み取り結果が変わった時と、「返信を書く」を新しく押した時 (isNewlyRequested) に、押した記録を進め (keyboardReplyRequestAfterUpdate)、
     /// 結果が新しく出た時は、見ている画面を結果とボタンが見える所まで送る (keyboardScreenNumberRevealingReplyResult)。
     /// 記録は、何度呼んでも、同じ状態なら同じ記録になる
-    private func updateReplyRequest(oldTranslationState: KeyboardTranslationState) {
+    private func updateReplyRequest(oldTranslationState: KeyboardTranslationState, isNewlyRequested: Bool) {
         let updatedReplyRequest = keyboardReplyRequestAfterUpdate(
             replyRequest: replyRequest,
             translationState: translationState,
@@ -585,6 +589,7 @@ struct KeyboardContentView: View {
             translationState: translationState,
             oldResultCapturedAt: oldResultCapturedAt,
             resultCapturedAt: updatedReplyRequest.resultCapturedAt,
+            isNewlyRequested: isNewlyRequested,
             shownScreenNumber: shownScreenNumber,
             showsReplyResultOnShownScreen: showsFinishedReplyResult(screenNumber: shownScreenNumber)
         ) {
