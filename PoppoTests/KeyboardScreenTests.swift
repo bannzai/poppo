@@ -967,6 +967,41 @@ func canToggleKeyboardPanelHeightOnlyWhenHeightsDiffer(screenHeight: CGFloat?, e
     }
 }
 
+/// キーボードの画面 (KeyboardView) の高さが、板を高くしているかの選択 (キーボードの UserDefaults) に、作り直さなくても追従すること
+/// (高さ 874pt の画面。選択はテストごとの UserDefaults に置く)
+@Test(.timeLimit(.minutes(1))) @MainActor func keyboardViewHeightFollowsExpandedSelection() async throws {
+    let userDefaults = try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))
+    let systemState = KeyboardSystemState()
+    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: 874)
+    let hostingController = UIHostingController(
+        rootView: KeyboardView(
+            systemState: systemState,
+            onSwitchKeyboard: {},
+            onDismissKeyboard: {},
+            latestReadingFileURL: nil,
+            keyboardCaptureStatusFileURL: nil,
+            keyboardChatsFileURL: nil,
+            keyboardScreensDirectoryURL: nil,
+            keyboardReplyGuidanceRequestsDirectoryURL: nil,
+            hasFullAccess: { true },
+            onInsertText: { _ in },
+            onRequestTranslation: { _, _, _ in false },
+            onRequestScreenTranslationOverlay: { _ in false },
+            onRequestScreenCropRange: { _, _, _ in false },
+            onTranslationOutcome: { _ in },
+            onSaveReplyGuidance: { _, _ in false }
+        )
+        .defaultAppStorage(userDefaults)
+    )
+    for (isExpanded, expectedPanelHeight) in [(false, 500), (true, 600), (false, 500)] as [(Bool, CGFloat)] {
+        userDefaults.set(isExpanded, forKey: keyboardPanelIsExpandedUserDefaultsKey)
+        // 393: iPhone 16 の画面の幅。10000: 高さを制限しない大きさ。描き直しは次の run loop になるため、変わるまで待つ (変わらなければ時間の上限で落ちる)
+        while hostingController.sizeThatFits(in: CGSize(width: 393, height: 10000)).height != expectedPanelHeight {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}
+
 /// キーボードの板に使う高さは、開発者メニューで選んだ高さがあればその高さのまま (画面の高さで下げない)、
 /// 選んでいない時・消した後・置き場所が無い時は画面の高さから決めた高さになること。
 /// 消す処理は、ファイルが無い時に何度呼んでもエラーにならないこと

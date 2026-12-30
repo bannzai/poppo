@@ -1,6 +1,7 @@
 import SwiftUI
 import Testing
 import UIKit
+import os
 
 @testable import Poppo
 
@@ -44,16 +45,34 @@ private func accessibilityElements(element: NSObject, label: String) -> [NSObjec
         .flatMap { accessibilityElements(element: $0, label: label) }
 }
 
-/// UI の自動操作の設定を入れて operation を呼び、終わったら元の値に戻す。設定を入れないと SwiftUI の読み上げの要素が作られず、
+/// UI の自動操作の設定を入れている最中のテストの数と、最初のテストが入れる前の設定の値。
+/// テストは並行して動くため、1 つのテストが終わった時に設定を戻すと、まだ動いているほかのテストの読み上げの要素が消えて、ボタンを押せなくなる
+/// (2026-12-31 に、この設定を使うテストを 4 つ同時に流して、1 つが時間の上限まで待ち続けることを確かめた)。数が 0 に戻った時にだけ、元の値に戻す
+private let accessibilityAutomationUsers = OSAllocatedUnfairLock(initialState: (count: 0, wasEnabled: Int32(0)))
+
+/// UI の自動操作の設定を入れて operation を呼び、この設定を使っているテストがほかに無くなった時に、元の値に戻す。設定を入れないと SwiftUI の読み上げの要素が作られず、
 /// ボタンを押せない (iOS 27 の simulator で、設定を入れる前は 0 個で、入れた後に作られることを確かめた)。
 /// 公開の API が無いため、テストの中だけで libAccessibility の関数を名前で呼ぶ
 private func withAccessibilityAutomation(operation: () async throws -> Void) async throws {
     let library = try #require(dlopen("/usr/lib/libAccessibility.dylib", RTLD_NOW))
     let setAutomationEnabled = unsafeBitCast(
         try #require(dlsym(library, "_AXSSetAutomationEnabled")), to: (@convention(c) (Int32) -> Void).self)
-    let wasEnabled = unsafeBitCast(try #require(dlsym(library, "_AXSAutomationEnabled")), to: (@convention(c) () -> Int32).self)()
-    setAutomationEnabled(1)
-    defer { setAutomationEnabled(wasEnabled) }
+    let isAutomationEnabled = unsafeBitCast(try #require(dlsym(library, "_AXSAutomationEnabled")), to: (@convention(c) () -> Int32).self)
+    accessibilityAutomationUsers.withLock { users in
+        if users.count == 0 {
+            users.wasEnabled = isAutomationEnabled()
+            setAutomationEnabled(1)
+        }
+        users.count += 1
+    }
+    defer {
+        accessibilityAutomationUsers.withLock { users in
+            users.count -= 1
+            if users.count == 0 {
+                setAutomationEnabled(users.wasEnabled)
+            }
+        }
+    }
     try await operation()
 }
 
@@ -194,12 +213,13 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
         })
 }
 
-/// 上の段の高さを切り替えるボタンを押すたびに、板を高くしているかの選択が替わり、ボタンの読み上げの文が替わること
-/// (高さ 874pt の画面。選択はテストごとの UserDefaults に置く)
-@Test(.timeLimit(.minutes(1))) func keyboardHeightToggleButtonSwitchesExpandedSelection() async throws {
+/// 上の段の高さを切り替えるボタンを押すたびに、板を高くしているかの選択が替わり、ボタンの読み上げの文が替わること (高さ 874pt の画面)。
+/// 2 つの高さが同じになる低い画面 (高さ 667pt) では、ボタンが出ないこと (選択はテストごとの UserDefaults に置く)
+@Test(.timeLimit(.minutes(1)), arguments: [874, 667] as [CGFloat])
+func keyboardHeightToggleButtonSwitchesExpandedSelection(screenHeight: CGFloat) async throws {
     let userDefaults = try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))
     let systemState = KeyboardSystemState()
-    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: 874)
+    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: screenHeight)
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardView(
@@ -223,6 +243,13 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
             // 393: iPhone 16 の画面の幅 (pt)。高さは、高くした時の板が収まる高さ
             size: CGSize(width: 393, height: keyboardPanelExpandedHeight)
         ) { view in
+            // 閉じるボタンは、どの高さの画面でも出る
+            try await wait { element(keyboardView: view, key: "Hide the keyboard") != nil }
+            guard canToggleKeyboardPanelHeight(fileURL: nil, screenHeight: screenHeight) else {
+                // 2 つの高さが同じになる低い画面では、切り替えるボタンを出さない
+                #expect(element(keyboardView: view, key: "Make the keyboard taller") == nil)
+                return
+            }
             try await press(keyboardView: view, key: "Make the keyboard taller")
             try await wait { element(keyboardView: view, key: "Make the keyboard shorter") != nil }
             #expect(userDefaults.bool(forKey: keyboardPanelIsExpandedUserDefaultsKey))
