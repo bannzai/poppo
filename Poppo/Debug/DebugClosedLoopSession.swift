@@ -202,6 +202,10 @@ private struct ClosedLoopKeyboardAreaView: View {
                     chats: closedLoopKeyboardChats,
                     selectedChatID: closedLoopKeyboardChats.first?.id,
                     onSelectChat: { _ in },
+                    // 本物のキーボード (フルアクセスがある時) と同じ上の段を描く
+                    canEditReplyGuidance: true,
+                    // 描くだけの板で、返信の指示は書かせない
+                    onSaveReplyGuidance: { _, _ in false },
                     screens: keyboardScreens,
                     // 描くだけの板で、残した画面の画像は出さない (画像の代わりに地の色の面が出る)
                     loadLargeScreenImage: { _ in nil },

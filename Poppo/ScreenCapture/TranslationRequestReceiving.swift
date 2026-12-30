@@ -148,6 +148,35 @@ import notify
     }
 }
 
+/// キーボードが、返信の指示の頼みを書いた知らせを受け取る (Darwin notification の keyboardReplyGuidanceRequestDarwinNotificationName)。
+/// 登録の token を持ち続けるため class にしている
+@MainActor final class KeyboardReplyGuidanceRequestReceiver {
+    /// 知らせを受け取る登録の token。登録していない間は nil
+    private var notifyToken: Int32?
+
+    /// 知らせを受け取る登録をする。onRequest は、知らせが届いた時に main で呼ぶ処理 (頼みの中身はファイルにあり、知らせは書いたことだけを伝える)。
+    /// 何度呼んでも登録は 1 回で、2 回目からの処理は使わない。登録できなかった時は、次に呼ばれた時に登録し直す
+    func start(onRequest: @escaping @MainActor () -> Void) {
+        guard notifyToken == nil else {
+            return
+        }
+        var registeredNotifyToken: Int32 = 0
+        // UInt32(...): notify_register_dispatch は uint32_t を返し、マクロの NOTIFY_STATUS_OK は Swift で Int32 として読まれうるため型をそろえる
+        if notify_register_dispatch(
+            keyboardReplyGuidanceRequestDarwinNotificationName,
+            &registeredNotifyToken,
+            DispatchQueue.main,
+            { _ in
+                MainActor.assumeIsolated {
+                    onRequest()
+                }
+            }
+        ) == UInt32(NOTIFY_STATUS_OK) {
+            notifyToken = registeredNotifyToken
+        }
+    }
+}
+
 /// notifyToken の Darwin notification の状態の値を読んで返す。token が無い時 (登録できなかった) と、読めなかった時は nil
 private nonisolated func darwinNotificationState(notifyToken: Int32?) -> UInt64? {
     var state: UInt64 = 0

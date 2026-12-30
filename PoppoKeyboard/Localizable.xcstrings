@@ -21,12 +21,32 @@
         }
       }
     },
+    "Cancel" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "キャンセル"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "閉じる"
+          }
+        }
+      }
+    },
+    "Couldn't save. Try again" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できませんでした。もう一度お試しください"
           }
         }
       }
@@ -57,6 +77,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この画面を訳せませんでした"
+          }
+        }
+      }
+    },
+    "Delete" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除"
+          }
+        }
+      }
+    },
+    "Example: keep it short and polite" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例: 敬語で短く"
           }
         }
       }
@@ -121,6 +161,26 @@
         }
       }
     },
+    "Notes for replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信の指示"
+          }
+        }
+      }
+    },
+    "Notes for replies in '%@'" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」の返信の指示"
+          }
+        }
+      }
+    },
     "Nothing to translate on this screen" : {
       "localizations" : {
         "ja" : {
@@ -171,12 +231,32 @@
         }
       }
     },
+    "Save" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        }
+      }
+    },
     "Scroll the chat and its screens appear here. Tap a screen to show its translation" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "チャットを動かすと、ここに画面が出ます。画面をタップすると訳文が重なります"
+          }
+        }
+      }
+    },
+    "Shift" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "シフト"
           }
         }
       }
@@ -267,6 +347,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信を作っています"
+          }
+        }
+      }
+    },
+    "space" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空白"
           }
         }
       }

@@ -218,6 +218,7 @@ final class KeyboardViewController: UIInputViewController {
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL(),
             keyboardChatsFileURL: keyboardChatsFileURL(),
             keyboardScreensDirectoryURL: keyboardScreensDirectoryURL(),
+            keyboardReplyGuidanceRequestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
             // ?? false: この controller がもう無い時は、「返信を書く」を押しても頼みを送れないため、許可されていないものとして返す
             hasFullAccess: { [weak self] in self?.isFullAccessGrantedOrNotNeeded ?? false },
             onInsertText: { [weak self] in self?.textDocumentProxy.insertText($0) },
@@ -233,7 +234,12 @@ final class KeyboardViewController: UIInputViewController {
                 // ?? false: この controller がもう無い時は、知らせを送れなかったものとして返す
                 self?.requestScreenCropRange(screenNumber: $0, topEdge: $1, bottomEdge: $2) ?? false
             },
-            onTranslationOutcome: { [weak self] in self?.postTranslationOutcome(outcomeState: $0) }
+            onTranslationOutcome: { [weak self] in self?.postTranslationOutcome(outcomeState: $0) },
+            onSaveReplyGuidance: {
+                saveReplyGuidance(
+                    chatID: $0, replyGuidance: $1, requestedAt: Date(), directoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
+                    notificationName: keyboardReplyGuidanceRequestDarwinNotificationName)
+            }
         )
     }
 

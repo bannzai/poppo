@@ -122,6 +122,9 @@ nonisolated struct KeyboardChat: Codable, Equatable, Identifiable, Sendable {
     let title: String
     /// 選んだアイコン (Chat の icon)。選んでいない時は nil
     let icon: ChatIcon?
+    /// チャットに書いてある返信の指示 (Chat の replyGuidance)。キーボードの中で書き直す時に、始めの文として出す。書いていない時は nil
+    // nil: 足す前に本体アプリが書いた一覧 (キーが無い) を読めるようにし、指示の無いチャットを作る時に省けるよう var にする
+    var replyGuidance: String? = nil
 }
 
 /// キーボードの上の段に並べるチャットの一覧を置くファイルの場所を返す。本体アプリが書き、キーボードが読む App Group の共有コンテナの中にある。

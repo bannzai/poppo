@@ -15,6 +15,8 @@ struct KeyboardView: View {
     let keyboardChatsFileURL: URL?
     /// 本体アプリが置く、残した画面の画像と一覧のディレクトリの場所。App Group を使えない時は nil
     let keyboardScreensDirectoryURL: URL?
+    /// キーボードが書く、返信の指示の頼みのディレクトリの場所。App Group を使えない時は nil
+    let keyboardReplyGuidanceRequestsDirectoryURL: URL?
     /// キーボードが今フルアクセスを許可されているかを返す処理。許可されていない間は、「返信を書く」を押せず、設定で許可する案内を出す。
     /// 画面を作った後に設定で変わった値にも追従させるため、値ではなく処理で受け取り、表示を更新するたびに呼ぶ
     let hasFullAccess: () -> Bool
@@ -34,6 +36,9 @@ struct KeyboardView: View {
     /// 決まった時と変わった時に、頼みの番号と見たものを載せた状態の値 (keyboardTranslationOutcomeState(requestNumber:outcome:)) を渡して呼ぶ処理。
     /// 本体アプリに知らせて、診断の記録に残させる
     let onTranslationOutcome: (_ outcomeState: UInt64) -> Void
+    /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。
+    /// 本体アプリへ渡す頼みを書いて知らせ、頼みを書けた時に true を返す
+    let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻と、本体アプリへ送れたか。頼んでいない時は nil
     @State private var pendingTranslationRequest: (number: UInt64, requestedAt: Date, isSent: Bool)?
     /// 選んだチャットの識別子 (UUID の文字列)。キーボードを開き直しても選んだままにするため、キーボード拡張の自分の UserDefaults に置く
@@ -43,13 +48,22 @@ struct KeyboardView: View {
     /// 同じ文書に UserDefaults の記述は無く、フルアクセス無しの実機で、開き直した後も残るかは未確認。残らない時は、選んでいない状態に戻る
     // 既定の空文字は、まだ選んでいないことを表す (どのチャットの識別子とも一致しない)
     @AppStorage(keyboardSelectedChatIDUserDefaultsKey) private var selectedChatIDText = ""
+    /// キーボードの中で返信の指示を保存できた回数。変わると、チャットの一覧とまだ扱われていない頼みをすぐ読み直す
+    /// (保存した直後にもう一度書く画面を開いた時に、保存した指示から書き始めるため)
+    @State private var replyGuidanceSaveCount = 0
 
     var body: some View {
         // 1 秒ごと: キーボードを開いている間に本体アプリが読み取り結果と状態を書き換えた時と、フルアクセスの許可が変わった時に、開き直さなくても追従させるため。
         // 「何分前の内容か」の表示もこの間隔で進む
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
+            // 保存した回数を読んでおく: 保存した直後に、次の 1 秒ごとの更新を待たずに、下の一覧と頼みを読み直すため (回数が変わると、この中身を作り直す)
+            let _ = replyGuidanceSaveCount
             // 一覧を読めない時は空: チャットの並びを出さず、チャットを選ばせない
-            let chats = keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? []
+            let chats = keyboardChatsApplyingReplyGuidanceRequests(
+                chats: keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? [],
+                // 場所が無い時は空: 書いた頼みが無く、本体アプリが置いた一覧の指示をそのまま出す
+                requests: keyboardReplyGuidanceRequestsDirectoryURL.map { loadKeyboardReplyGuidanceRequests(directoryURL: $0) } ?? []
+            )
             // 一覧を読めない時は空: 画面を出さず、本体アプリは最後に受け取った映像を読む
             let screens =
                 keyboardScreensDirectoryURL.map { keyboardScreensWithinLifetime(screens: loadKeyboardScreens(directoryURL: $0), now: timeline.date) } ?? []
@@ -67,6 +81,14 @@ struct KeyboardView: View {
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
+                canEditReplyGuidance: hasFullAccess(),
+                onSaveReplyGuidance: { chatID, replyGuidance in
+                    guard onSaveReplyGuidance(chatID, replyGuidance) else {
+                        return false
+                    }
+                    replyGuidanceSaveCount += 1
+                    return true
+                },
                 screens: screens,
                 // 場所が無い時は screens も空で、出す画面が無い
                 loadLargeScreenImage: { screenNumber in
@@ -154,6 +176,11 @@ struct KeyboardPanelView: View {
     let selectedChatID: UUID?
     /// チャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
+    /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
+    /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
+    let canEditReplyGuidance: Bool
+    /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
+    let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
     let screens: [KeyboardScreen]
     /// 画面の番号を渡して呼び、大きく出す画像を受け取る処理。画像を読めない時は nil
@@ -193,6 +220,8 @@ struct KeyboardPanelView: View {
             chats: chats,
             selectedChatID: selectedChatID,
             onSelectChat: onSelectChat,
+            canEditReplyGuidance: canEditReplyGuidance,
+            onSaveReplyGuidance: onSaveReplyGuidance,
             screens: screens,
             loadLargeScreenImage: loadLargeScreenImage,
             loadScreenTranslationOverlay: loadScreenTranslationOverlay,
@@ -294,6 +323,11 @@ struct KeyboardContentView: View {
     let selectedChatID: UUID?
     /// チャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
+    /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
+    /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
+    let canEditReplyGuidance: Bool
+    /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
+    let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
     let screens: [KeyboardScreen]
     /// 画面の番号を渡して呼び、大きく出す画像を受け取る処理。画像を読めない時は nil
@@ -327,6 +361,8 @@ struct KeyboardContentView: View {
     let onRequestTranslation: (UInt32?) -> Void
     /// 板を出した時から、返信案を重ねて出しておくか (本体アプリの通しの再現が、返信案の出た板を描くために true にする。キーボードは false)
     let showsRepliesWhenOpened: Bool
+    /// 返信の指示を書く画面を出しているチャットの識別子。出していない時は nil
+    @State private var replyGuidanceEditingChatID: UUID?
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
     /// 今見ている画面の番号。画面の並びをまだ出していない時は nil。並びを出した時と、残した画面が入れ替わった時に、
@@ -393,6 +429,29 @@ struct KeyboardContentView: View {
                 replySheet
             }
         }
+        .overlay {
+            // 書いている途中にチャットが一覧から消えた時は、画面を出さない (書いた指示を渡す先が無い)
+            if let editingChat = chats.first(where: { $0.id == replyGuidanceEditingChatID }) {
+                KeyboardReplyGuidanceEditorView(
+                    chatTitle: editingChat.title,
+                    needsInputModeSwitchKey: needsInputModeSwitchKey,
+                    onSwitchKeyboard: onSwitchKeyboard,
+                    onSave: { replyGuidance in
+                        guard onSaveReplyGuidance(editingChat.id, replyGuidance) else {
+                            return false
+                        }
+                        replyGuidanceEditingChatID = nil
+                        return true
+                    },
+                    onCancel: { replyGuidanceEditingChatID = nil },
+                    // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字の並びの、大文字にしない状態から始める
+                    input: KeyboardTextInput(text: editingChat.replyGuidance ?? "", isShifted: false, isShowingSymbols: false)
+                )
+                .padding(.horizontal, keyboardContentHorizontalPadding)
+                .padding(.vertical, keyboardContentVerticalPadding)
+                .background(.poppoBackground)
+            }
+        }
         // 取り込みが止まった時は、返信案の表示を閉じる (取り込みを始め直した時に、前の回に開いた表示が出てこないようにする)
         .onChange(of: translationState) { oldTranslationState, _ in
             if translationState == .notCapturing {
@@ -411,7 +470,7 @@ struct KeyboardContentView: View {
     }
 
     /// 上の段。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、
-    /// 返信案を開くボタン (読み取り結果がある時)、見ている画面の位置 (画面がある時)
+    /// 選んだチャットの返信の指示を書くボタン (チャットを選んでいて、フルアクセスがある時)、返信案を開くボタン (読み取り結果がある時)、見ている画面の位置 (画面がある時)
     private var topBar: some View {
         // 8: 切り替えるキー・チャットの並び・右の表示が別のかたまりに見える間隔
         HStack(spacing: 8) {
@@ -456,6 +515,23 @@ struct KeyboardContentView: View {
             // スクロールの端のぼかしを出さない (端のチャットのアイコンがぼけて見分けられなくなるため)
             .scrollEdgeEffectHidden()
             .accessibilityIdentifier("keyboard_chat_list")
+            // 選んだチャットの返信の指示を書く (本体アプリへ渡すのに共有する場所へ書くため、フルアクセスが無い時は出さない)
+            if let selectedChatID, canEditReplyGuidance {
+                Button {
+                    replyGuidanceEditingChatID = selectedChatID
+                } label: {
+                    // 「返信を書く」のボタンの絵 (square.and.pencil) と別の絵にする
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(.poppoAccent)
+                        // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
+                        .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                // ja: 返信の指示
+                .accessibilityLabel(Text("Notes for replies"))
+                .accessibilityIdentifier("keyboard_edit_reply_guidance")
+            }
             if translationState != .notCapturing {
                 // 出来ている返信案を、新しく頼まずに開く (取り込み中にスクリーンショットを撮って作った返信案と、閉じた返信案を見るため)
                 if latestReading != nil {
