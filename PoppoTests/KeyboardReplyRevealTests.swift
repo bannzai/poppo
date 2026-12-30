@@ -237,7 +237,7 @@ private func withKeyboardView(
         })
 }
 
-/// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定でも板からはみ出さないこと
+/// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定では、文字が縮まずにキーが伸び、板からはみ出さないこと
 @Test(.timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5])
 func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: DynamicTypeSize) async throws {
     // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
@@ -260,6 +260,8 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
             if dynamicTypeSize == .large {
                 #expect(abs(bottomKeyFrame.maxY - (try #require(element(keyboardView: view, key: "か")).accessibilityFrame.minY) - 186) < 0.5)
                 #expect(abs(spaceKeyFrame.height - 90) < 0.5)
+            } else {
+                #expect(bottomKeyFrame.height > keyboardTextKeyHeight + 0.5)
             }
         }
     }
