@@ -207,7 +207,7 @@ func replayCaptureVideo(
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
         // 返信案は、発言の訳文がそろった後に、画面のすべての発言を受けて作られるため、ここで読み取りごとの発言を控える
-        generateReplyTexts: { messages, _, _ in
+        generateReplyTexts: { messages, _, _, _ in
             recorder.translatedReadingMessages.append(messages)
             recorder.translatedReadingFrameSeconds.append(recorder.readingFrameSeconds.last ?? clock.now.timeIntervalSince(startedAt))
             recorder.replyTextsWaitingForMeanings = debugChatScreenReplySuggestions.map(\.text)
@@ -218,13 +218,13 @@ func replayCaptureVideo(
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         // 返信案は偽物 (generateReplyTexts) が関係に関わらず正解の返信案を返すため、関係は使わない
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) },
         // 文字の読み取りから翻訳に渡す原文を確かめるため、画像をモデルに直接渡す方法は使わない
         selectedChatReadingMethod: { .textRecognition },
         // false: この経路は画面を残す場所を渡さず、キーボードに並べる画面を残さないため、先に作る画面が無い
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     /// 今の controller と控えから、録画を流した結果を作って返す
     func replayResult() -> CaptureVideoReplayResult {

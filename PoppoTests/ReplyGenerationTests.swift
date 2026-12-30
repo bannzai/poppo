@@ -2,6 +2,7 @@ import Foundation
 import FoundationModels
 import PoppoClaude
 import Testing
+
 @testable import Poppo
 
 /// 端末内は Foundation Models の端末内のモデル (SystemLanguageModel) を、Private Cloud Compute は
@@ -122,7 +123,7 @@ import Testing
 /// 相手との関係が未選択の時は、モデルへの指示の文が、関係を選べるようにする前と同じ文 (replyInstructions) のままであること
 @Test func replyInstructionsWithoutRelationshipAreUnchanged() {
     #expect(
-        replyInstructions(chatPartnerRelationship: nil)
+        replyInstructions(chatPartnerRelationship: nil, replyGuidance: nil)
             == """
             You help a person reply in a chat. The chat is listed from oldest to newest. \
             Lines starting with "Me:" were written by the person you help. \
@@ -150,9 +151,9 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
     relationshipText: String,
     toneText: String
 ) {
-    let instructions = replyInstructions(chatPartnerRelationship: chatPartnerRelationship)
+    let instructions = replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: nil)
 
-    #expect(instructions.hasPrefix(replyInstructions(chatPartnerRelationship: nil) + "\n"))
+    #expect(instructions.hasPrefix(replyInstructions(chatPartnerRelationship: nil, replyGuidance: nil) + "\n"))
     #expect(instructions.contains(relationshipText))
     #expect(instructions.contains("Write the replies in a \(toneText)"))
 }
@@ -160,7 +161,7 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
 /// 関係ごとの指示の文はどれも違うこと (別の関係を選んでも同じ口調の返信案にならないようにする)
 @Test func replyInstructionsDifferForEachRelationship() {
     #expect(
-        Set(([nil] + ChatPartnerRelationship.allCases).map { replyInstructions(chatPartnerRelationship: $0) }).count
+        Set(([nil] + ChatPartnerRelationship.allCases).map { replyInstructions(chatPartnerRelationship: $0, replyGuidance: nil) }).count
             == ChatPartnerRelationship.allCases.count + 1
     )
 }
@@ -175,8 +176,8 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
 /// 返信の文の意味を訳す先の言語で書くことを求めること
 @Test func translationAndReplyInstructionsAppendTranslationRequestInTargetLanguage() {
     #expect(
-        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .coworker)
-            == replyInstructions(chatPartnerRelationship: .coworker) + "\n" + """
+        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .coworker, replyGuidance: nil)
+            == replyInstructions(chatPartnerRelationship: .coworker, replyGuidance: nil) + "\n" + """
                 Also translate every chat message into Japanese, one translation for each message, in the same order as the chat. \
                 Each message starts with "Me:" or "Them:" and may span several lines; translate those lines together as one message. \
                 Do not include the "Me:" or "Them:" label in the translations. \
@@ -189,7 +190,7 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
 /// 訳す先の言語が違えば、指示の文で指定する言語の名前も変わること (選んだ言語へ訳させるため)
 @Test func translationAndReplyInstructionsNameEachTargetLanguage() {
     #expect(
-        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "fr"), chatPartnerRelationship: nil)
+        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "fr"), chatPartnerRelationship: nil, replyGuidance: nil)
             .contains("Also translate every chat message into French,")
     )
 }
@@ -210,4 +211,26 @@ func replyInstructionsWithRelationshipNameRelationshipAndTone(
     #expect(extracted.translatedTexts == ["今日空いてる?", "うん、お昼の後なら"])
     #expect(extracted.replySuggestions.map(\.text) == ["Great", "See you", "Maybe"])
     #expect(extracted.replySuggestions.map(\.meaning) == ["いいね", "またね", "たぶん"])
+}
+
+/// 返信の指示を書いたチャットでは、指示の文の後ろに、その指示に従わせる文が足され、書いていない時は足されないこと。
+/// 関係も選んである時は、口調の文の後ろに足されること
+@Test func replyInstructionsAppendReplyGuidance() throws {
+    let guidanceInstruction = try #require(replyGuidanceInstruction(replyGuidance: "Keep it short"))
+    #expect(guidanceInstruction.hasSuffix("Note: Keep it short"))
+    #expect(replyGuidanceInstruction(replyGuidance: nil) == nil)
+    #expect(replyInstructions(chatPartnerRelationship: nil, replyGuidance: nil) == replyInstructions)
+    #expect(replyInstructions(chatPartnerRelationship: nil, replyGuidance: "Keep it short") == replyInstructions + "\n" + guidanceInstruction)
+    #expect(
+        replyInstructions(chatPartnerRelationship: .coworker, replyGuidance: "Keep it short")
+            == replyInstructions(chatPartnerRelationship: .coworker, replyGuidance: nil) + "\n" + guidanceInstruction)
+    #expect(
+        translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: "Keep it short")
+            .contains(guidanceInstruction))
+    #expect(
+        imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: "Keep it short")
+            .hasSuffix("\n" + guidanceInstruction))
+    #expect(
+        !imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: nil)
+            .contains("Note:"))
 }

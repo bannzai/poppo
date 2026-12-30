@@ -421,6 +421,16 @@
         }
       }
     },
+    "Example: keep it short and polite" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "例: 敬語で短く"
+          }
+        }
+      }
+    },
     "Filter" : {
       "localizations" : {
         "ja" : {
@@ -687,6 +697,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未選択"
+          }
+        }
+      }
+    },
+    "Notes for replies" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信の指示"
           }
         }
       }
@@ -1337,6 +1357,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "返信を書く"
+          }
+        }
+      }
+    },
+    "Write notes to follow when suggesting replies in this chat, such as “keep it short and polite”. Used from your next reading" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このチャットの返信案を作る時に従う指示を書けます (例: 敬語で短く)。次に読んだ時から使います"
           }
         }
       }

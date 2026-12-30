@@ -76,15 +76,15 @@ func makeScreenCaptureController(
         translateTexts: { texts, _ in texts },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 }
 
@@ -110,15 +110,15 @@ func makeScreenCaptureController(
         translateTexts: { texts, _ in texts },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     #expect(controller.status == .notStarted)
@@ -866,15 +866,15 @@ func makeScreenCaptureController(
         translateTexts: { texts, _ in texts },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { .textRecognition },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
 
     controller.start()

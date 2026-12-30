@@ -130,17 +130,18 @@ func makeOnDeviceScreenCaptureController(
         translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
         canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: $2) },
+        generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
         selectedTranslationMethod: { selectedTranslationMethod(userDefaults: .standard) },
         selectedTargetLanguage: { selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages) },
         selectedChatPartnerRelationship: { selectedChatPartnerRelationship(userDefaults: .standard) },
         generateTranslationsAndReplies: {
-            try await generateTranslationsAndRepliesIfTranslatable(messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyModel: $1)
+            try await generateTranslationsAndRepliesIfTranslatable(
+                messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4, replyModel: $1)
         },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
         prefetchesScreenTranslationOverlays: { prefetchesScreenTranslationOverlays(userDefaults: .standard) },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
-        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3) }
+        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4) }
     )
 }
 

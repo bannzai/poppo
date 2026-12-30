@@ -683,3 +683,25 @@ private func testChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
         ) == readingMoment
     )
 }
+
+/// 読み取りに使う返信の指示は、キーボードで選ばれているチャットの指示、選ばれていない時は画面から読んだ名前に当たるチャットの指示で、
+/// チャットが無い時と、チャットに書いていない時は nil であること
+@Test func readingReplyGuidanceIsGuidanceOfReadingChat() {
+    let selectedChat = Chat(id: UUID(), title: "Mika", titleReadFromScreen: nil, sectionID: nil, replyGuidance: "Keep it short")
+    let chatWithoutGuidance = Chat(id: UUID(), title: "Jonas", titleReadFromScreen: nil, sectionID: nil)
+    let chats = [
+        selectedChat, Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil, replyGuidance: "Be formal"), chatWithoutGuidance,
+    ]
+    #expect(readingReplyGuidance(selectedChatID: selectedChat.id, chatTitleReadFromScreen: "Harbor Books", chats: chats) == "Keep it short")
+    #expect(readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: "Harbor Books", chats: chats) == "Be formal")
+    #expect(readingReplyGuidance(selectedChatID: chatWithoutGuidance.id, chatTitleReadFromScreen: "Harbor Books", chats: chats) == nil)
+    #expect(readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: "Unknown", chats: chats) == nil)
+    #expect(readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: nil, chats: chats) == nil)
+}
+
+/// 入力した返信の指示は、前後の空白と改行を除いて残し、何も残らない時は外す (nil) こと
+@Test func savedReplyGuidanceTrimsAndDropsEmptyText() {
+    #expect(savedReplyGuidance(enteredReplyGuidance: "  Keep it short\n") == "Keep it short")
+    #expect(savedReplyGuidance(enteredReplyGuidance: " \n ") == nil)
+    #expect(savedReplyGuidance(enteredReplyGuidance: "") == nil)
+}

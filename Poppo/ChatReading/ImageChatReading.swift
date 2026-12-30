@@ -131,8 +131,9 @@ func readChat(
 }
 
 /// 画面の画像を渡したモデルへの指示の文。targetLanguage は訳す先の言語、chatPartnerRelationship は利用者が選んだ相手との関係 (nil は未選択)。
-/// 返信の文の書かせ方 (replySuggestionRules) と口調 (replyToneInstruction) は、会話の文から返信案を作る時と同じ文を使う
-func imageChatReadingInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?) -> String {
+/// replyGuidance は利用者がチャットに書いた返信の指示 (nil は書いていない)。
+/// 返信の文の書かせ方 (replySuggestionRules)・口調 (replyToneInstruction)・返信の指示 (replyGuidanceInstruction) は、会話の文から返信案を作る時と同じ文を使う
+func imageChatReadingInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?, replyGuidance: String?) -> String {
     [
         """
         You read a screenshot of a chat app for a person. \
@@ -144,8 +145,9 @@ func imageChatReadingInstructions(targetLanguage: Locale.Language, chatPartnerRe
         """,
         replySuggestionRules,
     ].joined(separator: " ")
-        // 関係が未選択の時は何も足さない: 口調を指定する前の指示の文 (replyInstructions(chatPartnerRelationship:) の未選択の時) と同じにするため
+        // 関係が未選択の時は何も足さない: 口調を指定する前の指示の文 (replyInstructions(chatPartnerRelationship:replyGuidance:) のどちらも無い時) と同じにするため
         + (replyToneInstruction(chatPartnerRelationship: chatPartnerRelationship).map { "\n" + $0 } ?? "")
+        + (replyGuidanceInstruction(replyGuidance: replyGuidance).map { "\n" + $0 } ?? "")
 }
 
 /// language の言語の英語の名前を返す (指示の文はほかの文と同じく英語で書くため)
@@ -155,14 +157,15 @@ func englishLanguageName(language: Locale.Language) -> String {
 }
 
 /// 画面の画像 (image) を、replyModel のモデルに直接渡して、targetLanguage への訳文と、chatPartnerRelationship (相手との関係。nil は未選択) に合う
-/// 口調の返信案を作らせ、発言ごとの原文と訳文と、返信案を返す。返信の文の意味は端末内の Translation で targetLanguage へ訳して作る。
+/// 口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を作らせ、発言ごとの原文と訳文と、返信案を返す。返信の文の意味は端末内の Translation で targetLanguage へ訳して作る。
 /// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、画面の画像がそのモデルの提供元のサーバーへ送られる。
 /// readChat(image:replyModel:canReadImage:generateChatReading:translateTexts:) と同じエラーを投げる
 func readChat(
     image: CGImage,
     replyModel: ReplyModel,
     targetLanguage: Locale.Language,
-    chatPartnerRelationship: ChatPartnerRelationship?
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
     try await readChat(
         image: image,
@@ -174,6 +177,7 @@ func readChat(
                 replyModel: $1,
                 targetLanguage: targetLanguage,
                 chatPartnerRelationship: chatPartnerRelationship,
+                replyGuidance: replyGuidance,
                 apiKeyKeychainService: replyModelAPIKeyKeychainService
             )
         },
@@ -215,7 +219,7 @@ func acceptsImages(replyModel: ReplyModel, apiKeyKeychainService: String) -> Boo
     languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService).capabilities.contains(.vision)
 }
 
-/// 画面の画像 (image) を replyModel のモデルに渡し、targetLanguage へ訳した発言と、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調の
+/// 画面の画像 (image) を replyModel のモデルに渡し、targetLanguage へ訳した発言と、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う
 /// 返信の文を GeneratedChatReading の形で作らせ、モデルが返した値を返す。モデルが使えない時・画像を受け付けない時は失敗するため、
 /// 呼ぶ前に canReadImage(replyModel:) を確かめる。apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service。
 /// 端末の外へ送るモデルでは、画面の画像と指示の文がそのモデルの提供元のサーバーへ送られる
@@ -224,12 +228,13 @@ func generateChatReading(
     replyModel: ReplyModel,
     targetLanguage: Locale.Language,
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     apiKeyKeychainService: String
 ) async throws -> GeneratedContent {
     try await generateChatReading(
         image: image,
         model: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService),
-        instructions: imageChatReadingInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship)
+        instructions: imageChatReadingInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance)
     )
 }
 
@@ -260,6 +265,7 @@ func generateChatReading(
     replyModel: ReplyModel,
     targetLanguage: Locale.Language,
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     apiKeyKeychainService: String
 ) async throws -> GeneratedContent {
     throw ReplyModelNotInSDKError()

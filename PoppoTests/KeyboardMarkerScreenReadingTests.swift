@@ -69,15 +69,15 @@ private func makeKeyboardMarkerScreenReadingController(
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in false },
-        generateReplyTexts: { _, _, _ in [] },
+        generateReplyTexts: { _, _, _, _ in [] },
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in ([], []) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in ([], []) },
         selectedChatReadingMethod: { recorder.chatReadingMethod },
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { _, _ in (nil, nil) },
-        readChatFromImage: { image, _, _, _ in
+        readChatFromImage: { image, _, _, _, _ in
             recorder.imageInputHeights.append(image.height)
             return ([TranslatedMessage(originalText: "Are you free today?", translatedText: "今日空いてる？")], [], nil)
         }

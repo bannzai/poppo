@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+
 @testable import Poppo
 
 /// 差し替えた通信が受け取った要求 1 つ
@@ -144,7 +145,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
                     ExtractedMessage(text: "Let me check", isFromUser: true),
                 ],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             ) == ["Sure", "After lunch works", "Sorry, not today"]
         )
@@ -188,7 +189,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         _ = try await generateReplyTexts(
             messages: [ExtractedMessage(text: "Are you free today?", isFromUser: false)],
             replyModel: .openAI,
-            chatPartnerRelationship: chatPartnerRelationship,
+            chatPartnerRelationship: chatPartnerRelationship, replyGuidance: nil,
             apiKeyKeychainService: keychainService
         )
         // #require の中に #require を書くとマクロの展開が再帰になりコンパイルできないため、要求を先に取り出す
@@ -196,7 +197,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         let messages = try #require(
             (try JSONSerialization.jsonObject(with: openAIRequest.body) as? [String: Any])?["messages"] as? [[String: String]]
         )
-        #expect(messages[0]["content"] == replyInstructions(chatPartnerRelationship: chatPartnerRelationship))
+        #expect(messages[0]["content"] == replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: nil))
         #expect(messages[0]["content"]?.contains("superiors or business clients") == (chatPartnerRelationship == .superiorOrClient))
     }
 
@@ -219,7 +220,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .gemini,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             ) == ["Yes", "Maybe", "No"]
         )
@@ -254,7 +255,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             )
         }
@@ -283,7 +284,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             ) == ["A", "B", "C"]
         )
@@ -307,7 +308,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             )
         }
@@ -324,7 +325,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             )
         }
@@ -347,7 +348,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             )
         }
@@ -375,7 +376,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             ) == ["First 1", "First 2", "First 3"]
         )
@@ -399,7 +400,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .openAI,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             )
         }
@@ -411,7 +412,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             try await generateReplyTexts(
                 messages: [ExtractedMessage(text: "Coming?", isFromUser: false)],
                 replyModel: .gemini,
-                chatPartnerRelationship: nil,
+                chatPartnerRelationship: nil, replyGuidance: nil,
                 apiKeyKeychainService: keychainService
             )
         }
@@ -443,7 +444,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             ],
             targetLanguage: Locale.Language(identifier: "ja"),
             replyModel: .gemini,
-            chatPartnerRelationship: nil,
+            chatPartnerRelationship: nil, replyGuidance: nil,
             apiKeyKeychainService: keychainService
         )
 
@@ -459,7 +460,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         #expect(messages.map { $0["role"] } == ["system", "user"])
         #expect(
             messages[0]["content"]
-                == translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil)
+                == translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: nil)
         )
         #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check\n\nWrite every reply in English, the language of the \"Them:\" lines.")
         let jsonSchema = try #require((body["response_format"] as? [String: Any])?["json_schema"] as? [String: Any])

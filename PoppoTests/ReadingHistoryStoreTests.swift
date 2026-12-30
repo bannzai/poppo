@@ -1141,3 +1141,25 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
 
     #expect(!FileManager.default.fileExists(atPath: fileURL.path))
 }
+
+/// チャットの返信の指示を書き換えると、そのチャットの指示だけが変わり、nil を渡すと外れること。古い保存データ (指示のキーが無い) は nil として読めること
+@Test func changeChatReplyGuidanceChangesOnlyThatChat() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let chatID = UUID()
+    let otherChatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: .coworker, directoryURL: directoryURL)
+    _ = try addChat(id: otherChatID, title: "Jonas", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL).map(\.replyGuidance) == [nil, nil])
+
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.replyGuidance == "Keep it short")
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.chatPartnerRelationship == .coworker)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == otherChatID }?.replyGuidance == nil)
+
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: nil, directoryURL: directoryURL)
+    #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.replyGuidance == nil)
+
+    #expect(
+        try JSONDecoder().decode(Chat.self, from: Data(#"{"id":"\#(chatID.uuidString)","title":"Mika"}"#.utf8)).replyGuidance == nil)
+}

@@ -285,3 +285,18 @@ func selectedChatPartnerRelationshipIsKeptAfterSaving(chatPartnerRelationship: C
 
     try #require(UserDefaults(suiteName: suiteName)).removePersistentDomain(forName: suiteName)
 }
+
+/// 読んだチャットに返信の指示を書くと、読み取りを動かすタスクの id が変わること (書いた指示で読み直すため)
+@Test func chatReadingTaskIDChangesWhenReplyGuidanceOfReadChatChanges() {
+    let taskID = { (replyGuidance: String?) in
+        chatReadingTaskID(
+            chatTitleReadFromScreen: "Harbor Books",
+            chats: [Chat(id: UUID(), title: "Harbor Books", titleReadFromScreen: "Harbor Books", sectionID: nil, replyGuidance: replyGuidance)],
+            appTargetLanguage: Locale.Language(identifier: "ja"),
+            appChatPartnerRelationship: nil,
+            readRequestCount: 0
+        )
+    }
+    #expect(taskID(nil) != taskID("Keep it short"))
+    #expect(taskID("Keep it short") == taskID("Keep it short"))
+}

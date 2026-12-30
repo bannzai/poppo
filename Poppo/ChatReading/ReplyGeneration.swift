@@ -67,10 +67,21 @@ let replyInstructions = """
 /// (含むことは PoppoTests/ImageChatReadingTests.swift の imageChatReadingInstructionsNameTargetLanguageAndIncludeReplyRules が確かめる)
 let replySuggestionRules = String(replyInstructions.suffix(from: replyInstructions.range(of: "The replies are suggestions")!.lowerBound))
 
-/// 返信の文を作るモデルへの指示の文。chatPartnerRelationship は、利用者が選んだ相手との関係 (nil は未選択)。
-/// 未選択の時は replyInstructions をそのまま返し、関係を選んだ時は、その関係と合う口調を求める文 (replyToneInstruction) を後ろに足す。どのモデルでも同じ文を使う
-func replyInstructions(chatPartnerRelationship: ChatPartnerRelationship?) -> String {
+/// 返信の文を作るモデルへの指示の文。chatPartnerRelationship は、利用者が選んだ相手との関係 (nil は未選択)、
+/// replyGuidance は、利用者がチャットに書いた返信の指示 (Chat.replyGuidance。nil は書いていない)。
+/// どちらも無い時は replyInstructions をそのまま返し、ある時は、関係と合う口調を求める文 (replyToneInstruction) と、
+/// 返信の指示に従わせる文 (replyGuidanceInstruction) を、この順に後ろに足す。どのモデルでも同じ文を使う
+func replyInstructions(chatPartnerRelationship: ChatPartnerRelationship?, replyGuidance: String?) -> String {
     replyInstructions + (replyToneInstruction(chatPartnerRelationship: chatPartnerRelationship).map { "\n" + $0 } ?? "")
+        + (replyGuidanceInstruction(replyGuidance: replyGuidance).map { "\n" + $0 } ?? "")
+}
+
+/// 利用者がチャットに書いた返信の指示 (replyGuidance) に従って返信案を書くよう求める文を返す。書いていない (nil) 時は nil。
+/// 返信の文の言語は変えさせない (指示を日本語で書いても、返信の文は相手の言語のまま)
+func replyGuidanceInstruction(replyGuidance: String?) -> String? {
+    replyGuidance.map {
+        "The person wrote the following note about how to write replies in this chat. Follow it, but keep writing every reply in the same language as before. Note: \($0)"
+    }
 }
 
 /// 相手との関係 (chatPartnerRelationship) と、その関係に合う返信案の口調を求める文を返す。未選択 (nil) の時は nil
@@ -112,11 +123,11 @@ nonisolated struct GeneratedReply {
     var meaning: String
 }
 
-/// 翻訳と返信の文を 1 回の呼び出しで作るモデルへの指示の文。返信の文の指示 (replyInstructions(chatPartnerRelationship:)) の後ろに、
+/// 翻訳と返信の文を 1 回の呼び出しで作るモデルへの指示の文。返信の文の指示 (replyInstructions(chatPartnerRelationship:replyGuidance:)) の後ろに、
 /// 発言を targetLanguage (訳す先の言語) へ訳し、返信の文の意味を targetLanguage で書く指示を足す。どのモデルでも同じ文を使う
-func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?) -> String {
+func translationAndReplyInstructions(targetLanguage: Locale.Language, chatPartnerRelationship: ChatPartnerRelationship?, replyGuidance: String?) -> String {
     let targetLanguageName = englishLanguageName(language: targetLanguage)
-    return replyInstructions(chatPartnerRelationship: chatPartnerRelationship) + "\n" + """
+    return replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance) + "\n" + """
         Also translate every chat message into \(targetLanguageName), one translation for each message, in the same order as the chat. \
         Each message starts with "Me:" or "Them:" and may span several lines; translate those lines together as one message. \
         Do not include the "Me:" or "Them:" label in the translations. \
@@ -221,84 +232,92 @@ func canGenerateReplies(replyModel: ReplyModel, apiKeyKeychainService: String, i
     }
 }
 
-/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で作る。
+/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従って作る。
 /// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:) を確かめる。
 /// Private Cloud Compute では Apple の、OpenAI では OpenAI の、Gemini では Google の、Claude では Anthropic のサーバーへ、messages の発言が送られる
 func generateReplyTexts(
     messages: [ExtractedMessage],
     replyModel: ReplyModel,
-    chatPartnerRelationship: ChatPartnerRelationship?
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?
 ) async throws -> [String] {
     try await generateReplyTexts(
         messages: messages,
         replyModel: replyModel,
         chatPartnerRelationship: chatPartnerRelationship,
+        replyGuidance: replyGuidance,
         apiKeyKeychainService: replyModelAPIKeyKeychainService
     )
 }
 
-/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で作る。
+/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従って作る。
 /// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service。
 /// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、messages の発言がそのモデルの提供元のサーバーへ送られる
 func generateReplyTexts(
     messages: [ExtractedMessage],
     replyModel: ReplyModel,
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     apiKeyKeychainService: String
 ) async throws -> [String] {
     try await generateReplyTexts(
         messages: messages,
         chatPartnerRelationship: chatPartnerRelationship,
+        replyGuidance: replyGuidance,
         languageModel: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService)
     )
 }
 
 /// languageModel (Foundation Models の LanguageModel に準拠したモデル) で、会話に続けて利用者が送れる返信の文を、相手の言語で、
-/// chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で作る。
+/// chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従って作る。
 /// モデルへの指示の文と、出力の形 (GeneratedReplyTexts) は、どのモデルでも同じ
 private func generateReplyTexts(
     messages: [ExtractedMessage],
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     languageModel: some LanguageModel
 ) async throws -> [String] {
-    try await LanguageModelSession(model: languageModel, instructions: replyInstructions(chatPartnerRelationship: chatPartnerRelationship))
+    try await LanguageModelSession(model: languageModel, instructions: replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance))
         .respond(to: replyPrompt(messages: messages), generating: GeneratedReplyTexts.self)
         .content
         .texts
 }
 
 /// replyModel のモデルで、発言 (messages) の targetLanguage への訳文と、会話に続けて利用者が送れる返信の文とその意味を、1 回の呼び出しで作る。
-/// 返信の文は chatPartnerRelationship (相手との関係。nil は未選択) に合う口調にする。
+/// 返信の文は chatPartnerRelationship (相手との関係。nil は未選択) に合う口調にし、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従わせる。
 /// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:) を確かめる。
 /// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、messages の発言がそのモデルの提供元のサーバーへ送られる
 func generateTranslationsAndReplies(
     messages: [ExtractedMessage],
     targetLanguage: Locale.Language,
     replyModel: ReplyModel,
-    chatPartnerRelationship: ChatPartnerRelationship?
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?
 ) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
     try await generateTranslationsAndReplies(
         messages: messages,
         targetLanguage: targetLanguage,
         replyModel: replyModel,
         chatPartnerRelationship: chatPartnerRelationship,
+        replyGuidance: replyGuidance,
         apiKeyKeychainService: replyModelAPIKeyKeychainService
     )
 }
 
-/// generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:) と同じものを作る。
+/// generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:replyGuidance:) と同じものを作る。
 /// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service
 func generateTranslationsAndReplies(
     messages: [ExtractedMessage],
     targetLanguage: Locale.Language,
     replyModel: ReplyModel,
     chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?,
     apiKeyKeychainService: String
 ) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
     translatedTextsAndReplySuggestions(
         generated: try await LanguageModelSession(
             model: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService),
-            instructions: translationAndReplyInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship)
+            instructions: translationAndReplyInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance)
         )
         .respond(to: replyPrompt(messages: messages), generating: GeneratedTranslationsAndReplies.self)
         .content
@@ -319,18 +338,19 @@ func canGenerateReplies(replyModel: ReplyModel) -> Bool {
     }
 }
 
-/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で作る。
+/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従って作る。
 /// この SDK には LanguageModel プロトコルが無いため、端末内のモデルのほかでは ReplyModelNotInSDKError を投げる (端末内のモデルへは切り替えない)
 func generateReplyTexts(
     messages: [ExtractedMessage],
     replyModel: ReplyModel,
-    chatPartnerRelationship: ChatPartnerRelationship?
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?
 ) async throws -> [String] {
     switch replyModel {
     case .onDevice:
         try await LanguageModelSession(
             model: SystemLanguageModel.default,
-            instructions: replyInstructions(chatPartnerRelationship: chatPartnerRelationship)
+            instructions: replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance)
         )
         .respond(to: replyPrompt(messages: messages), generating: GeneratedReplyTexts.self)
         .content
@@ -346,14 +366,15 @@ func generateTranslationsAndReplies(
     messages: [ExtractedMessage],
     targetLanguage: Locale.Language,
     replyModel: ReplyModel,
-    chatPartnerRelationship: ChatPartnerRelationship?
+    chatPartnerRelationship: ChatPartnerRelationship?,
+    replyGuidance: String?
 ) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
     switch replyModel {
     case .onDevice:
         translatedTextsAndReplySuggestions(
             generated: try await LanguageModelSession(
                 model: SystemLanguageModel.default,
-                instructions: translationAndReplyInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship)
+                instructions: translationAndReplyInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance)
             )
             .respond(to: replyPrompt(messages: messages), generating: GeneratedTranslationsAndReplies.self)
             .content

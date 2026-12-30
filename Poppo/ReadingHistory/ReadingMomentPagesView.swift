@@ -43,6 +43,10 @@ struct ReadingMomentPagesView: View {
     @State private var isRenamingChat = false
     /// 入力中のチャットの名前
     @State private var newChatTitle = ""
+    /// 返信の指示を入れる表示を出しているか
+    @State private var isEditingReplyGuidance = false
+    /// 入力中の返信の指示
+    @State private var enteredReplyGuidance = ""
     /// アイコンを変える画面を出しているか
     @State private var isChangingChatIcon = false
     /// 見せている取り込みの動画の位置。見せていない時は nil
@@ -121,6 +125,13 @@ struct ReadingMomentPagesView: View {
         // ja: チャットの名前
         .alert(Text("Chat name"), isPresented: $isRenamingChat) {
             renameChatAlertActions
+        }
+        // ja: 返信の指示
+        .alert(Text("Notes for replies"), isPresented: $isEditingReplyGuidance) {
+            replyGuidanceAlertActions
+        } message: {
+            // ja: このチャットの返信案を作る時に従う指示を書けます (例: 敬語で短く)。次に読んだ時から使います
+            Text("Write notes to follow when suggesting replies in this chat, such as “keep it short and polite”. Used from your next reading")
         }
         .sheet(isPresented: $isChangingChatIcon) {
             if let chat {
@@ -202,7 +213,7 @@ struct ReadingMomentPagesView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    /// 右上のメニュー。チャットの名前とアイコンを変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すことができる。
+    /// 右上のメニュー。チャットの名前とアイコンを変えること、セクションへ移すこと、このチャットの訳す先の言語と相手との関係を選び直すこと、返信の指示を書くことができる。
     /// 時点がまだ無いチャットでは、チャットを消すこともできる
     private func chatMenu(chat: Chat) -> some View {
         Menu {
@@ -268,6 +279,15 @@ struct ReadingMomentPagesView: View {
             }
             .accessibilityIdentifier("reading_moment_chat_partner_relationship")
             Button {
+                // 書いていない時は空の欄から書き始める
+                enteredReplyGuidance = chat.replyGuidance ?? ""
+                isEditingReplyGuidance = true
+            } label: {
+                // ja: 返信の指示
+                Label("Notes for replies", systemImage: "text.bubble")
+            }
+            .accessibilityIdentifier("reading_moment_reply_guidance")
+            Button {
                 newChatTitle = chat.title
                 isRenamingChat = true
             } label: {
@@ -320,6 +340,33 @@ struct ReadingMomentPagesView: View {
             Label("More", systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("reading_moment_menu")
+    }
+
+    /// 返信の指示を入れる表示の操作 (指示の欄・保存・キャンセル)。空にして保存すると、指示を外す
+    @ViewBuilder private var replyGuidanceAlertActions: some View {
+        // ja: 例: 敬語で短く
+        TextField(text: $enteredReplyGuidance, prompt: Text("Example: keep it short and polite")) {
+            // ja: 返信の指示
+            Text("Notes for replies")
+        }
+        .accessibilityIdentifier("reading_moment_reply_guidance_field")
+        Button {
+            if let chat {
+                changeReadingHistoryAndReload {
+                    try changeChatReplyGuidance(
+                        chatID: chat.id, replyGuidance: savedReplyGuidance(enteredReplyGuidance: enteredReplyGuidance), directoryURL: $0)
+                }
+            }
+        } label: {
+            // ja: 保存
+            Text("Save")
+        }
+        .accessibilityIdentifier("reading_moment_reply_guidance_save")
+        Button(role: .cancel) {
+        } label: {
+            // ja: キャンセル
+            Text("Cancel")
+        }
     }
 
     /// チャットの名前を入れる表示の操作 (名前の欄・保存・キャンセル)

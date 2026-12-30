@@ -578,7 +578,7 @@ func runClosedLoopSession(
         },
         selectedReplyModel: { .onDevice },
         canGenerateReplies: { _ in true },
-        generateReplyTexts: { messages, _, _ in
+        generateReplyTexts: { messages, _, _, _ in
             replyInputMessages.append((seconds: clock.now.timeIntervalSince(startedAt), messages: messages))
             replyTextsWaitingForMeanings = languageServices.replyTexts
             return languageServices.replyTexts
@@ -586,12 +586,12 @@ func runClosedLoopSession(
         selectedTranslationMethod: { .translationFramework },
         selectedTargetLanguage: { Locale.Language(identifier: "ja") },
         selectedChatPartnerRelationship: { nil },
-        generateTranslationsAndReplies: { _, _, _, _ in throw CocoaError(.featureUnsupported) },
+        generateTranslationsAndReplies: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) },
         selectedChatReadingMethod: { .textRecognition },
         // false: この再現は、キーボードの「返信を書く」の頼みで読んだ結果を確かめる。先に作る処理が足す文字の読み取りと翻訳で、読んだ回数の記録を変えないため
         prefetchesScreenTranslationOverlays: { false },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
-        readChatFromImage: { _, _, _, _ in throw CocoaError(.featureUnsupported) }
+        readChatFromImage: { _, _, _, _, _ in throw CocoaError(.featureUnsupported) }
     )
     guard let firstStep = steps.first else {
         return ClosedLoopSessionResult(translatedMessageTexts: [], replyInputMessages: [], latestReadings: [], keyboardScreens: [], diagnostics: nil)

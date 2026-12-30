@@ -67,7 +67,7 @@ func onDeviceModelRepliesInChatLanguage(input: ReplyLanguageCheckInput) async th
     var replyCount = 0
     // 3 回: モデルの答えは呼ぶたびに変わるため、1 回のたまたまの結果で決めない
     for run in 1...3 {
-        let replyTexts = try await generateReplyTexts(messages: replyLanguageCheckMessages(input: input), replyModel: .onDevice, chatPartnerRelationship: nil)
+        let replyTexts = try await generateReplyTexts(messages: replyLanguageCheckMessages(input: input), replyModel: .onDevice, chatPartnerRelationship: nil, replyGuidance: nil)
         replyCount += replyTexts.count
         japaneseReplyCount += replyTexts.filter { containsJapaneseCharacter(text: $0) }.count
         print("REPLY_LANGUAGE input=\(input.rawValue) run=\(run) replies=\(replyTexts)")
