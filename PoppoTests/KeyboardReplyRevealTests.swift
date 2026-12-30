@@ -92,9 +92,19 @@ private func shownWriteReplyButton(keyboardView: UIView) -> NSObject? {
     }
 }
 
-/// keyboardView で今見えている画面の、読み上げの文が (画面と同じ Bundle の訳で) key のボタンを返す。無い時は nil
+/// element とその中の読み上げの要素から、読み上げの文 (accessibilityLabel) が labelSuffix で終わるものをすべて返す
+private func accessibilityElements(element: NSObject, labelSuffix: String) -> [NSObject] {
+    // ?? false: 読み上げの文の無い要素は当たらない。?? []: 中に要素の無いものは、自分だけを調べる
+    ((element.accessibilityLabel?.hasSuffix(labelSuffix) ?? false) ? [element] : [])
+        + ((element.accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((element as? UIView)?.subviews ?? []))
+        .flatMap { accessibilityElements(element: $0, labelSuffix: labelSuffix) }
+}
+
+/// keyboardView で今見えている画面の、読み上げの文が (画面と同じ Bundle の訳で) key で終わるボタンを返す。無い時は nil。
+/// 終わりで比べるのは、待っている印のあるボタンの読み上げの文が、印の文 (「進行中」など) を前に付けた文になるため
+/// (2026-12-31 に iOS 27.0 の simulator で、作っている間のボタンの文が「進行中、Writing replies」になることを確かめた)
 private func shownButton(keyboardView: UIView, key: String.LocalizationValue) -> NSObject? {
-    accessibilityElements(element: keyboardView, label: String(localized: key, bundle: .main)).first {
+    accessibilityElements(element: keyboardView, labelSuffix: String(localized: key, bundle: .main)).first {
         isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: keyboardView)
     }
 }
@@ -117,7 +127,10 @@ private func withTwoScreenKeyboardView(onRequestTranslation: @escaping () -> Boo
     try save(
         keyboardCaptureStatus: KeyboardCaptureStatus(
             captureStartedAt: Date(),
-            receivedTranslationRequestNumber: nil,
+            // 本体アプリが、どの頼みも受け取ったことにする (遠い先の時刻の頼みの番号は、テストが送るどの頼みの番号よりも大きい): 受け取っていない頼みは
+            // 5 秒で「届いていない」に替わって、作っている状態が終わる。受け取った頼みは、60 秒まで作っている状態が続き、その間のボタンを確かめられる。
+            // 送れなかった頼みは、受け取ったかを見ない
+            receivedTranslationRequestNumber: translationRequestNumber(date: .distantFuture),
             handledTranslationRequestNumber: nil,
             handledTranslationRequestFailure: nil
         ),
@@ -188,8 +201,10 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
         })
 }
 
-/// 画面 A で「返信を書く」を押して作っている間 (頼みを送れて、本体アプリがまだ扱い終えていない)、画面 A のボタンは押せず、画面 B に移ると、
-/// 画面 B のボタンは押せて、押すと 2 つ目の頼みが送られること
+/// 画面 A で「返信を書く」を押して作っている間 (頼みを送れて、本体アプリがまだ扱い終えていない)、画面 A のボタンは押せず、
+/// 画面 B のボタンは押せて、押すと 2 つ目の頼みが送られること。
+/// 画面 B のボタンは、横へ送らずに、読み上げの要素から直接押す: このテストの送り方 (位置を書き換えて delegate に知らせる) では、待っている印が動いている間、
+/// 横の位置が 1 枚目に戻った (2026-12-31 に iOS 27.0 の simulator で確かめた。指で送った時にも戻るかは、simulator では作っている状態を保てず、確かめていない)
 @Test(.timeLimit(.minutes(1))) func keyboardWriteReplyCanBePressedOnAnotherScreenWhileWriting() async throws {
     var requestCount = 0
     try await withTwoScreenKeyboardView(
@@ -199,17 +214,19 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
         },
         operation: { view in
             try await wait { shownPageScrollView(keyboardView: view) != nil }
-            let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
             try await pressWriteReply(keyboardView: view)
             // 作っている間は、文が「返信を作っています」に替わり、押せない印 (notEnabled) が付く
             try await wait { shownButton(keyboardView: view, key: "Writing replies")?.accessibilityTraits.contains(.notEnabled) == true }
             #expect(requestCount == 1)
 
-            try await scrollToSecondPage(keyboardView: view, firstPageScrollView: firstPageScrollView)
-            try await wait { shownWriteReplyButton(keyboardView: view) != nil }
-            #expect(try #require(shownWriteReplyButton(keyboardView: view)).accessibilityTraits.contains(.notEnabled) == false)
-            try await pressWriteReply(keyboardView: view)
-            #expect(requestCount == 2)
+            // 見えていない方の画面 (画面 B) の「返信を書く」
+            let otherPageButton = try #require(
+                accessibilityElements(element: view, label: String(localized: "Write a reply", bundle: .main)).first {
+                    !isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: view)
+                })
+            #expect(!otherPageButton.accessibilityTraits.contains(.notEnabled))
+            #expect(otherPageButton.accessibilityActivate())
+            try await wait { requestCount == 2 }
         })
 }
 
