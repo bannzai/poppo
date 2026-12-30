@@ -170,7 +170,8 @@ nonisolated let overlayUniformFontMaximumLineHeightRatio: CGFloat = 1.35
 /// fits は、かたまりの位置 (0 始まり) と文字の大きさを渡して、訳文がそのかたまりの枠に収まるかを返す処理。
 /// 行の高さが画面の真ん中 (中央値) に近いかたまり (overlayUniformFontMaximumLineHeightRatio) は、真ん中の行の高さから、ほかのかたまりは、そのかたまりの行の高さから、
 /// 大きさを決める (overlayFontSizeRatio)。そのうえで、すべてのかたまりに同じ縮める比を掛ける: どのかたまりの訳文も枠に収まる、いちばん大きい比
-/// (1 から 0.05 刻みで overlayMinimumFontScale まで。それでも収まらないかたまりがあれば overlayMinimumFontScale)。
+/// (1 から 0.05 刻みで overlayMinimumFontScale まで。それでも収まらないかたまりがあれば overlayMinimumFontScale。その時、収まらないかたまりのうち、
+/// 行の高さが真ん中より低いものは、そのかたまりの行の高さから決めた下限まで下げる)。
 /// かたまりごとに縮めると、同じ大きさの原文の訳文が、かたまりによって違う大きさで出るため、画面でそろえる (owner が 2026-12-31 に実機で見て頼んだ)
 nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: Int, _ fontSize: CGFloat) -> Bool) -> [CGFloat] {
     guard !lineHeights.isEmpty else {
@@ -185,7 +186,13 @@ nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: I
         stride(from: CGFloat(1), through: overlayMinimumFontScale, by: -0.05).first { fontScale in
             baseFontSizes.indices.allSatisfy { fits($0, baseFontSizes[$0] * fontScale) }
         } ?? overlayMinimumFontScale
-    return baseFontSizes.map { $0 * fontScale }
+    return baseFontSizes.indices.map { blockIndex in
+        // 下限まで縮めても収まらないかたまりのうち、行の高さが真ん中より低いもの (真ん中の高さに引き上げた分だけ大きい) は、そのかたまりの行の高さの下限まで下げる
+        // (そろえる前は、その大きさで収まっていたことがある)
+        fits(blockIndex, baseFontSizes[blockIndex] * fontScale)
+            ? baseFontSizes[blockIndex] * fontScale
+            : min(baseFontSizes[blockIndex] * fontScale, lineHeights[blockIndex] * overlayFontSizeRatio * overlayMinimumFontScale)
+    }
 }
 
 /// 訳文を重ねる枠を、読んだ文字の枠から外へ広げる幅の、行の高さに対する比。
@@ -292,11 +299,12 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
 
 /// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりを、書かれている言語ごとの組に分け (overlayTextLanguageGroups)、
 /// 組ごとに targetLanguage へ訳して (translateTexts。組の文は、同じ言語と判定された文と、判定できずにその組へ入れた文)、文字の位置に訳文を重ねた画像を返す。
-/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。訳せなかった組があっても、訳せた組の訳文は重ねる。
-/// 1 つも重ねられなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages、
-/// 訳す文が無い時 (どのかたまりも targetLanguage で書かれているか、訳文が原文と同じ) は untranslatableLanguage。
-/// どの組も訳せなかった時は、訳す言語が端末に無い組があれば languageNotInstalled (言語を入れれば訳せるため、先に知らせる)、
-/// 無ければ、訳せない言語の組だけなら untranslatableLanguage、ほかの失敗があれば failed
+/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
+/// 訳せた組の訳文は重ねる (その組は、後からも訳せない)。
+/// 画像を作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages。
+/// 訳す言語が端末に無い組が 1 つでもある時は languageNotInstalled (訳せた組があっても、画像を作らない。言語を入れた後に、全部を訳した画像を作るため)、
+/// 無くて、ほかの失敗の組がある時は failed (同じく画像を作らない。次に頼まれた時に作り直すため)。
+/// どちらも無く、重ねる訳文が無い時 (どのかたまりも targetLanguage で書かれているか、訳せない言語か、訳文が原文と同じ) は untranslatableLanguage
 @MainActor func makeScreenTranslationOverlayImage(
     image: CGImage,
     targetLanguage: Locale.Language,
@@ -329,9 +337,13 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
             failures.append(.failed)
         }
     }
+    // 言語を入れれば・もう一度試せば訳せる組が残っている時は、訳せた組があっても、画像を作らずに理由を返す: 一部だけ訳した画像を書くと、
+    // 呼び出し側は「画像がある」として作り直さず、足りない言語の案内も出ない
+    if let failure = [KeyboardTranslationFailure.languageNotInstalled, .failed].first(where: { failures.contains($0) }) {
+        return .failure(failure)
+    }
     guard !translatedBlocks.isEmpty else {
-        return .failure(
-            failures.contains(.languageNotInstalled) ? .languageNotInstalled : failures.contains(.failed) ? .failed : .untranslatableLanguage)
+        return .failure(.untranslatableLanguage)
     }
     return renderTranslationOverlay(image: image, blocks: translatedBlocks).map { .success($0) } ?? .failure(.failed)
 }
@@ -354,8 +366,8 @@ nonisolated enum ScreenTranslationOverlayEvent: Equatable, Sendable {
     case droppedPrefetchForNewerScreen
     /// 作っている間に取り込みが終わったか、その画面が残す対象から外れたため、何も書かなかった
     case droppedCaptureEndedOrScreenRemoved
-    /// 作っている間に訳す先の言語が選び直されていたため、作った画像を書かず、作り直す
-    case remakingForChangedLanguage
+    /// 作っている間に、訳文を重ねた画像が作り直しになった (訳す先の言語が選び直された・言語のダウンロードが終わった) ため、作った画像を書かず、作り直す
+    case remakingForInvalidatedImage
     /// 訳文を重ねた画像を書いた
     case wroteImage
     /// 画像を作れなかった (か書けなかった) ため、理由を書いた

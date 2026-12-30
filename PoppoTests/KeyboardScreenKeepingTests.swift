@@ -1314,7 +1314,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     keeping.controller.finishLanguageDownload(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
     await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
 
-    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .remakingForChangedLanguage, .started, .wroteImage])
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .remakingForInvalidatedImage, .started, .wroteImage])
 }
 
 /// 画面を残す数の上限を超えて古い画面を消す時に、その画面の、訳文を重ねた画像と作れなかった理由のファイルも消すこと (残る画面のものは消さない)
@@ -1445,7 +1445,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     #expect(translatedTargetLanguages.suffix(2) == [Locale.Language(identifier: "ja"), Locale.Language(identifier: "fr")])
     #expect(
         controller.screenTranslationOverlayEvents.suffix(5).map(\.event)
-            == [.started, .ignoredAlreadyMaking, .remakingForChangedLanguage, .started, .wroteImage]
+            == [.started, .ignoredAlreadyMaking, .remakingForInvalidatedImage, .started, .wroteImage]
     )
 }
 
@@ -1710,7 +1710,7 @@ func prefetchRemadeForChangedLanguageStaysPrefetch(optsOutBeforeRemake: Bool) as
 
     #expect(
         keeping.controller.screenTranslationOverlayEvents.map(\.event).sorted { "\($0)" < "\($1)" }
-            == [.remakingForChangedLanguage, .remakingForChangedLanguage, .startedPrefetch, .startedPrefetch]
+            == [.remakingForInvalidatedImage, .remakingForInvalidatedImage, .startedPrefetch, .startedPrefetch]
             + (optsOutBeforeRemake ? [] : [.startedPrefetch, .startedPrefetch, .wroteImage, .wroteImage]))
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]) != optsOutBeforeRemake)
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]) != optsOutBeforeRemake)

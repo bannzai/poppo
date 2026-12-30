@@ -476,7 +476,8 @@ final class ScreenCaptureController {
     /// (作っている途中の時・画像が既にある時。画面が落ち着くたびに呼ばれ、控えが埋まるため)。
     /// 先に作っておく時は、前に作れなかった理由が残っている画面も始めない (控えにも足さない。頼まれた時は作り直す)。
     /// 作っている間に取り込みが終わった時と、その画面が残す対象から外れた時は、何も書かない。
-    /// 作っている間に、訳す先の言語を選び直した後の頼み (どの画面のものでも) が届いた時は、作った画像を書かず、今の言語で作り直す
+    /// 作っている間に、訳文を重ねた画像が作り直しになった時 (訳す先の言語を選び直した後の頼み (どの画面のものでも) が届いた・言語のダウンロードが終わった) は、
+    /// 作った画像を書かず、作り直す
     /// isPrefetch は、利用者に頼まれてではなく、先に作っておくために始める時に true (prefetchScreenTranslationOverlays)。
     /// 先に作っておくために始めた処理は、もっと新しい画面を優先する時に止められ、止められた時は何も書かない。
     /// 利用者に頼まれた時 (false) は、その画面の作っている途中の処理を、止められない処理に変える
@@ -572,7 +573,7 @@ final class ScreenCaptureController {
                 // 作っている間に、訳文を重ねた画像が作り直しになった (invalidateScreenTranslationOverlays): 訳す先の言語を選び直した後の頼み (この画面か、
                 // ほかの画面の) が届いたか、言語のダウンロードが終わった。この結果は、前の言語か、言語が入る前の翻訳で作ったもののため使わず、作り直す
                 // (言語を選び直した後の頼みが、この画面の頼みだったなら、作っている途中で始められていない。ほかの画面の頼みだった時も、余分に 1 枚作るだけで済む)
-                recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .remakingForChangedLanguage)
+                recordScreenTranslationOverlayEvent(screenNumber: screenNumber, event: .remakingForInvalidatedImage)
                 // 作り直しも、利用者に頼まれていなければ、先に作っておく処理 (新しい画面を優先する時に止められる処理) のままにする
                 handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: isStillPrefetch)
                 return

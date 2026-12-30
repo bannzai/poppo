@@ -184,6 +184,43 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(overlayTextLanguageGroups(texts: [], targetLanguage: japanese).isEmpty)
 }
 
+/// 言語を判定できない文は、文の数ではなく、文字の数の合計がいちばん多い組に入ること (フランス語は長い 1 文、英語は短めの 2 文)
+@Test func overlayTextLanguageGroupsPutUndeterminedTextsIntoGroupWithMostCharacters() {
+    #expect(
+        overlayTextLanguageGroups(
+            texts: [
+                "The meeting room is booked.",
+                "Please arrive ten minutes early.",
+                "Bonjour à tous, voici la nouvelle version de notre application, avec une interface plus simple et plus rapide pour tous les utilisateurs.",
+                "8:34",
+            ], targetLanguage: Locale.Language(identifier: "ja")) == [[0, 1], [2, 3]])
+}
+
+/// 行の高さが真ん中より低いかたまりの訳文が、下限まで縮めても収まらない時は、そのかたまりだけ、自分の行の高さから決めた下限まで下げること
+/// (真ん中の高さに引き上げたままだと、そろえる前は収まっていた訳文の末尾が欠ける)
+@Test func overlayFontSizesShrinkLowerBlockToItsOwnMinimumWhenItDoesNotFit() {
+    // 18 のかたまりは、大きさ 9 以下でないと収まらない。真ん中 (24) からの下限は 11.52、自分の高さからの下限は 8.64
+    #expect(
+        overlayFontSizes(lineHeights: [18, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 9 }.map { ($0 * 100).rounded() / 100 }
+            == [8.64, 11.52, 11.52])
+}
+
+/// 描画は、画面でそろえた大きさを使うこと: 同じ行の高さの 2 つのかたまりのうち、片方の訳文が長くて縮む時は、もう片方の短い訳文も小さく描かれる
+/// (短い訳文の枠の中の、背景と違う色の画素が、隣の訳文が短い時より少なくなる)
+@Test func renderTranslationOverlayDrawsUniformFontSizeWithinScreen() throws {
+    let inkCount = { (neighborText: String) in
+        let overlaid = try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
+                blocks: [("あいう", CGRect(x: 0.05, y: 0.1, width: 0.9, height: 0.3), 0.3), (neighborText, CGRect(x: 0.05, y: 0.6, width: 0.9, height: 0.3), 0.3)]))
+        // 短い訳文の枠の中 (上から 10〜40 行) の、背景より暗い画素の数
+        return try (10..<40).reduce(0) { count, row in
+            try (10..<190).reduce(count) { try redValue(image: overlaid, column: $1, row: row) < 200 ? $0 + 1 : $0 }
+        }
+    }
+    #expect(try inkCount(String(repeating: "長い訳文です。", count: 12)) < inkCount("えお"))
+}
+
 /// 短い文 (20 文字より短い) は、訳す先の言語と判定された時だけ言語を返し、ほかの言語と判定された時は、判定できない文として扱うこと (19 文字は扱い、20 文字は扱わない)
 @Test func overlayTextLanguageKeyIgnoresDetectionOfShortForeignTexts() {
     let japanese = Locale.Language(identifier: "ja")
@@ -236,7 +273,8 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
 }
 
 /// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。
-/// 言語の組のうち、訳せない組があっても、訳せた組があれば画像を作ること。どの組も訳せなかった時は、訳す言語が端末に無い組があればその理由を返すこと
+/// 言語の組のうち、訳せない言語の組があっても、訳せた組があれば画像を作ること。訳す言語が端末に無い組か、ほかの失敗の組がある時は、訳せた組があっても
+/// 画像を作らずに理由を返すこと (訳す言語が端末に無いことを先に知らせる)
 @Test func makeScreenTranslationOverlayImageTranslatesForeignTextsOnMixedScreen() async throws {
     let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
     let english = "The meeting room on the second floor is booked for tomorrow morning from nine to eleven."
@@ -263,13 +301,32 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect((try? await result { $0.map { "訳: \($0)" } }.get()) != nil)
     #expect(translatedTextGroups == [[english], [french]])
 
+    // 訳せない言語の組があっても、訳せた組があれば画像を作る
     #expect(
         (try? await result {
+            guard $0 == [english] else {
+                throw ChatReadingError.untranslatableLanguage
+            }
+            return ["訳"]
+        }.get()) != nil)
+    // 訳す言語が端末に無い組がある時は、訳せた組があっても、画像を作らずに理由を返す (言語を入れた後に、全部を訳した画像を作る)
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({
             guard $0 == [english] else {
                 throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
             }
             return ["訳"]
-        }.get()) != nil)
+        }).get()
+    }
+    // ほかの失敗の組がある時も、訳せた組があっても、画像を作らずに失敗を返す (次に頼まれた時に作り直す)
+    await #expect(throws: KeyboardTranslationFailure.failed) {
+        try await result({
+            guard $0 == [english] else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return ["訳"]
+        }).get()
+    }
 
     await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
         try await result({
