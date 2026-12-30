@@ -5,7 +5,7 @@ import SwiftUI
 /// 会話の画面。1 つのチャットの読み取った時点を、古い順に左から右へ並べて横に送って見返す。
 /// 上に時点の時刻のチップを並べ、押すとその時点へ飛ぶ。各時点のページには、その時の画面の画像・翻訳・返信案・メモを出し、
 /// 取り込みの動画が残っている時点には「この時点の動画を見る」を出す。
-/// 右上のメニューから、チャットの名前とアイコンの変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しができる
+/// 右上のメニューから、チャットの名前とアイコンの変更とセクションへの移動と、このチャットの訳す先の言語と相手との関係の選び直しと、返信の指示の書き込みができる
 /// (選び直した言語と関係は、次にこのチャットを読んだ時から使う。見返している時点の翻訳と返信案は作り直さない)。
 /// 時点がまだ無いチャット (利用者が自分で足したチャット) は、キーボードでの使い方の案内を出し、メニューからチャットを消せる。
 /// チャットの名前を読めなかった時点 (chatID が nil) は、その時点だけを 1 ページで出す。
@@ -51,7 +51,7 @@ struct ReadingMomentPagesView: View {
     @State private var isChangingChatIcon = false
     /// 見せている取り込みの動画の位置。見せていない時は nil
     @State private var presentedRecordingPosition: RecordingPosition?
-    /// 直前の操作 (名前とアイコンの変更・セクションへの移動・言語と関係の選び直し・チャットを消す・メモの保存) が失敗したか
+    /// 直前の操作 (名前とアイコンの変更・セクションへの移動・言語と関係の選び直し・返信の指示の保存・チャットを消す・メモの保存) が失敗したか
     @State private var failedToChangeReadingHistory = false
     /// Translation が端末で訳せる言語。訳す先の言語の選択肢に出す。読み出すまでは空
     @State private var supportedLanguages: [Locale.Language] = []
@@ -354,7 +354,7 @@ struct ReadingMomentPagesView: View {
             if let chat {
                 changeReadingHistoryAndReload {
                     try changeChatReplyGuidance(
-                        chatID: chat.id, replyGuidance: savedReplyGuidance(enteredReplyGuidance: enteredReplyGuidance), directoryURL: $0)
+                        chatID: chat.id, replyGuidance: savedText(enteredText: enteredReplyGuidance), directoryURL: $0)
                 }
             }
         } label: {
@@ -427,7 +427,7 @@ struct ReadingMomentPagesView: View {
         changeReadingHistoryAndReload { directoryURL in
             try updateReadingMoment(id: readingMomentID, now: Date(), directoryURL: directoryURL) { readingMoment in
                 var updatedReadingMoment = readingMoment
-                updatedReadingMoment.memo = savedMemo(enteredMemo: memo)
+                updatedReadingMoment.memo = savedText(enteredText: memo)
                 return updatedReadingMoment
             }
         }

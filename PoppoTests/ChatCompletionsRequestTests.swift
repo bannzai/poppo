@@ -172,9 +172,9 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
     }
 
     /// 相手との関係を選ぶと、モデルへ送る指示の文 (system) が、その関係を入れた指示の文になること。
-    /// 未選択の時は、関係を選べるようにする前と同じ指示の文になること
-    @Test(arguments: [ChatPartnerRelationship?.none, .superiorOrClient])
-    func requestCarriesInstructionsForSelectedRelationship(chatPartnerRelationship: ChatPartnerRelationship?) async throws {
+    /// 未選択の時は、関係を選べるようにする前と同じ指示の文になること。チャットに返信の指示を書いてある時は、その指示に従わせる文も入ること
+    @Test(arguments: [(ChatPartnerRelationship?.none, String?.none), (.superiorOrClient, nil), (nil, "Keep it short"), (.superiorOrClient, "Keep it short")])
+    func requestCarriesInstructionsForSelectedRelationship(chatPartnerRelationship: ChatPartnerRelationship?, replyGuidance: String?) async throws {
         defer {
             deleteAPIKeys()
         }
@@ -189,7 +189,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         _ = try await generateReplyTexts(
             messages: [ExtractedMessage(text: "Are you free today?", isFromUser: false)],
             replyModel: .openAI,
-            chatPartnerRelationship: chatPartnerRelationship, replyGuidance: nil,
+            chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance,
             apiKeyKeychainService: keychainService
         )
         // #require の中に #require を書くとマクロの展開が再帰になりコンパイルできないため、要求を先に取り出す
@@ -197,8 +197,9 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         let messages = try #require(
             (try JSONSerialization.jsonObject(with: openAIRequest.body) as? [String: Any])?["messages"] as? [[String: String]]
         )
-        #expect(messages[0]["content"] == replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: nil))
+        #expect(messages[0]["content"] == replyInstructions(chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance))
         #expect(messages[0]["content"]?.contains("superiors or business clients") == (chatPartnerRelationship == .superiorOrClient))
+        #expect(messages[0]["content"]?.contains("Note: Keep it short") == (replyGuidance != nil))
     }
 
     /// Gemini を選ぶと、Gemini の OpenAI 互換の接続先へ、Gemini のキーと Gemini のモデルの名前で要求を送り (OpenAI へは送らない)、
@@ -422,7 +423,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
 
     /// 翻訳と返信の文を 1 回で作る時は、選んだ提供元 (Gemini) へ要求を 1 回だけ送り、指示の文 (system) を翻訳の指示を足した文に、
     /// 会話 (user) を返信の文と同じ形に、出力の形を GeneratedTranslationsAndReplies (訳文と、文と意味の組の返信) にし、
-    /// 応答の JSON から訳文と返信案を取り出すこと。提供元の API は呼ばず、通信を差し替えて確かめる
+    /// 応答の JSON から訳文と返信案を取り出すこと。チャットに書いた返信の指示に従わせる文も、指示の文に入ること。提供元の API は呼ばず、通信を差し替えて確かめる
     @Test func translationsAndRepliesRequestCarriesTranslationInstructionsAndSchemaAndReturnsBoth() async throws {
         defer {
             deleteAPIKeys()
@@ -444,7 +445,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             ],
             targetLanguage: Locale.Language(identifier: "ja"),
             replyModel: .gemini,
-            chatPartnerRelationship: nil, replyGuidance: nil,
+            chatPartnerRelationship: nil, replyGuidance: "Keep it short",
             apiKeyKeychainService: keychainService
         )
 
@@ -460,8 +461,10 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         #expect(messages.map { $0["role"] } == ["system", "user"])
         #expect(
             messages[0]["content"]
-                == translationAndReplyInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: nil)
+                == translationAndReplyInstructions(
+                    targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: nil, replyGuidance: "Keep it short")
         )
+        #expect(messages[0]["content"]?.contains("Note: Keep it short") == true)
         #expect(messages[1]["content"] == "Them: Are you free today?\n\nMe: Let me check\n\nWrite every reply in English, the language of the \"Them:\" lines.")
         let jsonSchema = try #require((body["response_format"] as? [String: Any])?["json_schema"] as? [String: Any])
         #expect(jsonSchema["name"] as? String == "GeneratedTranslationsAndReplies")

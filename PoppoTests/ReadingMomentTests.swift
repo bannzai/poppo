@@ -698,10 +698,3 @@ private func testChat(titleReadFromScreen: String, targetLanguageIdentifier: Str
     #expect(readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: "Unknown", chats: chats) == nil)
     #expect(readingReplyGuidance(selectedChatID: nil, chatTitleReadFromScreen: nil, chats: chats) == nil)
 }
-
-/// 入力した返信の指示は、前後の空白と改行を除いて残し、何も残らない時は外す (nil) こと
-@Test func savedReplyGuidanceTrimsAndDropsEmptyText() {
-    #expect(savedReplyGuidance(enteredReplyGuidance: "  Keep it short\n") == "Keep it short")
-    #expect(savedReplyGuidance(enteredReplyGuidance: " \n ") == nil)
-    #expect(savedReplyGuidance(enteredReplyGuidance: "") == nil)
-}

@@ -99,7 +99,7 @@ func imageChatReadingContent(generatedContent: GeneratedContent) throws -> (mess
 /// 画面の画像 (image) を replyModel のモデルに直接渡し、写っている発言ごとの原文と訳文と、返信案を作る。
 /// canReadImage に replyModel を渡して false が返った時は、モデルを呼ばずに ChatReadingError.modelCannotReadImage を投げる
 /// (Vision で読む方法へ切り替えると、どちらの方法の結果かが分からなくなるため)。
-/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:targetLanguage:chatPartnerRelationship:apiKeyKeychainService:))、
+/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:targetLanguage:chatPartnerRelationship:replyGuidance:apiKeyKeychainService:))、
 /// translateTexts は返信の文を訳す処理。返信案の意味は、モデルに書かせず返信の文そのものを訳して作る
 /// (送る前に確かめる文が、送る文の訳であるようにするため。readChat(lines:...) と同じ)。返信の文を訳せなかった時は、返信案を空にして翻訳だけを返し、
 /// 訳せなかった理由を replyTranslationError に入れる (訳す処理が投げたエラー。訳文の数が返信の文と合わない時は ChatReadingError.incompleteTranslation)。

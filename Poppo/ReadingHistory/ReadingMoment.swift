@@ -50,10 +50,10 @@ nonisolated extension ReadingMoment {
     }
 }
 
-/// 利用者が入力したメモ (enteredMemo) を、時点に残すメモにして返す。前後の空白と改行を除き、何も残らない時は nil (メモを外す)
-nonisolated func savedMemo(enteredMemo: String) -> String? {
-    let trimmedMemo = enteredMemo.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmedMemo.isEmpty ? nil : trimmedMemo
+/// 利用者が入力した文 (enteredText。時点のメモ・チャットの返信の指示) を、残す文にして返す。前後の空白と改行を除き、何も残らない時は nil (その項目を外す)
+nonisolated func savedText(enteredText: String) -> String? {
+    let trimmedText = enteredText.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmedText.isEmpty ? nil : trimmedText
 }
 
 /// 読み取った時の画面の画像の置き場所
@@ -99,11 +99,6 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     /// 書いていない時は nil。本体アプリのチャットのメニューから書く
     // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var replyGuidance: String? = nil
-}
-
-/// 利用者が入力した返信の指示 (enteredReplyGuidance) を、チャットに残す返信の指示にして返す。前後の空白と改行を除き、何も残らない時は nil (指示を外す)
-nonisolated func savedReplyGuidance(enteredReplyGuidance: String) -> String? {
-    savedMemo(enteredMemo: enteredReplyGuidance)
 }
 
 /// 一覧のセクション。利用者が自由に作って、チャットを分ける (「Slack」「仕事」など)

@@ -1105,11 +1105,11 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
 }
 
 /// 入力したメモは前後の空白と改行を除いて残し、何も残らない時はメモを外すこと。間の空白と改行は残すこと
-@Test func savedMemoTrimsWhitespaceAndRemovesEmptyMemo() {
-    #expect(savedMemo(enteredMemo: "  金曜までに返事する \n") == "金曜までに返事する")
-    #expect(savedMemo(enteredMemo: "1 行目\n2 行目") == "1 行目\n2 行目")
-    #expect(savedMemo(enteredMemo: " \n\t") == nil)
-    #expect(savedMemo(enteredMemo: "") == nil)
+@Test func savedTextTrimsWhitespaceAndRemovesEmptyText() {
+    #expect(savedText(enteredText: "  金曜までに返事する \n") == "金曜までに返事する")
+    #expect(savedText(enteredText: "1 行目\n2 行目") == "1 行目\n2 行目")
+    #expect(savedText(enteredText: " \n\t") == nil)
+    #expect(savedText(enteredText: "") == nil)
 }
 
 /// 履歴を変える操作は、場所があり操作がエラーを投げない時だけできたと返すこと。場所が無い時は操作を呼ばないこと
