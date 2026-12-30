@@ -42,12 +42,14 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
             keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
             keyboardChatsFileURL: nil,
             keyboardScreensDirectoryURL: nil,
+            keyboardReplyGuidanceRequestsDirectoryURL: nil,
             hasFullAccess: { hasFullAccess },
             onInsertText: { _ in },
             onRequestTranslation: { _, _, _ in false },
             onRequestScreenTranslationOverlay: { _ in false },
             onRequestScreenCropRange: { _, _, _ in false },
-            onTranslationOutcome: { _ in }
+            onTranslationOutcome: { _ in },
+            onSaveReplyGuidance: { _, _ in false }
         ),
         size: CGSize(width: 393, height: keyboardPanelHeight)
     ) { view in

@@ -450,15 +450,39 @@ nonisolated func deleteChatWithoutReadingMoments(chatID: UUID, now: Date, direct
 /// (履歴のチャットの名前と同じ扱いにするため。saveReadingHistoryFile)。どちらかが nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。
 /// 書けなかった時はエラーを投げる (キーボードには前の一覧が並んだままになる。一覧に無いチャットが選ばれた頼みは、
 /// 選ばれていないものとして扱われる。selectedChatID(selectionState:chatIDs:))。
-/// キーボードに渡すのは識別子・名前・アイコンだけ (訳す言語と相手との関係は、本体アプリが識別子から引くため渡さない)
+/// キーボードに渡すのは識別子・名前・アイコン・返信の指示 (訳す言語と相手との関係は、本体アプリが識別子から引くため渡さない)
 nonisolated func saveKeyboardChats(readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) throws {
     guard let readingHistoryDirectoryURL, let keyboardChatsFileURL else {
         return
     }
     try saveReadingHistoryFile(
-        value: loadChats(directoryURL: readingHistoryDirectoryURL).map { KeyboardChat(id: $0.id, title: $0.title, icon: $0.icon) },
+        value: loadChats(directoryURL: readingHistoryDirectoryURL).map { KeyboardChat(id: $0.id, title: $0.title, icon: $0.icon, replyGuidance: $0.replyGuidance) },
         fileURL: keyboardChatsFileURL
     )
+}
+
+/// キーボードが書いた返信の指示の頼み (requestsDirectoryURL の KeyboardReplyGuidanceRequest) を、履歴のチャットに保存し、扱った頼みのファイルを消し、
+/// キーボードが読むチャットの一覧を書き直す (saveKeyboardChats)。指示は前後の空白と改行を除き、何も残らない時は外す (savedText)。
+/// 頼みのチャットが履歴に無い時 (書いた後に消えた) は、保存せずに頼みを消す。読んだ後にキーボードが書き直した頼み (中身が変わった) は消さず、次に呼ばれた時に扱う。
+/// どれかの場所が nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。頼みが無い時も何もしない。
+/// 何度呼んでも、同じ頼みからは同じ結果になる。保存か書き直しに失敗した時はエラーを投げ、扱えなかった頼みは残る (次に呼ばれた時に扱う)
+nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) throws {
+    guard let requestsDirectoryURL, let readingHistoryDirectoryURL, let keyboardChatsFileURL else {
+        return
+    }
+    let requests = loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL)
+    guard !requests.isEmpty else {
+        return
+    }
+    for request in requests {
+        try changeChatReplyGuidance(
+            // ?? "": 指示を外す頼み (nil) は、空の文と同じく外す
+            chatID: request.chatID, replyGuidance: savedText(enteredText: request.replyGuidance ?? ""), directoryURL: readingHistoryDirectoryURL)
+        if loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).contains(request) {
+            try FileManager.default.removeItem(at: keyboardReplyGuidanceRequestFileURL(directoryURL: requestsDirectoryURL, chatID: request.chatID))
+        }
+    }
+    try saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
 }
 
 /// directoryURL のチャット (chatID) の、一覧と会話の画面に出す名前を title に書き換える。前後の空白を除いて空になる時と、チャットが無い時は何もしない。

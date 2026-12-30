@@ -29,6 +29,8 @@ struct PoppoApp: App {
     @State private var screenTranslationOverlayRequestReceiver = ScreenTranslationOverlayRequestReceiver()
     /// キーボードで訳す範囲を動かした知らせを受け取るもの
     @State private var screenCropRangeRequestReceiver = ScreenCropRangeRequestReceiver()
+    /// キーボードの中で返信の指示を書いた知らせを受け取るもの
+    @State private var keyboardReplyGuidanceRequestReceiver = KeyboardReplyGuidanceRequestReceiver()
     /// 取り込み中に利用者が撮ったスクリーンショットの受け取り。写真ライブラリの observer を二重に登録しないよう、アプリの入口で 1 つだけ持つ
     @State private var takenScreenshotReceiver = TakenScreenshotReceiver()
 
@@ -88,6 +90,22 @@ struct PoppoApp: App {
                     // 起動した時に控え始め、画面の状態が変わるたびに呼び直す (起動した後に写真へのアクセスが許可された時に、写真ライブラリの変化を受け取り始めるため)
                     debugScreenshotDetectionLogger.start()
                     #endif
+                    // キーボードの中で書いた返信の指示を、知らせが届いた時にチャットへ保存する (取り込み中は、本体アプリは背面にいる)。
+                    // 保存できない時は頼みを残す: 次の知らせと、下の、画面の状態が変わった時にもう一度扱うため
+                    keyboardReplyGuidanceRequestReceiver.start {
+                        try? applyKeyboardReplyGuidanceRequests(
+                            requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
+                            readingHistoryDirectoryURL: readingHistoryDirectoryURL(),
+                            keyboardChatsFileURL: keyboardChatsFileURL()
+                        )
+                    }
+                    // 本体アプリが動いていない間にキーボードが書いた頼み (知らせを受け取れなかった) を、起動した時と画面の状態が変わるたびに扱う。
+                    // 保存できない時は頼みを残す: 次に画面の状態が変わった時にもう一度扱うため
+                    try? applyKeyboardReplyGuidanceRequests(
+                        requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
+                        readingHistoryDirectoryURL: readingHistoryDirectoryURL(),
+                        keyboardChatsFileURL: keyboardChatsFileURL()
+                    )
                     // 起動した時と、本体アプリの画面の状態が変わるたびに書き直す: 本体アプリでチャットを足す・名前やアイコンを変える・消す操作は、
                     // 前面にいる間に行われ、キーボードは本体アプリが前面を離れてから開かれるため、離れる時に書けば、キーボードが読む一覧は今のチャットに合う。
                     // 背面で画面を読んでチャットが足された時は、読んだ時に書き直す (ScreenCaptureController)

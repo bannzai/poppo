@@ -934,12 +934,14 @@ func keyboardPanelHeightIsLimitedByScreenHeight(screenHeight: CGFloat?, expected
             keyboardCaptureStatusFileURL: nil,
             keyboardChatsFileURL: nil,
             keyboardScreensDirectoryURL: nil,
+            keyboardReplyGuidanceRequestsDirectoryURL: nil,
             hasFullAccess: { true },
             onInsertText: { _ in },
             onRequestTranslation: { _, _, _ in false },
             onRequestScreenTranslationOverlay: { _ in false },
             onRequestScreenCropRange: { _, _, _ in false },
-            onTranslationOutcome: { _ in }
+            onTranslationOutcome: { _ in },
+            onSaveReplyGuidance: { _, _ in false }
         )
     )
     // nil: まだ測れていない時

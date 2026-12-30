@@ -107,6 +107,7 @@ private func pressWriteReply(keyboardView: UIView) async throws {
                 keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
                 keyboardChatsFileURL: nil,
                 keyboardScreensDirectoryURL: directoryURL,
+                keyboardReplyGuidanceRequestsDirectoryURL: nil,
                 hasFullAccess: { true },
                 onInsertText: { _ in },
                 onRequestTranslation: { _, _, _ in
@@ -115,7 +116,8 @@ private func pressWriteReply(keyboardView: UIView) async throws {
                 },
                 onRequestScreenTranslationOverlay: { _ in false },
                 onRequestScreenCropRange: { _, _, _ in false },
-                onTranslationOutcome: { _ in }
+                onTranslationOutcome: { _ in },
+                onSaveReplyGuidance: { _, _ in false }
             ),
             // 393: iPhone 16 の画面の幅 (pt)。画像がこの幅いっぱいに出て、中身がキーボードの高さに収まらず、下へ送る余地ができる
             size: CGSize(width: 393, height: keyboardPanelHeight)
