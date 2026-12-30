@@ -578,7 +578,6 @@ struct KeyboardContentView: View {
             isLastHandledRequestOwn: isLastHandledRequestOwn,
             latestReading: latestReading
         )
-        // 記録を進める前に読む (進めた後は、前の記録を読めない)
         let oldResultCapturedAt = replyRequest.resultCapturedAt
         replyRequest = updatedReplyRequest
         if let screenNumber = keyboardScreenNumberRevealingReplyResult(

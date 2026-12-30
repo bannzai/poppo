@@ -735,7 +735,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
             == (nil, nil, nil))
 }
 
-/// 結果まで送る画面は、頼みの結果が新しく出た時 (作っている状態から作り終えた状態に変わった・送れなかった状態に変わった・頼みで出来た
+/// 結果まで送る画面は、頼みの結果が新しく出た時 (頼みの状態が、作っている状態のほかの状態に変わった・状態が変わらないまま、頼みで出来た
 /// 読み取り結果を覚えた) に、見ている画面に結果を出していれば、その画面であること。
 /// ほかの画面を見ている時と、結果が新しく出ていない時 (状態も読んだ時刻も変わらない・作っている状態への変わり方 など) は、送らないこと
 @Test func keyboardScreenNumberRevealingReplyResultIsShownScreenWhenResultAppears() {
@@ -763,7 +763,11 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(revealing(.ready, .ready, capturedAt, capturedAt, true) == nil)
     #expect(revealing(.ready, .ready, capturedAt, nil, true) == nil)
     #expect(revealing(.notSent, .notSent, nil, nil, true) == nil)
-    #expect(revealing(.noResponse, .ready, nil, nil, true) == nil)
+    #expect(revealing(.noResponse, .ready, nil, nil, true) == 3)
+    #expect(revealing(.noResponse, .noReadingSaved(.noMessages), nil, nil, true) == 3)
+    #expect(revealing(.ready, .noReadingSaved(.noMessages), nil, nil, true) == 3)
+    #expect(revealing(.noResponse, .noReadingSaved(.noMessages), nil, nil, false) == nil)
+    #expect(revealing(.noResponse, .noResponse, nil, nil, true) == nil)
     #expect(revealing(.ready, .translating, nil, nil, true) == nil)
     #expect(revealing(.translating, .translating, nil, nil, true) == nil)
 }
