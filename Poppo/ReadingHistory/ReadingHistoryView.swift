@@ -172,7 +172,7 @@ struct ReadingHistoryView: View {
                 .accessibilityIdentifier("reading_history_tab_all")
                 ForEach(tabChats) { chat in
                     chatTab(isSelected: shownTabChatID == chat.id, select: { selectedTabChatID = chat.id }) {
-                        // 28: 上下の余白 (8) と合わせて、タブの高さを押しやすい 44pt にする
+                        // 28: 上下の余白 (8) と合わせて、タブの高さを押せる面の最小の大きさ (poppoMinimumTapSize) にする
                         ChatIconView(title: chat.title, icon: chat.icon, diameter: 28)
                         Text(verbatim: chat.title)
                             // 140: 長い名前のタブが画面の幅 (最も狭い端末で 375pt) を占めず、隣のタブが見える幅。全角で 9 文字ほど入る
@@ -204,8 +204,8 @@ struct ReadingHistoryView: View {
             // 12・8: タブの中身の周りに、押せる面として見える余白を取る (会話の画面の時刻のチップと同じ)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            // 44: アイコンの無い「すべて」のタブも、チャットのタブと同じ押しやすい高さにする
-            .frame(minHeight: 44)
+            // アイコンの無い「すべて」のタブも、チャットのタブと同じ押しやすい高さにする
+            .frame(minHeight: poppoMinimumTapSize)
             .background(.poppoSurface, in: .capsule)
             .overlay {
                 if isSelected {

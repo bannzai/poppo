@@ -19,7 +19,7 @@ struct ChatIconSection: View {
             }
             .listRowSeparator(.hidden)
             ScrollView(.horizontal) {
-                // 2: 色なしと 6 色の 7 つのボタン (幅 44。合わせて 320pt) が、幅 402pt の端末の欄 (simulator の iPhone 17 で 329pt) に横に送らずに収まる間隔。
+                // 2: 色なしと 6 色の 7 つのボタン (幅 poppoMinimumTapSize。合わせて 320pt) が、幅 402pt の端末の欄 (simulator の iPhone 17 で 329pt) に横に送らずに収まる間隔。
                 // 欄がこれより狭い端末では横に送って選ぶ
                 HStack(spacing: 2) {
                     colorButton(color: nil)
@@ -74,9 +74,9 @@ struct ChatIconSection: View {
         Button {
             icon = color.map { .coloredInitial(color: $0) }
         } label: {
-            // 36: 選んでいる印の枠 (幅 2) との間に地が見える大きさ。44: 押せる面の最小の大きさ (Apple の Human Interface Guidelines の 44pt)
+            // 36: 選んでいる印の枠 (幅 2) との間に地が見える大きさ
             ChatIconView(title: title, icon: color.map { .coloredInitial(color: $0) }, diameter: 36)
-                .frame(width: 44, height: 44)
+                .frame(width: poppoMinimumTapSize, height: poppoMinimumTapSize)
                 .overlay {
                     if icon == color.map({ .coloredInitial(color: $0) }) {
                         Circle().strokeBorder(.poppoAccent, lineWidth: 2)

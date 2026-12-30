@@ -477,7 +477,7 @@ struct KeyboardContentView: View {
             if needsInputModeSwitchKey {
                 Button(action: onSwitchKeyboard) {
                     Image(systemName: "globe")
-                        .frame(width: 44, height: keyboardTopBarHeight)
+                        .frame(width: poppoMinimumTapSize, height: keyboardTopBarHeight)
                         .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
                 }
                 .buttonStyle(.plain)
@@ -492,7 +492,7 @@ struct KeyboardContentView: View {
                         Button {
                             onSelectChat(keyboardChatIDSelectedByTap(tappedChatID: chat.id, selectedChatID: selectedChatID))
                         } label: {
-                            // 24: 上の段の高さ (32) の中に、選んだ印の枠 (2) と枠までの空き (2) を上下に取って収まる大きさ
+                            // 24: 上の段の高さ (keyboardTopBarHeight) の中に、選んだ印の枠 (2) と枠までの空き (2) を上下に取って収まる大きさ
                             ChatIconView(title: chat.title, icon: chat.icon, diameter: 24)
                                 .padding(4)
                                 .overlay {
@@ -500,8 +500,7 @@ struct KeyboardContentView: View {
                                         Circle().strokeBorder(.poppoAccent, lineWidth: 2)
                                     }
                                 }
-                                // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                                .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                                .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                                 .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -523,8 +522,7 @@ struct KeyboardContentView: View {
                     // 「返信を書く」のボタンの絵 (square.and.pencil) と別の絵にする
                     Image(systemName: "slider.horizontal.3")
                         .foregroundStyle(.poppoAccent)
-                        // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                        .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -540,8 +538,7 @@ struct KeyboardContentView: View {
                     } label: {
                         Image(systemName: "text.bubble")
                             .foregroundStyle(.poppoAccent)
-                            // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                            .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                            .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -632,8 +629,8 @@ struct KeyboardContentView: View {
                 }
                 .font(.footnote.weight(.semibold))
                 .frame(maxWidth: .infinity)
-                // 44: 押せる面の最小の高さ (Apple の Human Interface Guidelines の 44pt)。文字を大きくする設定で文字が面からはみ出さないよう、下限だけを決める
-                .frame(minHeight: 44)
+                // 文字を大きくする設定で文字が面からはみ出さないよう、下限だけを決める
+                .frame(minHeight: poppoMinimumTapSize)
                 .foregroundStyle(.poppoOnAccent)
                 .background(.poppoAccent, in: .rect(cornerRadius: poppoSmallCornerRadius))
             }
@@ -761,8 +758,7 @@ struct KeyboardContentView: View {
                     Image(systemName: "xmark")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.poppoAccent)
-                        // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)。32: 上の段の高さと同じ
-                        .frame(minWidth: 44, minHeight: keyboardTopBarHeight, alignment: .trailing)
+                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight, alignment: .trailing)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -1042,7 +1038,7 @@ struct KeyboardScreenCropRangeOverlay: View {
 }
 
 /// 訳す範囲の線の、指で押せる高さ
-// 32: 線の上下に 14pt ずつ。44pt (Apple の Human Interface Guidelines の押せる要素の大きさ) にすると、近づけた 2 本の線のつかむ範囲が重なる
+// 32: 線の上下に 14pt ずつ。押せる面の最小の大きさ (poppoMinimumTapSize) にすると、近づけた 2 本の線のつかむ範囲が重なる
 let keyboardScreenCropRangeHandleHeight: CGFloat = 32
 
 /// 訳す範囲の外に重ねる黒の濃さ

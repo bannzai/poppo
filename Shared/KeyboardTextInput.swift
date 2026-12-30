@@ -82,7 +82,7 @@ nonisolated func keyboardTextKeyIdentifierSuffix(key: KeyboardTextKey) -> String
 }
 
 /// key のキーの決まった幅 (point) を返す。行の幅を等分するキー (文字・大文字にするキー・消すキー) と、残りの幅を取る空白のキーは nil。
-/// 56: 並びを替えるキーの「123」「ABC」が収まり、押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt) より広い幅
+/// 56: 並びを替えるキーの「123」「ABC」が収まり、押せる面の最小の大きさ (poppoMinimumTapSize) より広い幅
 nonisolated func keyboardTextKeyFixedWidth(key: KeyboardTextKey) -> CGFloat? {
     switch key {
     case .symbols, .letters, .switchKeyboard: 56
@@ -128,8 +128,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                     Text("Cancel")
                         .font(.footnote)
                         .foregroundStyle(.poppoSecondaryText)
-                        // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                        .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
@@ -141,8 +140,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                     Text("Save")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.poppoAccent)
-                        // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                        .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)

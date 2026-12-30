@@ -24,8 +24,8 @@ struct OnboardingView: View {
                     .accessibilityIdentifier("onboarding_skip_button")
                 }
             }
-            // 44: 押せる最小の高さ (44pt) にして、最後の画面で「スキップ」が消えても下の中身が上下に動かないようにする
-            .frame(height: 44)
+            // 押せる最小の高さにして、最後の画面で「スキップ」が消えても下の中身が上下に動かないようにする
+            .frame(height: poppoMinimumTapSize)
             .padding(.horizontal, poppoGuidePadding)
 
             TabView(selection: $page) {
