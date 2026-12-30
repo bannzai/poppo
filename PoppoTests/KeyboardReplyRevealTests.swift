@@ -17,11 +17,16 @@ private func scrollViews(view: UIView, isVertical: Bool) -> [UIScrollView] {
     return [scrollView] + descendantScrollViews
 }
 
+/// 画面の上での範囲が screenFrame の要素が、keyboardView の左右の真ん中にあるか (今見えている 1 枚の画面のものか) を返す
+private func isInShownPage(screenFrame: CGRect, keyboardView: UIView) -> Bool {
+    // 1: 横に送り終えた位置の端数の誤差
+    abs(screenFrame.midX - UIAccessibility.convertToScreenCoordinates(keyboardView.bounds, in: keyboardView).midX) < 1
+}
+
 /// keyboardView で今見えている 1 枚の画面の、上下に送る UIScrollView を返す。無い時は nil
 private func shownPageScrollView(keyboardView: UIView) -> UIScrollView? {
     scrollViews(view: keyboardView, isVertical: true).first {
-        // 1: 横に送り終えた位置の端数の誤差
-        abs($0.convert($0.bounds, to: keyboardView).midX - keyboardView.bounds.midX) < 1
+        isInShownPage(screenFrame: UIAccessibility.convertToScreenCoordinates($0.bounds, in: $0), keyboardView: keyboardView)
     }
 }
 
@@ -64,8 +69,7 @@ private func wait(condition: () -> Bool) async throws {
 private func shownWriteReplyButton(keyboardView: UIView) -> NSObject? {
     // 端末の言語の訳で出るため、画面と同じ Bundle の訳で探す
     accessibilityElements(element: keyboardView, label: String(localized: "Write a reply", bundle: .main)).first {
-        // 1: 横に送り終えた位置の端数の誤差
-        abs($0.accessibilityFrame.midX - UIAccessibility.convertToScreenCoordinates(keyboardView.bounds, in: keyboardView).midX) < 1
+        isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: keyboardView)
     }
 }
 
