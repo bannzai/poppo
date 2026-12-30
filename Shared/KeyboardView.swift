@@ -63,15 +63,8 @@ struct KeyboardView: View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
             // 保存した回数を読んでおく: 保存した直後に、次の 1 秒ごとの更新を待たずに、下の一覧と頼みを読み直すため (回数が変わると、この中身を作り直す)
             let _ = replyGuidanceSaveCount
-            // 頼みを、一覧より先に読む (引数は前から順に読まれる): 本体アプリは、一覧を書き直してから頼みを消す。一覧を先に読むと、その後に本体アプリが
-            // 一覧の書き直しと頼みの削除を終えた時に、古い一覧と、頼みの無いディレクトリを読んで、古い指示を出す。頼みを先に読めば、頼みが残っていれば当て、
-            // 消えていれば一覧はもう新しい
-            let chats = keyboardChatsApplyingReplyGuidanceRequests(
-                // 場所が無い時は空: 書いた頼みが無く、本体アプリが置いた一覧の指示をそのまま出す
-                requests: keyboardReplyGuidanceRequestsDirectoryURL.map { loadKeyboardReplyGuidanceRequests(directoryURL: $0) } ?? [],
-                // 一覧を読めない時は空: チャットの並びを出さず、チャットを選ばせない
-                chats: keyboardChatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? []
-            )
+            let chats = loadKeyboardChatsApplyingReplyGuidanceRequests(
+                requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL, chatsFileURL: keyboardChatsFileURL)
             // 一覧を読めない時は空: 画面を出さず、本体アプリは最後に受け取った映像を読む
             let screens =
                 keyboardScreensDirectoryURL.map { keyboardScreensWithinLifetime(screens: loadKeyboardScreens(directoryURL: $0), now: timeline.date) } ?? []
@@ -256,6 +249,7 @@ struct KeyboardPanelView: View {
             onSwitchKeyboard: onSwitchKeyboard,
             onDismissKeyboard: onDismissKeyboard,
             isPanelExpanded: isPanelExpanded,
+            canTogglePanelHeight: canToggleKeyboardPanelHeight(fileURL: keyboardPanelHeightFileURL(), screenHeight: screenHeight),
             onTogglePanelExpanded: onTogglePanelExpanded,
             onInsertText: onInsertText,
             onRequestTranslation: onRequestTranslation,
@@ -382,6 +376,8 @@ struct KeyboardContentView: View {
     let onDismissKeyboard: () -> Void
     /// 板を高くしているか (利用者が、上の段の高さを切り替えるボタンで選ぶ)
     let isPanelExpanded: Bool
+    /// この画面で板の高さを切り替えられるか (canToggleKeyboardPanelHeight)。切り替えられない時は、高さを切り替えるボタンを出さない
+    let canTogglePanelHeight: Bool
     /// 高さを切り替えるボタンを押した時に呼ぶ処理
     let onTogglePanelExpanded: () -> Void
     /// 返信案をタップした時に、入力欄へ入れる文を渡して呼ぶ
@@ -498,7 +494,7 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 上の段。右の端に、板の高さを切り替えるボタンと、キーボードを閉じるボタンを置く。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、
+    /// 上の段。右の端に、板の高さを切り替えるボタン (この画面で切り替えられる時) と、キーボードを閉じるボタンを置く。左から、次のキーボードへ切り替えるキー (求められている時)、チャットのアイコンの並び (横に送れる)、
     /// 選んだチャットの返信の指示を書くボタン (チャットを選んでいて、フルアクセスがある時)、返信案を開くボタン (読み取り結果がある時)、見ている画面の位置 (画面がある時)
     private var topBar: some View {
         // 8: 切り替えるキー・チャットの並び・右の表示が別のかたまりに見える間隔
@@ -585,31 +581,40 @@ struct KeyboardContentView: View {
                         .accessibilityIdentifier("keyboard_screen_position")
                 }
             }
-            Button(action: onTogglePanelExpanded) {
-                Image(systemName: isPanelExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .foregroundStyle(.poppoSecondaryText)
-                    // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                    .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
-                    .contentShape(.rect)
+            if canTogglePanelHeight {
+                topBarIconButton(
+                    systemImageName: isPanelExpanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                    // ja: キーボードを低くする / キーボードを高くする
+                    accessibilityLabel: isPanelExpanded ? Text("Make the keyboard shorter") : Text("Make the keyboard taller"),
+                    accessibilityIdentifier: "keyboard_toggle_height",
+                    action: onTogglePanelExpanded
+                )
             }
-            .buttonStyle(.plain)
-            // ja: キーボードを低くする / キーボードを高くする
-            .accessibilityLabel(isPanelExpanded ? Text("Make the keyboard shorter") : Text("Make the keyboard taller"))
-            .accessibilityIdentifier("keyboard_toggle_height")
-            Button(action: onDismissKeyboard) {
-                Image(systemName: "keyboard.chevron.compact.down")
-                    .foregroundStyle(.poppoSecondaryText)
-                    // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
-                    .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            // ja: キーボードを閉じる
-            .accessibilityLabel(Text("Hide the keyboard"))
-            .accessibilityIdentifier("keyboard_dismiss")
+            topBarIconButton(
+                systemImageName: "keyboard.chevron.compact.down",
+                // ja: キーボードを閉じる
+                accessibilityLabel: Text("Hide the keyboard"),
+                accessibilityIdentifier: "keyboard_dismiss",
+                action: onDismissKeyboard
+            )
         }
         // 文字を大きくする設定で、画面の位置の文字が段からはみ出さないよう、高さは下限だけを決める
         .frame(minHeight: keyboardTopBarHeight)
+    }
+
+    /// 上の段の右の端に置く、絵だけのボタン (高さを切り替える・キーボードを閉じる)。systemImageName は絵、accessibilityLabel は読み上げの文、
+    /// accessibilityIdentifier は画面の操作のツールが見つけるための名前、action は押した時に呼ぶ処理
+    private func topBarIconButton(systemImageName: String, accessibilityLabel: Text, accessibilityIdentifier: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImageName)
+                .foregroundStyle(.poppoSecondaryText)
+                // 44: 押せる面の最小の幅 (Apple の Human Interface Guidelines の 44pt)
+                .frame(minWidth: 44, minHeight: keyboardTopBarHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityIdentifier)
     }
 
     /// 残した画面の並び。1 枚を板の幅いっぱいに出し、新しい順に左から並べて、横に 1 枚ずつ送る。

@@ -20,7 +20,7 @@ struct DebugMenuView: View {
     /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、この端末の画面の高さから決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:isExpanded:) の、高くしていない時)
     @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(
         fileURL: keyboardPanelHeightFileURL(), screenHeight: debugScreenHeight(), isExpanded: false)
-    /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
+    /// キーボードを出すための入力欄に入力の焦点があるか。この画面のボタンで false にして、キーボードを引っ込める (Poppo のキーボードの閉じるボタンを使わずに、開発者メニューの操作だけで出し入れするため)
     @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
     @State private var savedLatestReading: LatestReading?

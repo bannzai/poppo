@@ -73,15 +73,22 @@ private func shownWriteReplyButton(keyboardView: UIView) -> NSObject? {
     }
 }
 
+/// keyboardView で今見えている画面の、読み上げの文が (画面と同じ Bundle の訳で) key のボタンを返す。無い時は nil
+private func shownButton(keyboardView: UIView, key: String.LocalizationValue) -> NSObject? {
+    accessibilityElements(element: keyboardView, label: String(localized: key, bundle: .main)).first {
+        isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: keyboardView)
+    }
+}
+
 /// keyboardView で今見えている画面の「返信を書く」が出るのを待って押す
 private func pressWriteReply(keyboardView: UIView) async throws {
     try await wait { shownWriteReplyButton(keyboardView: keyboardView) != nil }
     #expect(try #require(shownWriteReplyButton(keyboardView: keyboardView)).accessibilityActivate())
 }
 
-/// 画面 A で「返信を書く」を押して頼みを送れなかった後、画面 B に移ってもう一度押して同じく送れなかった時に、画面 B が下の端まで自動で送られること。
-/// 画面 B に移っただけでは送られないこと
-@Test(.timeLimit(.minutes(1))) func keyboardScreenIsScrolledToReplyResultWhenRequestIsNotSentAgainOnAnotherScreen() async throws {
+/// 取り込み中で、残した画面が 2 枚ある (番号 1 と 2) キーボードの画面を出して operation を呼ぶ。onRequestTranslation は「返信を書く」で呼ぶ処理
+/// (本体アプリへ頼みを送れたかを返す)。高さの選択は、テストごとの UserDefaults に置く (ほかのテストと共有しない)
+private func withTwoScreenKeyboardView(onRequestTranslation: @escaping () -> Bool, operation: (UIView) async throws -> Void) async throws {
     let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directoryURL) }
@@ -97,7 +104,6 @@ private func pressWriteReply(keyboardView: UIView) async throws {
         ),
         fileURL: keyboardCaptureStatusFileURL
     )
-    var requestCount = 0
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardView(
@@ -111,31 +117,48 @@ private func pressWriteReply(keyboardView: UIView) async throws {
                 keyboardReplyGuidanceRequestsDirectoryURL: nil,
                 hasFullAccess: { true },
                 onInsertText: { _ in },
-                onRequestTranslation: { _, _, _ in
-                    requestCount += 1
-                    return false
-                },
+                onRequestTranslation: { _, _, _ in onRequestTranslation() },
                 onRequestScreenTranslationOverlay: { _ in false },
                 onRequestScreenCropRange: { _, _, _ in false },
                 onTranslationOutcome: { _ in },
                 onSaveReplyGuidance: { _, _ in false }
-            ),
+            )
+            .defaultAppStorage(try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))),
             // 393: iPhone 16 の画面の幅 (pt)。画像がこの幅いっぱいに出て、中身がキーボードの高さに収まらず、下へ送る余地ができる
-            size: CGSize(width: 393, height: keyboardPanelHeight)
-        ) { view in
+            size: CGSize(width: 393, height: keyboardPanelHeight),
+            operation: operation
+        )
+    }
+}
+
+/// keyboardView の横に送る UIScrollView を、指で送ったように 2 枚目の画面へ送り、見えている画面が firstPageScrollView のものから替わるのを待つ
+private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScrollView) async throws {
+    let pagerScrollView = try #require(scrollViews(view: keyboardView, isVertical: false).first)
+    // 指で送ったことを delegate に知らせる: 位置を変えるだけでは、SwiftUI の scrollPosition が見ている画面の番号を更新しない (iOS 27 の simulator で確かめた)
+    pagerScrollView.delegate?.scrollViewWillBeginDragging?(pagerScrollView)
+    pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
+    pagerScrollView.delegate?.scrollViewDidEndDragging?(pagerScrollView, willDecelerate: false)
+    // ?? false: 真ん中に画面が無い間 (横に送っている途中) は、まだ替わっていないとして待つ
+    try await wait { shownPageScrollView(keyboardView: keyboardView).map { $0 !== firstPageScrollView } ?? false }
+}
+
+/// 画面 A で「返信を書く」を押して頼みを送れなかった後、画面 B に移ってもう一度押して同じく送れなかった時に、画面 B が下の端まで自動で送られること。
+/// 画面 B に移っただけでは送られないこと
+@Test(.timeLimit(.minutes(1))) func keyboardScreenIsScrolledToReplyResultWhenRequestIsNotSentAgainOnAnotherScreen() async throws {
+    var requestCount = 0
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestCount += 1
+            return false
+        },
+        operation: { view in
             try await wait { shownPageScrollView(keyboardView: view) != nil }
             let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
             #expect(!isScrolledToBottom(scrollView: firstPageScrollView))
             try await pressWriteReply(keyboardView: view)
             try await wait { isScrolledToBottom(scrollView: firstPageScrollView) }
 
-            let pagerScrollView = try #require(scrollViews(view: view, isVertical: false).first)
-            // 指で送ったことを delegate に知らせる: 位置を変えるだけでは、SwiftUI の scrollPosition が見ている画面の番号を更新しない (iOS 27 の simulator で確かめた)
-            pagerScrollView.delegate?.scrollViewWillBeginDragging?(pagerScrollView)
-            pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
-            pagerScrollView.delegate?.scrollViewDidEndDragging?(pagerScrollView, willDecelerate: false)
-            // ?? false: 真ん中に画面が無い間 (横に送っている途中) は、まだ替わっていないとして待つ
-            try await wait { shownPageScrollView(keyboardView: view).map { $0 !== firstPageScrollView } ?? false }
+            try await scrollToSecondPage(keyboardView: view, firstPageScrollView: firstPageScrollView)
             let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
             // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、送られないことを見る
             try await Task.sleep(for: .milliseconds(1500))
@@ -143,6 +166,69 @@ private func pressWriteReply(keyboardView: UIView) async throws {
             try await pressWriteReply(keyboardView: view)
             try await wait { isScrolledToBottom(scrollView: secondPageScrollView) }
             #expect(requestCount == 2)
+        })
+}
+
+/// 画面 A で「返信を書く」を押して作っている間 (頼みを送れて、本体アプリがまだ扱い終えていない)、画面 A のボタンは押せず、画面 B に移ると、
+/// 画面 B のボタンは押せて、押すと 2 つ目の頼みが送られること
+@Test(.timeLimit(.minutes(1))) func keyboardWriteReplyCanBePressedOnAnotherScreenWhileWriting() async throws {
+    var requestCount = 0
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestCount += 1
+            return true
+        },
+        operation: { view in
+            try await wait { shownPageScrollView(keyboardView: view) != nil }
+            let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            try await pressWriteReply(keyboardView: view)
+            // 作っている間は、文が「返信を作っています」に替わり、押せない印 (notEnabled) が付く
+            try await wait { shownButton(keyboardView: view, key: "Writing replies")?.accessibilityTraits.contains(.notEnabled) == true }
+            #expect(requestCount == 1)
+
+            try await scrollToSecondPage(keyboardView: view, firstPageScrollView: firstPageScrollView)
+            try await wait { shownWriteReplyButton(keyboardView: view) != nil }
+            #expect(try #require(shownWriteReplyButton(keyboardView: view)).accessibilityTraits.contains(.notEnabled) == false)
+            try await pressWriteReply(keyboardView: view)
+            #expect(requestCount == 2)
+        })
+}
+
+/// 上の段の高さを切り替えるボタンを押すたびに、板を高くしているかの選択が替わり、ボタンの読み上げの文が替わること
+/// (高さ 874pt の画面。選択はテストごとの UserDefaults に置く)
+@Test(.timeLimit(.minutes(1))) func keyboardHeightToggleButtonSwitchesExpandedSelection() async throws {
+    let userDefaults = try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))
+    let systemState = KeyboardSystemState()
+    systemState.update(needsInputModeSwitchKey: false, measuredScreenHeight: 874)
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardView(
+                systemState: systemState,
+                onSwitchKeyboard: {},
+                onDismissKeyboard: {},
+                latestReadingFileURL: nil,
+                keyboardCaptureStatusFileURL: nil,
+                keyboardChatsFileURL: nil,
+                keyboardScreensDirectoryURL: nil,
+                keyboardReplyGuidanceRequestsDirectoryURL: nil,
+                hasFullAccess: { true },
+                onInsertText: { _ in },
+                onRequestTranslation: { _, _, _ in false },
+                onRequestScreenTranslationOverlay: { _ in false },
+                onRequestScreenCropRange: { _, _, _ in false },
+                onTranslationOutcome: { _ in },
+                onSaveReplyGuidance: { _, _ in false }
+            )
+            .defaultAppStorage(userDefaults),
+            // 393: iPhone 16 の画面の幅 (pt)。高さは、高くした時の板が収まる高さ
+            size: CGSize(width: 393, height: keyboardPanelExpandedHeight)
+        ) { view in
+            try await press(keyboardView: view, key: "Make the keyboard taller")
+            try await wait { element(keyboardView: view, key: "Make the keyboard shorter") != nil }
+            #expect(userDefaults.bool(forKey: keyboardPanelIsExpandedUserDefaultsKey))
+            try await press(keyboardView: view, key: "Make the keyboard shorter")
+            try await wait { element(keyboardView: view, key: "Make the keyboard taller") != nil }
+            #expect(!userDefaults.bool(forKey: keyboardPanelIsExpandedUserDefaultsKey))
         }
     }
 }

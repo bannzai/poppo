@@ -38,11 +38,17 @@ nonisolated let keyboardPanelReservedScreenHeight: CGFloat = 244
 /// 選べる範囲の下の端 (keyboardPanelHeightRange) より低くはしない (横向きのように画面がとても低い時も、返信案を選べる高さを残すため)。
 /// screenHeight が nil (画面がまだ分からない) の時は上限を返す
 func keyboardPanelHeightLimitedByScreen(screenHeight: CGFloat?, isExpanded: Bool) -> CGFloat {
-    screenHeight.map {
-        min(max($0 - keyboardPanelReservedScreenHeight, keyboardPanelHeightRange.lowerBound), isExpanded ? keyboardPanelExpandedHeight : keyboardPanelHeight)
-    }
-        // 画面が分からない間は、下げる根拠が無いため、決めてある高さのままにする
-        ?? (isExpanded ? keyboardPanelExpandedHeight : keyboardPanelHeight)
+    // nil の時は .infinity: 画面が分からない間は、下げる根拠が無いため、上限のままにする
+    min(
+        max((screenHeight ?? .infinity) - keyboardPanelReservedScreenHeight, keyboardPanelHeightRange.lowerBound),
+        isExpanded ? keyboardPanelExpandedHeight : keyboardPanelHeight)
+}
+
+/// 高さ screenHeight (pt。分からない時は nil) の画面で、利用者が板の高さを切り替えられるか (高くした時と、していない時で、板に使う高さが違うか) を返す。
+/// 画面が低くてどちらも同じ高さまで下がる時と、開発者メニューで高さを選んでいる時 (fileURL に高さがある) は false (切り替えるボタンを出さない)
+func canToggleKeyboardPanelHeight(fileURL: URL?, screenHeight: CGFloat?) -> Bool {
+    keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: screenHeight, isExpanded: true)
+        != keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: screenHeight, isExpanded: false)
 }
 
 /// 利用者が板を高くしている時の、板の高さの上限 (pt)。

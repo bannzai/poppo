@@ -51,13 +51,31 @@ nonisolated func loadKeyboardReplyGuidanceRequests(directoryURL: URL) -> [Keyboa
         .sorted { $0.requestedAt < $1.requestedAt }
 }
 
-/// 引数は requests を先に置く (呼び出し側が、頼みを一覧より先に読むため。理由は KeyboardView の呼び出しのコメント)。
 /// 本体アプリが置いたチャットの一覧 (chats) に、キーボードが書いてまだ本体アプリが扱っていない返信の指示の頼み (requests。保存を押した時刻の古い順) を当てた一覧を返す。
 /// 頼みのあるチャットは、指示を、いちばん新しい頼みの指示にする (保存を押した直後から、キーボードに書いた指示が出るようにする)。頼みの無いチャットはそのまま
-nonisolated func keyboardChatsApplyingReplyGuidanceRequests(requests: [KeyboardReplyGuidanceRequest], chats: [KeyboardChat]) -> [KeyboardChat] {
+nonisolated func keyboardChatsApplyingReplyGuidanceRequests(chats: [KeyboardChat], requests: [KeyboardReplyGuidanceRequest]) -> [KeyboardChat] {
     chats.map { chat in
         requests.last { $0.chatID == chat.id }.map { KeyboardChat(id: chat.id, title: chat.title, icon: chat.icon, replyGuidance: $0.replyGuidance) } ?? chat
     }
+}
+
+/// キーボードに出すチャットの一覧を読んで返す: 本体アプリが置いた一覧 (chatsFileURL) に、まだ扱われていない返信の指示の頼み (requestsDirectoryURL) を当てたもの。
+/// 頼みを読んだ後に、一覧を読む。本体アプリは、一覧を書き直してから頼みを消すため、この順なら、読んでいる間に本体アプリが両方を終えても、
+/// 古い一覧に頼みを当て損ねた古い指示を返さない (頼みが残っていれば当たり、消えていれば、後から読む一覧はもう新しい)。
+/// 場所が nil の時 (App Group を使えない) は、頼みは無いもの・一覧は空として扱う
+nonisolated func loadKeyboardChatsApplyingReplyGuidanceRequests(requestsDirectoryURL: URL?, chatsFileURL: URL?) -> [KeyboardChat] {
+    loadKeyboardChatsApplyingReplyGuidanceRequests(
+        // 場所が無い時は空: 書いた頼みが無く、本体アプリが置いた一覧の指示をそのまま出す
+        requests: requestsDirectoryURL.map { loadKeyboardReplyGuidanceRequests(directoryURL: $0) } ?? [],
+        // 一覧を読めない時は空: チャットの並びを出さず、チャットを選ばせない
+        loadChats: { chatsFileURL.map { loadKeyboardChats(fileURL: $0) } ?? [] }
+    )
+}
+
+/// 先に読んだ頼み (requests) を、その後に loadChats で読むチャットの一覧に当てて返す (頼みを読んだ後に一覧を読む順を、引数の形で決める。
+/// テストが、頼みを読んだ後に本体アプリが一覧を書き直して頼みを消す場合を、loadChats の中で起こして確かめる)
+nonisolated func loadKeyboardChatsApplyingReplyGuidanceRequests(requests: [KeyboardReplyGuidanceRequest], loadChats: () -> [KeyboardChat]) -> [KeyboardChat] {
+    keyboardChatsApplyingReplyGuidanceRequests(chats: loadChats(), requests: requests)
 }
 
 /// キーボードが、返信の指示の頼みを書いたことを本体アプリに知らせる Darwin notification の名前。

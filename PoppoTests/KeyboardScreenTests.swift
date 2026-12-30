@@ -928,6 +928,12 @@ func keyboardPanelHeightIsLimitedByScreenHeightWhenExpanded(screenHeight: CGFloa
     #expect(keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight, isExpanded: true) == expectedPanelHeight)
 }
 
+/// 板の高さを切り替えられるのは、高くした時と、していない時で高さが違う画面だけであること (高さ 744pt 以下の画面では、どちらも同じ高さまで下がる)
+@Test(arguments: [(874, true), (745, true), (744, false), (667, false), (375, false), (nil, true)] as [(CGFloat?, Bool)])
+func canToggleKeyboardPanelHeightOnlyWhenHeightsDiffer(screenHeight: CGFloat?, expectedCanToggle: Bool) {
+    #expect(canToggleKeyboardPanelHeight(fileURL: nil, screenHeight: screenHeight) == expectedCanToggle)
+}
+
 /// キーボードの画面 (KeyboardView) が、システムから読んだ画面の高さから決めた高さになり、作り直さなくても、後から変わった画面の高さに追従すること
 /// (開発者メニューで高さを選んでいない時)
 @Test(.timeLimit(.minutes(1))) @MainActor func keyboardViewHeightFollowsScreenHeight() async throws {
@@ -971,6 +977,8 @@ func keyboardPanelHeightIsLimitedByScreenHeightWhenExpanded(screenHeight: CGFloa
     #expect(keyboardPanelHeightInUse(fileURL: nil, screenHeight: 874, isExpanded: true) == 600)
 
     try saveKeyboardPanelHeight(height: 520, fileURL: fileURL)
+    // 開発者メニューで高さを選んでいる間は、切り替えても高さが変わらないため、切り替えられない
+    #expect(!canToggleKeyboardPanelHeight(fileURL: fileURL, screenHeight: 874))
     #expect(keyboardPanelHeightInUse(fileURL: fileURL, screenHeight: 667, isExpanded: false) == 520)
 
     try removeKeyboardPanelHeight(fileURL: fileURL)
