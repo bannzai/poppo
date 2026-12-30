@@ -693,7 +693,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
 }
 
-/// 押した画面のボタンの下に出す読み取り結果は、いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけであること。
+/// 押した画面に出す読み取り結果は、いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけであること。
 /// まだ出来ていない時・作れなかった時 (時刻が nil)・後から別の読み取り結果に入れ替わった時・読み取り結果が無い時は nil
 @Test func keyboardReplyResultReadingIsLatestReadingOnlyWhenMadeByRequest() {
     let capturedAt = Date(timeIntervalSinceReferenceDate: 1000)
@@ -733,4 +733,48 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(
         keyboardReplyRequestAfterUpdate(replyRequest: (nil, nil, nil), translationState: .ready, isLastHandledRequestOwn: true, latestReading: reading(3))
             == (nil, nil, nil))
+}
+
+/// 結果まで送る画面は、頼みの結果が新しく出た時 (頼みの状態が、作っている状態のほかの状態に変わった・状態が変わらないまま、頼みで出来た
+/// 読み取り結果を覚えた) に、見ている画面に結果を出していれば、その画面であること。
+/// ほかの画面を見ている時と、結果が新しく出ていない時 (状態も読んだ時刻も変わらない・作っている状態への変わり方 など) は、送らないこと
+@Test func keyboardScreenNumberRevealingReplyResultIsShownScreenWhenResultAppears() {
+    let capturedAt = Date(timeIntervalSinceReferenceDate: 100)
+    let revealing = {
+        (
+            oldTranslationState: KeyboardTranslationState, translationState: KeyboardTranslationState, oldResultCapturedAt: Date?,
+            resultCapturedAt: Date?, showsReplyResultOnShownScreen: Bool
+        ) in
+        keyboardScreenNumberRevealingReplyResult(
+            oldTranslationState: oldTranslationState, translationState: translationState, oldResultCapturedAt: oldResultCapturedAt,
+            resultCapturedAt: resultCapturedAt, shownScreenNumber: 3, showsReplyResultOnShownScreen: showsReplyResultOnShownScreen)
+    }
+    #expect(revealing(.translating, .ready, nil, capturedAt, true) == 3)
+    #expect(revealing(.translating, .ready, nil, nil, true) == 3)
+    #expect(revealing(.translating, .noReadingSaved(.noMessages), nil, nil, true) == 3)
+    #expect(revealing(.translating, .noResponse, nil, nil, true) == 3)
+    #expect(revealing(.ready, .notSent, nil, nil, true) == 3)
+    #expect(revealing(.noResponse, .ready, nil, capturedAt, true) == 3)
+    #expect(revealing(.ready, .ready, nil, capturedAt, true) == 3)
+    #expect(revealing(.translating, .ready, nil, capturedAt, false) == nil)
+    #expect(revealing(.ready, .notSent, nil, nil, false) == nil)
+    #expect(revealing(.noResponse, .ready, nil, capturedAt, false) == nil)
+    #expect(revealing(.ready, .ready, nil, nil, true) == nil)
+    #expect(revealing(.ready, .ready, capturedAt, capturedAt, true) == nil)
+    #expect(revealing(.ready, .ready, capturedAt, nil, true) == nil)
+    #expect(revealing(.notSent, .notSent, nil, nil, true) == nil)
+    #expect(revealing(.noResponse, .ready, nil, nil, true) == 3)
+    #expect(revealing(.noResponse, .noReadingSaved(.noMessages), nil, nil, true) == 3)
+    #expect(revealing(.ready, .noReadingSaved(.noMessages), nil, nil, true) == 3)
+    #expect(revealing(.noResponse, .noReadingSaved(.noMessages), nil, nil, false) == nil)
+    #expect(revealing(.noResponse, .noResponse, nil, nil, true) == nil)
+    #expect(revealing(.ready, .translating, nil, nil, true) == nil)
+    #expect(revealing(.translating, .translating, nil, nil, true) == nil)
+}
+
+/// 最後に送った画面にだけ送った回数の合計を渡し、ほかの画面と、まだ 1 度も送っていない時は 0 を渡すこと
+@Test func keyboardReplyResultRevealCountIsTotalOnlyForLastRevealedScreen() {
+    #expect(keyboardReplyResultRevealCount(replyResultReveal: (3, 2), screenNumber: 3) == 2)
+    #expect(keyboardReplyResultRevealCount(replyResultReveal: (3, 2), screenNumber: 4) == 0)
+    #expect(keyboardReplyResultRevealCount(replyResultReveal: (nil, 0), screenNumber: 3) == 0)
 }

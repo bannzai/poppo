@@ -16,10 +16,10 @@ nonisolated let screenLuminanceGridRowCount = 52
 nonisolated let screenLuminanceCellChangeThreshold = 12
 
 /// 変わった升の割合がこの値以上の時に、画面が大きく変わったとみなす。
-/// 0.08: 描いたチャットの画面で測った割合 (PoppoTests/KeyboardScreenTests.swift の drawnScreenChangeRatios。2026-12-29、手元の Mac の simulator。
-/// キーボードの板の高さ 600pt) で、残す変わり方の最小 (発言 1 つぶん送った 0.123。ほかは、Poppo のキーボードが出た 0.140・別のチャットを開いた 0.141) と、
-/// 残さない変わり方の最大 (Poppo のキーボードで書きかけの文を入れた 0.034。ほかは、Poppo のキーボードが出ている間に新しい発言が届いた 0.030 (キーボードに隠れて映らない)・
-/// システムのキーボードで書きかけの文を打った 0.007・キーボードに返信案が出た 0・キーボードに残した画面が出た 0) の間にある
+/// 0.08: 描いたチャットの画面で測った割合 (PoppoTests/KeyboardScreenTests.swift の drawnScreenChangeRatios。2026-12-30、手元の Mac の simulator。
+/// キーボードの板の高さ 500pt) で、残す変わり方の最小 (発言 1 つぶん送った 0.123。ほかは、別のチャットを開いた 0.141・
+/// Poppo のキーボードが出ている間に新しい発言が届いた 0.201・Poppo のキーボードが出た 0.277) と、
+/// 残さない変わり方の最大 (Poppo のキーボードで書きかけの文を入れた 0.022。ほかは、システムのキーボードで書きかけの文を打った 0.007・キーボードに返信案が出た 0・キーボードに残した画面が出た 0) の間にある
 nonisolated let screenLargeChangeRatio = 0.08
 
 /// 画面が落ち着いたかを確かめる間隔 (秒)。この間隔を空けて見た 2 つの画面が大きく変わっていなければ、落ち着いた画面とみなす。
