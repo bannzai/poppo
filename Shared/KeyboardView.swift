@@ -542,14 +542,23 @@ struct KeyboardContentView: View {
         }
     }
 
-    /// 押した頼みで出来た読み取り結果の読んだ時刻を、出来た時に 1 度だけ覚える (keyboardReplyResultCapturedAt)。何度呼んでも、覚えた後は変わらない
+    /// 押した頼みを扱い終えた状態 (.ready) を見た時に、その頼みで出来た読み取り結果の読んだ時刻を 1 度だけ覚える (keyboardReplyResultCapturedAt)。
+    /// その時に、押した後に読まれた読み取り結果が無ければ、押した記録を消す (取り込みを始め直して前の回の頼みが無かったことになった時などに、
+    /// 後から出来た別の読み取り結果を、押した頼みの結果として覚えないため)。何度呼んでも、覚えた後・消した後は変わらない
     private func rememberReplyResult() {
-        replyRequest.resultCapturedAt = keyboardReplyResultCapturedAt(
-            resultCapturedAt: replyRequest.resultCapturedAt,
+        guard replyRequest.requestedAt != nil, replyRequest.resultCapturedAt == nil, translationState == .ready else {
+            return
+        }
+        if let resultCapturedAt = keyboardReplyResultCapturedAt(
+            resultCapturedAt: nil,
             requestedAt: replyRequest.requestedAt,
             translationState: translationState,
             latestReading: latestReading
-        )
+        ) {
+            replyRequest.resultCapturedAt = resultCapturedAt
+        } else {
+            replyRequest = (nil, nil, nil)
+        }
     }
 
     /// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) のボタンとその下に、頼みの状態と結果を出すかを返す (showsKeyboardReplyResult)
@@ -620,7 +629,7 @@ struct KeyboardContentView: View {
                 // ja: 返信案
                 Text("Reply suggestions")
                     .font(.footnote.weight(.semibold))
-                if let latestReading, translationState != .translating {
+                if let latestReading {
                     // 古い読み取り結果は、今の画面と違う内容かもしれないと分かるように色と印を変える
                     Label {
                         Text(verbatim: keyboardReadingAgeText(capturedAt: latestReading.capturedAt, now: now, locale: locale))
