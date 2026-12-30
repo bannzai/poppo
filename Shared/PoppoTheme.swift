@@ -78,6 +78,10 @@ let poppoCardCornerRadius: CGFloat = 16
 /// 12: 幅が 44〜120pt の部品で、カード (16) と同じ丸みに見える比率にした
 let poppoSmallCornerRadius: CGFloat = 12
 
+/// 押せる面の最小の幅と高さ (point)。
+/// 44: Apple の Human Interface Guidelines が定める、押せる要素の大きさ (44pt)
+let poppoMinimumTapSize: CGFloat = 44
+
 /// PoppoTintedButtonStyle がボタンを塗る時の、poppoAccent の不透明度。
 /// 0.14: 地の色がほぼ透けて、その上の文字 (poppoAccent) がコントラスト比 4.5 以上を保つ薄さ (PoppoThemeTests が確かめる)
 let poppoTintedFillOpacity: CGFloat = 0.14
@@ -113,7 +117,7 @@ struct PoppoFilledButtonBody: View {
             .foregroundStyle(label)
             // 20: 丸い端 (半径は高さの半分の約 24pt) の曲がりに文字の端がかからない余白
             .padding(.horizontal, 20)
-            // 13: 文字の高さ (約 22pt) と合わせてボタンの高さが 48pt 前後になり、指で押す最小の大きさ (44pt) を下回らない
+            // 13: 文字の高さ (約 22pt) と合わせてボタンの高さが 48pt 前後になり、押せる面の最小の大きさ (poppoMinimumTapSize) を下回らない
             .padding(.vertical, 13)
             .background(fill, in: .capsule)
             // 0.7: 押している間だけ薄くして、押せたことを伝える。0.4: 押せない間は、押している間より薄くして見分けられるようにする
