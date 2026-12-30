@@ -198,6 +198,7 @@ private struct ClosedLoopKeyboardAreaView: View {
             case .poppo:
                 Color.clear.frame(height: closedLoopKeyboardTopInset)
                 KeyboardPanelView(
+                    screenHeight: closedLoopScreenSize.height,
                     chats: closedLoopKeyboardChats,
                     selectedChatID: closedLoopKeyboardChats.first?.id,
                     onSelectChat: { _ in },

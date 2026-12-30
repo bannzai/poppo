@@ -26,14 +26,30 @@ nonisolated func removeKeyboardPanelHeight(fileURL: URL) throws {
     }
 }
 
-/// キーボードの板に使う高さ (pt) を返す。開発者メニューのあるビルドで、fileURL に開発者メニューで選んだ高さがある時はその高さ、
-/// ほか (選んでいない・fileURL が nil (App Group を使えない)・開発者メニューの無いビルド) は、決めてある高さ (keyboardPanelHeight)。
+/// 画面の高さのうち、キーボードの板に使わずに残す高さ (pt)。システムがキーボードの板の上下に置く余白と帯、チャットアプリの上のバー、入力欄が入る。
+/// 244: 高さ 844pt の画面 (iPhone 16e) で板が 600pt のままになる、いちばん大きい値。この画面では、システムの余白と帯 (93pt。iPhone 17 の simulator での実測:
+/// https://github.com/bannzai/poppo/pull/93 ) を引いた 151pt に、上のバー (ステータスバーと合わせて約 91pt) と 1 行の入力欄 (約 50pt) が収まる見積もり。
+/// 高さ 667pt の画面 (iPhone SE) では板が 423pt になり、入力欄が見えると分かっている 440pt ( https://github.com/bannzai/poppo/issues/265 ) より低い
+nonisolated let keyboardPanelReservedScreenHeight: CGFloat = 244
+
+/// 高さ screenHeight (pt) の画面で、入力欄がキーボードの上に見えるように決めた板の高さ (pt) を返す。keyboardPanelHeight を上限に、
+/// 画面の高さが足りない時は keyboardPanelReservedScreenHeight を残した高さまで下げ、選べる範囲の下の端 (keyboardPanelHeightRange) より低くはしない
+/// (横向きのように画面がとても低い時も、返信案を選べる高さを残すため)。screenHeight が nil (画面がまだ分からない) の時は keyboardPanelHeight を返す
+func keyboardPanelHeightLimitedByScreen(screenHeight: CGFloat?) -> CGFloat {
+    screenHeight.map { min(max($0 - keyboardPanelReservedScreenHeight, keyboardPanelHeightRange.lowerBound), keyboardPanelHeight) }
+        // 画面が分からない間は、下げる根拠が無いため、決めてある高さのままにする
+        ?? keyboardPanelHeight
+}
+
+/// 高さ screenHeight (pt。分からない時は nil) の画面で、キーボードの板に使う高さ (pt) を返す。開発者メニューのあるビルドで、fileURL に開発者メニューで選んだ高さが
+/// ある時はその高さ (見比べるために選んだ値のため、画面の高さでは下げない)、ほか (選んでいない・fileURL が nil (App Group を使えない)・開発者メニューの無いビルド) は、
+/// 画面の高さから決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:))。
 /// 開発者メニューの無いビルドでは、前のビルドで選んだ高さが端末に残っていても読まない (直す画面が無いため)
-func keyboardPanelHeightInUse(fileURL: URL?) -> CGFloat {
+func keyboardPanelHeightInUse(fileURL: URL?, screenHeight: CGFloat?) -> CGFloat {
     #if DEBUG
-    fileURL.flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeight
+    fileURL.flatMap { loadKeyboardPanelHeight(fileURL: $0) } ?? keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight)
     #else
-    keyboardPanelHeight
+    keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight)
     #endif
 }
 

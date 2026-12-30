@@ -17,8 +17,8 @@ struct DebugMenuView: View {
     @Environment(KeyboardVisibilityRecorder.self) private var keyboardVisibilityRecorder
     /// キーボードを出すための入力欄に入力している文。どこにも保存しない
     @State private var keyboardVisibilityText = ""
-    /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、決めてある高さ (keyboardPanelHeight)
-    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL())
+    /// キーボードの板の高さとして選んである値 (pt)。まだ選んでいない時は、この端末の画面の高さから決めた高さ (keyboardPanelHeightLimitedByScreen(screenHeight:))
+    @State private var selectedKeyboardPanelHeight = keyboardPanelHeightInUse(fileURL: keyboardPanelHeightFileURL(), screenHeight: debugScreenHeight())
     /// キーボードを出すための入力欄に入力の焦点があるか。Poppo のキーボードには閉じるキーが無いため、ボタンで false にして引っ込める
     @FocusState private var isKeyboardVisibilityTextFieldFocused: Bool
     /// 今保存してある読み取り結果。保存していない時は nil。この画面の操作の後と、画面を開いた時に読み直す
@@ -227,6 +227,21 @@ struct DebugMenuView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scrollViewProxy in
+            menuList
+                // iOS は、起動し直した後の 1 回目などに、キーボード拡張の仮の高さ (216pt) を先に知らせ、本当の高さを続けて知らせる。
+                // List は 2 回目の知らせでは入力欄まで送らないため (iPhone SE の simulator、iOS 27 で 2026-12-30 に実測)、知らせのたびに送る。
+                // 知らせを受けたその場で送ると入力欄が隠れたままになるため (同じ simulator で実測)、メインキューの次の順番で送る
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification).receive(on: DispatchQueue.main)) { _ in
+                    if isKeyboardVisibilityTextFieldFocused {
+                        scrollViewProxy.scrollTo(debugKeyboardVisibilityTextFieldID, anchor: .center)
+                    }
+                }
+        }
+    }
+
+    /// 開発者メニューの項目の一覧
+    private var menuList: some View {
         List {
             Section {
                 ForEach(ReplyModel.allCases, id: \.self) { selectableReplyModel in
@@ -757,6 +772,7 @@ struct DebugMenuView: View {
                 Button {
                     resetDebugKeyboardPanelHeight(
                         fileURL: keyboardPanelHeightFileURL(),
+                        screenHeight: debugScreenHeight(),
                         selectedKeyboardPanelHeight: &selectedKeyboardPanelHeight,
                         operationError: &latestReadingOperationError
                     )
@@ -767,7 +783,10 @@ struct DebugMenuView: View {
             } header: {
                 Text(verbatim: "キーボードの高さ")
             } footer: {
-                Text(verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は \(Int(keyboardPanelHeight)) pt)。変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す")
+                Text(
+                    verbatim: "Poppo のキーボードの板の高さを変える (\(Int(keyboardPanelHeightRange.lowerBound))〜\(Int(keyboardPanelHeightRange.upperBound)) pt。選ぶ前は、この端末の画面では \(Int(keyboardPanelHeightLimitedByScreen(screenHeight: debugScreenHeight()))) pt)。"
+                        + "変えた後は、キーボードを出し直す (出し直した時に高さが変わるかは、実機で確かめていない)。「決めてある高さに戻す」は、選んだ高さを消す"
+                )
             }
             Section {
                 Button {
@@ -877,7 +896,8 @@ struct DebugMenuView: View {
                     Text(verbatim: "ここを押してキーボードを出す")
                 }
                 .focused($isKeyboardVisibilityTextFieldFocused)
-                .accessibilityIdentifier("debug_keyboard_visibility_text_field")
+                .accessibilityIdentifier(debugKeyboardVisibilityTextFieldID)
+                .id(debugKeyboardVisibilityTextFieldID)
                 NavigationLink {
                     DebugKeyboardSignalLogView()
                 } label: {
@@ -1104,6 +1124,9 @@ struct DebugMenuView: View {
         savedLatestReading = latestReadingFileURL().flatMap { loadLatestReading(fileURL: $0) }
     }
 }
+
+/// 開発者メニューの、キーボードを出すための入力欄を指す識別子。一覧を入力欄まで送る時と、画面の操作のツールから探す時に使う
+private let debugKeyboardVisibilityTextFieldID = "debug_keyboard_visibility_text_field"
 
 /// キーボードの出入りの合図 1 種類の記録を、開発者メニューの 1 行として出す。受け取った回数と最後の時刻を縦に並べる
 struct DebugKeyboardVisibilityEventRow: View {
@@ -1530,6 +1553,11 @@ private func debugDiagnosticsText(stopReason: ScreenCaptureStopReason?) -> Strin
 /// App Group の共有コンテナを使えない時に、開発者メニューに出す文
 let debugAppGroupUnavailableMessage = "App Group の共有コンテナを使えない (署名していないビルド等)"
 
+/// 開発者メニューを出している画面の高さ (pt) を返す。画面が取れない時は nil
+func debugScreenHeight() -> CGFloat? {
+    UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }.first
+}
+
 /// 選んだキーボードの板の高さ (height) を fileURL (nil は App Group を使えない) に書き、書けた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) にする
 /// (書けなかった時に、画面の値とキーボードが使う高さが食い違わないため)。operationError は、書けなかった時に画面に出す文になり、書けた時は nil になる。
 /// 何度実行しても、最後に渡した値が残る
@@ -1547,16 +1575,17 @@ func saveDebugKeyboardPanelHeight(height: CGFloat, fileURL: URL?, selectedKeyboa
     }
 }
 
-/// fileURL (nil は App Group を使えない) の、選んだキーボードの板の高さを消し、消せた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) を決めてある高さに戻す。
+/// fileURL (nil は App Group を使えない) の、選んだキーボードの板の高さを消し、消せた時だけ、画面で選んである値 (selectedKeyboardPanelHeight) を、
+/// 高さ screenHeight (pt。分からない時は nil) の画面で選んでいない時の高さ (keyboardPanelHeightLimitedByScreen(screenHeight:)) に戻す。
 /// operationError は、消せなかった時に画面に出す文になり、消せた時は nil になる。何度実行しても、選んでいない状態になる
-func resetDebugKeyboardPanelHeight(fileURL: URL?, selectedKeyboardPanelHeight: inout CGFloat, operationError: inout String?) {
+func resetDebugKeyboardPanelHeight(fileURL: URL?, screenHeight: CGFloat?, selectedKeyboardPanelHeight: inout CGFloat, operationError: inout String?) {
     guard let fileURL else {
         operationError = debugAppGroupUnavailableMessage
         return
     }
     do {
         try removeKeyboardPanelHeight(fileURL: fileURL)
-        selectedKeyboardPanelHeight = keyboardPanelHeight
+        selectedKeyboardPanelHeight = keyboardPanelHeightLimitedByScreen(screenHeight: screenHeight)
         operationError = nil
     } catch {
         operationError = error.localizedDescription
