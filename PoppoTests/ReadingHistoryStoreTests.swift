@@ -1152,12 +1152,12 @@ private func waitUntilFileHasBytes(fileURL: URL, timeout: Duration) async throws
     _ = try addChat(id: otherChatID, title: "Jonas", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
     #expect(loadChats(directoryURL: directoryURL).map(\.replyGuidance) == [nil, nil])
 
-    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", directoryURL: directoryURL)
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
     #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.replyGuidance == "Keep it short")
     #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.chatPartnerRelationship == .coworker)
     #expect(loadChats(directoryURL: directoryURL).first { $0.id == otherChatID }?.replyGuidance == nil)
 
-    try changeChatReplyGuidance(chatID: chatID, replyGuidance: nil, directoryURL: directoryURL)
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: nil, changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
     #expect(loadChats(directoryURL: directoryURL).first { $0.id == chatID }?.replyGuidance == nil)
 
     #expect(

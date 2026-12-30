@@ -99,6 +99,10 @@ nonisolated struct Chat: Codable, Equatable, Identifiable, Sendable {
     /// 書いていない時は nil。本体アプリのチャットのメニューから書く
     // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
     var replyGuidance: String? = nil
+    /// 返信の指示を最後に書き換えた時刻 (本体アプリで保存した時刻か、キーボードで保存を押した時刻)。1 度も書き換えていない時は nil。
+    /// キーボードが書いた頼みのうち、この時刻より後に保存を押したものだけを当てる (もう当てた頼みと、後から本体アプリで書き直す前の頼みで、指示を戻さないため)
+    // nil: 足す前に保存したチャットと、新しく足したチャットの既定 (targetLanguageIdentifier と同じ理由で var にする)
+    var replyGuidanceChangedAt: Date? = nil
 }
 
 /// 一覧のセクション。利用者が自由に作って、チャットを分ける (「Slack」「仕事」など)

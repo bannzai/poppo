@@ -76,6 +76,7 @@ struct KeyboardView: View {
                 selectedChatID: keyboardSelectedChatID(chats: chats, selectedChatIDText: selectedChatIDText),
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
+                canEditReplyGuidance: hasFullAccess(),
                 onSaveReplyGuidance: onSaveReplyGuidance,
                 screens: screens,
                 // 場所が無い時は screens も空で、出す画面が無い
@@ -164,6 +165,9 @@ struct KeyboardPanelView: View {
     let selectedChatID: UUID?
     /// チャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
+    /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
+    /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
+    let canEditReplyGuidance: Bool
     /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
@@ -205,6 +209,7 @@ struct KeyboardPanelView: View {
             chats: chats,
             selectedChatID: selectedChatID,
             onSelectChat: onSelectChat,
+            canEditReplyGuidance: canEditReplyGuidance,
             onSaveReplyGuidance: onSaveReplyGuidance,
             screens: screens,
             loadLargeScreenImage: loadLargeScreenImage,
@@ -307,6 +312,9 @@ struct KeyboardContentView: View {
     let selectedChatID: UUID?
     /// チャットを押した時に、選ぶチャットの識別子 (選ばれているチャットを押して外す時は nil) を渡して呼ぶ
     let onSelectChat: (UUID?) -> Void
+    /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
+    /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
+    let canEditReplyGuidance: Bool
     /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
@@ -497,7 +505,7 @@ struct KeyboardContentView: View {
             .scrollEdgeEffectHidden()
             .accessibilityIdentifier("keyboard_chat_list")
             // 選んだチャットの返信の指示を書く (本体アプリへ渡すのに共有する場所へ書くため、フルアクセスが無い時は出さない)
-            if let selectedChatID, canEditKeyboardReplyGuidance(translationState: translationState) {
+            if let selectedChatID, canEditReplyGuidance {
                 Button {
                     replyGuidanceEditingChatID = selectedChatID
                 } label: {

@@ -463,9 +463,11 @@ nonisolated func saveKeyboardChats(readingHistoryDirectoryURL: URL?, keyboardCha
 
 /// キーボードが書いた返信の指示の頼み (requestsDirectoryURL の KeyboardReplyGuidanceRequest) を、保存を押した時刻の古い順に履歴のチャットに保存し、
 /// キーボードが読むチャットの一覧を書き直し (saveKeyboardChats)、最後に、扱った頼みのファイルを消す。指示は前後の空白と改行を除き、何も残らない時は外す (savedText)。
-/// 頼みのチャットが履歴に無い時 (書いた後に消えた) は、保存せずに頼みを消す。扱っている間にキーボードが書いた頼みは別のファイルなので消さず、次に呼ばれた時に扱う。
+/// チャットの指示が、頼みの保存を押した時刻より後に書き換えられている時 (もう当てた頼み・後から本体アプリで書き直した) は、その頼みを保存せずに消す。
+/// 頼みのチャットが履歴に無い時 (書いた後に消えた) も、保存せずに頼みを消す。扱っている間にキーボードが書いた頼みは別のファイルなので消さず、次に呼ばれた時に扱う。
 /// どれかの場所が nil の時 (履歴の場所を作れない・App Group を使えない) は何もしない。頼みが無い時も何もしない。
-/// 何度呼んでも、同じ頼みからは同じ結果になる。チャットの保存か一覧の書き直しに失敗した時はエラーを投げ、頼みはすべて残る (次に呼ばれた時にもう一度扱う)
+/// 何度呼んでも、同じ頼みからは同じ結果になる。チャットの保存か一覧の書き直しに失敗した時はエラーを投げ、頼みはすべて残る
+/// (次に呼ばれた時にもう一度扱う。その間に本体アプリで指示を書き直していれば、残った頼みは当てない)
 nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?) throws {
     guard let requestsDirectoryURL, let readingHistoryDirectoryURL, let keyboardChatsFileURL else {
         return
@@ -474,15 +476,27 @@ nonisolated func applyKeyboardReplyGuidanceRequests(requestsDirectoryURL: URL?, 
     guard !requests.isEmpty else {
         return
     }
-    for request in requests {
+    for request in requests
+    where isKeyboardReplyGuidanceRequestNewer(
+        request: request, chat: loadChats(directoryURL: readingHistoryDirectoryURL).first { $0.id == request.chatID })
+    {
         try changeChatReplyGuidance(
             // ?? "": 指示を外す頼み (nil) は、空の文と同じく外す
-            chatID: request.chatID, replyGuidance: savedText(enteredText: request.replyGuidance ?? ""), directoryURL: readingHistoryDirectoryURL)
+            chatID: request.chatID, replyGuidance: savedText(enteredText: request.replyGuidance ?? ""), changedAt: request.requestedAt,
+            directoryURL: readingHistoryDirectoryURL)
     }
     try saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
     for request in requests {
         try FileManager.default.removeItem(at: keyboardReplyGuidanceRequestFileURL(directoryURL: requestsDirectoryURL, request: request))
     }
+}
+
+/// キーボードが書いた頼み (request) を、チャット (chat。履歴に無い時は nil) に当てるかを返す。チャットの指示を最後に書き換えた時刻より後に保存を押した頼みと、
+/// 1 度も書き換えていないチャットへの頼みは当てる。書き換えた時刻と同じかそれより前の頼み (もう当てた頼み・後から本体アプリで書き直す前の頼み) は当てない。
+/// 履歴に無いチャットへの頼みは当てる扱いにする (保存の処理が、無いチャットには何もしない)
+nonisolated func isKeyboardReplyGuidanceRequestNewer(request: KeyboardReplyGuidanceRequest, chat: Chat?) -> Bool {
+    // ?? true: 1 度も書き換えていないチャット (時刻が無い) には、どの頼みも当てる
+    chat?.replyGuidanceChangedAt.map { request.requestedAt > $0 } ?? true
 }
 
 /// 本体アプリとキーボードが実際に使う場所 (App Group の頼みのディレクトリ・履歴のディレクトリ・キーボードが読む一覧) で、
@@ -523,10 +537,13 @@ nonisolated func changeChatPartnerRelationship(chatID: UUID, chatPartnerRelation
     try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.chatPartnerRelationship = chatPartnerRelationship }
 }
 
-/// directoryURL のチャット (chatID) の返信の指示を replyGuidance (nil は書いていない) にする。ほかの項目は変えない。
+/// directoryURL のチャット (chatID) の返信の指示を replyGuidance (nil は書いていない) にし、書き換えた時刻を changedAt にする。ほかの項目は変えない。
 /// チャットが無い時は何もしない。保存できなかった時はエラーを投げる
-nonisolated func changeChatReplyGuidance(chatID: UUID, replyGuidance: String?, directoryURL: URL) throws {
-    try changeChat(chatID: chatID, directoryURL: directoryURL) { $0.replyGuidance = replyGuidance }
+nonisolated func changeChatReplyGuidance(chatID: UUID, replyGuidance: String?, changedAt: Date, directoryURL: URL) throws {
+    try changeChat(chatID: chatID, directoryURL: directoryURL) {
+        $0.replyGuidance = replyGuidance
+        $0.replyGuidanceChangedAt = changedAt
+    }
 }
 
 /// directoryURL のチャット (chatID) を change で書き換えて保存する。ほかのチャットは変えない。チャットが無い時は何もしない。

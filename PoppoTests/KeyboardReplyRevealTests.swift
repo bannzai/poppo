@@ -145,3 +145,104 @@ private func pressWriteReply(keyboardView: UIView) async throws {
         }
     }
 }
+
+/// keyboardView の中の、読み上げの文が (画面と同じ Bundle の訳で) key の要素を返す。無い時は nil
+private func element(keyboardView: UIView, key: String.LocalizationValue) -> NSObject? {
+    accessibilityElements(element: keyboardView, label: String(localized: key, bundle: .main)).first
+}
+
+/// keyboardView の中の、読み上げの文が key の要素が出るのを待って押す
+private func press(keyboardView: UIView, key: String.LocalizationValue) async throws {
+    try await wait { element(keyboardView: keyboardView, key: key) != nil }
+    #expect(try #require(element(keyboardView: keyboardView, key: key)).accessibilityActivate())
+}
+
+/// チャットが 1 つ (chat) ある一覧と、選んだチャット (selectedChatID。nil は選んでいない) で、キーボードの画面を出して operation を呼ぶ。
+/// hasFullAccess はフルアクセスがあるか、onSaveReplyGuidance は「保存」で呼ぶ処理。選んだチャットは、キーボードが読む UserDefaults に置き、終わったら元に戻す
+private func withKeyboardView(
+    chat: KeyboardChat,
+    selectedChatID: UUID?,
+    hasFullAccess: Bool,
+    onSaveReplyGuidance: @escaping (UUID, String) -> Bool,
+    operation: (UIView) async throws -> Void
+) async throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directoryURL) }
+    let keyboardChatsFileURL = directoryURL.appendingPathComponent("keyboard-chats.json")
+    try JSONEncoder().encode([chat]).write(to: keyboardChatsFileURL)
+    let previousSelectedChatIDText = UserDefaults.standard.string(forKey: keyboardSelectedChatIDUserDefaultsKey)
+    // ?? "": 選んでいない時は、キーボードが選んでいない時に置く空の文にする
+    UserDefaults.standard.set(selectedChatID?.uuidString ?? "", forKey: keyboardSelectedChatIDUserDefaultsKey)
+    defer { UserDefaults.standard.set(previousSelectedChatIDText, forKey: keyboardSelectedChatIDUserDefaultsKey) }
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardView(
+                systemState: KeyboardSystemState(),
+                onSwitchKeyboard: {},
+                latestReadingFileURL: nil,
+                keyboardCaptureStatusFileURL: nil,
+                keyboardChatsFileURL: keyboardChatsFileURL,
+                keyboardScreensDirectoryURL: nil,
+                keyboardReplyGuidanceRequestsDirectoryURL: nil,
+                hasFullAccess: { hasFullAccess },
+                onInsertText: { _ in },
+                onRequestTranslation: { _, _, _ in false },
+                onRequestScreenTranslationOverlay: { _ in false },
+                onRequestScreenCropRange: { _, _, _ in false },
+                onTranslationOutcome: { _ in },
+                onSaveReplyGuidance: onSaveReplyGuidance
+            ),
+            // 393: iPhone 16 の画面の幅 (pt)
+            size: CGSize(width: 393, height: keyboardPanelHeight),
+            operation: operation
+        )
+    }
+}
+
+/// チャットを選んでいてフルアクセスがある時は、返信の指示を書くボタンが出て、押すと、チャットに書いてある指示から書き始める画面が出ること。
+/// キーを押して「保存」を押すと、選んだチャットと書いた文が渡り、保存できなかった時は画面が閉じずに文が出て、保存できた時は画面が閉じること。
+/// 「キャンセル」では、保存の処理を呼ばずに閉じること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTypedTextForSelectedChat() async throws {
+    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil, replyGuidance: "Hi")
+    var savedReplyGuidances: [String] = []
+    var savedChatIDs: [UUID] = []
+    try await withKeyboardView(
+        chat: chat, selectedChatID: chat.id, hasFullAccess: true,
+        onSaveReplyGuidance: {
+            savedChatIDs.append($0)
+            savedReplyGuidances.append($1)
+            // 1 回目は保存できず、2 回目は保存できる
+            return savedReplyGuidances.count == 2
+        },
+        operation: { view in
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await press(keyboardView: view, key: "a")
+            try await press(keyboardView: view, key: "Save")
+            try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
+            #expect(savedReplyGuidances == ["Hia"])
+            try await press(keyboardView: view, key: "Save")
+            try await wait { element(keyboardView: view, key: "Save") == nil }
+            #expect(savedReplyGuidances == ["Hia", "Hia"])
+            #expect(savedChatIDs == [chat.id, chat.id])
+
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await press(keyboardView: view, key: "Cancel")
+            try await wait { element(keyboardView: view, key: "Cancel") == nil }
+            #expect(savedReplyGuidances.count == 2)
+        })
+}
+
+/// チャットを選んでいない時と、フルアクセスが無い時 (取り込み中でない時を含む) は、返信の指示を書くボタンが出ないこと (チャットのアイコンは出ている)
+@Test(.timeLimit(.minutes(1)), arguments: [(false, true), (true, false)])
+func keyboardReplyGuidanceButtonIsHiddenWithoutSelectedChatOrFullAccess(selectsChat: Bool, hasFullAccess: Bool) async throws {
+    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
+    try await withKeyboardView(
+        chat: chat, selectedChatID: selectsChat ? chat.id : nil, hasFullAccess: hasFullAccess, onSaveReplyGuidance: { _, _ in false },
+        operation: { view in
+            try await wait { !accessibilityElements(element: view, label: "Mika").isEmpty }
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、出ないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(element(keyboardView: view, key: "Notes for replies") == nil)
+        })
+}

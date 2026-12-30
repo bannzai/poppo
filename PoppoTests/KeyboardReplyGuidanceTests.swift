@@ -149,7 +149,7 @@ private func temporaryDirectoryURL() -> URL {
     _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
     _ = try addChat(
         id: clearedChatID, title: "Jonas", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
-    try changeChatReplyGuidance(chatID: clearedChatID, replyGuidance: "Old", directoryURL: readingHistoryDirectoryURL)
+    try changeChatReplyGuidance(chatID: clearedChatID, replyGuidance: "Old", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: readingHistoryDirectoryURL)
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
     #expect(
         saveReplyGuidance(chatID: chatID, replyGuidance: "Older", requestedAt: Date(timeIntervalSinceReferenceDate: 999), directoryURL: requestsDirectoryURL))
@@ -215,6 +215,59 @@ private func temporaryDirectoryURL() -> URL {
     #expect(loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).isEmpty)
 }
 
+/// 一覧を書き直せずに頼みが残った後、本体アプリで指示を書き直した時は、残った頼みをもう一度扱っても、書き直した指示が残ること (古い頼みで戻さない)。
+/// 残った頼みは消えること
+@Test func applyKeyboardReplyGuidanceRequestsDoesNotRevertGuidanceEditedAfterRequest() throws {
+    let requestsDirectoryURL = temporaryDirectoryURL()
+    let readingHistoryDirectoryURL = temporaryDirectoryURL()
+    try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
+    #expect(saveReplyGuidance(chatID: chatID, replyGuidance: "From keyboard", requestedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: requestsDirectoryURL))
+    let blockingFileURL = temporaryDirectoryURL().appendingPathExtension("txt")
+    try Data().write(to: blockingFileURL)
+    #expect(throws: (any Error).self) {
+        try applyKeyboardReplyGuidanceRequests(
+            requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+            keyboardChatsFileURL: blockingFileURL.appendingPathComponent("keyboard-chats.json"))
+    }
+    #expect(loadChats(directoryURL: readingHistoryDirectoryURL).first?.replyGuidance == "From keyboard")
+    #expect(loadChats(directoryURL: readingHistoryDirectoryURL).first?.replyGuidanceChangedAt == Date(timeIntervalSinceReferenceDate: 1000))
+
+    try changeChatReplyGuidance(
+        chatID: chatID, replyGuidance: "Edited in app", changedAt: Date(timeIntervalSinceReferenceDate: 1010), directoryURL: readingHistoryDirectoryURL)
+    let keyboardChatsFileURL = temporaryDirectoryURL().appendingPathExtension("json")
+    try applyKeyboardReplyGuidanceRequests(
+        requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
+    #expect(loadChats(directoryURL: readingHistoryDirectoryURL).first?.replyGuidance == "Edited in app")
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).first?.replyGuidance == "Edited in app")
+    #expect(loadKeyboardReplyGuidanceRequests(directoryURL: requestsDirectoryURL).isEmpty)
+}
+
+/// 頼みは、チャットの指示を最後に書き換えた時刻より後に保存を押した時と、1 度も書き換えていないチャット・履歴に無いチャットへの頼みの時に当てること。
+/// 書き換えた時刻と同じ時刻の頼み (もう当てた頼み) と、それより前の頼みは当てないこと
+@Test func isKeyboardReplyGuidanceRequestNewerComparesWithLastChange() {
+    let request = KeyboardReplyGuidanceRequest(chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000))
+    let chat = { (changedAt: Date?) in
+        Chat(id: request.chatID, title: "Mika", titleReadFromScreen: nil, sectionID: nil, replyGuidanceChangedAt: changedAt)
+    }
+    #expect(isKeyboardReplyGuidanceRequestNewer(request: request, chat: chat(Date(timeIntervalSinceReferenceDate: 999))))
+    #expect(!isKeyboardReplyGuidanceRequestNewer(request: request, chat: chat(Date(timeIntervalSinceReferenceDate: 1000))))
+    #expect(!isKeyboardReplyGuidanceRequestNewer(request: request, chat: chat(Date(timeIntervalSinceReferenceDate: 1001))))
+    #expect(isKeyboardReplyGuidanceRequestNewer(request: request, chat: chat(nil)))
+    #expect(isKeyboardReplyGuidanceRequestNewer(request: request, chat: nil))
+}
+
+/// 頼みのファイルは、利用者が書いた文のため、バックアップから外れていること
+@Test func keyboardReplyGuidanceRequestFileIsExcludedFromBackup() throws {
+    let directoryURL = temporaryDirectoryURL()
+    let request = KeyboardReplyGuidanceRequest(chatID: UUID(), replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1000))
+    try saveKeyboardReplyGuidanceRequest(request: request, directoryURL: directoryURL)
+    #expect(
+        try keyboardReplyGuidanceRequestFileURL(directoryURL: directoryURL, request: request)
+            .resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+}
+
 /// キーの accessibilityIdentifier の末尾は、文字のキーは文字そのもの、ほかのキーは種類ごとの決まった語であること
 @Test func keyboardTextKeyIdentifierSuffixNamesEachKey() {
     #expect(keyboardTextKeyIdentifierSuffix(key: .character("a")) == "a")
@@ -249,19 +302,10 @@ private func temporaryDirectoryURL() -> URL {
     let keyboardChatsFileURL = temporaryDirectoryURL().appendingPathExtension("json")
     let chatID = UUID()
     _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL)
-    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", directoryURL: readingHistoryDirectoryURL)
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: readingHistoryDirectoryURL)
     try saveKeyboardChats(readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)
     #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL) == [KeyboardChat(id: chatID, title: "Mika", icon: nil, replyGuidance: "Keep it short")])
 
     try Data(#"[{"id":"\#(chatID.uuidString)","title":"Mika"}]"#.utf8).write(to: keyboardChatsFileURL)
     #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL) == [KeyboardChat(id: chatID, title: "Mika", icon: nil)])
-}
-
-/// 返信の指示は、フルアクセスが無い時だけ書けず、取り込み中でない時や作っている間も書けること
-@Test func canEditKeyboardReplyGuidanceExceptWithoutFullAccess() {
-    #expect(!canEditKeyboardReplyGuidance(translationState: .fullAccessRequired))
-    #expect(canEditKeyboardReplyGuidance(translationState: .ready))
-    #expect(canEditKeyboardReplyGuidance(translationState: .translating))
-    #expect(canEditKeyboardReplyGuidance(translationState: .notCapturing))
-    #expect(canEditKeyboardReplyGuidance(translationState: .notSent))
 }

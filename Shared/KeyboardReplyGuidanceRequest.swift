@@ -1,7 +1,9 @@
 import Foundation
 
 /// キーボードの中で利用者が書いた、チャットの返信の指示 (Chat.replyGuidance) を本体アプリへ渡す頼み 1 つ。
-/// キーボードが App Group に頼みごとに 1 つのファイルとして書き (フルアクセスが要る)、本体アプリが読んでチャットに保存し、読んだファイルを消す
+/// キーボードが App Group に頼みごとに 1 つのファイルとして書き、本体アプリが読んでチャットに保存し、読んだファイルを消す。
+/// 書くにはフルアクセスが要る (Apple の文書: フルアクセスの無いキーボードは「prevents writing to the containing app's shared group containers (reading is permitted)」
+/// https://developer.apple.com/documentation/uikit/configuring-open-access-for-a-custom-keyboard )
 nonisolated struct KeyboardReplyGuidanceRequest: Codable, Equatable, Sendable {
     /// 指示を書いたチャットの識別子 (Chat の id)
     let chatID: UUID
@@ -70,10 +72,4 @@ func saveReplyGuidance(chatID: UUID, replyGuidance: String, requestedAt: Date, d
     }
     postDarwinNotification(notificationName: keyboardReplyGuidanceRequestDarwinNotificationName)
     return true
-}
-
-/// キーボードの中で、選んだチャットの返信の指示を書けるかを返す。translationState は翻訳の頼みの状態。
-/// フルアクセスが無い時 (.fullAccessRequired) は書けない (本体アプリへ渡す頼みを共有する場所に書けない)。ほかの状態では書ける (取り込み中でなくても書ける)
-func canEditKeyboardReplyGuidance(translationState: KeyboardTranslationState) -> Bool {
-    translationState != .fullAccessRequired
 }

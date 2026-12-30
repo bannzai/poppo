@@ -4160,7 +4160,7 @@ func screenReadingPassesReplyGuidanceOfReadChat(chatReadingMethod: ChatReadingMe
     let directoryURL = try makeReadingHistoryDirectoryURL()
     try saveChat(titleReadFromScreen: "Harbor Books", targetLanguageIdentifier: nil, chatPartnerRelationship: nil, readAt: clock.now, directoryURL: directoryURL)
     try changeChatReplyGuidance(
-        chatID: try #require(loadChats(directoryURL: directoryURL).first).id, replyGuidance: "Keep it short", directoryURL: directoryURL)
+        chatID: try #require(loadChats(directoryURL: directoryURL).first).id, replyGuidance: "Keep it short", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
     let controller = makeScreenReadingController(
         source: source, reader: reader, clock: clock, latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
     )
@@ -4181,7 +4181,7 @@ func screenReadingPassesReplyGuidanceOfReadChat(chatReadingMethod: ChatReadingMe
     let directoryURL = try makeReadingHistoryDirectoryURL()
     let chatID = UUID()
     _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
-    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", directoryURL: directoryURL)
+    try changeChatReplyGuidance(chatID: chatID, replyGuidance: "Keep it short", changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
     let controller = makeScreenReadingController(
         source: source, reader: reader, clock: TestClock(now: Date(timeIntervalSinceReferenceDate: 1000)), latestReadingFileURL: temporaryFileURL(), diagnosticsFileURL: nil, readingHistoryDirectoryURL: directoryURL
     )
