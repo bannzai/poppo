@@ -278,6 +278,58 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
     }
 }
 
+/// 日本語の並びで、システムが切り替えるキーを求めている時は、右の列に次のキーボードへ切り替えるキーが加わって列の高さがそろったまま出て、押すと、切り替える処理が 1 回呼ばれ、書いた文は変わらないこと
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSwitchesKeyboardFromKanaKeys() async throws {
+    var switchCount = 0
+    var savedReplyGuidances: [String] = []
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatTitle: "Mika", needsInputModeSwitchKey: true, onSwitchKeyboard: { switchCount += 1 },
+                onSave: { replyGuidance in
+                    savedReplyGuidances.append(replyGuidance)
+                    return true
+                }, onCancel: {},
+                input: KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
+            ),
+            // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await wait { element(keyboardView: view, key: "Next keyboard") != nil }
+            let switchKeyFrame = try #require(element(keyboardView: view, key: "Next keyboard")).accessibilityFrame
+            let bottomKeyFrame = try #require(element(keyboardView: view, key: "わ")).accessibilityFrame
+            #expect(abs(switchKeyFrame.minY - bottomKeyFrame.minY) < 0.5)
+            #expect(abs(switchKeyFrame.maxY - bottomKeyFrame.maxY) < 0.5)
+            try await press(keyboardView: view, key: "Next keyboard")
+            #expect(switchCount == 1)
+            try await press(keyboardView: view, key: "Save")
+            #expect(savedReplyGuidances == ["か"])
+        }
+    }
+}
+
+/// 読み上げの操作で、日本語の行のキーから、なぞって入る文字を選べること。文字の無い向きの操作は並ばず、選ぶとその文字が入ること
+@Test(.timeLimit(.minutes(1)), arguments: [("か", ["き", "く", "け", "こ"]), ("や", ["ゆ", "よ"]), ("、", ["。", "？", "！"])])
+func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter: String, characters: [String]) async throws {
+    var inputCharacters: [String] = []
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardKanaRowKeyView(rowCharacter: rowCharacter) { inputCharacters.append($0) },
+            size: CGSize(width: 84, height: 44)
+        ) { view in
+            try await wait { !accessibilityElements(element: view, label: rowCharacter).isEmpty }
+            let customActions = try #require(accessibilityElements(element: view, label: rowCharacter).first?.accessibilityCustomActions)
+            // 並びの順は見ない: SwiftUI が返す順は、書いた順の逆だった (iOS 27 の simulator で確かめた)
+            #expect(customActions.map(\.name).sorted() == characters.sorted())
+            for customAction in customActions {
+                #expect(customAction.actionHandler?(customAction) == true)
+                #expect(inputCharacters.last == customAction.name)
+            }
+            #expect(inputCharacters.count == characters.count)
+        }
+    }
+}
+
 /// チャットを選んでいてフルアクセスがある時は、返信の指示を書くボタンが出て、押すと、本体アプリがまだ扱っていない頼みの指示 (無ければチャットに書いてある指示) から
 /// 書き始める画面が出ること。
 /// キーを押して「保存」を押すと、選んだチャットと書いた文が渡り、保存できなかった時は画面が閉じずに文が出て、保存できた時は画面が閉じること。

@@ -306,6 +306,18 @@ struct KeyboardKanaRowKeyView: View {
         .accessibilityLabel(Text(verbatim: rowCharacter))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onInput(rowCharacter) }
+        // 読み上げの操作ではなぞれないため、なぞって入る文字を、文字の名前の操作として並べる
+        .accessibilityActions {
+            ForEach([KeyboardFlickDirection.left, .up, .right, .down], id: \.self) { direction in
+                if let character = keyboardKanaCharacter(rowCharacter: rowCharacter, direction: direction) {
+                    Button {
+                        onInput(character)
+                    } label: {
+                        Text(verbatim: character)
+                    }
+                }
+            }
+        }
     }
 }
 
