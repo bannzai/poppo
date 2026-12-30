@@ -14,38 +14,47 @@ nonisolated let overlayTextBlockMaximumLeftEdgeOffset: CGFloat = 0.02
 /// 1.35: 同じ文字の大きさの行は、行に含まれる文字 (上下に伸びる字の有無) で枠の高さが 2〜3 割変わる。見出しと本文のように大きさが違う行は分ける見積もり (測っていない)
 nonisolated let overlayTextBlockMaximumLineHeightRatio: CGFloat = 1.35
 
-/// かたまりの最後の短い行 (前の行より低く、かたまりの幅より狭い行) を同じかたまりに入れる、行の高さの比 (前の行 ÷ その行) の上限。
-/// 2.5: 上下に伸びる字の無い行 (例: "come.") の枠は、小文字の高さ (文字の大きさの約 0.5 倍) だけになり、上下に伸びる字のある行 (約 1.15 倍) の半分以下になる。
-/// その比 (約 2.3) が入る値。overlayTextBlockMaximumLineHeightRatio だけで分けると、文の最後の短い行が別のかたまりになり、訳文がその小さい枠に押し込まれて、
-/// ほかの行よりずっと小さい字で出た (owner が 2026-12-31 に実機で見た)
-nonisolated let overlayTextBlockMaximumLastLineHeightRatio: CGFloat = 2.5
+/// 上下に伸びる字の無い行 (例: "come."・"sure") の枠の高さに掛けて、上下に伸びる字のある行の枠の高さに合わせる比。
+/// 2.3: 文字の読み取りの行の枠は、行の字を囲む。小文字の高さだけの行の枠は文字の大きさの約 0.5 倍、上下に伸びる字のある行の枠は約 1.15 倍になるため、その比
+/// (見積もり。測っていない)。合わせないと、同じ文字の大きさなのに、文の最後の短い行が別のかたまりになり、訳文がその低い枠の大きさで、ずっと小さい字で出た
+/// (owner が 2026-12-31 に実機で見た)
+nonisolated let overlayXHeightOnlyLineHeightScale: CGFloat = 2.3
+
+/// 行の文 (text) が、上にも下にも伸びない字 (小文字の a c e m n o r s u v w x z と、低い句読点) だけで書かれているかを返す。
+/// 英字が 1 つも無い文 (数字・記号だけ・ほかの文字) は false (数字と大文字は上に伸びる。ほかの文字は、枠の高さが文字の大きさに近い)
+nonisolated func isXHeightOnly(text: String) -> Bool {
+    text.contains(where: \.isLetter) && text.allSatisfy { "acemnorsuvwxz .,:;…-".contains($0) }
+}
+
+/// 行 (line) の、文字の大きさを比べるための高さ (画像の高さを 1 とした値) を返す。上下に伸びる字の無い行 (isXHeightOnly) は、枠の高さに
+/// overlayXHeightOnlyLineHeightScale を掛け、ほかの行は枠の高さのまま
+nonisolated func overlayLineHeight(line: RecognizedTextLine) -> CGFloat {
+    line.boundingBox.height * (isXHeightOnly(text: line.text) ? overlayXHeightOnlyLineHeightScale : 1)
+}
 
 /// 読んだ文字の行 (lines) を、訳文を重ねるかたまり (折り返した 1 つの文を 1 つにする) にまとめ、上から順に返す。
 /// text はかたまりの行を空白でつないだ文、boundingBox はかたまりの行の全部を囲む枠、lineHeight はかたまりの行のうち最も高い行の高さ
-/// (どちらも画像の幅と高さをそれぞれ 1 とし、左上を原点にした値)。
+/// (どちらも画像の幅と高さをそれぞれ 1 とし、左上を原点にした値。行の高さは、文字の大きさを比べるための高さ overlayLineHeight で、
+/// 上下に伸びる字の無い行だけのかたまりでは、枠の高さより高い)。
 /// 行を上から見て、前の行のすぐ下にあり (overlayTextBlockMaximumLineGapRatio)、左端がそろい (overlayTextBlockMaximumLeftEdgeOffset)、
-/// 高さが前の行と近い (overlayTextBlockMaximumLineHeightRatio) か、前の行より低くてかたまりの幅より狭い、文の最後の短い行
-/// (overlayTextBlockMaximumLastLineHeightRatio) を、前の行と同じかたまりに入れる。文字が空の行は捨てる
+/// 高さ (overlayLineHeight) が前の行と近い (overlayTextBlockMaximumLineHeightRatio) 行を、前の行と同じかたまりに入れる。文字が空の行は捨てる
 nonisolated func overlayTextBlocks(lines: [RecognizedTextLine]) -> [(text: String, boundingBox: CGRect, lineHeight: CGFloat)] {
     lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         .sorted { ($0.boundingBox.minY, $0.boundingBox.minX) < ($1.boundingBox.minY, $1.boundingBox.minX) }
-        .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect)]()) { blocks, line in
+        .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect, lastLineHeight: CGFloat)]()) { blocks, line in
             if let lastBlock = blocks.last,
                 line.boundingBox.minY >= lastBlock.lastLineBoundingBox.midY,
                 line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY <= overlayTextBlockMaximumLineGapRatio * line.boundingBox.height,
                 abs(line.boundingBox.minX - lastBlock.boundingBox.minX) <= overlayTextBlockMaximumLeftEdgeOffset,
-                max(line.boundingBox.height, lastBlock.lastLineBoundingBox.height)
-                    <= overlayTextBlockMaximumLineHeightRatio * min(line.boundingBox.height, lastBlock.lastLineBoundingBox.height)
-                    || (line.boundingBox.width < lastBlock.boundingBox.width
-                        && line.boundingBox.height < lastBlock.lastLineBoundingBox.height
-                        && lastBlock.lastLineBoundingBox.height <= overlayTextBlockMaximumLastLineHeightRatio * line.boundingBox.height)
+                max(overlayLineHeight(line: line), lastBlock.lastLineHeight)
+                    <= overlayTextBlockMaximumLineHeightRatio * min(overlayLineHeight(line: line), lastBlock.lastLineHeight)
             {
                 blocks[blocks.count - 1] = (
-                    lastBlock.text + " " + line.text, lastBlock.boundingBox.union(line.boundingBox), max(lastBlock.lineHeight, line.boundingBox.height),
-                    line.boundingBox
+                    lastBlock.text + " " + line.text, lastBlock.boundingBox.union(line.boundingBox),
+                    max(lastBlock.lineHeight, overlayLineHeight(line: line)), line.boundingBox, overlayLineHeight(line: line)
                 )
             } else {
-                blocks.append((line.text, line.boundingBox, line.boundingBox.height, line.boundingBox))
+                blocks.append((line.text, line.boundingBox, overlayLineHeight(line: line), line.boundingBox, overlayLineHeight(line: line)))
             }
         }
         .map { ($0.text, $0.boundingBox, $0.lineHeight) }
@@ -198,11 +207,13 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     format.scale = 1
     format.opaque = true
     let rects = blocks.map { block in
+        // 枠が行の高さより低いかたまり (上下に伸びる字の無い 1 行) は、枠を行の高さまで上下に広げる (元の低い枠のままだと、ほかのかたまりと同じ大きさの訳文が収まらない)。
+        // 0.7: 小文字の上に空ける分 (上に伸びる字の高さ)。残りの 0.3 を下 (下に伸びる字の高さ) に空ける見積もり (測っていない)
         CGRect(
             x: block.boundingBox.minX * CGFloat(image.width),
-            y: block.boundingBox.minY * CGFloat(image.height),
+            y: (block.boundingBox.minY - 0.7 * max(block.lineHeight - block.boundingBox.height, 0)) * CGFloat(image.height),
             width: block.boundingBox.width * CGFloat(image.width),
-            height: block.boundingBox.height * CGFloat(image.height)
+            height: max(block.boundingBox.height, block.lineHeight) * CGFloat(image.height)
         ).insetBy(
             dx: -overlayRectOutsetRatio * block.lineHeight * CGFloat(image.height), dy: -overlayRectOutsetRatio * block.lineHeight * CGFloat(image.height))
     }
@@ -234,25 +245,38 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     }.cgImage
 }
 
-/// 文の組 (texts) の位置 (0 始まり) を、書かれている言語ごとの組に分けて返す (組の並びは、組の最初の文の順。組の中は元の順)。
-/// targetLanguage で書かれた文 (訳す必要が無い) は、どの組にも入れない。言語を判定できない文 (短い文・記号だけの文など) は、文字の数の合計がいちばん多い組に入れる
+/// 文の組 (texts) の位置 (0 始まり) を、書かれている言語ごとの組に分けて返す (組の並びは、判定できない文を入れた後の、組の最初の文の順。組の中は元の順)。
+/// targetLanguage で書かれた文 (訳す必要が無い) は、どの組にも入れない。言語を判定できない文 (短い文・記号だけの文など。overlayTextLanguageCode が nil) は、文字の数の合計がいちばん多い組に入れる
 /// (その画面の主な外国語の、短い発言とみなす)。外国語と判定できた文が無い時は、判定できない文だけの組を 1 つ返す。訳す文が 1 つも無い時 (どの文も targetLanguage で書かれている) は空を返す。
 /// 画面の全体で原文の言語を 1 つに決めると、利用者の言語の画面の文言 (例: 日本語の「新着メッセージ」) と外国語の発言が混ざった画面で、
 /// 全体が利用者の言語と判定されて、外国語の発言まで訳されなかった (owner が 2026-12-31 に実機で見た) ため、文ごとに言語を決める
 nonisolated func overlayTextLanguageGroups(texts: [String], targetLanguage: Locale.Language) -> [[Int]] {
-    let languageCodes = texts.map { text in
-        NLLanguageRecognizer.dominantLanguage(for: text).flatMap { Locale.Language(identifier: $0.rawValue).languageCode }
-    }
+    let languageCodes = texts.map { overlayTextLanguageCode(text: $0, targetLanguage: targetLanguage) }
     let foreignGroups = Dictionary(grouping: texts.indices.filter { languageCodes[$0] != nil && languageCodes[$0] != targetLanguage.languageCode }) {
         languageCodes[$0]
     }
-    .values.sorted { ($0.first ?? 0) < ($1.first ?? 0) }
+    .values
     guard let largestGroup = foreignGroups.max(by: { $0.reduce(0) { $0 + texts[$1].count } < $1.reduce(0) { $0 + texts[$1].count } }) else {
         // 外国語と判定できた文が無い時は、判定できない文だけを 1 つの組にする (短い外国語の発言だけの画面を、訳す処理に渡して確かめさせる)
         return [texts.indices.filter { languageCodes[$0] == nil }].filter { !$0.isEmpty }
     }
     return foreignGroups.map { group in
         group == largestGroup ? (group + texts.indices.filter { languageCodes[$0] == nil }).sorted() : group
+    }
+    // ?? 0: 組は空にならない (Dictionary(grouping:) の値は 1 つ以上の要素を持つ)
+    .sorted { ($0.first ?? 0) < ($1.first ?? 0) }
+}
+
+/// 言語の判定をそのまま使う文の、文字の数の下限。これより短い文は、訳す先の言語と判定された時を除いて、判定できない文として扱う。
+/// 20: 短い文は別の言語と判定されることがある (例: 英語の "Hi" がカタルーニャ語と判定された。documents/DIRECTION.md の 2026-12-10 の行の実測)。
+/// 1 つの文として言語が決まる長さの見積もり (測っていない)
+nonisolated let overlayTextLanguageMinimumLength = 20
+
+/// 文 (text) が書かれている言語のコードを返す。判定できない時と、overlayTextLanguageMinimumLength より短い文が targetLanguage のほかの言語と判定された時は nil
+/// (短い文の判定は当てにせず、その画面の主な外国語の組に入れるため。targetLanguage と判定された短い文は、訳さない文としてそのまま返す)
+nonisolated func overlayTextLanguageCode(text: String, targetLanguage: Locale.Language) -> Locale.LanguageCode? {
+    NLLanguageRecognizer.dominantLanguage(for: text).flatMap { Locale.Language(identifier: $0.rawValue).languageCode }.flatMap {
+        text.count >= overlayTextLanguageMinimumLength || $0 == targetLanguage.languageCode ? $0 : nil
     }
 }
 

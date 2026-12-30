@@ -1565,11 +1565,23 @@ final class ScreenCaptureController {
         }
     }
 
-    /// source から target への翻訳に使う言語のダウンロードが終わった時に呼ぶ。missingTranslationLanguages が同じ言語の組なら nil に戻す。
-    /// 違う組の時 (ダウンロードの間に、別の言語の翻訳が失敗した) は何もしない
+    /// source から target への翻訳に使う言語のダウンロードが終わった時に呼ぶ。missingTranslationLanguages が同じ言語の組なら nil に戻し、
+    /// 違う組の時 (ダウンロードの間に、別の言語の翻訳が失敗した) は変えない。
+    /// どちらの時も、残している画面の、訳文を重ねた画像と作れなかった理由を消す (次に頼まれた時に、入った言語も含めて作り直すため)
     func finishLanguageDownload(source: Locale.Language, target: Locale.Language) {
         if let missingTranslationLanguages, missingTranslationLanguages == (source, target) {
             self.missingTranslationLanguages = nil
+        }
+        // 残している画面の、訳文を重ねた画像と作れなかった理由を消す: 言語が入る前に作った画像は、その言語の文を訳さないまま残っている
+        // (言語が混ざった画面では、訳せた言語の文だけを重ねた画像を作る)。消しておくと、次に頼まれた時に、入った言語も含めて作り直す。
+        // 消せない時は、前の画像のままになる (次に訳す先の言語を選び直した時に消える)
+        if let keyboardScreensDirectoryURL {
+            for keyboardScreen in keyboardScreens {
+                try? FileManager.default.removeItem(
+                    at: keyboardScreenTranslatedImageFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+                try? FileManager.default.removeItem(
+                    at: keyboardScreenTranslationFailureFileURL(directoryURL: keyboardScreensDirectoryURL, number: keyboardScreen.number))
+            }
         }
     }
 

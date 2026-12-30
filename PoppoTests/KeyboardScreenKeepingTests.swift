@@ -1265,6 +1265,27 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
             atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber).path))
 }
 
+/// 言語のダウンロードが終わった時は、残している画面の、訳文を重ねた画像を消すこと (言語が入る前に作った画像は、その言語の文を訳さないまま残っているため)。
+/// 次に頼まれた時に、作り直すこと
+@Test func finishLanguageDownloadDeletesTranslationOverlayImagesToRemake() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    let translatedImageFileURL = keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber)
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(FileManager.default.fileExists(atPath: translatedImageFileURL.path))
+
+    keeping.controller.finishLanguageDownload(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+    #expect(!FileManager.default.fileExists(atPath: translatedImageFileURL.path))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(FileManager.default.fileExists(atPath: translatedImageFileURL.path))
+}
+
 /// 画面を残す数の上限を超えて古い画面を消す時に、その画面の、訳文を重ねた画像と作れなかった理由のファイルも消すこと (残る画面のものは消さない)
 @Test func savingKeyboardScreenOverLimitDeletesTranslationOverlayFilesOfRemovedScreen() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
