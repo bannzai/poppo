@@ -97,7 +97,7 @@ nonisolated func keyboardScreenPositionText(screens: [KeyboardScreen], shownScre
     screens.reversed().firstIndex { $0.number == shownScreenNumber }.map { "\($0 + 1) / \(screens.count)" }
 }
 
-/// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) のボタンとその下に、頼みの状態と結果を出すかを返す。
+/// 番号 screenNumber の画面 (nil は、画面が 1 枚も無い時の「返信を書く」) に、頼みの状態 (ボタンの中) と結果 (画像とボタンの間) を出すかを返す。
 /// isRequested は、このキーボードで「返信を書く」を押したか、requestedScreenNumber は最後に押した画面の番号 (画面が 1 枚も無い時に押した時は nil)、
 /// screens は残した画面 (古い順)、shownScreenNumber は今見ている画面の番号。
 /// 押した画面が残っている時は、その画面にだけ出す。押した画面がもう無い時 (残す数・秒数の上限で消えた・画面が無い時に押した後で画面が残った) は、

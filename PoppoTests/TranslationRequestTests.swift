@@ -693,7 +693,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(!showsKeyboardReplies(isOpened: false, translationState: .ready))
 }
 
-/// 押した画面のボタンの下に出す読み取り結果は、いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけであること。
+/// 押した画面に出す読み取り結果は、いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけであること。
 /// まだ出来ていない時・作れなかった時 (時刻が nil)・後から別の読み取り結果に入れ替わった時・読み取り結果が無い時は nil
 @Test func keyboardReplyResultReadingIsLatestReadingOnlyWhenMadeByRequest() {
     let capturedAt = Date(timeIntervalSinceReferenceDate: 1000)
@@ -733,4 +733,22 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(
         keyboardReplyRequestAfterUpdate(replyRequest: (nil, nil, nil), translationState: .ready, isLastHandledRequestOwn: true, latestReading: reading(3))
             == (nil, nil, nil))
+}
+
+/// 結果まで送る画面は、作っている状態から作り終えた状態に変わった時に、見ている画面に結果を出していれば、その画面であること。
+/// ほかの画面を見ている時・作っている状態からでない変わり方・作っている状態への変わり方では、送らないこと
+@Test func keyboardScreenNumberRevealingReplyResultIsShownScreenWhenRequestFinishes() {
+    let revealing = { (oldTranslationState: KeyboardTranslationState, translationState: KeyboardTranslationState, showsReplyResultOnShownScreen: Bool) in
+        keyboardScreenNumberRevealingReplyResult(
+            oldTranslationState: oldTranslationState, translationState: translationState, shownScreenNumber: 3,
+            showsReplyResultOnShownScreen: showsReplyResultOnShownScreen)
+    }
+    #expect(revealing(.translating, .ready, true) == 3)
+    #expect(revealing(.translating, .noReadingSaved(.noMessages), true) == 3)
+    #expect(revealing(.translating, .noResponse, true) == 3)
+    #expect(revealing(.translating, .ready, false) == nil)
+    #expect(revealing(.ready, .ready, true) == nil)
+    #expect(revealing(.noResponse, .ready, true) == nil)
+    #expect(revealing(.ready, .translating, true) == nil)
+    #expect(revealing(.translating, .translating, true) == nil)
 }

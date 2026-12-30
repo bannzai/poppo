@@ -229,7 +229,20 @@ func keyboardReplyRequestAfterUpdate(
     return (replyRequest.screenNumber, requestedAt, latestReading.capturedAt)
 }
 
-/// 「返信を書く」を押した画面のボタンの下に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、
+/// 頼みを作り終えた時に、結果とボタンが見える所まで送る画面の番号を返す (送らない時は nil)。
+/// 作っている状態 (oldTranslationState が .translating) から、作り終えた状態 (translationState がそれ以外) に変わった時で、
+/// 今見ている画面 (shownScreenNumber) にその結果を出している時 (showsReplyResultOnShownScreen) だけ、今見ている画面の番号を返す。
+/// 状態がほかの変わり方をした時と、ほかの画面を見ている時は nil (見える画面が替わっただけでは送らない)
+func keyboardScreenNumberRevealingReplyResult(
+    oldTranslationState: KeyboardTranslationState,
+    translationState: KeyboardTranslationState,
+    shownScreenNumber: UInt32?,
+    showsReplyResultOnShownScreen: Bool
+) -> UInt32? {
+    oldTranslationState == .translating && translationState != .translating && showsReplyResultOnShownScreen ? shownScreenNumber : nil
+}
+
+/// 「返信を書く」を押した画面に出す読み取り結果を返す。latestReading はいちばん新しい読み取り結果、
 /// resultCapturedAt は、押した頼みで出来た読み取り結果の読んだ時刻 (まだ出来ていない・作れなかった時は nil)。
 /// いちばん新しい読み取り結果が、押した頼みで出来たもの (読んだ時刻が同じ) の時だけ返す。ほかの画面の頼みや、後から撮ったスクリーンショットで
 /// 読み取り結果が入れ替わった時は nil (別の画面の返信案を、押した画面の返信案として出さない)

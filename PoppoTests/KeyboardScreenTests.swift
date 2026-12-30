@@ -1273,7 +1273,7 @@ func mergedScreenMessagesCountsFirstLineWhenOnlyOneTextHasMultipleLines(olderTex
 }
 #endif
 
-/// 頼みの状態と結果は、最後に「返信を書く」を押した画面のボタンの下にだけ出すこと (まだ押していない時は出さない)。
+/// 頼みの状態と結果は、最後に「返信を書く」を押した画面にだけ出すこと (まだ押していない時は出さない)。
 /// 押した画面がもう残っていない時と、画面が無い時に押した後で画面が残った時は、今見ている画面に出すこと。画面が 1 枚も無い時は、番号が nil の所に出すこと
 @Test func showsKeyboardReplyResultUnderRequestedScreenOrShownScreen() {
     let screens = (1...3).map { keyboardScreen(number: UInt32($0), capturedAt: TimeInterval($0)) }
