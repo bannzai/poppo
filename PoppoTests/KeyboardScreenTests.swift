@@ -995,7 +995,8 @@ func canToggleKeyboardPanelHeightOnlyWhenHeightsDiffer(screenHeight: CGFloat?, e
     )
     for (isExpanded, expectedPanelHeight) in [(false, 500), (true, 600), (false, 500)] as [(Bool, CGFloat)] {
         userDefaults.set(isExpanded, forKey: keyboardPanelIsExpandedUserDefaultsKey)
-        // 393: iPhone 16 の画面の幅。10000: 高さを制限しない大きさ。描き直しは次の run loop になるため、変わるまで待つ (変わらなければ時間の上限で落ちる)
+        // 393: iPhone 16 の画面の幅。10000: 高さを制限しない大きさ。描き直しは次の run loop になるため、変わるまで待つ (変わらなければ時間の上限で落ちる)。
+        // 20 ミリ秒: 画面の更新に main thread を空ける間隔
         while hostingController.sizeThatFits(in: CGSize(width: 393, height: 10000)).height != expectedPanelHeight {
             try await Task.sleep(for: .milliseconds(20))
         }

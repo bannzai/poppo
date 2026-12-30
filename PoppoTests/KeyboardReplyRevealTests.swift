@@ -37,12 +37,17 @@ private func isScrolledToBottom(scrollView: UIScrollView) -> Bool {
     scrollView.contentOffset.y >= scrollView.contentSize.height - scrollView.bounds.height - 1
 }
 
+/// element とその中の読み上げの要素から、読み上げの文 (accessibilityLabel。無い要素は nil) を isMatching に渡して true のものをすべて返す
+private func accessibilityElements(element: NSObject, isMatching: (String?) -> Bool) -> [NSObject] {
+    // ?? []: 中に要素の無いものは、自分だけを調べる
+    (isMatching(element.accessibilityLabel) ? [element] : [])
+        + ((element.accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((element as? UIView)?.subviews ?? []))
+        .flatMap { accessibilityElements(element: $0, isMatching: isMatching) }
+}
+
 /// element とその中の読み上げの要素から、読み上げの文 (accessibilityLabel) が label のものをすべて返す
 private func accessibilityElements(element: NSObject, label: String) -> [NSObject] {
-    // ?? []: 中に要素の無いものは、自分だけを調べる
-    (element.accessibilityLabel == label ? [element] : [])
-        + ((element.accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((element as? UIView)?.subviews ?? []))
-        .flatMap { accessibilityElements(element: $0, label: label) }
+    accessibilityElements(element: element) { $0 == label }
 }
 
 /// UI の自動操作の設定を入れている最中のテストの数と、最初のテストが入れる前の設定の値。
@@ -92,19 +97,12 @@ private func shownWriteReplyButton(keyboardView: UIView) -> NSObject? {
     }
 }
 
-/// element とその中の読み上げの要素から、読み上げの文 (accessibilityLabel) が labelSuffix で終わるものをすべて返す
-private func accessibilityElements(element: NSObject, labelSuffix: String) -> [NSObject] {
-    // ?? false: 読み上げの文の無い要素は当たらない。?? []: 中に要素の無いものは、自分だけを調べる
-    ((element.accessibilityLabel?.hasSuffix(labelSuffix) ?? false) ? [element] : [])
-        + ((element.accessibilityElements ?? []).compactMap { $0 as? NSObject } + ((element as? UIView)?.subviews ?? []))
-        .flatMap { accessibilityElements(element: $0, labelSuffix: labelSuffix) }
-}
-
 /// keyboardView で今見えている画面の、読み上げの文が (画面と同じ Bundle の訳で) key で終わるボタンを返す。無い時は nil。
 /// 終わりで比べるのは、待っている印のあるボタンの読み上げの文が、印の文 (「進行中」など) を前に付けた文になるため
 /// (2026-12-31 に iOS 27.0 の simulator で、作っている間のボタンの文が「進行中、Writing replies」になることを確かめた)
 private func shownButton(keyboardView: UIView, key: String.LocalizationValue) -> NSObject? {
-    accessibilityElements(element: keyboardView, labelSuffix: String(localized: key, bundle: .main)).first {
+    // ?? false: 読み上げの文の無い要素は当たらない
+    accessibilityElements(element: keyboardView) { $0?.hasSuffix(String(localized: key, bundle: .main)) ?? false }.first {
         isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: keyboardView)
     }
 }
@@ -289,7 +287,7 @@ private func press(keyboardView: UIView, key: String.LocalizationValue) async th
 }
 
 /// チャットが 1 つ (chat) ある一覧と、選んだチャット (selectedChatID。nil は選んでいない) で、キーボードの画面を出して operation を呼ぶ。
-/// hasFullAccess はフルアクセスがあるか、pendingRequests は本体アプリがまだ扱っていない返信の指示の頼み、onDismissKeyboard は閉じるボタンで呼ぶ処理、onSaveReplyGuidance は「保存」で、キーボードが頼みを読むディレクトリの場所を添えて呼ぶ処理。選んだチャットは、キーボードが読む UserDefaults に置き、終わったら元に戻す
+/// hasFullAccess はフルアクセスがあるか、pendingRequests は本体アプリがまだ扱っていない返信の指示の頼み、onDismissKeyboard は閉じるボタンで呼ぶ処理、onSaveReplyGuidance は「保存」で、キーボードが頼みを読むディレクトリの場所を添えて呼ぶ処理。選んだチャットは、テストごとの UserDefaults に置く (ほかのテストと共有しない)
 private func withKeyboardView(
     chat: KeyboardChat,
     selectedChatID: UUID?,
@@ -309,10 +307,10 @@ private func withKeyboardView(
     for request in pendingRequests {
         try saveKeyboardReplyGuidanceRequest(request: request, directoryURL: requestsDirectoryURL)
     }
-    let previousSelectedChatIDText = UserDefaults.standard.string(forKey: keyboardSelectedChatIDUserDefaultsKey)
+    // テストごとの UserDefaults: 選んだチャットを共有の UserDefaults に置くと、並行して動くほかのテストが書き換えて、チャットを選んでいない扱いになる
+    let userDefaults = try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))
     // ?? "": 選んでいない時は、キーボードが選んでいない時に置く空の文にする
-    UserDefaults.standard.set(selectedChatID?.uuidString ?? "", forKey: keyboardSelectedChatIDUserDefaultsKey)
-    defer { UserDefaults.standard.set(previousSelectedChatIDText, forKey: keyboardSelectedChatIDUserDefaultsKey) }
+    userDefaults.set(selectedChatID?.uuidString ?? "", forKey: keyboardSelectedChatIDUserDefaultsKey)
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardView(
@@ -332,7 +330,8 @@ private func withKeyboardView(
                 onTranslationOutcome: { _ in },
                 onSaveReplyGuidance: { onSaveReplyGuidance(requestsDirectoryURL, $0, $1) }
             )
-            .environment(\.keyboardPreferredLanguages, preferredLanguages),
+            .environment(\.keyboardPreferredLanguages, preferredLanguages)
+            .defaultAppStorage(userDefaults),
             // 393: iPhone 16 の画面の幅 (pt)
             size: CGSize(width: 393, height: keyboardPanelHeight),
             operation: operation
