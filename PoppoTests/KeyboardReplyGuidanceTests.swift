@@ -20,13 +20,13 @@ private func temporaryDirectoryURL() -> URL {
     #expect(rows[0] == ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"].map { KeyboardTextKey.character($0) })
     #expect(rows[1] == ["a", "s", "d", "f", "g", "h", "j", "k", "l"].map { KeyboardTextKey.character($0) })
     #expect(rows[2] == [.shift] + ["z", "x", "c", "v", "b", "n", "m"].map { KeyboardTextKey.character($0) } + [.delete])
-    #expect(rows[3] == [.symbols, .space])
+    #expect(rows[3] == [.symbols, .kana, .space])
     #expect(rows.count == 4)
 
     let shiftedRows = keyboardEnglishKeyRows(isShowingSymbols: false, isShifted: true, needsInputModeSwitchKey: true)
     #expect(shiftedRows[0].first == .character("Q"))
     #expect(shiftedRows[2] == [.shift] + ["Z", "X", "C", "V", "B", "N", "M"].map { KeyboardTextKey.character($0) } + [.delete])
-    #expect(shiftedRows[3] == [.symbols, .switchKeyboard, .space])
+    #expect(shiftedRows[3] == [.symbols, .kana, .switchKeyboard, .space])
 }
 
 /// 数字と記号の並びは、数字の行と記号の行で、英字の並びへ戻すキーを持ち、大文字にする状態で変わらないこと
@@ -34,7 +34,7 @@ private func temporaryDirectoryURL() -> URL {
     let rows = keyboardEnglishKeyRows(isShowingSymbols: true, isShifted: false, needsInputModeSwitchKey: false)
     #expect(rows[0] == ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map { KeyboardTextKey.character($0) })
     #expect(rows[2].last == .delete)
-    #expect(rows[3] == [.letters, .space])
+    #expect(rows[3] == [.letters, .kana, .space])
     #expect(rows == keyboardEnglishKeyRows(isShowingSymbols: true, isShifted: true, needsInputModeSwitchKey: false))
     #expect(!rows.joined().contains(.shift))
 }
@@ -42,34 +42,118 @@ private func temporaryDirectoryURL() -> URL {
 /// キーを押した後の状態: 文字と空白は末尾に足し、消すキーは末尾の 1 文字を消し (空の時は空のまま)、英字を 1 つ足すと大文字にする状態が外れ、
 /// 並びを替えるキーは並びだけを替え、切り替えるキーは何も変えないこと
 @Test func keyboardTextInputAfterKeyAppendsDeletesAndSwitchesRows() {
-    let input = KeyboardTextInput(text: "Hi", isShifted: false, isShowingSymbols: false)
+    let input = KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters)
     #expect(keyboardTextInputAfterKey(input: input, key: .character("!")).text == "Hi!")
     #expect(keyboardTextInputAfterKey(input: input, key: .space).text == "Hi ")
     #expect(keyboardTextInputAfterKey(input: input, key: .delete).text == "H")
-    #expect(keyboardTextInputAfterKey(input: KeyboardTextInput(text: "", isShifted: false, isShowingSymbols: false), key: .delete).text == "")
-    #expect(keyboardTextInputAfterKey(input: input, key: .shift) == KeyboardTextInput(text: "Hi", isShifted: true, isShowingSymbols: false))
+    #expect(keyboardTextInputAfterKey(input: KeyboardTextInput(text: "", isShifted: false, layout: .letters), key: .delete).text == "")
+    #expect(keyboardTextInputAfterKey(input: input, key: .shift) == KeyboardTextInput(text: "Hi", isShifted: true, layout: .letters))
     #expect(
-        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "", isShifted: true, isShowingSymbols: false), key: .character("K"))
-            == KeyboardTextInput(text: "K", isShifted: false, isShowingSymbols: false))
+        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "", isShifted: true, layout: .letters), key: .character("K"))
+            == KeyboardTextInput(text: "K", isShifted: false, layout: .letters))
     #expect(
-        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "", isShifted: true, isShowingSymbols: false), key: .space)
-            == KeyboardTextInput(text: " ", isShifted: true, isShowingSymbols: false))
-    #expect(keyboardTextInputAfterKey(input: input, key: .symbols) == KeyboardTextInput(text: "Hi", isShifted: false, isShowingSymbols: true))
+        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "", isShifted: true, layout: .letters), key: .space)
+            == KeyboardTextInput(text: " ", isShifted: true, layout: .letters))
+    #expect(keyboardTextInputAfterKey(input: input, key: .symbols) == KeyboardTextInput(text: "Hi", isShifted: false, layout: .symbols))
     #expect(
-        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "Hi", isShifted: false, isShowingSymbols: true), key: .letters) == input)
+        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .symbols), key: .letters) == input)
     #expect(keyboardTextInputAfterKey(input: input, key: .switchKeyboard) == input)
 }
 
 /// 絵文字のように複数の符号でできた 1 文字も、消すキーで 1 文字として消えること
 @Test func keyboardTextInputAfterKeyDeletesWholeCharacter() {
     #expect(
-        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "a👨‍👩‍👧", isShifted: false, isShowingSymbols: false), key: .delete).text == "a")
+        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "a👨‍👩‍👧", isShifted: false, layout: .letters), key: .delete).text == "a")
+}
+
+/// 日本語の並びは、左の 3 列に行のキーと濁点などに替えるキー、右の列に削除・空白・英字へ戻すキーがあり、
+/// 次のキーボードへ切り替えるキーは、システムが求めている時だけ右の列の下に入ること
+@Test func keyboardKanaKeyColumnsHaveRowKeysAndEditingKeys() {
+    let columns = keyboardKanaKeyColumns(needsInputModeSwitchKey: false)
+    #expect(
+        columns == [
+            [.kanaRow("あ"), .kanaRow("た"), .kanaRow("ま"), .kanaVariant],
+            [.kanaRow("か"), .kanaRow("な"), .kanaRow("や"), .kanaRow("わ")],
+            [.kanaRow("さ"), .kanaRow("は"), .kanaRow("ら"), .kanaRow("、")],
+            [.delete, .space, .letters],
+        ])
+    #expect(keyboardKanaKeyColumns(needsInputModeSwitchKey: true) == Array(columns.dropLast()) + [[.delete, .space, .letters, .switchKeyboard]])
+}
+
+/// 行のキーのタップ・左・上・右・下で入る文字が、五十音の表のとおりであること。や行・わ行・句読点の無い向きと、行のキーに無い文字では何も入らないこと
+@Test(
+    arguments: [
+        ("あ", ["あ", "い", "う", "え", "お"]), ("か", ["か", "き", "く", "け", "こ"]), ("さ", ["さ", "し", "す", "せ", "そ"]),
+        ("た", ["た", "ち", "つ", "て", "と"]), ("な", ["な", "に", "ぬ", "ね", "の"]), ("は", ["は", "ひ", "ふ", "へ", "ほ"]),
+        ("ま", ["ま", "み", "む", "め", "も"]), ("や", ["や", nil, "ゆ", nil, "よ"]), ("ら", ["ら", "り", "る", "れ", "ろ"]),
+        ("わ", ["わ", "を", "ん", "ー", nil]), ("、", ["、", "。", "？", "！", nil]), ("い", [nil, nil, nil, nil, nil]), ("", [nil, nil, nil, nil, nil]),
+    ] as [(String, [String?])])
+func keyboardKanaCharacterFollowsKanaTable(rowCharacter: String, characters: [String?]) {
+    #expect(
+        [KeyboardFlickDirection.center, .left, .up, .right, .down].map { keyboardKanaCharacter(rowCharacter: rowCharacter, direction: $0) } == characters)
+}
+
+/// なぞった向きは、左右と上下のうち長い方の向きで、15pt より短いずれはタップ、同じ長さの時は上下であること
+@Test func keyboardFlickDirectionUsesLongerAxisBeyondThreshold() {
+    #expect(keyboardFlickDirection(translation: .zero) == .center)
+    #expect(keyboardFlickDirection(translation: CGSize(width: 14.9, height: -14.9)) == .center)
+    #expect(keyboardFlickDirection(translation: CGSize(width: -15, height: 0)) == .left)
+    #expect(keyboardFlickDirection(translation: CGSize(width: 15, height: 0)) == .right)
+    #expect(keyboardFlickDirection(translation: CGSize(width: 0, height: -15)) == .up)
+    #expect(keyboardFlickDirection(translation: CGSize(width: 0, height: 15)) == .down)
+    #expect(keyboardFlickDirection(translation: CGSize(width: -40, height: 30)) == .left)
+    #expect(keyboardFlickDirection(translation: CGSize(width: 30, height: -40)) == .up)
+    #expect(keyboardFlickDirection(translation: CGSize(width: 20, height: 20)) == .down)
+}
+
+/// 「゛゜小」のキーを続けて押すと、濁点・半濁点・小さい文字のある仮名がこの順に替わり、最後に元の仮名へ戻ること
+@Test(arguments: [
+    "あぁ", "いぃ", "うぅゔ", "えぇ", "おぉ", "かが", "きぎ", "くぐ", "けげ", "こご", "さざ", "しじ", "すず", "せぜ", "そぞ",
+    "ただ", "ちぢ", "つっづ", "てで", "とど", "はばぱ", "ひびぴ", "ふぶぷ", "へべぺ", "ほぼぽ", "やゃ", "ゆゅ", "よょ", "わゎ",
+])
+func keyboardTextInputAfterKanaVariantKeyCyclesLastCharacter(variants: String) {
+    var input = KeyboardTextInput(text: "あ" + String(variants.prefix(1)), isShifted: false, layout: .kana)
+    for variant in variants.dropFirst() + variants.prefix(1) {
+        input = keyboardTextInputAfterKey(input: input, key: .kanaVariant)
+        #expect(input == KeyboardTextInput(text: "あ" + String(variant), isShifted: false, layout: .kana))
+    }
+}
+
+/// 「゛゜小」のキーは、濁点・半濁点・小さい文字の無い文字の後と、文が空の時は、何も変えないこと
+@Test(arguments: [
+    "", "な", "に", "ぬ", "ね", "の", "ま", "み", "む", "め", "も", "ら", "り", "る", "れ", "ろ", "を", "ん", "ー", "、", "。", "？", "！", " ", "a", "か ", "漢",
+])
+func keyboardTextInputAfterKanaVariantKeyKeepsOtherCharacters(text: String) {
+    let input = KeyboardTextInput(text: text, isShifted: false, layout: .kana)
+    #expect(keyboardTextInputAfterKey(input: input, key: .kanaVariant) == input)
+}
+
+/// 日本語の並びへ替えるキーと英字へ戻すキーは並びだけを替え、日本語の並びのまま、行のキーのタップ・空白・削除が末尾に効くこと
+@Test func keyboardTextInputAfterKeySwitchesToKanaAndTypes() {
+    let kanaInput = KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
+    #expect(keyboardTextInputAfterKey(input: KeyboardTextInput(text: "か", isShifted: false, layout: .letters), key: .kana) == kanaInput)
+    #expect(keyboardTextInputAfterKey(input: KeyboardTextInput(text: "か", isShifted: false, layout: .symbols), key: .kana) == kanaInput)
+    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .letters) == KeyboardTextInput(text: "か", isShifted: false, layout: .letters))
+    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .kanaRow("な")) == KeyboardTextInput(text: "かな", isShifted: false, layout: .kana))
+    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .character("に")) == KeyboardTextInput(text: "かに", isShifted: false, layout: .kana))
+    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .space) == KeyboardTextInput(text: "か ", isShifted: false, layout: .kana))
+    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .delete) == KeyboardTextInput(text: "", isShifted: false, layout: .kana))
+}
+
+/// 書く画面を出した時の並びは、端末の言語の先頭が日本語の時だけ日本語で、ほかの言語の時と並びが空の時は英字であること
+@Test func initialKeyboardTextLayoutFollowsFirstPreferredLanguage() {
+    #expect(initialKeyboardTextLayout(preferredLanguages: ["ja-JP", "en-US"]) == .kana)
+    #expect(initialKeyboardTextLayout(preferredLanguages: ["ja"]) == .kana)
+    #expect(initialKeyboardTextLayout(preferredLanguages: ["en-JP", "ja-JP"]) == .letters)
+    #expect(initialKeyboardTextLayout(preferredLanguages: ["ko-KR"]) == .letters)
+    #expect(initialKeyboardTextLayout(preferredLanguages: []) == .letters)
 }
 
 /// 並びを替えるキーと切り替えるキーだけが決まった幅を持ち、ほかのキーは行の幅を分け合うこと
 @Test func keyboardTextKeyFixedWidthIsOnlyForRowSwitchingKeys() {
     #expect(keyboardTextKeyFixedWidth(key: .symbols) == 56)
     #expect(keyboardTextKeyFixedWidth(key: .letters) == 56)
+    #expect(keyboardTextKeyFixedWidth(key: .kana) == 56)
     #expect(keyboardTextKeyFixedWidth(key: .switchKeyboard) == 56)
     #expect(keyboardTextKeyFixedWidth(key: .character("a")) == nil)
     #expect(keyboardTextKeyFixedWidth(key: .space) == nil)
@@ -308,13 +392,13 @@ private func temporaryDirectoryURL() -> URL {
             .resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
 }
 
-/// キーの accessibilityIdentifier の末尾は、文字のキーは文字そのもの、ほかのキーは種類ごとの決まった語であること
+/// キーの accessibilityIdentifier の末尾は、文字のキーは文字そのもの、日本語の行のキーは行の 1 文字目、ほかのキーは種類ごとの決まった語であること
 @Test func keyboardTextKeyIdentifierSuffixNamesEachKey() {
     #expect(keyboardTextKeyIdentifierSuffix(key: .character("a")) == "a")
     #expect(keyboardTextKeyIdentifierSuffix(key: .character("!")) == "!")
     #expect(
-        [KeyboardTextKey.shift, .delete, .space, .symbols, .letters, .switchKeyboard].map { keyboardTextKeyIdentifierSuffix(key: $0) }
-            == ["shift", "delete", "space", "symbols", "letters", "switch_keyboard"])
+        [KeyboardTextKey.shift, .delete, .space, .symbols, .letters, .kana, .kanaRow("か"), .kanaVariant, .switchKeyboard].map { keyboardTextKeyIdentifierSuffix(key: $0) }
+            == ["shift", "delete", "space", "symbols", "letters", "kana", "か", "kana_variant", "switch_keyboard"])
 }
 
 /// 返信の指示の頼みを書いた知らせは、受け取りを 2 回始めても 1 回だけ届くこと

@@ -444,8 +444,10 @@ struct KeyboardContentView: View {
                         return true
                     },
                     onCancel: { replyGuidanceEditingChatID = nil },
-                    // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字の並びの、大文字にしない状態から始める
-                    input: KeyboardTextInput(text: editingChat.replyGuidance ?? "", isShifted: false, isShowingSymbols: false)
+                    // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字は、大文字にしない状態から始める
+                    input: KeyboardTextInput(
+                        text: editingChat.replyGuidance ?? "", isShifted: false,
+                        layout: initialKeyboardTextLayout(preferredLanguages: Locale.preferredLanguages))
                 )
                 .padding(.horizontal, keyboardContentHorizontalPadding)
                 .padding(.vertical, keyboardContentVerticalPadding)

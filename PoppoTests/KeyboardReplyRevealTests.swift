@@ -205,6 +205,43 @@ private func withKeyboardView(
     }
 }
 
+/// 返信の指示を書く画面のキーを、英字の並びにする (画面を出した時の並びは、テストを流す端末の言語で変わるため)
+private func showLetterKeys(keyboardView: UIView) async throws {
+    try await wait { element(keyboardView: keyboardView, key: "Save") != nil }
+    if element(keyboardView: keyboardView, key: "ABC") != nil {
+        try await press(keyboardView: keyboardView, key: "ABC")
+    }
+}
+
+/// 日本語の並びに替えて、行のキー・「゛゜小」・空白・削除を押すと、書いた文が保存の処理に渡ること。英字の並びへ戻すと、日本語の行のキーが消えること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTextTypedWithKanaKeys() async throws {
+    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
+    var savedReplyGuidances: [String] = []
+    try await withKeyboardView(
+        chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [],
+        onSaveReplyGuidance: { _, _, replyGuidance in
+            savedReplyGuidances.append(replyGuidance)
+            return true
+        },
+        operation: { view in
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await showLetterKeys(keyboardView: view)
+            try await press(keyboardView: view, key: "Japanese keys")
+            try await press(keyboardView: view, key: "た")
+            try await press(keyboardView: view, key: "は")
+            try await press(keyboardView: view, key: "Dakuten, handakuten, or small kana")
+            try await press(keyboardView: view, key: "space")
+            try await press(keyboardView: view, key: "、")
+            try await press(keyboardView: view, key: "な")
+            try await press(keyboardView: view, key: "Delete")
+            try await press(keyboardView: view, key: "ABC")
+            try await wait { element(keyboardView: view, key: "た") == nil }
+            try await press(keyboardView: view, key: "a")
+            try await press(keyboardView: view, key: "Save")
+            #expect(savedReplyGuidances == ["たば 、a"])
+        })
+}
+
 /// チャットを選んでいてフルアクセスがある時は、返信の指示を書くボタンが出て、押すと、本体アプリがまだ扱っていない頼みの指示 (無ければチャットに書いてある指示) から
 /// 書き始める画面が出ること。
 /// キーを押して「保存」を押すと、選んだチャットと書いた文が渡り、保存できなかった時は画面が閉じずに文が出て、保存できた時は画面が閉じること。
@@ -227,6 +264,7 @@ private func withKeyboardView(
         },
         operation: { view in
             try await press(keyboardView: view, key: "Notes for replies")
+            try await showLetterKeys(keyboardView: view)
             try await press(keyboardView: view, key: "a")
             try await press(keyboardView: view, key: "Save")
             try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
@@ -243,6 +281,7 @@ private func withKeyboardView(
 
             // 保存した直後 (1 秒ごとの更新を待たない) に開き直しても、保存した指示から書き始める
             try await press(keyboardView: view, key: "Notes for replies")
+            try await showLetterKeys(keyboardView: view)
             try await press(keyboardView: view, key: "b")
             try await press(keyboardView: view, key: "Save")
             try await wait { element(keyboardView: view, key: "Save") == nil }
