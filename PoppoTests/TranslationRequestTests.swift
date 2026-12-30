@@ -747,7 +747,7 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
         ) in
         keyboardScreenNumberRevealingReplyResult(
             oldTranslationState: oldTranslationState, translationState: translationState, oldResultCapturedAt: oldResultCapturedAt,
-            resultCapturedAt: resultCapturedAt, shownScreenNumber: 3, showsReplyResultOnShownScreen: showsReplyResultOnShownScreen)
+            resultCapturedAt: resultCapturedAt, isNewlyRequested: false, shownScreenNumber: 3, showsReplyResultOnShownScreen: showsReplyResultOnShownScreen)
     }
     #expect(revealing(.translating, .ready, nil, capturedAt, true) == 3)
     #expect(revealing(.translating, .ready, nil, nil, true) == 3)
@@ -770,6 +770,25 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
     #expect(revealing(.noResponse, .noResponse, nil, nil, true) == nil)
     #expect(revealing(.ready, .translating, nil, nil, true) == nil)
     #expect(revealing(.translating, .translating, nil, nil, true) == nil)
+}
+
+/// 「返信を書く」を新しく押して、その頼みを送れなかった時は、前の頼みも送れておらず頼みの状態が変わらなくても、見ている画面に送ること。
+/// 新しく押していない時 (画面を横に送っただけの時など)・新しく押して頼みを送れた時 (作っている状態になる)・ほかの画面を見ている時は、送らないこと
+@Test func keyboardScreenNumberRevealingReplyResultIsShownScreenWhenNewRequestIsNotSentAgain() {
+    let revealing = {
+        (
+            oldTranslationState: KeyboardTranslationState, translationState: KeyboardTranslationState, isNewlyRequested: Bool,
+            showsReplyResultOnShownScreen: Bool
+        ) in
+        keyboardScreenNumberRevealingReplyResult(
+            oldTranslationState: oldTranslationState, translationState: translationState, oldResultCapturedAt: nil, resultCapturedAt: nil,
+            isNewlyRequested: isNewlyRequested, shownScreenNumber: 3, showsReplyResultOnShownScreen: showsReplyResultOnShownScreen)
+    }
+    #expect(revealing(.notSent, .notSent, true, true) == 3)
+    #expect(revealing(.notSent, .notSent, false, true) == nil)
+    #expect(revealing(.notSent, .notSent, true, false) == nil)
+    #expect(revealing(.notSent, .translating, true, true) == nil)
+    #expect(revealing(.translating, .translating, true, true) == nil)
 }
 
 /// 最後に送った画面にだけ送った回数の合計を渡し、ほかの画面と、まだ 1 度も送っていない時は 0 を渡すこと
