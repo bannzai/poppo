@@ -114,6 +114,106 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(!(0..<20).contains { row in (0..<200).contains { Int(pixelBytes[(row * 200 + $0) * 4]) < 200 } })
 }
 
+/// 文の最後の短い行 (前の行より低く、かたまりの幅より狭い。上下に伸びる字が無く、枠の高さが半分ほどになる) は、前の行と同じかたまりに入ること。
+/// 前の行より低くても、かたまりの幅より広い行と、高さの比が 2.5 倍を超える行は、別のかたまりにすること
+@Test func overlayTextBlocksJoinShortLastLine() {
+    let blocks = overlayTextBlocks(lines: [
+        RecognizedTextLine(text: "Please bring the printed tickets with you when you", boundingBox: CGRect(x: 0.1, y: 0.10, width: 0.7, height: 0.023)),
+        RecognizedTextLine(text: "come.", boundingBox: CGRect(x: 0.1, y: 0.127, width: 0.1, height: 0.010)),
+        RecognizedTextLine(text: "Title of the page", boundingBox: CGRect(x: 0.1, y: 0.30, width: 0.4, height: 0.023)),
+        // 前の行より低いが、かたまりの幅より広い
+        RecognizedTextLine(text: "a caption that is wider than the title above", boundingBox: CGRect(x: 0.1, y: 0.33, width: 0.7, height: 0.012)),
+        RecognizedTextLine(text: "Heading", boundingBox: CGRect(x: 0.1, y: 0.50, width: 0.4, height: 0.05)),
+        // 高さの比が 2.5 倍を超える
+        RecognizedTextLine(text: "note", boundingBox: CGRect(x: 0.1, y: 0.56, width: 0.1, height: 0.015)),
+    ])
+    #expect(
+        blocks.map(\.text) == [
+            "Please bring the printed tickets with you when you come.", "Title of the page", "a caption that is wider than the title above", "Heading", "note",
+        ])
+    #expect(blocks.first?.lineHeight == 0.023)
+}
+
+/// 同じ画面のかたまりの文字の大きさ: 行の高さが真ん中に近いかたまりは、真ん中の行の高さから同じ大きさにし、大きく違うかたまり (見出し) は自分の行の高さから決めること。
+/// 収まらないかたまりがある時は、すべてのかたまりを同じ比で縮め、下限でも収まらない時は下限にすること
+@Test func overlayFontSizesAreUniformWithinScreen() {
+    // 真ん中 (並べた時の 4 つのうち 3 番目) の行の高さは 24。18 と 20 は近い (1.35 倍まで) ため 24 から、40 は自分の高さから決める
+    #expect(overlayFontSizes(lineHeights: [18, 20, 24, 40]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [19.2, 19.2, 19.2, 32])
+    // 28 は 20 の 1.35 倍を超えるため、それぞれの行の高さから決める
+    #expect(overlayFontSizes(lineHeights: [20, 28]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [16, 22.4])
+    // 2 つ目のかたまりが 13 以下でないと収まらない時は、1 つ目も同じ比 (0.8) で縮める
+    #expect(
+        overlayFontSizes(lineHeights: [20, 20, 40]) { blockIndex, fontSize in blockIndex != 1 || fontSize <= 13 }.map { ($0 * 100).rounded() / 100 }
+            == [12.8, 12.8, 25.6])
+    // どれだけ縮めても収まらない時は、下限 (0.6)
+    #expect(overlayFontSizes(lineHeights: [20]) { _, _ in false }.map { ($0 * 100).rounded() / 100 } == [9.6])
+    #expect(overlayFontSizes(lineHeights: []) { _, _ in true }.isEmpty)
+}
+
+/// 文は、書かれている言語ごとの組に分かれ、訳す先の言語の文はどの組にも入らず、言語を判定できない短い文は、文字のいちばん多い組に入ること。
+/// 外国語と判定できた文が無い時は、判定できない文だけの組になり、訳す先の言語の文だけの時は空になること
+@Test func overlayTextLanguageGroupsSplitTextsByLanguage() {
+    let japanese = Locale.Language(identifier: "ja")
+    #expect(
+        overlayTextLanguageGroups(
+            texts: [
+                "新着メッセージがあります",
+                "The meeting room on the second floor is booked for tomorrow morning from nine to eleven.",
+                "Bonjour à tous, voici la nouvelle version de notre application pour la photographie.",
+                "8:34",
+                "Please let me know if the schedule does not work for you and we will find another time.",
+            ], targetLanguage: japanese) == [[1, 3, 4], [2]])
+    #expect(overlayTextLanguageGroups(texts: ["新着メッセージがあります", "8:34"], targetLanguage: japanese) == [[1]])
+    #expect(overlayTextLanguageGroups(texts: ["新着メッセージがあります", "これは日本語で書かれた文です"], targetLanguage: japanese).isEmpty)
+    #expect(overlayTextLanguageGroups(texts: [], targetLanguage: japanese).isEmpty)
+}
+
+/// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。
+/// 言語の組のうち、訳せない組があっても、訳せた組があれば画像を作ること。どの組も訳せなかった時は、訳す言語が端末に無い組があればその理由を返すこと
+@Test func makeScreenTranslationOverlayImageTranslatesForeignTextsOnMixedScreen() async throws {
+    let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
+    let english = "The meeting room on the second floor is booked for tomorrow morning from nine to eleven."
+    let french = "Bonjour à tous, voici la nouvelle version de notre application pour la photographie."
+    let lines = [
+        RecognizedTextLine(text: "新着メッセージがあります", boundingBox: CGRect(x: 0.1, y: 0.05, width: 0.5, height: 0.1)),
+        RecognizedTextLine(text: english, boundingBox: CGRect(x: 0.1, y: 0.35, width: 0.8, height: 0.1)),
+        RecognizedTextLine(text: french, boundingBox: CGRect(x: 0.1, y: 0.70, width: 0.8, height: 0.1)),
+    ]
+    var translatedTextGroups: [[String]] = []
+    let result = { (translate: @escaping @MainActor ([String]) throws -> [String]) async -> Result<CGImage, KeyboardTranslationFailure> in
+        translatedTextGroups = []
+        return await makeScreenTranslationOverlayImage(
+            image: image,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            recognizeTextLines: { _ in lines },
+            translateTexts: { texts, _ in
+                translatedTextGroups.append(texts)
+                return try translate(texts)
+            }
+        )
+    }
+
+    #expect((try? await result { $0.map { "訳: \($0)" } }.get()) != nil)
+    #expect(translatedTextGroups == [[english], [french]])
+
+    #expect(
+        (try? await result {
+            guard $0 == [english] else {
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+            }
+            return ["訳"]
+        }.get()) != nil)
+
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({
+            guard $0 == [english] else {
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+            }
+            throw ChatReadingError.untranslatableLanguage
+        }).get()
+    }
+}
+
 /// 訳文を重ねた画像を作れなかった理由が、起きたことごとに分かれること: 文字が無い・訳す言語が端末に無い・訳せない言語・どの訳文も原文と同じ・ほかの失敗
 @Test func makeScreenTranslationOverlayImageReturnsFailureByCause() async throws {
     let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
