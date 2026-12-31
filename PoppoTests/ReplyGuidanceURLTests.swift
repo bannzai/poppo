@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import Testing
 
 @testable import Poppo
@@ -35,8 +34,9 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
 @Test func replyGuidanceEditingChatFindsOnlyChatsInHistory() throws {
     let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: directoryURL) }
-    let chat = try addChat(
-        id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    let chat = try #require(
+        try addChat(
+            id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL))
     #expect(replyGuidanceEditingChat(url: replyGuidanceURL(chatID: chat.id), directoryURL: directoryURL)?.id == chat.id)
     #expect(replyGuidanceEditingChat(url: replyGuidanceURL(chatID: UUID()), directoryURL: directoryURL) == nil)
     #expect(replyGuidanceEditingChat(url: replyGuidanceURL(chatID: chat.id), directoryURL: nil) == nil)
