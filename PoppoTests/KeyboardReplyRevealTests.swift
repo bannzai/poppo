@@ -776,11 +776,11 @@ private func withKeyboardView(
     editing.draft = KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters))
     try await withKeyboardView(
         chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"], onDismissKeyboard: {},
-        onSaveReplyGuidance: { _, _, _ in false }, replyGuidanceEditing: editing
-    ) { view in
-        try await wait { element(keyboardView: view, key: "Notes for replies") != nil }
-        #expect(element(keyboardView: view, key: "Cancel") == nil)
-    }
+        onSaveReplyGuidance: { _, _, _ in false }, replyGuidanceEditing: editing,
+        operation: { view in
+            try await wait { element(keyboardView: view, key: "Notes for replies") != nil }
+            #expect(element(keyboardView: view, key: "Cancel") == nil)
+        })
 }
 
 /// 日本語のキーで打つと変換の候補が並び、候補を押すと、漢字の文が確定して候補が消え、保存の処理に漢字の文が渡ること
