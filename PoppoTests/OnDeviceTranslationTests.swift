@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import Translation
+
 @testable import Poppo
 
 /// テスト用に、Translation が返す訳文 1 つを作る。対応を取るのに使う clientIdentifier と訳文だけを変える
@@ -108,6 +109,17 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
         ) == nil
     )
     #expect(detectSourceLanguage(texts: [], targetLanguage: Locale.Language(identifier: "ja")) == nil)
+    // 文になっている発言が 1 つと、名前と日時・URL・アプリの名前の行が混ざった組は、発言の言語になる。
+    // この組は、つないだ全体から判定するとオランダ語になる (Mac の上で測った確からしさ: 全体は nl=0.62。発言だけは en=0.93、ほかの行はどれも 0.8 未満)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "sven 2026/10/21, 8:34", "Hi all, I just shipped a tiny film editor.", "https://www.threadr.com/share/K1gt3HmRk/", "Threadr",
+                "NeoKino - Vintage Film Kamera (@neokino.kam) on Threadr", "# post-engasjement-boost", "2:07", "1 / 5",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 当てにできる文が無い組 (短い文だけ) は、つないだ全体から判定する
+    #expect(
+        detectSourceLanguage(texts: ["See you soon", "Thank you all"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
 }
 
 /// 訳した文を、元の並びの中の訳した位置にだけ戻し、訳さなかった位置 (利用者の言語で書かれた文) は元の文のまま返すこと

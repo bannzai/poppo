@@ -77,11 +77,42 @@ nonisolated func isWritten(text: String, language: Locale.Language) -> Bool {
             == language.languageCode
 }
 
+/// 1 つの文の言語の判定をそのまま使う、文字の数の下限。
+/// 20: 短い文は別の言語と判定されることがある (例: 英語の "Hi" がカタルーニャ語と判定された。documents/DIRECTION.md の 2026-12-10 の行の実測)。
+/// 1 つの文として言語が決まる長さの見積もり (測っていない)
+nonisolated let detectedLanguageMinimumLength = 20
+
+/// 1 つの文の言語の判定をそのまま使う、判定の確からしさ (NLLanguageRecognizer の languageHypotheses の値。0〜1) の下限。
+/// 0.8: Mac の上で測った値 (2027-01-01) から。文になっている発言は 0.96〜1.00 (英語・フランス語・中国語)。発言した人の名前と日時の行は 0.15〜0.52 で、
+/// 別の言語 (ポーランド語・インドネシア語・ハンガリー語) と判定された。チャンネルの名前の行は 0.45〜0.47
+nonisolated let detectedLanguageMinimumConfidence = 0.8
+
+/// 文 (text) が書かれている言語を返す。判定を当てにできない文 (detectedLanguageMinimumLength より短い・判定の確からしさが
+/// detectedLanguageMinimumConfidence より低い: 名前・日時・URL・記号の多い行など) と、判定できない文は nil
+nonisolated func confidentlyDetectedLanguage(text: String) -> Locale.Language? {
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(text)
+    return recognizer.dominantLanguage.flatMap { language in
+        // ?? 0: 確からしさの無い言語は、当てにしない
+        text.count >= detectedLanguageMinimumLength && (recognizer.languageHypotheses(withMaximum: 1)[language] ?? 0) >= detectedLanguageMinimumConfidence
+            ? Locale.Language(identifier: language.rawValue) : nil
+    }
+}
+
 /// 訳す文の組が書かれている言語 (原文の言語) を、文から判定して返す。
+/// 判定を当てにできる文 (confidentlyDetectedLanguage) があれば、その文の文字の数の合計がいちばん多い言語にする。無ければ、文をつないだ全体から判定する。
+/// つないだ全体だけで判定すると、名前・日時・URL・アプリの名前の行が混ざった組で、発言の言語と別の言語になることがあった
+/// (実機の Discord の画面で、英語の発言 1 つと、名前・URL・リンクの題の行の組が、ノルウェー語と判定され、Translation が対応していないため訳せなかった。
+/// 2027-01-01 に、その画面の画像を本体アプリと同じ処理に通して確かめた)。
 /// 文が無い・言語を判定できない・判定した言語が targetLanguage と同じ (訳す必要が無い) 時は nil を返す
 nonisolated func detectSourceLanguage(texts: [String], targetLanguage: Locale.Language) -> Locale.Language? {
-    NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n"))
-        .map { Locale.Language(identifier: $0.rawValue) }
+    (Dictionary(grouping: texts.compactMap { text in confidentlyDetectedLanguage(text: text).map { (language: $0, characterCount: text.count) } }) {
+        $0.language.maximalIdentifier
+    }
+    .values
+    .max { $0.reduce(0) { $0 + $1.characterCount } < $1.reduce(0) { $0 + $1.characterCount } }?
+    .first?.language
+        ?? NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n")).map { Locale.Language(identifier: $0.rawValue) })
         .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
 }
 

@@ -328,23 +328,25 @@ nonisolated func overlayLanguageKey(language: Locale.Language) -> String {
         .joined(separator: "-")
 }
 
-/// 言語の判定をそのまま使う文の、文字の数の下限。これより短い文は、訳す先の言語と判定された時を除いて、判定できない文として扱う。
-/// 20: 短い文は別の言語と判定されることがある (例: 英語の "Hi" がカタルーニャ語と判定された。documents/DIRECTION.md の 2026-12-10 の行の実測)。
-/// 1 つの文として言語が決まる長さの見積もり (測っていない)
-nonisolated let overlayTextLanguageMinimumLength = 20
-
-/// 文 (text) が書かれている言語を、比べるための文字列 (overlayLanguageKey) にして返す。判定できない時と、overlayTextLanguageMinimumLength より短い文が
-/// targetLanguage のほかの言語と判定された時は nil (短い文の判定は当てにせず、その画面の主な外国語の組に入れるため。targetLanguage と判定された短い文は、
-/// 訳さない文としてそのまま返す)
+/// 文 (text) が書かれている言語を、比べるための文字列 (overlayLanguageKey) にして返す。判定できない時と、targetLanguage のほかの言語と判定された文が、
+/// 判定を当てにできない文 (confidentlyDetectedLanguage が nil: 短い文・名前や記号の多い行) の時は nil (その画面の主な外国語の組に入れるため。
+/// 当てにすると、名前の行 1 つが別の言語の組になり、その言語のデータが端末に無いだけで、画面の全体で訳文を重ねた画像を作れなかった。
+/// 実機の画面の画像を、本体アプリと同じ処理に通して見つけた)。targetLanguage と判定された文は、短くても、訳さない文としてそのまま返す
 nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Language) -> String? {
     NLLanguageRecognizer.dominantLanguage(for: text).map { overlayLanguageKey(language: Locale.Language(identifier: $0.rawValue)) }.flatMap {
-        text.count >= overlayTextLanguageMinimumLength || $0 == overlayLanguageKey(language: targetLanguage) ? $0 : nil
+        $0 == overlayLanguageKey(language: targetLanguage) ? $0 : confidentlyDetectedLanguage(text: text).map { overlayLanguageKey(language: $0) }
     }
 }
 
+/// 訳文を重ねるかたまりの、原文の文字の数の下限。これより短いかたまりには、訳文が原文と違っても重ねない。
+/// 2: 文字の読み取りは、絵のボタンを 1 文字の英字として読むことがある (実機の Discord の画面で、虫めがねを "Q"、マイクを "U" と読み、
+/// 訳文の「キュー」「ユー」が絵の上に重なった。2027-01-01 に、その画面の画像を本体アプリと同じ処理と本物の翻訳に通して見た)。
+/// 2 文字の発言 (例: "Hi"・"OK") は訳す
+nonisolated let overlayMinimumTextLength = 2
+
 /// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりを、書かれている言語ごとの組に分け (overlayTextLanguageGroups)、
 /// 組ごとに targetLanguage へ訳して (translateTexts。組の文は、同じ言語と判定された文と、判定できずにその組へ入れた文)、文字の位置に訳文を重ねた画像を返す。
-/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
+/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文)・原文が overlayMinimumTextLength より短いかたまり (絵の読み違い) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
 /// 訳せた組の訳文は重ねる (その組は、後からも訳せない)。
 /// 画像を作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages。
 /// 訳す言語が端末に無い組が 1 つでもある時は languageNotInstalled (訳せた組があっても、画像を作らない。言語を入れた後に、全部を訳した画像を作るため。その組の後ろの組は訳さない)、
@@ -371,7 +373,9 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
                 hasFailedLanguageGroup = true
                 continue
             }
-            translatedBlocks += zip(languageGroup, translatedTexts).filter { blocks[$0].text != $1 }.map {
+            translatedBlocks += zip(languageGroup, translatedTexts).filter {
+                blocks[$0].text != $1 && blocks[$0].text.count >= overlayMinimumTextLength
+            }.map {
                 ($1, blocks[$0].boundingBox, blocks[$0].lineHeight)
             }
         } catch ChatReadingError.languageNotInstalled {

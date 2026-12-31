@@ -252,6 +252,13 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(overlayTextLanguageKey(text: "The room is booked.", targetLanguage: japanese) == nil)
     #expect("The rooms are booked".count == 20)
     #expect(overlayTextLanguageKey(text: "The rooms are booked", targetLanguage: japanese) == "en-Latn")
+    // 発言した人の名前と日時の行・チャンネルの名前の行は、20 文字以上でも、判定の確からしさが低いため、判定できない文として扱う
+    // (別の言語と判定されて、その言語のデータが無いだけで、画面の全体を訳せなくなるのを防ぐ)
+    #expect(overlayTextLanguageKey(text: "Takeshi YAMADA 2026/11/03, 8:04", targetLanguage: japanese) == nil)
+    #expect(overlayTextLanguageKey(text: "Alex Morgan 2026/11/03, 8:04", targetLanguage: japanese) == nil)
+    #expect(overlayTextLanguageKey(text: "# weekly-planning-room", targetLanguage: japanese) == nil)
+    // 文になっている発言は、ほかの言語でも判定を使う
+    #expect(overlayTextLanguageKey(text: "Bonjour, la réunion commence à dix heures demain.", targetLanguage: japanese) == "fr-Latn")
 }
 
 /// 言語を比べる文字列は、文字の体系まで含み、簡体字の中国語と繁体字の中国語を分けること。体系を書いていない言語は、ふつう使う体系を補うこと
@@ -428,6 +435,21 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
                 image: try await overlaid([RecognizedTextLine(text: "新着メッセージがあります", boundingBox: CGRect(x: 0.15, y: 0.4, width: 0.5, height: 0.08))]), column: 90,
                 row: 47) - 20) <= 8)
     #expect(abs(try redValue(image: try await overlaid([]), column: 90, row: 47) - 240) <= 8)
+}
+
+/// 1 文字だけのかたまり (絵のボタンを英字 1 文字と読み違えたもの) には、訳文が原文と違っても重ねないこと。その画面に、重ねる訳文がほかに無い時は、
+/// 訳す文が無い時と同じ理由を返すこと。2 文字のかたまりには重ねること
+@Test func makeScreenTranslationOverlayImageDoesNotOverlaySingleCharacterTexts() async throws {
+    let result = { (text: String) in
+        await makeScreenTranslationOverlayImage(
+            image: try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20),
+            targetLanguage: Locale.Language(identifier: "ja"),
+            recognizeTextLines: { _ in [RecognizedTextLine(text: text, boundingBox: CGRect(x: 0.1, y: 0.35, width: 0.2, height: 0.1))] },
+            translateTexts: { texts, _ in texts.map { "訳: \($0)" } }
+        )
+    }
+    await #expect(throws: KeyboardTranslationFailure.untranslatableLanguage) { try await result("Q").get() }
+    #expect((try? await result("Hi").get()) != nil)
 }
 
 /// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。
