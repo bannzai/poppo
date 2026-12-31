@@ -170,7 +170,11 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(
         overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 13 }.map { ($0 * 100).rounded() / 100 }
             == [12.8, 19.2, 19.2])
-    // 自分の高さからの大きさでも収まらない時は、自分の高さからの下限 (7.68)
+    // 自分の高さからの大きさ (12.8) で収まらない時は、そのかたまりだけ 0.05 刻みで縮める (12 以下で収まる時は 0.9 倍の 11.52)
+    #expect(
+        overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 12 }.map { ($0 * 100).rounded() / 100 }
+            == [11.52, 19.2, 19.2])
+    // どれだけ縮めても収まらない時は、自分の高さからの下限 (7.68)
     #expect(
         overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, _ in blockIndex != 0 }.map { ($0 * 100).rounded() / 100 }
             == [7.68, 19.2, 19.2])
@@ -367,6 +371,13 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
             throw CocoaError(.fileReadUnknown)
         }).get()
     }
+    // 訳す言語が端末に無い組の後ろの組は、訳す処理に渡さない (画像を作らないことが決まっていて、訳している間に利用者に頼まれると、言語を入れる案内が出なくなる)
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({ _ in
+            throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja"))
+        }).get()
+    }
+    #expect(translatedTextGroups == [[english]])
     // どの組も訳せない言語: 訳す文が無い時と同じ理由を返す
     await #expect(throws: KeyboardTranslationFailure.untranslatableLanguage) {
         try await result({ _ in throw ChatReadingError.untranslatableLanguage }).get()

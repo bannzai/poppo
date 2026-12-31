@@ -176,7 +176,7 @@ nonisolated func overlayUniformLineHeights(lineHeights: [CGFloat]) -> [CGFloat] 
 /// 大きさは、画面でそろえた行の高さ (overlayUniformLineHeights) から決め (overlayFontSizeRatio)、すべてのかたまりに同じ縮める比を掛ける: 行の高さが真ん中より
 /// 大きく低くない (overlayUniformFontMaximumTallerLineHeightRatio の逆数まで) かたまりの訳文がどれも枠に収まる、いちばん大きい比
 /// (1 から 0.05 刻みで overlayMinimumFontScale まで。それでも収まらないかたまりがあれば overlayMinimumFontScale)。
-/// その大きさで収まらないかたまりは、そのかたまりの行の高さから決めた大きさ (同じ比)、それでも収まらなければ、そのかたまりの行の高さから決めた下限まで下げる
+/// その大きさで収まらないかたまりは、そのかたまりの行の高さから決めた大きさ (同じ比から 0.05 刻みで、収まるまで縮める)、それでも収まらなければ、そのかたまりの行の高さから決めた下限まで下げる
 /// (真ん中の高さに引き上げたままだと、そろえる前は収まっていた訳文の末尾が欠ける。低いかたまりを比を決める側に入れないのは、短い 1 語の訳文が
 /// 元の枠の幅に収まらないだけで、画面の全部の訳文が小さくならないため)。
 /// かたまりごとに縮めると、同じ大きさの原文の訳文が、かたまりによって違う大きさで出るため、画面でそろえる (owner が 2026-12-31 に実機で見て頼んだ)
@@ -191,8 +191,15 @@ nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: I
             }
         } ?? overlayMinimumFontScale
     return lineHeights.indices.map { blockIndex in
-        [uniformLineHeights[blockIndex] * fontScale, lineHeights[blockIndex] * fontScale].map { $0 * overlayFontSizeRatio }.first { fits(blockIndex, $0) }
-            ?? min(uniformLineHeights[blockIndex] * fontScale, lineHeights[blockIndex] * overlayMinimumFontScale) * overlayFontSizeRatio
+        fits(blockIndex, uniformLineHeights[blockIndex] * overlayFontSizeRatio * fontScale)
+            ? uniformLineHeights[blockIndex] * overlayFontSizeRatio * fontScale
+            : min(
+                uniformLineHeights[blockIndex] * fontScale,
+                lineHeights[blockIndex]
+                    * (stride(from: fontScale, through: overlayMinimumFontScale, by: -0.05).first {
+                        fits(blockIndex, lineHeights[blockIndex] * overlayFontSizeRatio * $0)
+                    } ?? overlayMinimumFontScale)
+            ) * overlayFontSizeRatio
     }
 }
 
@@ -305,7 +312,7 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
 /// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
 /// 訳せた組の訳文は重ねる (その組は、後からも訳せない)。
 /// 画像を作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages。
-/// 訳す言語が端末に無い組が 1 つでもある時は languageNotInstalled (訳せた組があっても、画像を作らない。言語を入れた後に、全部を訳した画像を作るため)、
+/// 訳す言語が端末に無い組が 1 つでもある時は languageNotInstalled (訳せた組があっても、画像を作らない。言語を入れた後に、全部を訳した画像を作るため。その組の後ろの組は訳さない)、
 /// 無くて、ほかの失敗の組がある時は failed (同じく画像を作らない。次に頼まれた時に作り直すため)。
 /// どちらも無く、重ねる訳文が無い時 (どのかたまりも targetLanguage で書かれているか、訳せない言語か、訳文が原文と同じ) は untranslatableLanguage
 @MainActor func makeScreenTranslationOverlayImage(
@@ -321,29 +328,31 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
         return .failure(.noMessages)
     }
     var translatedBlocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)] = []
-    var failures: [KeyboardTranslationFailure] = []
+    var hasFailedLanguageGroup = false
     for languageGroup in overlayTextLanguageGroups(texts: blocks.map(\.text), targetLanguage: targetLanguage) {
         do {
             let translatedTexts = try await translateTexts(languageGroup.map { blocks[$0].text }, targetLanguage)
             guard translatedTexts.count == languageGroup.count else {
-                failures.append(.failed)
+                hasFailedLanguageGroup = true
                 continue
             }
             translatedBlocks += zip(languageGroup, translatedTexts).filter { blocks[$0].text != $1 }.map {
                 ($1, blocks[$0].boundingBox, blocks[$0].lineHeight)
             }
         } catch ChatReadingError.languageNotInstalled {
-            failures.append(.languageNotInstalled)
+            // 訳す言語が端末に無い組が 1 つでもあれば画像を作らないため、残りの組は訳さずに返す (残りを訳している間に利用者に頼まれると、呼び出し側が、
+            // この組の失敗を、利用者に頼まれていない処理の失敗として扱ったままになり、言語を入れる案内が出ない)
+            return .failure(.languageNotInstalled)
         } catch ChatReadingError.untranslatableLanguage {
-            failures.append(.untranslatableLanguage)
+            continue
         } catch {
-            failures.append(.failed)
+            hasFailedLanguageGroup = true
         }
     }
-    // 言語を入れれば・もう一度試せば訳せる組が残っている時は、訳せた組があっても、画像を作らずに理由を返す: 一部だけ訳した画像を書くと、
-    // 呼び出し側は「画像がある」として作り直さず、足りない言語の案内も出ない
-    if let failure = [KeyboardTranslationFailure.languageNotInstalled, .failed].first(where: { failures.contains($0) }) {
-        return .failure(failure)
+    // もう一度試せば訳せる組が残っている時は、訳せた組があっても、画像を作らずに理由を返す: 一部だけ訳した画像を書くと、
+    // 呼び出し側は「画像がある」として作り直さない
+    guard !hasFailedLanguageGroup else {
+        return .failure(.failed)
     }
     guard !translatedBlocks.isEmpty else {
         return .failure(.untranslatableLanguage)

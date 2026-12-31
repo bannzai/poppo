@@ -1584,7 +1584,8 @@ final class ScreenCaptureController {
         if let missingTranslationLanguages, missingTranslationLanguages == (source, target) {
             self.missingTranslationLanguages = nil
         }
-        // 言語が混ざった画面では、訳せた言語の文だけを重ねた画像を作るため、言語が入る前の画像には、その言語の文が訳されないまま残っている
+        // 言語が入る前に作れなかった理由 (訳す言語が端末に無い) と、作っている途中の画像は、言語が入った後の結果ではない。入った言語で訳せなかった文を、
+        // 訳文が原文と同じ文として重ねなかった画像も残っていることがある
         if let keyboardScreensDirectoryURL {
             invalidateScreenTranslationOverlays(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL)
         }

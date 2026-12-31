@@ -1265,7 +1265,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
             atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber).path))
 }
 
-/// 言語のダウンロードが終わった時は、残している画面の、訳文を重ねた画像を消すこと (言語が入る前に作った画像は、その言語の文を訳さないまま残っているため)。
+/// 言語のダウンロードが終わった時は、残している画面の、訳文を重ねた画像を消すこと (言語が入る前に作った画像は、入った言語で訳し直した結果ではないため)。
 /// 次に頼まれた時に、作り直すこと
 @Test func finishLanguageDownloadDeletesTranslationOverlayImagesToRemake() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
