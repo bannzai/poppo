@@ -12,6 +12,7 @@ struct ReplyGuidanceURLEditorModifier: ViewModifier {
     /// 書く画面の直前の「保存」で保存できなかったか
     @State private var failedToSave = false
 
+    /// content に、URL の受け取りと、返信の指示を書く画面のシートを足した View を返す
     func body(content: Content) -> some View {
         content
             .onOpenURL { url in

@@ -1,8 +1,7 @@
 #if DEBUG
 import Foundation
 
-/// 本体アプリを開く URL スキーム。Config/Poppo-Info.plist の CFBundleURLSchemes に登録してある値と同じにする。
-/// ほかのアプリのスキームと重ならないよう、bundle identifier にする
+/// 本体アプリを開く URL スキーム。ほかのアプリのスキームと重ならないよう、bundle identifier にする
 nonisolated let poppoURLScheme = "com.bannzai.poppo"
 
 /// 本体アプリでチャットの返信の指示を書く画面を開く URL の host
