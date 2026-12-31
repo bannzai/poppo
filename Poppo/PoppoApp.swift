@@ -115,7 +115,10 @@ struct PoppoApp: App {
 /// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧を置く場所、
 /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面の小さい画像と一覧、元の大きさの画面を置く場所 (どちらかが nil なら残さない)、
 /// diagnosticsFileURL は診断の記録を置く場所、
-/// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)
+/// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)、
+/// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service (画像をモデルに渡す方法では使わない)。
+/// canReadImage と generateChatReading は、モデルが今画面の画像から読み取れるかを返す処理と、画像・モデル・指示の文を受け取ってモデルが返した値を返す処理
+/// (画像を受け付けるモデルは simulator で使えないため、テストで差し替える)
 func makeOnDeviceScreenCaptureController(
     latestReadingFileURL: URL?,
     keyboardCaptureStatusFileURL: URL?,
@@ -123,7 +126,13 @@ func makeOnDeviceScreenCaptureController(
     keyboardScreensDirectoryURL: URL?,
     captureScreensDirectoryURL: URL?,
     diagnosticsFileURL: URL?,
-    readingHistoryDirectoryURL: URL?
+    readingHistoryDirectoryURL: URL?,
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService,
+    canReadImage: @escaping @MainActor (ReplyModel) -> Bool = { canReadImage(replyModel: $0) },
+    generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = {
+        try await generateChatReading(image: $0, replyModel: $1, instructions: $2, apiKeyKeychainService: replyModelAPIKeyKeychainService)
+    }
 ) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,
@@ -140,19 +149,27 @@ func makeOnDeviceScreenCaptureController(
         recognizeTextLines: { try await recognizeTextLines(image: $0) },
         translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: $1) },
         selectedReplyModel: { selectedReplyModel(userDefaults: .standard) },
-        canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-        generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: $2, replyGuidance: $3) },
+        canGenerateReplies: { canGenerateReplies(replyModel: $0, apiKeyKeychainService: apiKeyKeychainService) },
+        generateReplyTexts: {
+            try await generateReplyTexts(
+                messages: $0, replyModel: $1, chatPartnerRelationship: $2, replyGuidance: $3, apiKeyKeychainService: apiKeyKeychainService)
+        },
         selectedTranslationMethod: { selectedTranslationMethod(userDefaults: .standard) },
         selectedTargetLanguage: { selectedTargetLanguage(userDefaults: .standard, preferredLanguages: Locale.preferredLanguages) },
         selectedChatPartnerRelationship: { selectedChatPartnerRelationship(userDefaults: .standard) },
         generateTranslationsAndReplies: {
             try await generateTranslationsAndRepliesIfTranslatable(
-                messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4, replyModel: $1)
+                messages: $0, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4, replyModel: $1,
+                apiKeyKeychainService: apiKeyKeychainService)
         },
         selectedChatReadingMethod: { selectedChatReadingMethod(userDefaults: .standard) },
         prefetchesScreenTranslationOverlays: { prefetchesScreenTranslationOverlays(userDefaults: .standard) },
         recognizeCutOffMessageEdges: { await recognizeCutOffMessageEdges(image: $0, keyboardTopEdge: $1) },
-        readChatFromImage: { try await readChat(image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4) }
+        readChatFromImage: {
+            try await readChat(
+                image: $0, replyModel: $1, targetLanguage: $2, chatPartnerRelationship: $3, replyGuidance: $4,
+                canReadImage: canReadImage, generateChatReading: generateChatReading)
+        }
     )
 }
 
