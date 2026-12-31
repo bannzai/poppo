@@ -446,7 +446,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 VStack(alignment: .trailing, spacing: 8) {
                     header
                     failureMessage
-                    multilineTextField
+                    multilineTextField(exampleLineLimit: nil)
                     #if DEBUG
                     enterInAppButton
                         .frame(height: poppoMinimumTapSize)
@@ -461,7 +461,8 @@ struct KeyboardReplyGuidanceEditorView: View {
                     header
                     failureMessage
                     HStack(spacing: 8) {
-                        multilineTextField
+                        // 1: 「アプリで入力」の横の狭い欄で英語の例が 2 行になると、欄がいちばん低い時に 2 行目が切れる
+                        multilineTextField(exampleLineLimit: 1)
                         enterInAppButton
                     }
                     if input.layout == .kana {
@@ -613,10 +614,10 @@ struct KeyboardReplyGuidanceEditorView: View {
         }
     }
 
-    /// 残る高さいっぱいに伸びて、複数の行を見られる文の欄。高さの下限は、1 行の文が内側の余白ごと見える高さ
-    private var multilineTextField: some View {
+    /// 残る高さいっぱいに伸びて、複数の行を見られる文の欄。高さの下限は、1 行の文が内側の余白ごと見える高さ。exampleLineLimit は書き方の例の行数の上限 (nil は上限なし)
+    private func multilineTextField(exampleLineLimit: Int?) -> some View {
         // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない余白
-        textField(verticalPadding: 12, alignment: .top, exampleLineLimit: nil)
+        textField(verticalPadding: 12, alignment: .top, exampleLineLimit: exampleLineLimit)
             .frame(minHeight: poppoMinimumTapSize, idealHeight: poppoMinimumTapSize, maxHeight: .infinity)
     }
 
