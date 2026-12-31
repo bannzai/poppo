@@ -900,14 +900,14 @@ func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bo
     try await withKeyboardView(
         screenNumbers: [1], isCapturing: isCapturing, onRequestScreenTranslationOverlay: { _ in false },
         operation: { keyboardView in
-            let cropRangeEdges = {
-                ["Top of the range to translate", "Bottom of the range to translate"].flatMap {
-                    accessibilityElements(element: keyboardView, label: String(localized: String.LocalizationValue($0), bundle: .main))
-                }
+            let cropRangeEdges = { (label: String.LocalizationValue) in
+                accessibilityElements(element: keyboardView, label: String(localized: label, bundle: .main))
             }
-            // 同じ要素が、読み上げの要素の列と view の列の両方からたどれて重なって返るため、数は比べない
-            try await wait { !cropRangeEdges().isEmpty }
-            #expect(cropRangeEdges().allSatisfy { $0.accessibilityTraits.contains(.notEnabled) == !isCapturing })
+            // 同じ要素が、読み上げの要素の列と view の列の両方からたどれて重なって返るため、数は比べず、上の端と下の端のそれぞれが 1 つ以上あることを待つ
+            try await wait { !cropRangeEdges("Top of the range to translate").isEmpty && !cropRangeEdges("Bottom of the range to translate").isEmpty }
+            #expect(
+                (cropRangeEdges("Top of the range to translate") + cropRangeEdges("Bottom of the range to translate"))
+                    .allSatisfy { $0.accessibilityTraits.contains(.notEnabled) == !isCapturing })
         }
     )
 }
