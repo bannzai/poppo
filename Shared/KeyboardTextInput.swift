@@ -323,7 +323,7 @@ struct KeyboardKanaRowKeyView: View {
 
 /// キーボードの中で、選んでいるチャットの返信の指示 (Chat.replyGuidance) を書く画面。上に見出しと「キャンセル」「保存」、その下に書いている文、
 /// 下に英語か日本語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
-/// 「保存」で onSave を呼び、保存できた時は呼び出し側がこの画面を閉じる
+/// 「保存」で onSave を呼び、保存できた時は onClose を呼ぶ
 struct KeyboardReplyGuidanceEditorView: View {
     /// 指示を書くチャットの識別子
     let chatID: UUID
