@@ -538,7 +538,7 @@ func keyboardReplySheetShowsFailureReasonWithoutNoRepliesNotice(replyTexts: [Str
         screenNumbers: [1],
         hasScreenFiles: false,
         keyboardCaptureStatus: KeyboardCaptureStatus(
-            captureStartedAt: Date(), receivedTranslationRequestNumber: nil, handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil),
+            captureStartedAt: Date(), receivedTranslationRequestNumber: translationRequestNumber(date: .distantFuture), handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil),
         onInsertText: { insertedTexts.append($0) },
         onRequestTranslation: {
             requestedAts.append($0)
