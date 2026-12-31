@@ -576,7 +576,7 @@ struct KeyboardReplyGuidanceEditorView: View {
             .accessibilityElement(children: .ignore)
             // ja: 「\(chatTitle)」の返信の指示
             .accessibilityLabel(Text("Notes for replies in '\(Text(verbatim: chatTitle))'"))
-            // 見出しと名前の HStack が、ボタンより先に幅を取る
+            // 1: 2 つのボタンと同じ優先度。Spacer より先に幅を分け合い、余った幅だけを Spacer に渡す
             .layoutPriority(1)
             // 0: 名前が長い時は、名前とボタンの間を HStack の間隔だけにして、名前に使える幅を減らさない
             Spacer(minLength: 0)
