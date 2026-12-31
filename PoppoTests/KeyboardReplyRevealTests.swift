@@ -119,14 +119,9 @@ private func withTwoScreenKeyboardView(
     onRequestTranslation: @escaping (_ requestedAt: Date) -> Bool,
     operation: (UIView, _ latestReadingFileURL: URL, _ keyboardCaptureStatusFileURL: URL) async throws -> Void
 ) async throws {
-    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directoryURL) }
-    try JSONEncoder().encode([KeyboardScreen(number: 1, capturedAt: Date()), KeyboardScreen(number: 2, capturedAt: Date())])
-        .write(to: keyboardScreensListFileURL(directoryURL: directoryURL))
-    let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
-    let latestReadingFileURL = directoryURL.appendingPathComponent("latest-reading.json")
-    try save(
+    try await withKeyboardView(
+        screenNumbers: [1, 2],
+        hasScreenFiles: false,
         keyboardCaptureStatus: KeyboardCaptureStatus(
             captureStartedAt: Date(),
             // 本体アプリが、どの頼みも受け取ったことにする (遠い先の時刻の頼みの番号は、テストが送るどの頼みの番号よりも大きい): 受け取っていない頼みは
@@ -136,8 +131,43 @@ private func withTwoScreenKeyboardView(
             handledTranslationRequestNumber: nil,
             handledTranslationRequestFailure: nil
         ),
-        fileURL: keyboardCaptureStatusFileURL
+        onRequestTranslation: onRequestTranslation,
+        onRequestScreenTranslationOverlay: { _ in false },
+        operation: operation
     )
+}
+
+/// 残した画面が screenNumbers の画面のキーボードの画面を出して operation を呼ぶ。hasScreenFiles が true の時は、画面ごとに、大きく出す画像と訳す範囲のファイルを置く。
+/// keyboardCaptureStatus は本体アプリが置く取り込みの状態 (nil は置かない = 取り込み中でない)、onRequestTranslation は「返信を書く」で、頼んだ時刻を渡して呼ぶ処理
+/// (本体アプリへ頼みを送れたかを返す)、onRequestScreenTranslationOverlay は、訳文を重ねた画像を本体アプリに頼む処理 (頼みを知らせられたかを返す)。
+/// operation には、画面と、キーボードが読む読み取り結果・取り込みの状態のファイルの場所を渡す (テストが、本体アプリの代わりに書く)。高さの選択は、テストごとの UserDefaults に置く (ほかのテストと共有しない)
+private func withKeyboardView(
+    screenNumbers: [UInt32],
+    hasScreenFiles: Bool,
+    keyboardCaptureStatus: KeyboardCaptureStatus?,
+    onRequestTranslation: @escaping (_ requestedAt: Date) -> Bool,
+    onRequestScreenTranslationOverlay: @escaping (UInt32) -> Bool,
+    operation: (UIView, _ latestReadingFileURL: URL, _ keyboardCaptureStatusFileURL: URL) async throws -> Void
+) async throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directoryURL) }
+    try JSONEncoder().encode(screenNumbers.map { KeyboardScreen(number: $0, capturedAt: Date()) }).write(to: keyboardScreensListFileURL(directoryURL: directoryURL))
+    if hasScreenFiles {
+        for screenNumber in screenNumbers {
+            // 40×80: 縦長の画面の形の、小さい画像 (中身は見ない)
+            try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 80)).image { _ in }.jpegData(compressionQuality: 1))
+                .write(to: keyboardScreenLargeImageFileURL(directoryURL: directoryURL, number: screenNumber))
+            // 0.1〜0.3: 2 本の線が、送らなくても板の中に見える位置 (画像は板より縦に長い)
+            try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.3, visibleBottomEdge: 1))
+                .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: screenNumber))
+        }
+    }
+    let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
+    let latestReadingFileURL = directoryURL.appendingPathComponent("latest-reading.json")
+    if let keyboardCaptureStatus {
+        try save(keyboardCaptureStatus: keyboardCaptureStatus, fileURL: keyboardCaptureStatusFileURL)
+    }
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardView(
@@ -152,7 +182,7 @@ private func withTwoScreenKeyboardView(
                 hasFullAccess: { true },
                 onInsertText: { _ in },
                 onRequestTranslation: { requestedAt, _, _ in onRequestTranslation(requestedAt) },
-                onRequestScreenTranslationOverlay: { _ in false },
+                onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
                 onRequestScreenCropRange: { _, _, _ in false },
                 onTranslationOutcome: { _ in },
                 onSaveReplyGuidance: { _, _ in false }
@@ -888,6 +918,131 @@ func keyboardReplyGuidanceButtonIsHiddenWithoutSelectedChatOrFullAccess(selectsC
             try await press(keyboardView: view, key: "Hide the keyboard")
             #expect(dismissCount == 1)
         })
+}
+
+/// 残した画面があるまま取り込みが止まった時 (本体アプリが置いた取り込みの状態が無くなった時) は、残した画面を出したまま、止まっている案内を出し、
+/// 「返信を書く」を押せなくすること (取り込み中は、案内が無く、押せる)
+@MainActor @Test(.timeLimit(.minutes(1))) func keyboardKeepsShowingScreensWithDisabledWriteReplyAfterCaptureStops() async throws {
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: { _ in false },
+        operation: { keyboardView, _, keyboardCaptureStatusFileURL in
+            try await wait { shownWriteReplyButton(keyboardView: keyboardView) != nil }
+            #expect(!(try #require(shownWriteReplyButton(keyboardView: keyboardView))).accessibilityTraits.contains(.notEnabled))
+            #expect(captureStoppedNotices(keyboardView: keyboardView).isEmpty)
+
+            try FileManager.default.removeItem(at: keyboardCaptureStatusFileURL)
+
+            try await wait { !captureStoppedNotices(keyboardView: keyboardView).isEmpty }
+            #expect(try #require(shownWriteReplyButton(keyboardView: keyboardView)).accessibilityTraits.contains(.notEnabled))
+        })
+}
+
+/// keyboardView の中の、取り込みが止まっている案内 (読み上げの文が、画面と同じ Bundle の訳の案内の 1 行目で始まる要素) を返す
+private func captureStoppedNotices(keyboardView: UIView) -> [NSObject] {
+    accessibilityElements(
+        keyboardView: keyboardView,
+        firstLineOfKey: "Screen capture has stopped\nOpen '\(String(localized: "Poppo", bundle: .main))' and start screen capture to write a reply")
+}
+
+/// 残した画面が screenNumbers の画面 (大きく出す画像と、訳す範囲つき) で、取り込み中か (isCapturing。取り込み中でない時は、本体アプリが置く取り込みの状態が無い) を選んだ
+/// キーボードの画面を出して operation を呼ぶ。onRequestScreenTranslationOverlay は、訳文を重ねた画像を本体アプリに頼む処理 (頼みを知らせられたかを返す)
+private func withKeyboardView(
+    screenNumbers: [UInt32], isCapturing: Bool, onRequestScreenTranslationOverlay: @escaping (UInt32) -> Bool, operation: (UIView) async throws -> Void
+) async throws {
+    try await withKeyboardView(
+        screenNumbers: screenNumbers,
+        hasScreenFiles: true,
+        keyboardCaptureStatus: isCapturing
+            ? KeyboardCaptureStatus(
+                captureStartedAt: Date(), receivedTranslationRequestNumber: nil, handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil)
+            : nil,
+        onRequestTranslation: { _ in false },
+        onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
+        operation: { keyboardView, _, _ in try await operation(keyboardView) }
+    )
+}
+
+/// keyboardView の中の、読み上げの文が (画面と同じ Bundle の訳で) key の文の 1 行目で始まる要素を返す
+private func accessibilityElements(keyboardView: UIView, firstLineOfKey key: String.LocalizationValue) -> [NSObject] {
+    accessibilityElements(element: keyboardView) { label in
+        // ?? false: 読み上げの文の無い要素と、訳が空の文は当たらない
+        String(localized: key, bundle: .main).split(separator: "\n").first.map { label?.hasPrefix($0) ?? false } ?? false
+    }
+}
+
+/// 残した画面が無い時は、取り込みが止まっていれば取り込みを始める案内だけ、取り込み中なら画面が出る案内だけを出し、どちらも、止まっている案内は出さないこと
+/// (止まっている案内は、残した画面がある時だけ出す)
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func keyboardWithoutScreensShowsGuideForCaptureState(isCapturing: Bool) async throws {
+    try await withKeyboardView(
+        screenNumbers: [], isCapturing: isCapturing, onRequestScreenTranslationOverlay: { _ in false },
+        operation: { keyboardView in
+            let startCaptureGuides = {
+                accessibilityElements(
+                    keyboardView: keyboardView,
+                    firstLineOfKey: "Open '\(String(localized: "Poppo", bundle: .main))' and start screen capture to translate the chat on your screen")
+            }
+            let noScreensGuides = {
+                accessibilityElements(
+                    keyboardView: keyboardView, firstLineOfKey: "Scroll the chat and its screens appear here. Tap a screen to show its translation")
+            }
+            try await wait { !(isCapturing ? noScreensGuides() : startCaptureGuides()).isEmpty }
+            #expect((isCapturing ? startCaptureGuides() : noScreensGuides()).isEmpty)
+            #expect(captureStoppedNotices(keyboardView: keyboardView).isEmpty)
+        })
+}
+
+/// 取り込みが止まっている時に残した画面の画像を押すと、本体アプリに頼まず、取り込みを始める案内を出すこと。取り込み中に押すと、本体アプリに頼むこと。
+/// どちらも、もう一度押すと、頼み直さずに元の画面に戻ること
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func keyboardScreenImageRequestsTranslationOverlayOnlyWhileCapturing(isCapturing: Bool) async throws {
+    let requestedScreenNumbers = OSAllocatedUnfairLock(initialState: [UInt32]())
+    try await withKeyboardView(
+        screenNumbers: [1], isCapturing: isCapturing,
+        onRequestScreenTranslationOverlay: { screenNumber in
+            requestedScreenNumbers.withLock { $0.append(screenNumber) }
+            return true
+        },
+        operation: { keyboardView in
+            let screenImages = { accessibilityElements(element: keyboardView, label: String(localized: "Show translation on the screen", bundle: .main)) }
+            try await wait { !screenImages().isEmpty }
+            #expect(try #require(screenImages().first).accessibilityActivate())
+            let stoppedNotices = {
+                accessibilityElements(
+                    keyboardView: keyboardView,
+                    firstLineOfKey:
+                        "This screen can't be translated while screen capture is stopped\nOpen '\(String(localized: "Poppo", bundle: .main))' and start screen capture"
+                )
+            }
+            let waitingNotices = { accessibilityElements(keyboardView: keyboardView, firstLineOfKey: "Translating…") }
+            try await wait { !(isCapturing ? waitingNotices() : stoppedNotices()).isEmpty }
+            #expect((isCapturing ? stoppedNotices() : waitingNotices()).isEmpty)
+            #expect(requestedScreenNumbers.withLock { $0 } == (isCapturing ? [1] : []))
+
+            // もう一度押すと、元の画面に戻る (案内が消える)。本体アプリには頼み直さない
+            #expect(try #require(screenImages().first).accessibilityActivate())
+            try await wait { stoppedNotices().isEmpty && waitingNotices().isEmpty }
+            #expect(requestedScreenNumbers.withLock { $0 } == (isCapturing ? [1] : []))
+        }
+    )
+}
+
+/// 訳す範囲の線は、取り込み中は動かせ、取り込みが止まっている時は動かせないこと (読み上げの要素が、押せない状態になる)
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bool) async throws {
+    try await withKeyboardView(
+        screenNumbers: [1], isCapturing: isCapturing, onRequestScreenTranslationOverlay: { _ in false },
+        operation: { keyboardView in
+            let cropRangeEdges = { (label: String.LocalizationValue) in
+                accessibilityElements(element: keyboardView, label: String(localized: label, bundle: .main))
+            }
+            // 同じ要素が、読み上げの要素の列と view の列の両方からたどれて重なって返るため、数は比べず、上の端と下の端のそれぞれが 1 つ以上あることを待つ
+            try await wait { !cropRangeEdges("Top of the range to translate").isEmpty && !cropRangeEdges("Bottom of the range to translate").isEmpty }
+            #expect(
+                (cropRangeEdges("Top of the range to translate") + cropRangeEdges("Bottom of the range to translate"))
+                    .allSatisfy { $0.accessibilityTraits.contains(.notEnabled) == !isCapturing })
+        }
+    )
 }
 
 /// 「アプリで入力」のある書く画面が、開発者メニューで選べるいちばん低い板と、ふだんの高さの板の両方で、見出しからいちばん下のキーまで板からはみ出さず、ボタンがキーと重ならないこと

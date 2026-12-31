@@ -566,6 +566,7 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
         (requestedAt: Date?, isRequestSent: Bool, hasTranslatedImage: Bool, failureWrittenAfterRequest: TimeInterval?, elapsed: TimeInterval) in
         keyboardScreenTranslationOverlayState(
             requestedAt: requestedAt,
+            isCapturing: true,
             canRequest: true,
             isRequestSent: isRequestSent,
             hasTranslatedImage: hasTranslatedImage,
@@ -591,7 +592,7 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
     let state = { (requestedAt: Date?, canRequest: Bool, hasTranslatedImage: Bool) in
         keyboardScreenTranslationOverlayState(
-            requestedAt: requestedAt, canRequest: canRequest, isRequestSent: false, hasTranslatedImage: hasTranslatedImage, failure: nil, now: Date(timeIntervalSinceReferenceDate: 1001))
+            requestedAt: requestedAt, isCapturing: true, canRequest: canRequest, isRequestSent: false, hasTranslatedImage: hasTranslatedImage, failure: nil, now: Date(timeIntervalSinceReferenceDate: 1001))
     }
 
     #expect(state(requestedAt, false, false) == .fullAccessRequired)
@@ -599,6 +600,24 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(state(nil, false, false) == .hidden)
     #expect(state(requestedAt, false, true) == .shown)
     #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .fullAccessRequired) != nil)
+}
+
+/// 取り込みが止まっている時は、訳文を重ねるよう求めると、頼めなかった失敗でも許可の案内でもなく、取り込みを始める案内の状態になること
+/// (求めていない時は hidden のまま、止まる前に作られた画像がある時は画像を出す。取り込み中は、この状態にならない)
+@Test func keyboardScreenTranslationOverlayStateRequiresCapturingToRequest() {
+    let requestedAt = Date(timeIntervalSinceReferenceDate: 1000)
+    let state = { (requestedAt: Date?, isCapturing: Bool, canRequest: Bool, hasTranslatedImage: Bool) in
+        keyboardScreenTranslationOverlayState(
+            requestedAt: requestedAt, isCapturing: isCapturing, canRequest: canRequest, isRequestSent: false, hasTranslatedImage: hasTranslatedImage, failure: nil,
+            now: Date(timeIntervalSinceReferenceDate: 1001))
+    }
+
+    #expect(state(requestedAt, false, true, false) == .notCapturing)
+    #expect(state(requestedAt, false, false, false) == .notCapturing)
+    #expect(state(requestedAt, true, true, false) == .failed(nil))
+    #expect(state(nil, false, true, false) == .hidden)
+    #expect(state(requestedAt, false, true, true) == .shown)
+    #expect(keyboardScreenTranslationOverlayStatusText(overlayState: .notCapturing) != nil)
 }
 
 /// 訳文を重ねる表示の状態のうち、重ねていない時と出している時は知らせる文が無く、待っている時と出せない時 (理由ごと・理由が分からない時) は文があること

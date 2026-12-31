@@ -26,7 +26,7 @@ final class ScreenCaptureController {
     private(set) var status = ScreenCaptureStatus.notStarted
     /// 直近の 1 回の取り込みの診断の記録。一度も始めていない時は nil
     private(set) var diagnostics: ScreenCaptureDiagnostics?
-    /// 取り込みが終わった時に、読み取り結果か、キーボードに並べるために残した画面を削除できなかったか。削除できた時と、まだ終わっていない時は false
+    /// 取り込みが終わった時に読み取り結果を、または、取り込みを始めた時・対象を選び直した時・本体アプリを起動した時・履歴を全部消した時に、キーボードに並べるために残した画面を、削除できなかったか。削除できた時と、まだ終わっていない時は false
     private(set) var failedToDeleteLatestReading = false
     /// 直前の止める操作で取り込みを止められなかった時の、エラーの種類 (ドメインとコード) と説明。
     /// 止められた時・止める操作をやり直した時・取り込みが終わった時は nil。nil でない間は、画面を取り込み続けているかもしれない
@@ -109,10 +109,10 @@ final class ScreenCaptureController {
     /// (cutOffMessageEdges(lines:bottomEdge:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
     private let recognizeCutOffMessageEdges: @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?)
     /// 残した画面 (番号) ごとの、途切れた発言から訳す範囲を決めている途中の処理 (updateCropRangeFromCutOffMessageEdges)。
-    /// 終わった時に外し、利用者がその画面の範囲を動かした時・その画面が一覧から外れた時・残した画面を全部消す時に、止めて外す。
+    /// 終わった時に外し、利用者がその画面の範囲を動かした時・その画面が一覧から外れた時・残した画面について覚えていることを捨てる時 (取り込みが止まった時を含む。forgetKeyboardScreens(deletesFiles:)) に、止めて外す。
     /// テストが終わるのを待つために、外から読める
     private(set) var cutOffMessageEdgeTasks: [UInt32: Task<Void, Never>] = [:]
-    /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面を消す時に捨てる
+    /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面について覚えていることを捨てる時 (取り込みが止まった時を含む。ファイルは残る) に捨てる
     private var keyboardScreenCropRanges: [UInt32: KeyboardScreenCropRange] = [:]
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調で、
     /// 渡した返信の指示 (nil は書いていない) に従う返信案を作る処理 (読み取りの方法が imageInput の時に使う)。
@@ -167,7 +167,7 @@ final class ScreenCaptureController {
     private(set) var screenTranslationOverlayEvents: [(date: Date, screenNumber: UInt32, event: ScreenTranslationOverlayEvent)] = []
     /// 画面が落ち着いたかを確かめる間隔 (screenSampleInterval) を待つ処理。間隔を空けて見た 2 つの画面が大きく変わっていなければ、落ち着いた画面として扱う
     private let waitForScreenSampleInterval: @MainActor () async -> Void
-    /// 今の取り込みで残している、キーボードに並べる画面 (古い順)。取り込みが始まった時・対象を選び直した時・終わった時・履歴を全部消した時に、画像ごと消す
+    /// 今の取り込みで残している、キーボードに並べる画面 (古い順)。取り込みが始まった時・対象を選び直した時・履歴を全部消した時に、画像ごと消す。終わった時は、この一覧だけを空にする (画像と一覧のファイルは、キーボードが出すために残す)
     private var keyboardScreens: [KeyboardScreen] = []
     /// 最後に残した画面に付けた番号。本体アプリを起動してからまだ残していない時は nil。取り込みが終わっても持ち続ける (次の取り込みで番号を重ねないため)
     private var lastKeyboardScreenNumber: UInt32?
@@ -195,7 +195,7 @@ final class ScreenCaptureController {
     /// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
     /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
-    /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
+    /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (取り込みが止まった後にキーボードが出すために残したものと、取り込み中にアプリが終了した時に消せなかったもの)。
     /// 訳す先の言語と相手との関係と返信の指示は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
     /// (readingHistoryDirectoryURL のチャット (Chat)。チャットで言語を選んでいない時は selectedTargetLanguage が返した言語、
     /// チャットが選ばれておらず名前も読めなかった時は selectedChatPartnerRelationship が返した関係)。
@@ -255,7 +255,7 @@ final class ScreenCaptureController {
         self.readChatFromImage = readChatFromImage
         diagnostics = diagnosticsFileURL.flatMap { loadScreenCaptureDiagnostics(fileURL: $0) }
         deleteLatestReadingWhileNotCapturing()
-        forgetKeyboardScreens()
+        forgetKeyboardScreens(deletesFiles: true)
         forgetTranslationRequests()
     }
 
@@ -305,7 +305,7 @@ final class ScreenCaptureController {
         captureRecording = nil
         captureVideoRecorder = nil
         // 消した動画に書いた映像を、作り直す動画に書いたものとして扱わない。前の動画の位置を持つ時点を残さないよう、受け取った映像ごと忘れる
-        let keptScreensDeletionError = forgetReadScreens()
+        let keptScreensDeletionError = forgetReadScreens(deletesKeyboardScreenFiles: true)
         defer {
             if status == .capturing {
                 startCaptureRecording()
@@ -338,7 +338,7 @@ final class ScreenCaptureController {
             if status != .capturing {
                 failedToDeleteLatestReading = false
             }
-            forgetReadScreens()
+            forgetReadScreens(deletesKeyboardScreenFiles: true)
             guard status != .capturing else {
                 return
             }
@@ -820,19 +820,23 @@ final class ScreenCaptureController {
     /// 今の取り込みで受け取った映像と、読んだ画面について覚えていること (動画に書いた時刻・最後の映像・訳文の控え) を捨て、
     /// キーボードに並べるために残した画面を消す。
     /// 取り込みが始まった時・対象を選び直した時・終わった時・利用者が履歴を全部消した時に呼び、前の取り込みで受け取った画面を読まない。
-    /// 残した画面を消せなかった時は、そのエラーを返す (forgetKeyboardScreens())。消せた時は nil
-    @discardableResult private func forgetReadScreens() -> (any Error)? {
+    /// deletesKeyboardScreenFiles が false の時 (取り込みが終わった時) は、残した画面のファイルを消さない (forgetKeyboardScreens(deletesFiles:))。
+    /// 残した画面を消せなかった時は、そのエラーを返す。消せた時と消さない時は nil
+    @discardableResult private func forgetReadScreens(deletesKeyboardScreenFiles: Bool) -> (any Error)? {
         lastImageMadeAt = nil
         latestFrame = nil
         latestFrameAppendedToCaptureVideo = false
         rememberedTranslations = nil
-        return forgetKeyboardScreens()
+        return forgetKeyboardScreens(deletesFiles: deletesKeyboardScreenFiles)
     }
 
     /// キーボードに並べるために残した画面 (小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面) を消し、残した画面について覚えていることを捨てる。
     /// 落ち着いたかを確かめる予約も止める。消せなかった時は failedToDeleteLatestReading を true にして、そのエラーを返す。消せた時は nil。
-    /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す
-    @discardableResult private func forgetKeyboardScreens() -> (any Error)? {
+    /// 残す場所が無い時は、覚えていることだけを捨てて nil を返す。
+    /// deletesFiles が false の時は、覚えていることだけを捨て、ファイルは残して nil を返す (取り込みが止まった後も、キーボードが、止まる前に残した画面を
+    /// 残す秒数の上限まで出せるようにする。owner が 2026-12-31 に実機で見て頼んだ。残したファイルは、次に取り込みを始めた時・本体アプリを起動した時・
+    /// 利用者が履歴を全部消した時・上限を過ぎた後に本体アプリの画面を出した時 (handle(scenePhase:)) に消す)
+    @discardableResult private func forgetKeyboardScreens(deletesFiles: Bool) -> (any Error)? {
         screenKeepingTask?.cancel()
         screenKeepingTask = nil
         for cutOffMessageEdgeTask in cutOffMessageEdgeTasks.values {
@@ -843,7 +847,7 @@ final class ScreenCaptureController {
         keyboardScreenCropRanges = [:]
         lastKeptScreen = nil
         lastScreenSample = nil
-        guard let keyboardScreensDirectoryURL, let captureScreensDirectoryURL else {
+        guard deletesFiles, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL else {
             return nil
         }
         do {
@@ -980,7 +984,7 @@ final class ScreenCaptureController {
 
     /// 残した画面 (番号 screenNumber。image はその元の大きさの画面、keyboardTopEdge は映った Poppo のキーボードの板の上の端) の文字を読み、
     /// 訳す範囲を、上の端・下の端で途切れた発言を外した範囲 (keyboardScreenCropVerticalRange(cutOffMessageEdges:keyboardTopEdge:)) に書き換える。
-    /// 読んでいる間に止められた時 (利用者が範囲を動かした・その画面が一覧から外れた・残した画面を全部消した) は書き換えない。
+    /// 読んでいる間に止められた時 (利用者が範囲を動かした・その画面が一覧から外れた・残した画面について覚えていることを捨てた (取り込みが止まった時を含む)) は書き換えない。
     /// 書けなかった時は、始めの範囲 (映っている範囲の全体) のままにする
     private func updateCropRangeFromCutOffMessageEdges(screenNumber: UInt32, image: CGImage, keyboardTopEdge: CGFloat?, captureCount: Int) async {
         let verticalRange = keyboardScreenCropVerticalRange(
@@ -1004,6 +1008,8 @@ final class ScreenCaptureController {
 
     /// 本体アプリの画面の状態 (scenePhase) が変わった時に呼ぶ。取り込み中に変わった時は、診断の記録 (scenePhaseChanges) に足して保存する。
     /// 取り込み中でない時も、画面の状態は覚える (次に取り込みを始めた時の、記録の最初の状態にする)。
+    /// 取り込み中でない時に本体アプリの画面が前面になり、止まる前に残した画面がどれも残す秒数の上限を過ぎていれば、残した画面のファイルを消す
+    /// (止まった後は画面を残す処理が動かず、上限を過ぎたファイルを消す機会がほかに無いため)。
     /// 映像を扱うかは、画面の状態で変えない: 本体アプリの画面が見えている間に届いた映像も、最後の映像として持ち、動画に書き、落ち着けばキーボードに並べる画面として残す
     /// (owner が 2026-12-16 に決めた。背面の時だけ映像を扱う判定があると、実機で画面の状態が背面にならない時に映像が 1 枚も残らず、
     /// キーボードの「返信を書く」で読む画面が無くなるため。本体アプリの画面も画面全体の取り込みに映り、キーボードに出る。読むのは、利用者が「返信を書く」を押した画面だけ。
@@ -1012,6 +1018,12 @@ final class ScreenCaptureController {
         if status == .capturing, newScenePhase != scenePhase {
             diagnostics?.scenePhaseChanges.append(ScenePhaseChange(changedAt: now(), scenePhase: scenePhaseName(scenePhase: newScenePhase)))
             saveDiagnostics()
+        }
+        if status != .capturing, newScenePhase == .active, let keyboardScreensDirectoryURL, let captureScreensDirectoryURL,
+            keyboardScreensWithinLifetime(screens: loadKeyboardScreens(directoryURL: keyboardScreensDirectoryURL), now: now()).isEmpty
+        {
+            // 消せない時は、次に取り込みを始めた時か本体アプリを起動した時に消し直す (残っていても、上限を過ぎた画面はキーボードに出ない)
+            try? deleteKeyboardScreens(keyboardScreensDirectoryURL: keyboardScreensDirectoryURL, captureScreensDirectoryURL: captureScreensDirectoryURL)
         }
         scenePhase = newScenePhase
     }
@@ -1609,7 +1621,8 @@ final class ScreenCaptureController {
 
     /// 取り込み中の状態を終わらせる。状態を status に移し、診断の記録に止まった時刻と理由を残し、読み取り結果を削除し、
     /// 読んだ画面について覚えていること (最後に受け取った映像・訳文の控えなど) を捨てる。
-    /// 止まった後は画面を読んでいないため、取り込み中に読んだ内容をキーボードに出し続けない
+    /// 止まった後は画面を読んでいないため、取り込み中に読んだ内容 (翻訳と返信案) をキーボードに出し続けない。
+    /// キーボードに並べるために残した画面のファイルは消さない (キーボードが、残す秒数の上限まで出す)
     private func finishCapturing(status: ScreenCaptureStatus, stopReason: ScreenCaptureStopReason) {
         self.status = status
         stopFailureDescription = nil
@@ -1619,7 +1632,7 @@ final class ScreenCaptureController {
         deleteLatestReadingWhileNotCapturing()
         forgetTranslationRequests()
         finishCaptureRecording()
-        forgetReadScreens()
+        forgetReadScreens(deletesKeyboardScreenFiles: false)
     }
 
     /// 取り込みを始めた時に、この取り込みの動画の記録を残し、動画を書き始める準備をする。残す期間を過ぎた記録とファイルも消す。
