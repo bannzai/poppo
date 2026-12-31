@@ -331,6 +331,12 @@ private func pressWriteReplyAndWaitForWriting(keyboardView: UIView) async throws
     try await wait { shownButton(keyboardView: keyboardView, key: "Writing replies") != nil }
 }
 
+/// 要素 elements が、画面の上のいくつの場所にあるかを返す。読み上げの要素の木とビューの木の両方をたどるため、同じ場所の要素が 2 回見つかることがあり、
+/// 要素の数では数えられない (iOS 27.0 の simulator で確かめた)
+private func placeCount(elements: [NSObject]) -> Int {
+    Set(elements.map { NSCoder.string(for: $0.accessibilityFrame) }).count
+}
+
 /// 端末で返信案を作れないことを知らせる文の要素を、keyboardView の中からすべて返す
 private func noRepliesNotices(keyboardView: UIView) -> [NSObject] {
     accessibilityElements(element: keyboardView, label: String(localized: "Reply suggestions aren't available on this device right now", bundle: .main))
@@ -454,6 +460,9 @@ private func noMessagesNotices(keyboardView: UIView) -> [NSObject] {
             try await scrollToTop(scrollView: firstPageScrollView)
             try await scrollToSecondPage(keyboardView: view, firstPageScrollView: firstPageScrollView)
             let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            // 1.5 秒: 横に送った直後に押すと 2 枚目は送られなかった (iOS 27.0 の simulator で確かめた) ため、キーボードが 1 秒ごとに表示を更新するのを 1 回以上待つ
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(!isScrolledToBottom(scrollView: secondPageScrollView))
             try await pressWriteReply(keyboardView: view)
             try await wait { isScrolledToBottom(scrollView: secondPageScrollView) }
             // 1 枚目の画面が作り直されずに残っていること (残っていない時は、送られないことを確かめられない)
@@ -508,12 +517,12 @@ func keyboardReplySheetShowsFailureReasonWithoutNoRepliesNotice(replyTexts: [Str
             try await pressWriteReplyAndWaitForWriting(keyboardView: view)
             try saveHandledCaptureStatus(requestedAt: requestedAts[0], failure: .noMessages, fileURL: keyboardCaptureStatusFileURL)
             // 押した画面に出る理由
-            try await wait { noMessagesNotices(keyboardView: view).count == 1 }
+            try await wait { placeCount(elements: noMessagesNotices(keyboardView: view)) == 1 }
             #expect(replyElements(keyboardView: view, replyText: "Earlier reply").isEmpty)
 
             try await press(keyboardView: view, key: "Reply suggestions")
             // 押した画面と、重ねた表示の両方に出る理由
-            try await wait { noMessagesNotices(keyboardView: view).count == 2 }
+            try await wait { placeCount(elements: noMessagesNotices(keyboardView: view)) == 2 }
             #expect(replyElements(keyboardView: view, replyText: "Earlier reply").isEmpty == replyTexts.isEmpty)
             #expect(noRepliesNotices(keyboardView: view).isEmpty)
         })
@@ -539,11 +548,11 @@ func keyboardReplySheetShowsFailureReasonWithoutNoRepliesNotice(replyTexts: [Str
             try saveHandledReply(
                 replyText: "Own reply", requestedAt: requestedAts[0], latestReadingFileURL: latestReadingFileURL,
                 keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL)
-            try await wait { replyElements(keyboardView: view, replyText: "Own reply").count == 1 }
+            try await wait { placeCount(elements: replyElements(keyboardView: view, replyText: "Own reply")) == 1 }
             let screenReplyElement = try #require(replyElements(keyboardView: view, replyText: "Own reply").first)
 
             try await press(keyboardView: view, key: "Reply suggestions")
-            try await wait { replyElements(keyboardView: view, replyText: "Own reply").count == 2 }
+            try await wait { placeCount(elements: replyElements(keyboardView: view, replyText: "Own reply")) == 2 }
             #expect(screenReplyElement.accessibilityActivate())
             try await wait { insertedTexts == ["Own reply"] }
             // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、閉じないことを見る
@@ -551,7 +560,9 @@ func keyboardReplySheetShowsFailureReasonWithoutNoRepliesNotice(replyTexts: [Str
             #expect(element(keyboardView: view, key: "Close") != nil)
 
             #expect(
-                try #require(replyElements(keyboardView: view, replyText: "Own reply").first { $0 !== screenReplyElement }).accessibilityActivate())
+                try #require(
+                    replyElements(keyboardView: view, replyText: "Own reply").first { $0.accessibilityFrame != screenReplyElement.accessibilityFrame }
+                ).accessibilityActivate())
             try await wait { element(keyboardView: view, key: "Close") == nil }
             #expect(insertedTexts == ["Own reply", "Own reply"])
         })
