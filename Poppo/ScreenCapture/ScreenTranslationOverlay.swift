@@ -230,6 +230,7 @@ nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGR
 /// recognizedBoundingBoxes は、image から読んだすべてのかたまりの枠 (訳文を重ねないかたまりと、blocks のかたまりを含む。単位は blocks の boundingBox と同じ)。
 /// 塗る枠は、元の文字の枠より外へ広げるが、ほかのかたまりの枠に重ならない所で止める (overlayRectAvoidingBoundingBoxes)。
 /// 隣り合うかたまりの広げた枠どうしは、間の空きで重なることがあるため、どのかたまりの訳文も、すべての枠を塗った後に描く。
+/// 元の枠どうしが重なるかたまりでは、先に描いた訳文と重なって読めなくならないよう、訳文を描く直前に、元の枠をもう一度塗る。
 /// 作れない時は nil
 @MainActor func renderTranslationOverlay(
     image: CGImage, blocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)], recognizedBoundingBoxes: [CGRect]
@@ -264,6 +265,10 @@ nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGR
             .boundingRect(with: CGSize(width: rects[blockIndex].width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height
             <= rects[blockIndex].height
     }
+    let fillBackground = { (background: (red: UInt8, green: UInt8, blue: UInt8), rect: CGRect) in
+        UIColor(red: CGFloat(background.red) / 255, green: CGFloat(background.green) / 255, blue: CGFloat(background.blue) / 255, alpha: 1).setFill()
+        UIRectFill(rect)
+    }
     let colors = rects.map { overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: $0) }
     return UIGraphicsImageRenderer(size: CGSize(width: image.width, height: image.height), format: format).image { _ in
         UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -271,14 +276,13 @@ nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGR
             guard let colors = colors[blockIndex] else {
                 continue
             }
-            UIColor(red: CGFloat(colors.background.red) / 255, green: CGFloat(colors.background.green) / 255, blue: CGFloat(colors.background.blue) / 255, alpha: 1)
-                .setFill()
-            UIRectFill(rects[blockIndex])
+            fillBackground(colors.background, rects[blockIndex])
         }
         for blockIndex in blocks.indices {
             guard let colors = colors[blockIndex] else {
                 continue
             }
+            fillBackground(colors.background, blocks[blockIndex].boundingBox.applying(imageScale))
             NSAttributedString(
                 string: blocks[blockIndex].translatedText,
                 attributes: [

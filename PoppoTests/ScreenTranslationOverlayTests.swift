@@ -278,17 +278,17 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
 /// (広げた範囲にある、元の枠の外の線が消える)。ほかのかたまりも同じ高さの画面では、同じ位置の線が残ること
 @Test func renderTranslationOverlayExpandsRectToUniformLineHeight() throws {
     // 線は、元の枠 (上から 40〜50 行) の外の、上から 36〜38 行にある。ほかの 2 つのかたまり (右下の隅) の行の高さが 0.15 の時、枠は上へ 3.5 行 + 外へ広げる 1.5 行 = 35 行目まで広がる
+    let boundingBox = CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1)
     let overlaid = { (otherLineHeight: CGFloat) in
-        try #require(
+        let otherBoundingBox = CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight)
+        return try #require(
             renderTranslationOverlay(
                 image: try barImage(background: 240, bar: CGRect(x: 40, y: 36, width: 100, height: 3), barLuminance: 20),
                 blocks: [
-                    ("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1),
-                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
-                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
+                    ("", boundingBox, 0.1), ("", otherBoundingBox, otherLineHeight), ("", otherBoundingBox, otherLineHeight),
                 ],
                 // 自分の枠と、離れた所の枠だけの時は、広がるのを止めない
-                recognizedBoundingBoxes: [CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight)]))
+                recognizedBoundingBoxes: [boundingBox, otherBoundingBox]))
     }
     #expect(abs(try redValue(image: try overlaid(0.15), column: 90, row: 37) - 240) <= 8)
     #expect(abs(try redValue(image: try overlaid(0.1), column: 90, row: 37) - 20) <= 8)
@@ -330,19 +330,39 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
 
 /// 低く読まれた行が上下に隣り合い、広げた枠どうしが間の空き (50〜53 行) で重なる時に、下のかたまりを塗っても、空きまで描かれた上の訳文が消えないこと
 @Test func renderTranslationOverlayDoesNotEraseTranslatedTextInGapBetweenBlocks() throws {
+    let upperBoundingBox = CGRect(x: 0.2, y: 0.4, width: 0.3, height: 0.1)
+    let lowerBoundingBox = CGRect(x: 0.2, y: 0.53, width: 0.3, height: 0.1)
     let otherBoundingBox = CGRect(x: 0.9, y: 0.05, width: 0.05, height: 0.16)
     let pixelBytes = try #require(
         renderTranslationOverlay(
             image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
             blocks: [
                 // 2 行に折り返し、2 行目の g の下に伸びる部分が空きにかかる長さの訳文
-                (String(repeating: "g", count: 20), CGRect(x: 0.2, y: 0.4, width: 0.3, height: 0.1), 0.1),
-                ("", CGRect(x: 0.2, y: 0.53, width: 0.3, height: 0.1), 0.1),
+                (String(repeating: "g", count: 20), upperBoundingBox, 0.1),
+                ("", lowerBoundingBox, 0.1),
                 ("", otherBoundingBox, 0.16), ("", otherBoundingBox, 0.16), ("", otherBoundingBox, 0.16),
             ],
-            recognizedBoundingBoxes: [CGRect(x: 0.2, y: 0.4, width: 0.3, height: 0.1), CGRect(x: 0.2, y: 0.53, width: 0.3, height: 0.1), otherBoundingBox]
+            recognizedBoundingBoxes: [upperBoundingBox, lowerBoundingBox, otherBoundingBox]
         ).flatMap { screenPixelBytes(image: $0) })
     #expect((50..<53).contains { row in (40..<100).contains { Int(pixelBytes[(row * 200 + $0) * 4]) < 160 } })
+}
+
+/// 元の枠の中に別のかたまりの枠がある時 (折り返した発言の短い最後の行の右に、別の小さい行がある画面) に、後のかたまりの枠の中に、先のかたまりの訳文が残らないこと
+@Test func renderTranslationOverlayErasesEarlierTranslatedTextInsideLaterBlock() throws {
+    let outerBoundingBox = CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.4)
+    let innerBoundingBox = CGRect(x: 0.6, y: 0.42, width: 0.25, height: 0.16)
+    let darkPixelCount = { (innerBlocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)]) in
+        let pixelBytes = try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
+                blocks: [(String(repeating: "W", count: 40), outerBoundingBox, 0.2)] + innerBlocks,
+                recognizedBoundingBoxes: [outerBoundingBox, innerBoundingBox]
+            ).flatMap { screenPixelBytes(image: $0) })
+        return (44..<56).reduce(0) { count, row in (122..<168).filter { Int(pixelBytes[(row * 200 + $0) * 4]) < 160 }.count + count }
+    }
+    // 後のかたまりが無ければ、先のかたまりの訳文がその場所まで描かれる (配置の確認)
+    #expect(try darkPixelCount([]) > 0)
+    #expect(try darkPixelCount([("", innerBoundingBox, 0.16)]) == 0)
 }
 
 /// 低く読まれた 1 行のすぐ上に別のかたまりがある画面では、広げた枠を上のかたまりの枠の下の端で止め、上のかたまりの下の端の線を消さないこと
