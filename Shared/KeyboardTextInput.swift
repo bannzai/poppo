@@ -408,12 +408,63 @@ struct KeyboardKanaCandidatesView: View {
     }
 }
 
+/// キーボードの中で書いている途中の、1 つのチャットの返信の指示。
+/// class にするのは、書く画面 (KeyboardReplyGuidanceEditorView) が文を書き換え、Observation で監視するため
+@MainActor
+@Observable
+final class KeyboardReplyGuidanceDraft {
+    /// 指示を書くチャットの識別子
+    let chatID: UUID
+    /// 書いている途中の文と、キーの並びの状態
+    var input: KeyboardTextInput
+
+    init(chatID: UUID, input: KeyboardTextInput) {
+        self.chatID = chatID
+        self.input = input
+    }
+}
+
+/// 1 つのキーボードの画面が、返信の指示を書く画面を出しているかの状態。
+/// SwiftUI の画面の状態 (@State) で持たないのは、iPhone の向きを変えると、システムがキーボードの controller を画面ごと作り直すため
+/// (2027-01-01 に iOS 27.0 の simulator の Safari で、同じ process の中で新しい controller の viewDidLoad が呼ばれるのをログで見た)
+@MainActor
+@Observable
+final class KeyboardReplyGuidanceEditing {
+    /// 書いている途中の指示。書く画面を出していない時は nil
+    var draft: KeyboardReplyGuidanceDraft?
+    /// この状態を使うキーボードの画面が、最後に引っ込み始めた時刻。まだ引っ込んでいない時は nil
+    private var disappearedAt: ContinuousClock.Instant?
+    /// takingOverPrevious(now:) が最後に作った状態。まだ作っていない時は nil
+    private static var latest: KeyboardReplyGuidanceEditing?
+
+    /// 前のキーボードの画面が引っ込み始めてから 2 秒以内か、まだ引っ込んでいない時は、その書いている途中の指示を引き継いだ状態を、
+    /// それより後は、書く画面を出していない状態を作って返す。now は今の時刻。
+    /// 2 秒: 向きを変えた時は、前の画面が引っ込み始めてから次の画面が作られるまでが 0.54 秒と 0.55 秒だった
+    /// (2027-01-01 に iOS 27.0 の simulator のログで測った。実機では測っていない)。遅い端末でも文を失わないよう、その 3 倍より長くとる。
+    /// controller が解放されたかで見分けないのは、キーボードを閉じた後も解放されない controller があったため (同じ simulator のログで見た)。
+    /// 冪等ではない: 呼ぶたびに新しい状態を作り、次に引き継ぐ元をそれに替える
+    static func takingOverPrevious(now: ContinuousClock.Instant) -> KeyboardReplyGuidanceEditing {
+        let editing = KeyboardReplyGuidanceEditing()
+        // ?? now: まだ引っ込んでいない前の画面は、今引っ込んだ画面と同じに扱って引き継ぐ
+        if let latest, (latest.disappearedAt ?? now).duration(to: now) <= .seconds(2) {
+            editing.draft = latest.draft
+        }
+        latest = editing
+        return editing
+    }
+
+    /// この状態を使うキーボードの画面が引っ込み始めた時に呼ぶ。now は今の時刻で、takingOverPrevious(now:) が引き継ぐかを決めるのに使う
+    func keyboardWillDisappear(now: ContinuousClock.Instant) {
+        disappearedAt = now
+    }
+}
+
 /// キーボードの中で、選んでいるチャットの返信の指示 (Chat.replyGuidance) を書く画面。上に見出しと「キャンセル」「保存」、その下に書いている文、
 /// 下に英語か日本語のキーを並べる。日本語のキーで打った文字は読みになり、キーの上に並ぶ変換の候補をタップするか、空白のキーの「確定」で確定する。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
 /// 「保存」で onSave を呼び、保存できた時は onClose を呼ぶ
 struct KeyboardReplyGuidanceEditorView: View {
-    /// 指示を書くチャットの識別子
-    let chatID: UUID
+    /// 書いている途中の指示。書き換えるとこの画面に出る
+    let draft: KeyboardReplyGuidanceDraft
     /// 指示を書くチャットの名前。見出しに出す
     let chatTitle: String
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
@@ -424,8 +475,6 @@ struct KeyboardReplyGuidanceEditorView: View {
     let onSave: (String) -> Bool
     /// この画面を閉じる処理。「キャンセル」を押した時、「保存」で保存できた時、「アプリで入力」で本体アプリを開けた時に呼ぶ
     let onClose: () -> Void
-    /// 書いている途中の文と、キーの並びの状態。始めの文は、チャットに書いてある指示 (呼び出し側が渡す)
-    @State var input: KeyboardTextInput
     /// 直前に押した「保存」か「アプリで入力」の失敗。失敗していない時は nil
     @State private var failure: KeyboardReplyGuidanceEditorFailure?
     #if DEBUG
@@ -451,7 +500,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                     enterInAppButton
                         .frame(height: poppoMinimumTapSize)
                     #endif
-                    if input.layout == .kana {
+                    if draft.input.layout == .kana {
                         kanaCandidates
                             .frame(height: poppoMinimumTapSize)
                     }
@@ -465,7 +514,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                         multilineTextField(exampleLineLimit: 1)
                         enterInAppButton
                     }
-                    if input.layout == .kana {
+                    if draft.input.layout == .kana {
                         kanaCandidates
                             .frame(height: poppoMinimumTapSize)
                     }
@@ -481,7 +530,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                             // 0.7: 2 行の文が 30pt の段に収まる縮め方
                             .minimumScaleFactor(0.7)
                         // 読みが無い間は、文の欄を広く使う
-                        if input.layout == .kana, !input.reading.isEmpty {
+                        if draft.input.layout == .kana, !draft.input.reading.isEmpty {
                             kanaCandidates
                         }
                         #if DEBUG
@@ -492,12 +541,12 @@ struct KeyboardReplyGuidanceEditorView: View {
                 // xxxLarge: 見出しが keyboardTopBarHeight より高くならず、本文の文字 1 行が 30pt の段の中に切れずに収まる、いちばん大きい設定
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
-            switch input.layout {
+            switch draft.input.layout {
             case .letters, .symbols:
                 VStack(spacing: keyboardTextKeyVerticalSpacing) {
                     ForEach(
                         keyboardEnglishKeyRows(
-                            isShowingSymbols: input.layout == .symbols, isShifted: input.isShifted, needsInputModeSwitchKey: needsInputModeSwitchKey),
+                            isShowingSymbols: draft.input.layout == .symbols, isShifted: draft.input.isShifted, needsInputModeSwitchKey: needsInputModeSwitchKey),
                         id: \.self
                     ) { keyRow in
                         HStack(spacing: keyboardTextKeyHorizontalSpacing) {
@@ -515,7 +564,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                             ForEach(keyColumn, id: \.self) { key in
                                 if case .kanaRow(let rowCharacter) = key {
                                     KeyboardKanaRowKeyView(rowCharacter: rowCharacter) { character in
-                                        input = keyboardTextInputAfterKey(input: input, key: .character(character))
+                                        draft.input = keyboardTextInputAfterKey(input: draft.input, key: .character(character))
                                     }
                                     .accessibilityIdentifier("keyboard_text_key_\(keyboardTextKeyIdentifierSuffix(key: key))")
                                 } else {
@@ -531,15 +580,15 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .task(id: input.reading) {
-            let updatedCandidates = await kanaConverter.candidates(reading: input.reading)
+        .task(id: draft.input.reading) {
+            let updatedCandidates = await kanaConverter.candidates(reading: draft.input.reading)
             // 待つ間に続けて打たれた時は、後の読みの候補に任せる
             if !Task.isCancelled {
                 candidates = updatedCandidates
             }
         }
         #if DEBUG
-        .onChange(of: keyboardTextInputConfirmingReading(input: input).text) {
+        .onChange(of: keyboardTextInputConfirmingReading(input: draft.input).text) {
             // 「保存しました」が、まだ保存していない文の上に残らないようにする
             if failure == .openApp {
                 failure = nil
@@ -594,7 +643,7 @@ struct KeyboardReplyGuidanceEditorView: View {
             .layoutPriority(1)
             .accessibilityIdentifier("keyboard_reply_guidance_cancel")
             Button {
-                failure = onSave(keyboardTextInputConfirmingReading(input: input).text) ? nil : .save
+                failure = onSave(keyboardTextInputConfirmingReading(input: draft.input).text) ? nil : .save
                 if failure == nil {
                     onClose()
                 }
@@ -638,8 +687,8 @@ struct KeyboardReplyGuidanceEditorView: View {
 
     /// 今の読みの変換の候補の列。読みが無い時は候補を並べない
     private var kanaCandidates: some View {
-        KeyboardKanaCandidatesView(candidates: input.reading.isEmpty ? [] : candidates) { candidate in
-            input = keyboardTextInputAfterCandidate(input: input, candidate: candidate)
+        KeyboardKanaCandidatesView(candidates: draft.input.reading.isEmpty ? [] : candidates) { candidate in
+            draft.input = keyboardTextInputAfterCandidate(input: draft.input, candidate: candidate)
         }
     }
 
@@ -654,7 +703,7 @@ struct KeyboardReplyGuidanceEditorView: View {
     private func textField(verticalPadding: CGFloat, alignment: UnitPoint, exampleLineLimit: Int?) -> some View {
         ScrollView {
             Group {
-                if input.text.isEmpty, input.reading.isEmpty {
+                if draft.input.text.isEmpty, draft.input.reading.isEmpty {
                     // ja: 例: 敬語で短く
                     Text("Example: keep it short and polite")
                         .foregroundStyle(.poppoSecondaryText)
@@ -662,7 +711,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                         // 0.7: 英語の例の文が、いちばん幅の狭い iPhone の 1 段の欄に収まる縮め方
                         .minimumScaleFactor(0.7)
                 } else {
-                    Text(keyboardTextInputAttributedText(input: input))
+                    Text(keyboardTextInputAttributedText(input: draft.input))
                         .foregroundStyle(.poppoPrimaryText)
                 }
             }
@@ -678,7 +727,7 @@ struct KeyboardReplyGuidanceEditorView: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
         .accessibilityElement()
-        .accessibilityValue(Text(verbatim: input.text + input.reading))
+        .accessibilityValue(Text(verbatim: draft.input.text + draft.input.reading))
         .accessibilityIdentifier("keyboard_reply_guidance_text")
     }
 
@@ -687,12 +736,12 @@ struct KeyboardReplyGuidanceEditorView: View {
     /// 開発者メニューのあるビルドにだけ入れる: キーボード拡張が設定のほかのアプリを開くことを App Review Guidelines 4.4.1 が禁じるため
     private var enterInAppButton: some View {
         Button {
-            let savedText = keyboardTextInputConfirmingReading(input: input).text
+            let savedText = keyboardTextInputConfirmingReading(input: draft.input).text
             failure = onSave(savedText) ? nil : .save
             if failure == nil {
-                openURL(replyGuidanceURL(chatID: chatID)) { accepted in
+                openURL(replyGuidanceURL(chatID: draft.chatID)) { accepted in
                     // 開くのを待つ間に書き足した文は保存していないため、閉じずに残す
-                    if keyboardTextInputConfirmingReading(input: input).text != savedText {
+                    if keyboardTextInputConfirmingReading(input: draft.input).text != savedText {
                         return
                     }
                     failure = accepted ? nil : .openApp
@@ -720,7 +769,7 @@ struct KeyboardReplyGuidanceEditorView: View {
             if key == .switchKeyboard {
                 onSwitchKeyboard()
             }
-            input = keyboardTextInputAfterKey(input: input, key: key)
+            draft.input = keyboardTextInputAfterKey(input: draft.input, key: key)
         } label: {
             KeyboardTextKeyFaceView {
                 keyLabel(key: key)
@@ -740,7 +789,7 @@ struct KeyboardReplyGuidanceEditorView: View {
             Text(verbatim: character)
                 .font(.title3)
         case .shift:
-            Image(systemName: input.isShifted ? "shift.fill" : "shift")
+            Image(systemName: draft.input.isShifted ? "shift.fill" : "shift")
                 // ja: シフト
                 .accessibilityLabel(Text("Shift"))
         case .delete:
@@ -749,7 +798,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .accessibilityLabel(Text("Delete"))
         case .space:
             Group {
-                if input.reading.isEmpty {
+                if draft.input.reading.isEmpty {
                     // ja: 空白
                     Text("space")
                 } else {

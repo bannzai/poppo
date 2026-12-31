@@ -37,6 +37,7 @@ private func waitForFullAccessGuide(isShown: Bool, keyboardView: UIView) async t
     try await withDisplayedView(
         rootView: KeyboardView(
             systemState: KeyboardSystemState(),
+            replyGuidanceEditing: KeyboardReplyGuidanceEditing(),
             onSwitchKeyboard: {},
             onDismissKeyboard: {},
             latestReadingFileURL: nil,

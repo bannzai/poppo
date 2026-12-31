@@ -941,6 +941,7 @@ func canToggleKeyboardPanelHeightOnlyWhenHeightsDiffer(screenHeight: CGFloat?, e
     let hostingController = UIHostingController(
         rootView: KeyboardView(
             systemState: systemState,
+            replyGuidanceEditing: KeyboardReplyGuidanceEditing(),
             onSwitchKeyboard: {},
             onDismissKeyboard: {},
             latestReadingFileURL: nil,
@@ -976,6 +977,7 @@ func canToggleKeyboardPanelHeightOnlyWhenHeightsDiffer(screenHeight: CGFloat?, e
     let hostingController = UIHostingController(
         rootView: KeyboardView(
             systemState: systemState,
+            replyGuidanceEditing: KeyboardReplyGuidanceEditing(),
             onSwitchKeyboard: {},
             onDismissKeyboard: {},
             latestReadingFileURL: nil,
