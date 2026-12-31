@@ -18,6 +18,8 @@ image=$1
 udid=$2
 repository=$(cd "$(dirname "$0")/.." && pwd)
 log_directory="$repository/tmp"
+# 訳す先の言語。ja: owner の端末の言語 (この経路は、owner が実機で見る訳文を確かめるためのもの)。simulator の処理と Mac の翻訳の両方に、この値を渡す
+target_language=ja
 mkdir -p "$log_directory"
 
 # 画像を本体アプリと同じ処理に通すテストを simulator で流す。引数 1 はログのファイル名に入れる段の名前 (texts・overlay)。
@@ -31,7 +33,8 @@ run_overlay_test() {
   }
 }
 
-TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE="$image" run_overlay_test texts
-swift "$repository/scripts/translate-texts-on-mac.swift" "$image.texts.json" ja "$image.translations.json"
-TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE="$image" TEST_RUNNER_POPPO_OVERLAY_TRANSLATIONS_FILE="$image.translations.json" run_overlay_test overlay
+TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE="$image" TEST_RUNNER_POPPO_OVERLAY_TARGET_LANGUAGE="$target_language" run_overlay_test texts
+swift "$repository/scripts/translate-texts-on-mac.swift" "$image.texts.json" "$target_language" "$image.translations.json"
+TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE="$image" TEST_RUNNER_POPPO_OVERLAY_TARGET_LANGUAGE="$target_language" \
+  TEST_RUNNER_POPPO_OVERLAY_TRANSLATIONS_FILE="$image.translations.json" run_overlay_test overlay
 echo "OVERLAY=$image.overlay.png"

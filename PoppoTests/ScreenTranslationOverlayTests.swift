@@ -437,9 +437,9 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(abs(try redValue(image: try await overlaid([]), column: 90, row: 47) - 240) <= 8)
 }
 
-/// 1 文字だけのかたまり (絵のボタンを英字 1 文字と読み違えたもの) には、訳文が原文と違っても重ねないこと。その画面に、重ねる訳文がほかに無い時は、
-/// 訳す文が無い時と同じ理由を返すこと。2 文字のかたまりには重ねること
-@Test func makeScreenTranslationOverlayImageDoesNotOverlaySingleCharacterTexts() async throws {
+/// ASCII の 1 文字だけのかたまり (絵のボタンを英字 1 文字と読み違えたもの) には、訳文が原文と違っても重ねないこと。その画面に、重ねる訳文がほかに無い時は、
+/// 訳す文が無い時と同じ理由を返すこと。2 文字のかたまりと、1 文字で意味を持つ発言 (韓国語の「네」・中国語の「好」) には重ねること
+@Test func makeScreenTranslationOverlayImageDoesNotOverlaySingleASCIICharacterTexts() async throws {
     let result = { (text: String) in
         await makeScreenTranslationOverlayImage(
             image: try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20),
@@ -450,6 +450,8 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     }
     await #expect(throws: KeyboardTranslationFailure.untranslatableLanguage) { try await result("Q").get() }
     #expect((try? await result("Hi").get()) != nil)
+    #expect((try? await result("네").get()) != nil)
+    #expect((try? await result("好").get()) != nil)
 }
 
 /// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。

@@ -9,7 +9,8 @@ import UniformTypeIdentifiers
 // 訳文を重ねた画像を、本物の翻訳の訳文で確かめるためのテスト。simulator では Translation が訳さない (AGENTS.md「simulator で確かめられないこと」) ため、
 // 文字の読み取りと描画は simulator で、翻訳だけを Mac の上の Translation (scripts/translate-texts-on-mac.swift) で行う。
 // 流し方は scripts/render-translation-overlay-with-mac-translation.sh。
-// 環境変数 POPPO_OVERLAY_IMAGE_FILE (画面の画像の絶対パス) がある時だけ動く (xcodebuild には TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE で渡す)
+// 環境変数 POPPO_OVERLAY_IMAGE_FILE (画面の画像の絶対パス) がある時だけ動く (xcodebuild には TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE で渡す)。
+// 訳す先の言語は、環境変数 POPPO_OVERLAY_TARGET_LANGUAGE (例: ja) で受け取る (Mac の翻訳と同じ値を、流すスクリプトが 1 か所で決めて渡す)
 
 /// 訳す文の組 1 つ。source は、本体アプリが判定した原文の言語 (例: "en")、texts は、その言語から訳す文 (訳す先の言語で書かれた文は入らない)
 nonisolated struct OverlayTextsToTranslate: Codable, Equatable {
@@ -28,15 +29,13 @@ nonisolated struct OverlayTextsToTranslate: Codable, Equatable {
 func screenTranslationOverlayImageWithTranslationsFromFile() async throws {
     let imagePath = try #require(ProcessInfo.processInfo.environment["POPPO_OVERLAY_IMAGE_FILE"])
     let imageSource = try #require(CGImageSourceCreateWithURL(URL(fileURLWithPath: imagePath) as CFURL, nil))
-    let image = try #require(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
     let translations = try ProcessInfo.processInfo.environment["POPPO_OVERLAY_TRANSLATIONS_FILE"].map {
         try JSONDecoder().decode([String: String].self, from: Data(contentsOf: URL(fileURLWithPath: $0)))
     }
     var textsToTranslate: [OverlayTextsToTranslate] = []
     let result = await makeScreenTranslationOverlayImage(
-        image: image,
-        // 訳す先は日本語 (owner の端末の言語)
-        targetLanguage: Locale.Language(identifier: "ja"),
+        image: try #require(CGImageSourceCreateImageAtIndex(imageSource, 0, nil)),
+        targetLanguage: Locale.Language(identifier: try #require(ProcessInfo.processInfo.environment["POPPO_OVERLAY_TARGET_LANGUAGE"])),
         recognizeTextLines: { try await recognizeTextLines(image: $0) },
         translateTexts: { texts, targetLanguage in
             try await translateForeignTexts(texts: texts, targetLanguage: targetLanguage) { foreignTexts, sourceLanguage in

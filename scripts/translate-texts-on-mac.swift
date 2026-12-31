@@ -21,11 +21,9 @@ struct TextsToTranslate: Decodable {
     let texts: [String]
 }
 
-/// 訳す文の組 (引数の JSON から読む)
-let groups = try JSONDecoder().decode([TextsToTranslate].self, from: Data(contentsOf: URL(fileURLWithPath: arguments[1])))
 /// 訳せた文の、原文から訳文への対応
 var translations: [String: String] = [:]
-for group in groups {
+for group in try JSONDecoder().decode([TextsToTranslate].self, from: Data(contentsOf: URL(fileURLWithPath: arguments[1]))) {
     do {
         let responses = try await TranslationSession(installedSource: Locale.Language(identifier: group.source), target: Locale.Language(identifier: arguments[2]))
             .translations(from: group.texts.map { TranslationSession.Request(sourceText: $0) })

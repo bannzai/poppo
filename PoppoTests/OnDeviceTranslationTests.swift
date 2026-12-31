@@ -117,6 +117,22 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
                 "sven 2026/10/21, 8:34", "Hi all, I just shipped a tiny film editor.", "https://www.threadr.com/share/K1gt3HmRk/", "Threadr",
                 "NeoKino - Vintage Film Kamera (@neokino.kam) on Threadr", "# post-engasjement-boost", "2:07", "1 / 5",
             ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 1 つずつは短い (20 文字未満の) 中国語の発言が並び、長い英語の文が 1 つ混ざった組は、つないだ全体の判定がはっきりしている (zh-Hans=1.00) ため、中国語になる
+    // (長い文だけで決めると、英語になる)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "我们明天下午三点开会可以吗", "可以，我会准时参加这个会议", "那我先把资料发给你们看看", "谢谢，我今天晚上会认真看完", "如果有问题请随时联系我们",
+                "好的，这个时间对我来说没问题", "会议室还没有预订，谁来负责", "我来预订，你们不用担心这个", "The meeting room on the second floor is booked.",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "zh")
+    // つないだ全体の判定がはっきりしない組 (Mac の上で測った確からしさ: fr=0.79) は、当てにできる文の文字の数の合計が多い言語になる
+    // (フランス語の 1 文 40 文字より、英語の 2 文 98 文字)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "Bonjour à tous, la réunion est reportée.", "The meeting room on the second floor is booked.",
+                "Please bring the printed tickets with you tomorrow.",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
     // 当てにできる文が無い組 (短い文だけ) は、つないだ全体から判定する
     #expect(
         detectSourceLanguage(texts: ["See you soon", "Thank you all"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")

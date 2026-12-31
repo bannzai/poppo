@@ -338,15 +338,17 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
     }
 }
 
-/// 訳文を重ねるかたまりの、原文の文字の数の下限。これより短いかたまりには、訳文が原文と違っても重ねない。
-/// 2: 文字の読み取りは、絵のボタンを 1 文字の英字として読むことがある (実機の Discord の画面で、虫めがねを "Q"、マイクを "U" と読み、
+/// 文 (text) が、ASCII の 1 文字 (英字・数字・記号) だけか。そのかたまりには、訳文が原文と違っても重ねない。
+/// 文字の読み取りは、絵のボタンを 1 文字の英字として読むことがある (実機の Discord の画面で、虫めがねを "Q"、マイクを "U" と読み、
 /// 訳文の「キュー」「ユー」が絵の上に重なった。2027-01-01 に、その画面の画像を本体アプリと同じ処理と本物の翻訳に通して見た)。
-/// 2 文字の発言 (例: "Hi"・"OK") は訳す
-nonisolated let overlayMinimumTextLength = 2
+/// 1 文字で意味を持つ発言 (例: 韓国語の「네」・中国語の「好」) と、2 文字の発言 (例: "Hi"・"OK") には重ねる
+nonisolated func isSingleASCIICharacter(text: String) -> Bool {
+    text.count == 1 && text.allSatisfy(\.isASCII)
+}
 
 /// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりを、書かれている言語ごとの組に分け (overlayTextLanguageGroups)、
 /// 組ごとに targetLanguage へ訳して (translateTexts。組の文は、同じ言語と判定された文と、判定できずにその組へ入れた文)、文字の位置に訳文を重ねた画像を返す。
-/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文)・原文が overlayMinimumTextLength より短いかたまり (絵の読み違い) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
+/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文)・原文が ASCII の 1 文字だけのかたまり (絵の読み違い。isSingleASCIICharacter) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
 /// 訳せた組の訳文は重ねる (その組は、後からも訳せない)。
 /// 画像を作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages。
 /// 訳す言語が端末に無い組が 1 つでもある時は languageNotInstalled (訳せた組があっても、画像を作らない。言語を入れた後に、全部を訳した画像を作るため。その組の後ろの組は訳さない)、
@@ -374,7 +376,7 @@ nonisolated let overlayMinimumTextLength = 2
                 continue
             }
             translatedBlocks += zip(languageGroup, translatedTexts).filter {
-                blocks[$0].text != $1 && blocks[$0].text.count >= overlayMinimumTextLength
+                blocks[$0].text != $1 && !isSingleASCIICharacter(text: blocks[$0].text)
             }.map {
                 ($1, blocks[$0].boundingBox, blocks[$0].lineHeight)
             }

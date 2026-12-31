@@ -41,6 +41,9 @@ jobs:
       - name: 本体アプリとキーボード拡張の App Group の設定のテスト
         run: bash scripts/test/test-app-group-entitlements.sh
 
+      - name: 訳文を重ねた画像を Mac の翻訳で確かめるスクリプトの、段の順と失敗の扱いを確かめる
+        run: bash scripts/test/test-render-translation-overlay.sh
+
   # 返信の文を作るサーバーの処理 (server/。Genkit の flow) の型検査とテスト。提供元の API は呼ばず、API キーも使わない
   server-tests:
     runs-on: ubuntu-latest

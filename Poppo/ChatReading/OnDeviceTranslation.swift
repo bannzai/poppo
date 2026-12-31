@@ -99,21 +99,39 @@ nonisolated func confidentlyDetectedLanguage(text: String) -> Locale.Language? {
     }
 }
 
-/// 訳す文の組が書かれている言語 (原文の言語) を、文から判定して返す。
-/// 判定を当てにできる文 (confidentlyDetectedLanguage) があれば、その文の文字の数の合計がいちばん多い言語にする。無ければ、文をつないだ全体から判定する。
-/// つないだ全体だけで判定すると、名前・日時・URL・アプリの名前の行が混ざった組で、発言の言語と別の言語になることがあった
+/// 訳す文の組が書かれている言語 (原文の言語) を、文から判定して返す。決める順は次のとおり:
+/// 1. 文をつないだ全体の判定の確からしさが detectedLanguageMinimumConfidence 以上なら、その言語 (短い発言が並ぶ組は、1 つずつは当てにできなくても、全体なら決まる)
+/// 2. 判定を当てにできる文 (confidentlyDetectedLanguage) があれば、その文の文字の数の合計がいちばん多い言語
+/// 3. どちらも無ければ、つないだ全体の判定 (確からしさが低くても使う)
+/// 全体の確からしさが低い時に 2 を先に見るのは、名前・日時・URL・アプリの名前の行が混ざった組で、全体の判定が発言の言語と別の言語になることがあったため
 /// (実機の Discord の画面で、英語の発言 1 つと、名前・URL・リンクの題の行の組が、ノルウェー語と判定され、Translation が対応していないため訳せなかった。
 /// 2027-01-01 に、その画面の画像を本体アプリと同じ処理に通して確かめた)。
 /// 文が無い・言語を判定できない・判定した言語が targetLanguage と同じ (訳す必要が無い) 時は nil を返す
 nonisolated func detectSourceLanguage(texts: [String], targetLanguage: Locale.Language) -> Locale.Language? {
-    (Dictionary(grouping: texts.compactMap { text in confidentlyDetectedLanguage(text: text).map { (language: $0, characterCount: text.count) } }) {
-        $0.language.maximalIdentifier
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(texts.joined(separator: "\n"))
+    return recognizer.dominantLanguage.flatMap { dominantLanguage -> Locale.Language? in
+        // ?? 0: 確からしさの無い言語は、当てにしない
+        (recognizer.languageHypotheses(withMaximum: 1)[dominantLanguage] ?? 0) >= detectedLanguageMinimumConfidence
+            ? Locale.Language(identifier: dominantLanguage.rawValue)
+            : mostWrittenConfidentlyDetectedLanguage(texts: texts) ?? Locale.Language(identifier: dominantLanguage.rawValue)
+    }
+    .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
+}
+
+/// 文の組のうち、判定を当てにできる文 (confidentlyDetectedLanguage) の言語を、その言語の文の文字の数の合計がいちばん多いものに決めて返す。
+/// 当てにできる文が 1 つも無い時は nil
+nonisolated func mostWrittenConfidentlyDetectedLanguage(texts: [String]) -> Locale.Language? {
+    texts.reduce(into: [String: (language: Locale.Language, characterCount: Int)]()) { characterCounts, text in
+        guard let language = confidentlyDetectedLanguage(text: text) else {
+            return
+        }
+        // default の 0: その言語の最初の文は、文字の数を 0 から数え始める
+        characterCounts[language.maximalIdentifier, default: (language, 0)].characterCount += text.count
     }
     .values
-    .max { $0.reduce(0) { $0 + $1.characterCount } < $1.reduce(0) { $0 + $1.characterCount } }?
-    .first?.language
-        ?? NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n")).map { Locale.Language(identifier: $0.rawValue) })
-        .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
+    .max { $0.characterCount < $1.characterCount }?
+    .language
 }
 
 /// 文の組が language で書かれていることの確からしさ (0〜1) を返す。language が判定の候補に無い時は 0 を返す
