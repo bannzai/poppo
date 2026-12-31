@@ -1400,6 +1400,36 @@
           }
         }
       }
+    },
+    "Enter in the app" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリで入力"
+          }
+        }
+      }
+    },
+    "Saved, but couldn't open the app" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存しましたがアプリを開けませんでした"
+          }
+        }
+      }
+    },
+    "Notes for replies in '%@'" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」の返信の指示"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -38,7 +38,7 @@ struct KeyboardView: View {
     /// 決まった時と変わった時に、頼みの番号と見たものを載せた状態の値 (keyboardTranslationOutcomeState(requestNumber:outcome:)) を渡して呼ぶ処理。
     /// 本体アプリに知らせて、診断の記録に残させる
     let onTranslationOutcome: (_ outcomeState: UInt64) -> Void
-    /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。
+    /// キーボードの中で返信の指示を書いて「保存」か「アプリで入力」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。
     /// 本体アプリへ渡す頼みを書いて知らせ、頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 最後に頼んだ翻訳の頼みの番号と、頼んだ時刻と、本体アプリへ送れたか。頼んでいない時は nil
@@ -186,7 +186,7 @@ struct KeyboardPanelView: View {
     /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
     /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
     let canEditReplyGuidance: Bool
-    /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
+    /// キーボードの中で返信の指示を書いて「保存」か「アプリで入力」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
     let screens: [KeyboardScreen]
@@ -343,7 +343,7 @@ struct KeyboardContentView: View {
     /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
     /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
     let canEditReplyGuidance: Bool
-    /// キーボードの中で返信の指示を書いて「保存」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
+    /// キーボードの中で返信の指示を書いて「保存」か「アプリで入力」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
     let screens: [KeyboardScreen]
@@ -460,17 +460,12 @@ struct KeyboardContentView: View {
             // 書いている途中にチャットが一覧から消えた時は、画面を出さない (書いた指示を渡す先が無い)
             if let editingChat = chats.first(where: { $0.id == replyGuidanceEditingChatID }) {
                 KeyboardReplyGuidanceEditorView(
+                    chatID: editingChat.id,
                     chatTitle: editingChat.title,
                     needsInputModeSwitchKey: needsInputModeSwitchKey,
                     onSwitchKeyboard: onSwitchKeyboard,
-                    onSave: { replyGuidance in
-                        guard onSaveReplyGuidance(editingChat.id, replyGuidance) else {
-                            return false
-                        }
-                        replyGuidanceEditingChatID = nil
-                        return true
-                    },
-                    onCancel: { replyGuidanceEditingChatID = nil },
+                    onSave: { onSaveReplyGuidance(editingChat.id, $0) },
+                    onClose: { replyGuidanceEditingChatID = nil },
                     // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字は、大文字にしない状態から始める
                     input: KeyboardTextInput(
                         text: editingChat.replyGuidance ?? "", isShifted: false,
