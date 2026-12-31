@@ -38,11 +38,43 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
     let chat = try #require(
         try addChat(
             id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL))
-    #expect(replyGuidanceEditingChat(url: replyGuidanceURL(chatID: chat.id), directoryURL: directoryURL)?.id == chat.id)
-    #expect(replyGuidanceEditingChat(url: replyGuidanceURL(chatID: UUID()), directoryURL: directoryURL) == nil)
-    #expect(replyGuidanceEditingChat(url: replyGuidanceURL(chatID: chat.id), directoryURL: nil) == nil)
+    /// 頼みの無い時に、url のチャットを readingHistoryDirectoryURL の履歴から探す
+    func editingChat(url: URL, readingHistoryDirectoryURL: URL?) -> Chat? {
+        replyGuidanceEditingChat(
+            url: url, requestsDirectoryURL: nil, readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: nil)
+    }
+    #expect(editingChat(url: replyGuidanceURL(chatID: chat.id), readingHistoryDirectoryURL: directoryURL)?.id == chat.id)
+    #expect(editingChat(url: replyGuidanceURL(chatID: UUID()), readingHistoryDirectoryURL: directoryURL) == nil)
+    #expect(editingChat(url: replyGuidanceURL(chatID: chat.id), readingHistoryDirectoryURL: nil) == nil)
     #expect(
-        replyGuidanceEditingChat(url: try #require(URL(string: "com.bannzai.poppo://settings/\(chat.id.uuidString)")), directoryURL: directoryURL) == nil)
+        editingChat(
+            url: try #require(URL(string: "com.bannzai.poppo://settings/\(chat.id.uuidString)")), readingHistoryDirectoryURL: directoryURL) == nil)
+}
+
+/// キーボードが URL を開く直前に保存した文が、本体アプリがまだ取り込んでいない頼みとして残っていても、返すチャットの指示に入っていて、履歴とキーボードの一覧にも保存されること
+@Test func replyGuidanceEditingChatAppliesTextSavedByKeyboard() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: directoryURL) }
+    let requestsDirectoryURL = directoryURL.appendingPathComponent("requests", isDirectory: true)
+    let readingHistoryDirectoryURL = directoryURL.appendingPathComponent("history", isDirectory: true)
+    let keyboardChatsFileURL = directoryURL.appendingPathComponent("keyboard-chats.json")
+    try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
+    let chat = try #require(
+        try addChat(
+            id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL))
+    try changeChatReplyGuidance(
+        chatID: chat.id, replyGuidance: "Be polite", changedAt: Date(timeIntervalSinceReferenceDate: 1000), directoryURL: readingHistoryDirectoryURL)
+    try saveKeyboardReplyGuidanceRequest(
+        request: KeyboardReplyGuidanceRequest(
+            chatID: chat.id, replyGuidance: "Keep it short", requestedAt: Date(timeIntervalSinceReferenceDate: 1001)),
+        directoryURL: requestsDirectoryURL)
+
+    #expect(
+        replyGuidanceEditingChat(
+            url: replyGuidanceURL(chatID: chat.id), requestsDirectoryURL: requestsDirectoryURL,
+            readingHistoryDirectoryURL: readingHistoryDirectoryURL, keyboardChatsFileURL: keyboardChatsFileURL)?.replyGuidance == "Keep it short")
+    #expect(loadChats(directoryURL: readingHistoryDirectoryURL).first?.replyGuidance == "Keep it short")
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).first?.replyGuidance == "Keep it short")
 }
 
 /// 本体アプリの書く画面が始めに出すキーボードに、Poppo のキーボード・絵文字のキーボード・言語の分からないキーボードを選ばないこと
@@ -58,4 +90,37 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
                 (Bundle(url: try #require(Bundle.main.builtInPlugInsURL).appendingPathComponent("PoppoKeyboard.appex"))?
                     .object(forInfoDictionaryKey: "NSExtension") as? NSDictionary)?
                     .value(forKeyPath: "NSExtensionAttributes.PrimaryLanguage") as? String)))
+}
+
+/// キーボードが保存した文を履歴に取り込めない時は、古い指示のチャットを返さず、頼みが残って、取り込めるようになった後にその文のチャットを返すこと
+@Test func replyGuidanceEditingChatKeepsRequestWhenHistoryIsNotWritable() throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let requestsDirectoryURL = directoryURL.appendingPathComponent("requests", isDirectory: true)
+    let readingHistoryDirectoryURL = directoryURL.appendingPathComponent("history", isDirectory: true)
+    /// 履歴のディレクトリに書けるかを切り替える
+    func setHistoryWritable(_ isWritable: Bool) throws {
+        try FileManager.default.setAttributes([.posixPermissions: isWritable ? 0o700 : 0o500], ofItemAtPath: readingHistoryDirectoryURL.path)
+    }
+    defer {
+        try? setHistoryWritable(true)
+        try? FileManager.default.removeItem(at: directoryURL)
+    }
+    try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
+    let chat = try #require(
+        try addChat(
+            id: UUID(), title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: readingHistoryDirectoryURL))
+    try saveKeyboardReplyGuidanceRequest(
+        request: KeyboardReplyGuidanceRequest(chatID: chat.id, replyGuidance: "Keep it short", requestedAt: Date()), directoryURL: requestsDirectoryURL)
+    /// キーボードの「アプリで入力」の URL が指すチャット
+    func editingChat() -> Chat? {
+        replyGuidanceEditingChat(
+            url: replyGuidanceURL(chatID: chat.id), requestsDirectoryURL: requestsDirectoryURL,
+            readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+            keyboardChatsFileURL: directoryURL.appendingPathComponent("keyboard-chats.json"))
+    }
+
+    try setHistoryWritable(false)
+    #expect(editingChat() == nil)
+    try setHistoryWritable(true)
+    #expect(editingChat()?.replyGuidance == "Keep it short")
 }

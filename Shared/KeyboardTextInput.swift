@@ -321,6 +321,16 @@ struct KeyboardKanaRowKeyView: View {
     }
 }
 
+/// 返信の指示を書く画面 (KeyboardReplyGuidanceEditorView) で、直前に押したボタンの失敗。次にどちらかのボタンを押すとその結果に替わり、文を書き換えると消える
+private enum KeyboardReplyGuidanceEditorFailure {
+    /// 本体アプリへ渡す頼みを書けなかった
+    case save
+    #if DEBUG
+    /// 「アプリで入力」で文は保存できたが、本体アプリを開けなかった
+    case openApp
+    #endif
+}
+
 /// キーボードの中で、選んでいるチャットの返信の指示 (Chat.replyGuidance) を書く画面。上に見出しと「キャンセル」「保存」、その下に書いている文、
 /// 下に英語か日本語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
 /// 「保存」で onSave を呼び、保存できた時は onClose を呼ぶ
@@ -339,13 +349,11 @@ struct KeyboardReplyGuidanceEditorView: View {
     let onClose: () -> Void
     /// 書いている途中の文と、キーの並びの状態。始めの文は、チャットに書いてある指示 (呼び出し側が渡す)
     @State var input: KeyboardTextInput
-    /// 「保存」を押して、頼みを書けなかったか
-    @State private var failedToSave = false
+    /// 直前に押した「保存」か「アプリで入力」の失敗。失敗していない時は nil
+    @State private var failure: KeyboardReplyGuidanceEditorFailure?
     #if DEBUG
     /// URL を開く処理。「アプリで入力」で本体アプリを開く
     @Environment(\.openURL) private var openURL
-    /// 「アプリで入力」を押して、文は保存できたが、本体アプリを開けなかったか
-    @State private var failedToOpenApp = false
     #endif
 
     var body: some View {
@@ -369,8 +377,8 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("keyboard_reply_guidance_cancel")
                 Button {
-                    failedToSave = !onSave(input.text)
-                    if !failedToSave {
+                    failure = onSave(input.text) ? nil : .save
+                    if failure == nil {
                         onClose()
                     }
                 } label: {
@@ -384,7 +392,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("keyboard_reply_guidance_save")
             }
-            if failedToSave {
+            if failure == .save {
                 // ja: 保存できませんでした。もう一度お試しください
                 Text("Couldn't save. Try again")
                     .font(.caption)
@@ -392,33 +400,33 @@ struct KeyboardReplyGuidanceEditorView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("keyboard_reply_guidance_save_failed")
             }
-            ScrollView {
-                Group {
-                    if input.text.isEmpty {
-                        // ja: 例: 敬語で短く
-                        Text("Example: keep it short and polite")
-                            .foregroundStyle(.poppoSecondaryText)
-                    } else {
-                        // 末尾の縦の線は、次の文字が入る位置の印
-                        Text(verbatim: input.text + "|")
-                            .foregroundStyle(.poppoPrimaryText)
-                    }
-                }
-                .font(.body)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない内側の余白
-                .padding(12)
-            }
-            // 短い文は欄の上の端から出し、長くなって欄に収まらない時は、末尾 (次の文字が入る位置) が見えるようにする
-            .defaultScrollAnchor(.top, for: .alignment)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
-            .accessibilityElement()
-            .accessibilityValue(Text(verbatim: input.text))
-            .accessibilityIdentifier("keyboard_reply_guidance_text")
             #if DEBUG
-            enterInAppButton
+            if failure == .openApp {
+                // ja: 保存しましたがアプリを開けませんでした
+                Text("Saved, but couldn't open the app")
+                    .font(.caption)
+                    .foregroundStyle(.poppoError)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("keyboard_reply_guidance_open_app_failed")
+            }
+            // 板が低くて (横向きの画面など) 欄の下にボタンを置く高さが無い時は、欄の右に置く
+            ViewThatFits(in: .vertical) {
+                // 8: 欄とボタンが別のかたまりに見える間隔
+                VStack(alignment: .trailing, spacing: 8) {
+                    // 44 (poppoMinimumTapSize): 1 行の文が内側の余白ごと見える高さ
+                    textField
+                        .frame(minHeight: poppoMinimumTapSize, idealHeight: poppoMinimumTapSize, maxHeight: .infinity)
+                    enterInAppButton
+                        .frame(height: poppoMinimumTapSize)
+                }
+                // 8: 欄とボタンが別のかたまりに見える間隔
+                HStack(spacing: 8) {
+                    textField
+                    enterInAppButton
+                }
+            }
+            #else
+            textField
             #endif
             switch input.layout {
             case .letters, .symbols:
@@ -459,43 +467,65 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .onChange(of: input.text) {
+            // 「保存しました」が、まだ保存していない文の上に残らないようにする
+            failure = nil
+        }
+    }
+
+    /// 書いている文を出す欄。空の時は書き方の例を出す
+    private var textField: some View {
+        ScrollView {
+            Group {
+                if input.text.isEmpty {
+                    // ja: 例: 敬語で短く
+                    Text("Example: keep it short and polite")
+                        .foregroundStyle(.poppoSecondaryText)
+                } else {
+                    // 末尾の縦の線は、次の文字が入る位置の印
+                    Text(verbatim: input.text + "|")
+                        .foregroundStyle(.poppoPrimaryText)
+                }
+            }
+            .font(.body)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない内側の余白
+            .padding(12)
+        }
+        // 短い文は欄の上の端から出し、長くなって欄に収まらない時は、末尾 (次の文字が入る位置) が見えるようにする
+        .defaultScrollAnchor(.top, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
+        .accessibilityElement()
+        .accessibilityValue(Text(verbatim: input.text))
+        .accessibilityIdentifier("keyboard_reply_guidance_text")
     }
 
     #if DEBUG
     /// 書いている途中の文を保存してから、本体アプリの、このチャットの返信の指示を書く画面を開くボタン。本体アプリを開けた時は、この画面を閉じる。
     /// 開発者メニューのあるビルドにだけ入れる: キーボード拡張が設定のほかのアプリを開くことを App Review Guidelines 4.4.1 が禁じるため
     private var enterInAppButton: some View {
-        HStack(spacing: 8) {
-            if failedToOpenApp {
-                // ja: 保存しましたがアプリを開けませんでした
-                Text("Saved, but couldn't open the app")
-                    .font(.caption)
-                    .foregroundStyle(.poppoError)
-                    .accessibilityIdentifier("keyboard_reply_guidance_open_app_failed")
-            }
-            Spacer()
-            Button {
-                failedToOpenApp = false
-                failedToSave = !onSave(input.text)
-                if !failedToSave {
-                    openURL(replyGuidanceURL(chatID: chatID)) { accepted in
-                        failedToOpenApp = !accepted
-                        if accepted {
-                            onClose()
-                        }
+        Button {
+            failure = onSave(input.text) ? nil : .save
+            if failure == nil {
+                openURL(replyGuidanceURL(chatID: chatID)) { accepted in
+                    failure = accepted ? nil : .openApp
+                    if accepted {
+                        onClose()
                     }
                 }
-            } label: {
-                // ja: アプリで入力
-                Label("Enter in the app", systemImage: "arrow.up.forward.app")
-                    .font(.footnote)
-                    .foregroundStyle(.poppoAccent)
-                    .frame(minHeight: poppoMinimumTapSize)
-                    .contentShape(.rect)
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("keyboard_reply_guidance_enter_in_app")
+        } label: {
+            // ja: アプリで入力
+            Label("Enter in the app", systemImage: "arrow.up.forward.app")
+                .font(.footnote)
+                .foregroundStyle(.poppoAccent)
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("keyboard_reply_guidance_enter_in_app")
     }
     #endif
 

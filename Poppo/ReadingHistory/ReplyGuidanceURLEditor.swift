@@ -2,7 +2,8 @@
 import SwiftUI
 
 /// キーボードの「アプリで入力」の URL (replyGuidanceURL(chatID:)) を受け取った時に、そのチャットの返信の指示を書く画面を出す modifier。
-/// どの画面へ進んでいても出せるよう、最初の画面の外側に付ける。履歴に無いチャットの URL と、ほかの URL では何も出さない
+/// どの画面へ進んでいても出せるよう、最初の画面の外側に付ける。履歴に無いチャットの URL と、ほかの URL では何も出さない。
+/// 書く画面を出している間に次の URL を受け取った時は、欄を、後から押した「アプリで入力」のチャットと文に替える (保存していない文は残らない)
 struct ReplyGuidanceURLEditorModifier: ViewModifier {
     /// 返信の指示を書いているチャット。書く画面を出していない時は nil
     @State private var editingChat: Chat?
@@ -12,9 +13,11 @@ struct ReplyGuidanceURLEditorModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onOpenURL { url in
-                // キーボードが URL を開く直前に保存した文を、欄に出す前に取り込む。取り込めない時は頼みが残り、画面の状態が変わった時にもう一度扱われる
-                try? applySharedKeyboardReplyGuidanceRequests()
-                guard let chat = replyGuidanceEditingChat(url: url, directoryURL: readingHistoryDirectoryURL()) else {
+                guard
+                    let chat = replyGuidanceEditingChat(
+                        url: url, requestsDirectoryURL: keyboardReplyGuidanceRequestsDirectoryURL(),
+                        readingHistoryDirectoryURL: readingHistoryDirectoryURL(), keyboardChatsFileURL: keyboardChatsFileURL())
+                else {
                     return
                 }
                 // 書いていない時は空の欄から書き始める
@@ -22,41 +25,56 @@ struct ReplyGuidanceURLEditorModifier: ViewModifier {
                 editingChat = chat
             }
             .sheet(item: $editingChat) { chat in
-                ReplyGuidanceEditorView(chatTitle: chat.title, enteredReplyGuidance: $enteredReplyGuidance) {
-                    changeReadingHistory(directoryURL: readingHistoryDirectoryURL()) {
-                        try saveReplyGuidanceEnteredInApp(
-                            chatID: chat.id, enteredReplyGuidance: enteredReplyGuidance, changedAt: Date(), directoryURL: $0,
-                            keyboardChatsFileURL: keyboardChatsFileURL())
-                    }
-                }
+                ReplyGuidanceEditorView(
+                    chatTitle: chat.title, enteredReplyGuidance: $enteredReplyGuidance,
+                    onSave: {
+                        changeReadingHistory(directoryURL: readingHistoryDirectoryURL()) {
+                            try saveReplyGuidanceEnteredInApp(
+                                chatID: chat.id, enteredReplyGuidance: enteredReplyGuidance, changedAt: Date(), directoryURL: $0,
+                                keyboardChatsFileURL: keyboardChatsFileURL())
+                        }
+                    },
+                    onClose: { editingChat = nil })
             }
     }
 }
 
-/// url (キーボードの「アプリで入力」の URL) が指すチャットを、directoryURL の履歴から探して返す。
-/// ほかの URL の時・履歴にそのチャットが無い時・directoryURL が nil の時は nil
-nonisolated func replyGuidanceEditingChat(url: URL, directoryURL: URL?) -> Chat? {
-    guard let directoryURL, let chatID = replyGuidanceChatID(url: url) else {
+/// url (キーボードの「アプリで入力」の URL) が指すチャットを、readingHistoryDirectoryURL の履歴から探して返す。
+/// 探す前に、キーボードが URL を開く直前に保存した文 (requestsDirectoryURL の頼み) を履歴に取り込み、keyboardChatsFileURL の一覧を書き直すため、返すチャットの指示はその文になる。
+/// 取り込めない時は nil を返し、頼みは残る (画面の状態が変わった時にもう一度扱われる)。古い指示の画面で保存すると、残った頼みの文が失われるため。
+/// ほかの URL の時・履歴にそのチャットが無い時・readingHistoryDirectoryURL が nil の時は nil
+nonisolated func replyGuidanceEditingChat(
+    url: URL, requestsDirectoryURL: URL?, readingHistoryDirectoryURL: URL?, keyboardChatsFileURL: URL?
+) -> Chat? {
+    guard let readingHistoryDirectoryURL, let chatID = replyGuidanceChatID(url: url) else {
         return nil
     }
-    return loadChats(directoryURL: directoryURL).first { $0.id == chatID }
+    do {
+        try applyKeyboardReplyGuidanceRequests(
+            requestsDirectoryURL: requestsDirectoryURL, readingHistoryDirectoryURL: readingHistoryDirectoryURL,
+            keyboardChatsFileURL: keyboardChatsFileURL)
+    } catch {
+        return nil
+    }
+    return loadChats(directoryURL: readingHistoryDirectoryURL).first { $0.id == chatID }
 }
 
 /// 返信の指示を、Poppo でないキーボードで書く画面。出るとすぐに欄にカーソルが入る
 struct ReplyGuidanceEditorView: View {
-    /// 画面を閉じる操作
-    @Environment(\.dismiss) private var dismiss
     /// 指示を書くチャットの名前
     let chatTitle: String
     /// 欄の文
     @Binding var enteredReplyGuidance: String
     /// 欄の文を保存する処理。保存できたかを返す
-    let save: () -> Bool
+    let onSave: () -> Bool
+    /// この画面を閉じる処理。「キャンセル」を押した時と、保存できた時に呼ぶ
+    let onClose: () -> Void
     /// 直前の「保存」で保存できなかったか。その時は画面を閉じず、文を残してその旨を出す
     @State private var failedToSave = false
 
     var body: some View {
         NavigationStack {
+            // 8: 説明・保存できなかった旨の文・欄が別のかたまりに見える間隔
             VStack(alignment: .leading, spacing: 8) {
                 // ja: このチャットの返信案を作る時に従う指示を書けます (例: 敬語で短く)。次に読んだ時から使います
                 Text("Write notes to follow when suggesting replies in this chat, such as “keep it short and polite”. Used from your next reading")
@@ -78,9 +96,7 @@ struct ReplyGuidanceEditorView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
+                    Button(action: onClose) {
                         // ja: キャンセル
                         Text("Cancel")
                     }
@@ -88,9 +104,9 @@ struct ReplyGuidanceEditorView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        failedToSave = !save()
+                        failedToSave = !onSave()
                         if !failedToSave {
-                            dismiss()
+                            onClose()
                         }
                     } label: {
                         // ja: 保存
@@ -153,10 +169,12 @@ private struct SystemKeyboardTextView: UIViewRepresentable {
 /// 始めに Poppo でないキーボードを出し、画面に出るとすぐにカーソルが入る UITextView。
 /// iOS は前に使ったキーボードを出すため、「アプリで入力」を押した直後は Poppo のキーボードが出てしまう
 private final class SystemKeyboardUITextView: UITextView {
+    /// 始めに出すキーボード。文を書くキーボードが端末に無い時は、iOS が選ぶもの
     override var textInputMode: UITextInputMode? {
         UITextInputMode.activeInputModes.first { isSystemKeyboardLanguage(primaryLanguage: $0.primaryLanguage) } ?? super.textInputMode
     }
 
+    /// 画面に出た時に、欄にカーソルを入れる
     override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil {
