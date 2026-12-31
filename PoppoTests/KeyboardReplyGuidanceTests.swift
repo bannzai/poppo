@@ -617,8 +617,9 @@ func keyboardTextInputAppendsPunctuationToReadingOnlyWhileComposing(punctuation:
 func keyboardReplyGuidanceEditorShowsWholeHeadingForLongChatTitle(width: CGFloat, dynamicTypeSize: DynamicTypeSize) async throws {
     let lines = try await withDisplayedView(
         rootView: KeyboardReplyGuidanceEditorView(
-            chatID: UUID(), chatTitle: "# a-very-long-channel-name-for-the-weekly-planning-and-review-meeting", needsInputModeSwitchKey: false,
-            onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}, input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+            draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)),
+            chatTitle: "# a-very-long-channel-name-for-the-weekly-planning-and-review-meeting", needsInputModeSwitchKey: false,
+            onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}
         )
         .environment(\.locale, Locale(identifier: "ja"))
         .environment(\.dynamicTypeSize, dynamicTypeSize),

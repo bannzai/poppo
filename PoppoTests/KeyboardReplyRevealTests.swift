@@ -1605,8 +1605,8 @@ private func performAlertAction(alertController: UIAlertController, key: String.
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
-                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)),
+                draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)),
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}),
             size: CGSize(width: 393, height: keyboardPanelHeight)
         ) { view in
             try await wait {
