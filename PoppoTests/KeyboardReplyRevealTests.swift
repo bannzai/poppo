@@ -1080,8 +1080,8 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
                 .environment(\.openURL, OpenURLAction { _ in .discarded }),
                 size: size
             ) { view in
-                /// 今の画面の要素が、板の中に重ならずに並び、文が欄の中で切れていないことを確かめ、文の欄・「アプリで入力」・候補の列 (読みがある時だけ) の範囲を返す
-                @MainActor @discardableResult func expectFits() async throws -> [CGRect] {
+                /// 今の画面の要素が、板の中に重ならずに並び、文が欄の中で切れていないことを確かめ、文の欄・「アプリで入力」・候補の列 (読みがある時だけ)・failureMessage の文 (渡した時だけ) の範囲を返す
+                @MainActor @discardableResult func expectFits(failureMessage: String.LocalizationValue? = nil) async throws -> [CGRect] {
                     let saveFrame = try #require(element(keyboardView: view, key: "Save")).accessibilityFrame
                     let topKeyFrame = try #require(element(keyboardView: view, key: input.layout == .kana ? "か" : "q")).accessibilityFrame
                     #expect(saveFrame.minY >= -0.5)
@@ -1097,7 +1097,11 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
                         #expect(candidatesView.bounds.width >= poppoMinimumTapSize)
                         middleFrames.append(UIAccessibility.convertToScreenCoordinates(candidatesView.bounds, in: candidatesView))
                     }
+                    if let failureMessage {
+                        middleFrames.append(try #require(element(keyboardView: view, key: failureMessage)).accessibilityFrame)
+                    }
                     for middleFrame in middleFrames {
+                        #expect(middleFrame.width > 0 && middleFrame.height > 0)
                         #expect(middleFrame.minY >= saveFrame.maxY - 0.5)
                         #expect(middleFrame.maxY <= topKeyFrame.minY + 0.5)
                         #expect(middleFrame.minX >= -0.5)
@@ -1133,11 +1137,11 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
                 }
                 try await press(keyboardView: view, key: "Save")
                 try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
-                try await expectFits()
+                try await expectFits(failureMessage: "Couldn't save. Try again")
                 canSave = true
                 try await press(keyboardView: view, key: "Enter in the app")
                 try await wait { element(keyboardView: view, key: "Saved, but couldn't open the app") != nil }
-                try await expectFits()
+                try await expectFits(failureMessage: "Saved, but couldn't open the app")
             }
         }
     }
