@@ -611,15 +611,17 @@ func keyboardTextInputAppendsPunctuationToReadingOnlyWhileComposing(punctuation:
 }
 
 /// 返信の指示を書く画面の見出しは、チャットの名前が長くても、「返信の指示」の文が切れずに読めること (名前の方が切れる)。
-/// 「キャンセル」「保存」の文も折り返さずに読めること。画面を画像にして文字を読んで確かめる (名前と見出しを 1 行に並べると、見出しの方が「…」に切れていた)
-@MainActor @Test(.timeLimit(.minutes(1)), arguments: [320, 393] as [CGFloat])
-func keyboardReplyGuidanceEditorShowsWholeHeadingForLongChatTitle(width: CGFloat) async throws {
+/// 「キャンセル」「保存」の文も折り返さずに読めること。文字の大きさを最大にしても、3 つの文が画面の幅に収まって読めること。
+/// 画面を画像にして文字を読んで確かめる (名前と見出しを 1 行に並べると、見出しの方が「…」に切れていた)
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [320, 393] as [CGFloat], [DynamicTypeSize.large, .accessibility5])
+func keyboardReplyGuidanceEditorShowsWholeHeadingForLongChatTitle(width: CGFloat, dynamicTypeSize: DynamicTypeSize) async throws {
     let lines = try await withDisplayedView(
         rootView: KeyboardReplyGuidanceEditorView(
             chatID: UUID(), chatTitle: "# a-very-long-channel-name-for-the-weekly-planning-and-review-meeting", needsInputModeSwitchKey: false,
             onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}, input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
         )
-        .environment(\.locale, Locale(identifier: "ja")),
+        .environment(\.locale, Locale(identifier: "ja"))
+        .environment(\.dynamicTypeSize, dynamicTypeSize),
         size: CGSize(width: width, height: keyboardPanelHeight),
         operation: { try await recognizedLines(view: $0) }
     )
@@ -627,6 +629,23 @@ func keyboardReplyGuidanceEditorShowsWholeHeadingForLongChatTitle(width: CGFloat
     // ボタンの文が折り返さない (名前が幅を取りすぎると「キャ」「ンセル」に分かれた)
     #expect(lines.contains { $0.text.contains("キャンセル") }, "\(lines.map(\.text))")
     #expect(lines.contains { $0.text.contains("保存") }, "\(lines.map(\.text))")
-    // 名前は、始めの部分が読める (読み取りが大文字と小文字・空白を取り違えることがあるため、小文字にして空白を除いて比べる)
+    // 名前は、文字が標準の大きさの時は、始めの部分が読める (読み取りが大文字と小文字・空白を取り違えることがあるため、小文字にして空白を除いて比べる)。
+    // 文字を最大にした時は、名前に残る幅が無いことがあるため、見ない
+    #expect(dynamicTypeSize != .large || lines.contains { $0.text.lowercased().replacing(" ", with: "").contains("a-very-long") }, "\(lines.map(\.text))")
+}
+
+/// 本体アプリの、返信の指示を書く画面は、チャットの名前が長くても、題「返信の指示」が切れずに読め、名前が副題に出ること (画面を画像にして文字を読む)
+@MainActor @Test(.timeLimit(.minutes(1))) func replyGuidanceEditorShowsWholeTitleForLongChatTitle() async throws {
+    let lines = try await withDisplayedView(
+        rootView: ReplyGuidanceEditorView(
+            chatTitle: "# a-very-long-channel-name-for-the-weekly-planning-and-review-meeting", enteredReplyGuidance: .constant(""), failedToSave: .constant(false),
+            onSave: { false }, onClose: {}
+        )
+        .environment(\.locale, Locale(identifier: "ja")),
+        // 393×852: iPhone 16 の画面の大きさ (pt)
+        size: CGSize(width: 393, height: 852),
+        operation: { try await recognizedLines(view: $0) }
+    )
+    #expect(lines.contains { $0.text.contains("返信の指示") && !$0.text.contains("a-very") }, "\(lines.map(\.text))")
     #expect(lines.contains { $0.text.lowercased().replacing(" ", with: "").contains("a-very-long") }, "\(lines.map(\.text))")
 }

@@ -1180,3 +1180,20 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
     #expect(savedReplyGuidances == ["敬語でみじかく"])
     #expect(openedURLs == [replyGuidanceURL(chatID: chatID)])
 }
+
+/// 返信の指示を書く画面の見出しの読み上げは、見出しと名前を分けて並べても、「「チャットの名前」の返信の指示」の 1 つの文であること
+@MainActor @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorHeadingIsReadAsOneSentence() async throws {
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
+                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)),
+            size: CGSize(width: 393, height: keyboardPanelHeight)
+        ) { view in
+            try await wait {
+                !accessibilityElements(element: view, label: String(localized: "Notes for replies in '\("Mika")'", bundle: .main)).isEmpty
+            }
+            #expect(accessibilityElements(element: view, label: String(localized: "Notes for replies", bundle: .main)).isEmpty)
+        }
+    }
+}
