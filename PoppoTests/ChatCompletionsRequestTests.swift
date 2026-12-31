@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Synchronization
 import Testing
@@ -469,5 +470,103 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         let jsonSchema = try #require((body["response_format"] as? [String: Any])?["json_schema"] as? [String: Any])
         #expect(jsonSchema["name"] as? String == "GeneratedTranslationsAndReplies")
         #expect(((jsonSchema["schema"] as? [String: Any])?["properties"] as? [String: Any])?.keys.sorted() == ["replies", "translations"])
+    }
+
+    /// 翻訳を作る方法 (translationMethod) に合う応答を OpenAI の接続先に用意し、OpenAI のキーを保存する
+    private func prepareOpenAIResponse(translationMethod: TranslationMethod) throws {
+        try save(apiKey: "test-openai-key", replyModel: .openAI, keychainService: keychainService)
+        try ChatCompletionsStubURLProtocol.state.withLock {
+            $0.responses["api.openai.com"] = StubbedChatCompletionsResponse(
+                statusCode: 200,
+                body: try chatCompletionsResponseBody(
+                    content: translationMethod == .translationFramework
+                        ? #"{"texts":["Sure","Later","No"]}"#
+                        : #"{"translations":["今日空いてる?"],"replies":[{"text":"Sure","meaning":"いいよ"},{"text":"Later","meaning":"後で"},{"text":"No","meaning":"無理"}]}"#
+                )
+            )
+        }
+    }
+
+    /// OpenAI の接続先へ送った要求が 1 つで、その指示の文 (system) が、訳す先を日本語、相手を目上・取引先、返信の指示を「Keep it short」にした、
+    /// translationMethod の方法の指示の文であることを確かめる
+    private func expectOpenAIRequestCarriesReplyGuidance(translationMethod: TranslationMethod) throws {
+        let openAIRequests = try #require(ChatCompletionsStubURLProtocol.state.withLock { $0.receivedRequests }["api.openai.com"])
+        #expect(openAIRequests.count == 1)
+        let messages = try #require(
+            (try JSONSerialization.jsonObject(with: openAIRequests[0].body) as? [String: Any])?["messages"] as? [[String: String]]
+        )
+        #expect(messages[0]["content"]?.contains("Note: Keep it short") == true)
+        #expect(
+            messages[0]["content"]
+                == (translationMethod == .translationFramework
+                    ? replyInstructions(chatPartnerRelationship: .superiorOrClient, replyGuidance: "Keep it short")
+                    : translationAndReplyInstructions(
+                        targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .superiorOrClient, replyGuidance: "Keep it short"))
+        )
+    }
+
+    /// スクリーンショットと動画の場面の読み取りの処理 (makeReadChatContent) に渡した返信の指示が、翻訳を作るどちらの方法でも、
+    /// 選んだモデルへ送る指示の文に入ること
+    @Test(arguments: TranslationMethod.allCases)
+    func screenshotReadingSendsReplyGuidanceToSelectedModel(translationMethod: TranslationMethod) async throws {
+        defer {
+            deleteAPIKeys()
+        }
+        try prepareOpenAIResponse(translationMethod: translationMethod)
+        let suiteName = "ChatCompletionsRequestTests-\(UUID().uuidString)"
+        let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer {
+            userDefaults.removePersistentDomain(forName: suiteName)
+        }
+        save(selectedTranslationMethod: translationMethod, userDefaults: userDefaults)
+        save(selectedReplyModel: .openAI, userDefaults: userDefaults)
+
+        #expect(
+            try await makeReadChatContent(
+                loadImage: { throw ChatReadingError.noMessages },
+                userDefaults: userDefaults,
+                apiKeyKeychainService: keychainService,
+                translateTexts: { texts, _ in texts.map { "訳: " + $0 } }
+            )(
+                [RecognizedTextLine(text: "Are you free today?", boundingBox: CGRect(x: 0.05, y: 0.4, width: 0.5, height: 0.02))],
+                Locale.Language(identifier: "ja"), .superiorOrClient, "Keep it short"
+            )
+            .replySuggestions.map(\.text) == ["Sure", "Later", "No"]
+        )
+        try expectOpenAIRequestCarriesReplyGuidance(translationMethod: translationMethod)
+    }
+
+    /// 本物の取り込みの状態 (makeOnDeviceScreenCaptureController) が持つ、返信の文を作る処理と、翻訳と返信案を 1 回で作る処理に渡した返信の指示が、
+    /// モデルへ送る指示の文に入ること。返信案を作れるかの判定が、渡した保存先のキーを見ること
+    @Test(arguments: TranslationMethod.allCases)
+    func screenCaptureControllerSendsReplyGuidanceToModel(translationMethod: TranslationMethod) async throws {
+        defer {
+            deleteAPIKeys()
+        }
+        try prepareOpenAIResponse(translationMethod: translationMethod)
+        let screenCaptureController = makeOnDeviceScreenCaptureController(
+            latestReadingFileURL: nil,
+            keyboardCaptureStatusFileURL: nil,
+            keyboardChatsFileURL: nil,
+            keyboardScreensDirectoryURL: nil,
+            captureScreensDirectoryURL: nil,
+            diagnosticsFileURL: nil,
+            readingHistoryDirectoryURL: nil,
+            apiKeyKeychainService: keychainService
+        )
+        let messages = [ExtractedMessage(text: "Are you free today?", isFromUser: false)]
+        #expect(screenCaptureController.canGenerateReplies(.openAI))
+
+        switch translationMethod {
+        case .translationFramework:
+            _ = try await screenCaptureController.generateReplyTexts(messages, .openAI, .superiorOrClient, "Keep it short")
+        case .replyModel:
+            _ = try await screenCaptureController.generateTranslationsAndReplies(
+                messages, .openAI, Locale.Language(identifier: "ja"), .superiorOrClient, "Keep it short")
+        }
+
+        try expectOpenAIRequestCarriesReplyGuidance(translationMethod: translationMethod)
+        deleteAPIKeys()
+        #expect(!screenCaptureController.canGenerateReplies(.openAI))
     }
 }

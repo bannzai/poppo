@@ -1,3 +1,4 @@
+import FoundationModels
 import Photos
 import SwiftUI
 import Translation
@@ -126,52 +127,75 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
     try await recognizeTextLines(image: try await screenshotImage(screenshot: screenshot))
 }
 
-/// スクリーンショットから読んだ行 (lines) か、その画像 (loadImage が読み出す) から、発言ごとの targetLanguage への翻訳と、
-/// chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を作って返す。
-/// 読み取りの方法・翻訳を作る方法・返信案を作るモデルは、端末に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
-/// (翻訳を作る方法は、文字を読む方法 (textRecognition) の時だけ使う。画像をモデルに渡す方法では、モデルが発言・訳文・返信案をまとめて作るため)
-func readChat(
-    lines: [RecognizedTextLine],
-    targetLanguage: Locale.Language,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?,
-    loadImage: @MainActor () async throws -> CGImage
-) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]) {
-    try await readChat(
-        lines: lines,
-        chatReadingMethod: selectedChatReadingMethod(userDefaults: .standard),
-        loadImage: loadImage,
-        readChatByTextRecognition: { lines in
-            try await readChat(
-                lines: lines,
-                translationMethod: selectedTranslationMethod(userDefaults: .standard),
-                replyModel: selectedReplyModel(userDefaults: .standard),
-                translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: targetLanguage) },
-                canGenerateReplies: { canGenerateReplies(replyModel: $0) },
-                generateReplyTexts: { try await generateReplyTexts(messages: $0, replyModel: $1, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance) },
-                generateTranslationsAndReplies: {
-                    try await generateTranslationsAndRepliesIfTranslatable(
-                        messages: $0,
-                        targetLanguage: targetLanguage,
-                        chatPartnerRelationship: chatPartnerRelationship,
-                        replyGuidance: replyGuidance,
-                        replyModel: $1
-                    )
-                }
-            )
-        },
-        readChatFromImage: { image in
-            // 画面の表示は返信案が空の理由を出さないため、発言と返信案だけを渡す
-            let reading = try await readChat(
-                image: image,
-                replyModel: selectedReplyModel(userDefaults: .standard),
-                targetLanguage: targetLanguage,
-                chatPartnerRelationship: chatPartnerRelationship,
-                replyGuidance: replyGuidance
-            )
-            return (reading.messages, reading.replySuggestions)
-        }
+/// 読み取りの画面 (ChatReadingView) に渡す、読み取りの処理を作って返す。返す処理は、読んだ行か、その画像 (loadImage が読み出す) から、発言ごとの渡した言語への翻訳と、
+/// 渡した相手との関係 (nil は未選択) に合う口調で、渡した返信の指示 (利用者がチャットに書いたもの。nil は書いていない) に従う返信案を作って返す。
+/// 読み取りの方法・翻訳を作る方法・返信案を作るモデルは、呼ばれた時に userDefaults に保存してある選択を使う。選んだ方法の関数と同じエラーを投げる
+/// (翻訳を作る方法は、文字を読む方法 (textRecognition) の時だけ使う。画像をモデルに渡す方法では、モデルが発言・訳文・返信案をまとめて作るため)。
+/// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service (画像をモデルに渡す方法では使わない)。
+/// translateTexts は、文を渡した言語へ訳す処理 (Translation は simulator で訳さないため、テストで差し替える)。
+/// canReadImage と generateChatReading は、readChat(image:replyModel:targetLanguage:chatPartnerRelationship:replyGuidance:canReadImage:generateChatReading:) に渡す処理
+func makeReadChatContent(
+    loadImage: @escaping @MainActor () async throws -> CGImage,
+    // standard: 開発者メニューが選択を保存する場所
+    userDefaults: UserDefaults = .standard,
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService,
+    translateTexts: @escaping @MainActor ([String], Locale.Language) async throws -> [String] = { try await translateOnDevice(texts: $0, targetLanguage: $1) },
+    canReadImage: @escaping @MainActor (ReplyModel) -> Bool = canReadImage(replyModel:),
+    generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = generateChatReading(image:replyModel:instructions:)
+)
+    -> @MainActor ([RecognizedTextLine], Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
+        messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
     )
+{
+    { lines, targetLanguage, chatPartnerRelationship, replyGuidance in
+        try await readChat(
+            lines: lines,
+            chatReadingMethod: selectedChatReadingMethod(userDefaults: userDefaults),
+            loadImage: loadImage,
+            readChatByTextRecognition: { lines in
+                try await readChat(
+                    lines: lines,
+                    translationMethod: selectedTranslationMethod(userDefaults: userDefaults),
+                    replyModel: selectedReplyModel(userDefaults: userDefaults),
+                    translateTexts: { try await translateTexts($0, targetLanguage) },
+                    canGenerateReplies: { canGenerateReplies(replyModel: $0, apiKeyKeychainService: apiKeyKeychainService) },
+                    generateReplyTexts: {
+                        try await generateReplyTexts(
+                            messages: $0,
+                            replyModel: $1,
+                            chatPartnerRelationship: chatPartnerRelationship,
+                            replyGuidance: replyGuidance,
+                            apiKeyKeychainService: apiKeyKeychainService
+                        )
+                    },
+                    generateTranslationsAndReplies: {
+                        try await generateTranslationsAndRepliesIfTranslatable(
+                            messages: $0,
+                            targetLanguage: targetLanguage,
+                            chatPartnerRelationship: chatPartnerRelationship,
+                            replyGuidance: replyGuidance,
+                            replyModel: $1,
+                            apiKeyKeychainService: apiKeyKeychainService
+                        )
+                    }
+                )
+            },
+            readChatFromImage: { image in
+                // 画面の表示は返信案が空の理由を出さないため、発言と返信案だけを渡す
+                let reading = try await readChat(
+                    image: image,
+                    replyModel: selectedReplyModel(userDefaults: userDefaults),
+                    targetLanguage: targetLanguage,
+                    chatPartnerRelationship: chatPartnerRelationship,
+                    replyGuidance: replyGuidance,
+                    canReadImage: canReadImage,
+                    generateChatReading: generateChatReading
+                )
+                return (reading.messages, reading.replySuggestions)
+            }
+        )
+    }
 }
 
 /// 読んだ行 (lines) から、発言ごとの翻訳と返信案を、translationMethod の方法と replyModel のモデルで作って返す。
@@ -361,7 +385,7 @@ struct ChatReadingView: View {
     /// 読めなかった時は読み直しを頼んだ時にもう一度呼ぶ
     let recognizeTextLines: @MainActor () async throws -> [RecognizedTextLine]
     /// 読み取りの処理。読んだ行と、訳す先の言語と、相手との関係 (nil は未選択) と、チャットに書いた返信の指示 (nil は書いていない) を受け取り、発言ごとの翻訳と返信案を返す
-    /// (本物は readChat(lines:targetLanguage:chatPartnerRelationship:replyGuidance:loadImage:)。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。
+    /// (本物は makeReadChatContent(loadImage:) が返す処理。画像をモデルに直接渡す方法では、行は使わずに画像を読み直す。
     /// 開発者メニューは見本の読み取り結果を返す処理を渡す)
     let readChatContent:
         @MainActor (
@@ -374,6 +398,9 @@ struct ChatReadingView: View {
     let screenImage: ScreenImage?
     /// 本体アプリの中に置く画面の画像を作る処理。screenImage が appContainerFile の時に渡す。作れなかった時は、画像を置かずに時点を残す
     let loadScreenImageFileImage: (@MainActor () async throws -> CGImage)?
+    /// 履歴を置くディレクトリの場所を返す処理。場所を作れない時は nil を返し、時点を残さない
+    // 本物の履歴の場所: テストだけが、ほかの場所を返す処理を渡す
+    var readingHistoryDirectoryURL: @MainActor () -> URL? = { Poppo.readingHistoryDirectoryURL() }
     /// 取り込みの状態。この画面で言語をダウンロードした時に、取り込みの翻訳のためのダウンロードの案内を消すのと、
     /// 取り込みの間の翻訳に足りない言語 (missingTranslationLanguages) が無くなった時に、この画面を読み直すのに使う
     @Environment(ScreenCaptureController.self) private var screenCaptureController

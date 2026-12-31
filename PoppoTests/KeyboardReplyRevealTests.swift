@@ -131,6 +131,7 @@ private func withTwoScreenKeyboardView(
             handledTranslationRequestNumber: nil,
             handledTranslationRequestFailure: nil
         ),
+        onInsertText: { _ in },
         onRequestTranslation: onRequestTranslation,
         onRequestScreenTranslationOverlay: { _ in false },
         operation: operation
@@ -138,13 +139,14 @@ private func withTwoScreenKeyboardView(
 }
 
 /// 残した画面が screenNumbers の画面のキーボードの画面を出して operation を呼ぶ。hasScreenFiles が true の時は、画面ごとに、大きく出す画像と訳す範囲のファイルを置く。
-/// keyboardCaptureStatus は本体アプリが置く取り込みの状態 (nil は置かない = 取り込み中でない)、onRequestTranslation は「返信を書く」で、頼んだ時刻を渡して呼ぶ処理
+/// keyboardCaptureStatus は本体アプリが置く取り込みの状態 (nil は置かない = 取り込み中でない)、onInsertText は返信案をタップした時に、その文を渡して呼ぶ処理、onRequestTranslation は「返信を書く」で、頼んだ時刻を渡して呼ぶ処理
 /// (本体アプリへ頼みを送れたかを返す)、onRequestScreenTranslationOverlay は、訳文を重ねた画像を本体アプリに頼む処理 (頼みを知らせられたかを返す)。
 /// operation には、画面と、キーボードが読む読み取り結果・取り込みの状態のファイルの場所を渡す (テストが、本体アプリの代わりに書く)。高さの選択は、テストごとの UserDefaults に置く (ほかのテストと共有しない)
 private func withKeyboardView(
     screenNumbers: [UInt32],
     hasScreenFiles: Bool,
     keyboardCaptureStatus: KeyboardCaptureStatus?,
+    onInsertText: @escaping (String) -> Void,
     onRequestTranslation: @escaping (_ requestedAt: Date) -> Bool,
     onRequestScreenTranslationOverlay: @escaping (UInt32) -> Bool,
     operation: (UIView, _ latestReadingFileURL: URL, _ keyboardCaptureStatusFileURL: URL) async throws -> Void
@@ -180,7 +182,7 @@ private func withKeyboardView(
                 keyboardScreensDirectoryURL: directoryURL,
                 keyboardReplyGuidanceRequestsDirectoryURL: nil,
                 hasFullAccess: { true },
-                onInsertText: { _ in },
+                onInsertText: onInsertText,
                 onRequestTranslation: { requestedAt, _, _ in onRequestTranslation(requestedAt) },
                 onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
                 onRequestScreenCropRange: { _, _, _ in false },
@@ -195,7 +197,8 @@ private func withKeyboardView(
     }
 }
 
-/// keyboardView の横に送る UIScrollView を、指で送ったように 2 枚目の画面へ送り、見えている画面が firstPageScrollView のものから替わるのを待つ
+/// keyboardView の横に送る UIScrollView を、指で送ったように 2 枚目の画面へ送り、見えている画面が firstPageScrollView のものから替わり、
+/// 上の段の「何枚目か」も 2 枚目になるのを待つ (位置が替わった直後は、画面が見ている画面の番号をまだ更新していないことがあり、その間に「返信を書く」を押しても送られない。iOS 27.0 の simulator で確かめた)
 private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScrollView) async throws {
     let pagerScrollView = try #require(scrollViews(view: keyboardView, isVertical: false).first)
     // 指で送ったことを delegate に知らせる: 位置を変えるだけでは、SwiftUI の scrollPosition が見ている画面の番号を更新しない (iOS 27 の simulator で確かめた)
@@ -203,7 +206,10 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
     pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
     pagerScrollView.delegate?.scrollViewDidEndDragging?(pagerScrollView, willDecelerate: false)
     // ?? false: 真ん中に画面が無い間 (横に送っている途中) は、まだ替わっていないとして待つ
-    try await wait { shownPageScrollView(keyboardView: keyboardView).map { $0 !== firstPageScrollView } ?? false }
+    try await wait {
+        (shownPageScrollView(keyboardView: keyboardView).map { $0 !== firstPageScrollView } ?? false)
+            && !accessibilityElements(element: keyboardView, label: "2 / 2").isEmpty
+    }
 }
 
 /// 画面 A で「返信を書く」を押して頼みを送れなかった後、画面 B に移ってもう一度押して同じく送れなかった時に、画面 B が下の端まで自動で送られること。
@@ -235,7 +241,7 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
 
 /// 画面 A で「返信を書く」を押して作っている間 (頼みを送れて、本体アプリがまだ扱い終えていない)、画面 A のボタンは押せず、
 /// 画面 B のボタンは押せて、押すと 2 つ目の頼みが送られること。その後、本体アプリが 1 つ目の頼みを扱い終えても、どの画面にも結果が出ず、
-/// 2 つ目の頼みを扱い終えると、画面 B にだけ結果が出ること (本体アプリの代わりに、テストが読み取り結果と取り込みの状態を書く)。
+/// 2 つ目の頼みを扱い終えると、画面 B にだけ結果が出て、見ている画面 A は送られないこと (本体アプリの代わりに、テストが読み取り結果と取り込みの状態を書く)。
 /// 画面 B のボタンは、横へ送らずに、読み上げの要素から直接押す: このテストの送り方 (位置を書き換えて delegate に知らせる) では、待っている印が動いている間、
 /// 横の位置が 1 枚目に戻った (2026-12-31 に iOS 27.0 の simulator で確かめた。指で送った時にも戻るかは、simulator では作っている状態を保てず、確かめていない)
 @Test(.timeLimit(.minutes(1))) func keyboardWriteReplyCanBePressedOnAnotherScreenWhileWriting() async throws {
@@ -279,28 +285,41 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
                     !isInShownPage(screenFrame: $0.accessibilityFrame, keyboardView: view)
                 })
             #expect(replyElements(keyboardView: view, replyText: "First reply").isEmpty)
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、見ている画面 A が、画面 B の結果のために送られないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(!isScrolledToBottom(scrollView: try #require(shownPageScrollView(keyboardView: view))))
         })
 }
 
 /// 本体アプリが、時刻 requestedAt に頼まれた頼みを扱い終えたことにする: 返信案 (replyText) が 1 つの読み取り結果と、その頼みを扱い終えた取り込みの状態を書く
 private func saveHandledReply(replyText: String, requestedAt: Date, latestReadingFileURL: URL, keyboardCaptureStatusFileURL: URL) throws {
+    try saveLatestReading(replyTexts: [replyText], fileURL: latestReadingFileURL)
+    try saveHandledCaptureStatus(requestedAt: requestedAt, failure: nil, fileURL: keyboardCaptureStatusFileURL)
+}
+
+/// 本体アプリが今読んだことにして、返信案の文が replyTexts の読み取り結果を fileURL に書く (空は、返信案を作れなかった読み取り結果)
+private func saveLatestReading(replyTexts: [String], fileURL: URL) throws {
     try save(
         latestReading: LatestReading(
             capturedAt: Date(),
             messages: [TranslatedMessage(originalText: "Are you free today?", translatedText: "今日は空いていますか？")],
-            replySuggestions: [ReplySuggestion(text: replyText, meaning: "返信の意味")]
+            replySuggestions: replyTexts.map { ReplySuggestion(text: $0, meaning: "返信の意味") }
         ),
-        fileURL: latestReadingFileURL
+        fileURL: fileURL
     )
+}
+
+/// 本体アプリが、時刻 requestedAt に頼まれた頼みを扱い終えた取り込みの状態を fileURL に書く。failure は読み取り結果を作れなかった理由 (作れた時は nil)
+private func saveHandledCaptureStatus(requestedAt: Date, failure: KeyboardTranslationFailure?, fileURL: URL) throws {
     try save(
         keyboardCaptureStatus: KeyboardCaptureStatus(
             // 取り込みを始めた時刻は、どの頼みよりも前にする (頼みが、この取り込みのものとして扱われる)
             captureStartedAt: Date(timeIntervalSinceReferenceDate: 0),
             receivedTranslationRequestNumber: translationRequestNumber(date: .distantFuture),
             handledTranslationRequestNumber: translationRequestNumber(date: requestedAt),
-            handledTranslationRequestFailure: nil
+            handledTranslationRequestFailure: failure
         ),
-        fileURL: keyboardCaptureStatusFileURL
+        fileURL: fileURL
     )
 }
 
@@ -308,6 +327,247 @@ private func saveHandledReply(replyText: String, requestedAt: Date, latestReadin
 private func replyElements(keyboardView: UIView, replyText: String) -> [NSObject] {
     // ?? false: 読み上げの文の無い要素は当たらない
     accessibilityElements(element: keyboardView) { $0?.contains(replyText) ?? false }
+}
+
+/// keyboardView で今見えている画面の「返信を書く」を押し、作っている間の表示 (「返信を作っています」) に替わるのを待つ
+private func pressWriteReplyAndWaitForWriting(keyboardView: UIView) async throws {
+    try await pressWriteReply(keyboardView: keyboardView)
+    try await wait { shownButton(keyboardView: keyboardView, key: "Writing replies") != nil }
+}
+
+/// 要素 elements が、画面の上のいくつの場所にあるかを返す。読み上げの要素の木とビューの木の両方をたどるため、同じ場所の要素が 2 回見つかることがあり、
+/// 要素の数では数えられない (iOS 27.0 の simulator で確かめた)
+private func placeCount(elements: [NSObject]) -> Int {
+    Set(elements.map { NSCoder.string(for: $0.accessibilityFrame) }).count
+}
+
+/// 端末で返信案を作れないことを知らせる文の要素を、keyboardView の中からすべて返す
+private func noRepliesNotices(keyboardView: UIView) -> [NSObject] {
+    accessibilityElements(element: keyboardView, label: String(localized: "Reply suggestions aren't available on this device right now", bundle: .main))
+}
+
+/// 画面に発言が無くて作れなかった理由の文の要素を、keyboardView の中からすべて返す
+private func noMessagesNotices(keyboardView: UIView) -> [NSObject] {
+    accessibilityElements(
+        keyboardView: keyboardView,
+        firstLineOfKey: "No chat text found on your screen\nShow the messages and tap '\(String(localized: "Write a reply", bundle: .main))' again")
+}
+
+/// 作っている間は、見ている画面が送られず、中身の高さも変わらない (結果の場所を取らない) こと。頼みを扱い終えると、返信案が「返信を書く」の上に出て、下の端まで自動で送られること
+@Test(.timeLimit(.minutes(1))) func keyboardShowsReplyAboveButtonAndScrollsToItWhenRequestIsHandled() async throws {
+    var requestedAts: [Date] = []
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestedAts.append($0)
+            return true
+        },
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
+            try await wait { shownPageScrollView(keyboardView: view) != nil }
+            let pageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            let contentHeightBeforeRequest = pageScrollView.contentSize.height
+            try await pressWriteReplyAndWaitForWriting(keyboardView: view)
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、送られないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(!isScrolledToBottom(scrollView: pageScrollView))
+            #expect(pageScrollView.contentSize.height == contentHeightBeforeRequest)
+
+            try saveHandledReply(
+                replyText: "Own reply", requestedAt: requestedAts[0], latestReadingFileURL: latestReadingFileURL,
+                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL)
+            try await wait { !replyElements(keyboardView: view, replyText: "Own reply").isEmpty && isScrolledToBottom(scrollView: pageScrollView) }
+            #expect(
+                try #require(replyElements(keyboardView: view, replyText: "Own reply").first).accessibilityFrame.maxY
+                    <= #require(shownWriteReplyButton(keyboardView: view)).accessibilityFrame.minY)
+        })
+}
+
+/// 頼みを扱い終えたが返信案を作れなかった時も、その理由が出て、下の端まで自動で送られること (読み取り結果が届かないため、状態が変わったことだけで送る)
+@Test(.timeLimit(.minutes(1))) func keyboardScrollsToFailureReasonWhenRequestIsHandledWithoutReading() async throws {
+    var requestedAts: [Date] = []
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestedAts.append($0)
+            return true
+        },
+        operation: { view, _, keyboardCaptureStatusFileURL in
+            try await pressWriteReplyAndWaitForWriting(keyboardView: view)
+            let pageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            #expect(!isScrolledToBottom(scrollView: pageScrollView))
+
+            try saveHandledCaptureStatus(requestedAt: requestedAts[0], failure: .noMessages, fileURL: keyboardCaptureStatusFileURL)
+            try await wait { !noMessagesNotices(keyboardView: view).isEmpty && isScrolledToBottom(scrollView: pageScrollView) }
+        })
+}
+
+/// 押した処理の中で本体アプリが頼みを扱い終えた時 (作っている状態を通らず、頼みの状態が変わらない) も、返信案が出て、下の端まで自動で送られること。
+/// 読み取り結果の読んだ時刻は頼んでいる最中の時刻で、押した時刻を頼んだ後に記録すると、押す前の読み取り結果として扱われて出ない
+@Test(.timeLimit(.minutes(1))) func keyboardShowsReplyHandledWhileRequestIsBeingSent() async throws {
+    // 画面を出した後に決まる、読み取り結果と取り込みの状態のファイルの場所
+    var fileURLs: (latestReading: URL, keyboardCaptureStatus: URL)?
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: { requestedAt in
+            do {
+                try saveHandledReply(
+                    replyText: "Immediate reply", requestedAt: requestedAt, latestReadingFileURL: #require(fileURLs).latestReading,
+                    keyboardCaptureStatusFileURL: #require(fileURLs).keyboardCaptureStatus)
+            } catch {
+                Issue.record(error)
+            }
+            return true
+        },
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
+            fileURLs = (latestReadingFileURL, keyboardCaptureStatusFileURL)
+            try await wait { shownPageScrollView(keyboardView: view) != nil }
+            let pageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            #expect(!isScrolledToBottom(scrollView: pageScrollView))
+            try await pressWriteReply(keyboardView: view)
+            try await wait { !replyElements(keyboardView: view, replyText: "Immediate reply").isEmpty && isScrolledToBottom(scrollView: pageScrollView) }
+        })
+}
+
+/// 自分の頼みより後の頼み (撮ったスクリーンショットなど) が扱い終えられていた時は、その読み取り結果の返信案を、押した画面に出さないこと
+@Test(.timeLimit(.minutes(1))) func keyboardDoesNotShowReplyOfLaterRequestOnRequestedScreen() async throws {
+    var requestedAts: [Date] = []
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestedAts.append($0)
+            return true
+        },
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
+            try await pressWriteReplyAndWaitForWriting(keyboardView: view)
+            try saveHandledReply(
+                // 1 秒後: 自分の頼みと番号が違う、後の頼みにする
+                replyText: "Other reply", requestedAt: requestedAts[0].addingTimeInterval(1), latestReadingFileURL: latestReadingFileURL,
+                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL)
+            try await wait { shownWriteReplyButton(keyboardView: view) != nil }
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、出ないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(replyElements(keyboardView: view, replyText: "Other reply").isEmpty)
+        })
+}
+
+/// 同じ画面で続けて頼みを送れなかった時は、上へ送り直した後でも、押すたびに下の端まで自動で送られること。
+/// 別の画面で押して最後の送り先が移った時は、前の画面は送られないこと
+@Test(.timeLimit(.minutes(1))) func keyboardScreenIsScrolledOnEveryRevealButNotWhenRevealMovesToAnotherScreen() async throws {
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: { _ in false },
+        operation: { view, _, _ in
+            try await wait { shownPageScrollView(keyboardView: view) != nil }
+            let firstPageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            try await pressWriteReply(keyboardView: view)
+            try await wait { isScrolledToBottom(scrollView: firstPageScrollView) }
+
+            try await scrollToTop(scrollView: firstPageScrollView)
+            try await pressWriteReply(keyboardView: view)
+            try await wait { isScrolledToBottom(scrollView: firstPageScrollView) }
+
+            try await scrollToTop(scrollView: firstPageScrollView)
+            try await scrollToSecondPage(keyboardView: view, firstPageScrollView: firstPageScrollView)
+            let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
+            #expect(!isScrolledToBottom(scrollView: secondPageScrollView))
+            try await pressWriteReply(keyboardView: view)
+            try await wait { isScrolledToBottom(scrollView: secondPageScrollView) }
+            // 1 枚目の画面が作り直されずに残っていること (残っていない時は、送られないことを確かめられない)
+            #expect(firstPageScrollView.window != nil)
+            #expect(!isScrolledToBottom(scrollView: firstPageScrollView))
+        })
+}
+
+/// scrollView を、指で送ったように上の端へ送り、送った位置が画面の更新を挟んでも変わらないことを確かめる
+private func scrollToTop(scrollView: UIScrollView) async throws {
+    // 指で送ったことを delegate に知らせる: 位置を変えるだけでは、SwiftUI の scrollPosition が下の端を指したままになる
+    scrollView.delegate?.scrollViewWillBeginDragging?(scrollView)
+    scrollView.setContentOffset(.zero, animated: false)
+    scrollView.delegate?.scrollViewDidEndDragging?(scrollView, willDecelerate: false)
+    // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、下の端へ戻らないことを見る
+    try await Task.sleep(for: .milliseconds(1500))
+    try #require(!isScrolledToBottom(scrollView: scrollView))
+}
+
+/// 押した頼みを扱い終えても、その読み取り結果をまだ読めない間は、返信案も、作れないことを知らせる文も出さないこと。
+/// 返信案が空の読み取り結果が届くと、作れないことを知らせる文を出すこと
+@Test(.timeLimit(.minutes(1))) func keyboardShowsNoRepliesNoticeOnlyAfterReadingWithoutRepliesArrives() async throws {
+    var requestedAts: [Date] = []
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestedAts.append($0)
+            return true
+        },
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
+            try await pressWriteReplyAndWaitForWriting(keyboardView: view)
+            try saveHandledCaptureStatus(requestedAt: requestedAts[0], failure: nil, fileURL: keyboardCaptureStatusFileURL)
+            try await wait { shownWriteReplyButton(keyboardView: view) != nil }
+            #expect(noRepliesNotices(keyboardView: view).isEmpty)
+
+            try saveLatestReading(replyTexts: [], fileURL: latestReadingFileURL)
+            try await wait { !noRepliesNotices(keyboardView: view).isEmpty }
+        })
+}
+
+/// 作れなかった理由が出ている時に、前に出来た読み取り結果を重ねて開くと、理由に加えて、返信案があれば返信案を出し、
+/// 返信案が空でも、端末で作れないことを知らせる文は出さないこと (理由と 2 つ並べない)
+@Test(.timeLimit(.minutes(1)), arguments: [["Earlier reply"], []])
+func keyboardReplySheetShowsFailureReasonWithoutNoRepliesNotice(replyTexts: [String]) async throws {
+    var requestedAts: [Date] = []
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: {
+            requestedAts.append($0)
+            return true
+        },
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
+            try saveLatestReading(replyTexts: replyTexts, fileURL: latestReadingFileURL)
+            try await pressWriteReplyAndWaitForWriting(keyboardView: view)
+            try saveHandledCaptureStatus(requestedAt: requestedAts[0], failure: .noMessages, fileURL: keyboardCaptureStatusFileURL)
+            // 押した画面に出る理由
+            try await wait { placeCount(elements: noMessagesNotices(keyboardView: view)) == 1 }
+            #expect(replyElements(keyboardView: view, replyText: "Earlier reply").isEmpty)
+
+            try await press(keyboardView: view, key: "Reply suggestions")
+            // 押した画面と、重ねた表示の両方に出る理由
+            try await wait { placeCount(elements: noMessagesNotices(keyboardView: view)) == 2 }
+            #expect(replyElements(keyboardView: view, replyText: "Earlier reply").isEmpty == replyTexts.isEmpty)
+            #expect(noRepliesNotices(keyboardView: view).isEmpty)
+        })
+}
+
+/// 返信案をタップすると、その文を入力欄に入れること。重ねた表示の返信案をタップした時は重ねた表示を閉じ、押した画面の返信案をタップした時は閉じないこと
+@Test(.timeLimit(.minutes(1))) func keyboardClosesReplySheetOnlyWhenReplyInSheetIsTapped() async throws {
+    var requestedAts: [Date] = []
+    var insertedTexts: [String] = []
+    try await withKeyboardView(
+        screenNumbers: [1],
+        hasScreenFiles: false,
+        keyboardCaptureStatus: KeyboardCaptureStatus(
+            captureStartedAt: Date(), receivedTranslationRequestNumber: translationRequestNumber(date: .distantFuture), handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil),
+        onInsertText: { insertedTexts.append($0) },
+        onRequestTranslation: {
+            requestedAts.append($0)
+            return true
+        },
+        onRequestScreenTranslationOverlay: { _ in false },
+        operation: { view, latestReadingFileURL, keyboardCaptureStatusFileURL in
+            try await pressWriteReplyAndWaitForWriting(keyboardView: view)
+            try saveHandledReply(
+                replyText: "Own reply", requestedAt: requestedAts[0], latestReadingFileURL: latestReadingFileURL,
+                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL)
+            try await wait { placeCount(elements: replyElements(keyboardView: view, replyText: "Own reply")) == 1 }
+            let screenReplyElement = try #require(replyElements(keyboardView: view, replyText: "Own reply").first)
+
+            try await press(keyboardView: view, key: "Reply suggestions")
+            try await wait { placeCount(elements: replyElements(keyboardView: view, replyText: "Own reply")) == 2 }
+            #expect(screenReplyElement.accessibilityActivate())
+            try await wait { insertedTexts == ["Own reply"] }
+            // 1.5 秒: キーボードが 1 秒ごとに表示を更新するのを 1 回以上挟んでも、閉じないことを見る
+            try await Task.sleep(for: .milliseconds(1500))
+            #expect(element(keyboardView: view, key: "Close") != nil)
+
+            #expect(
+                try #require(
+                    replyElements(keyboardView: view, replyText: "Own reply").first { $0.accessibilityFrame != screenReplyElement.accessibilityFrame }
+                ).accessibilityActivate())
+            try await wait { element(keyboardView: view, key: "Close") == nil }
+            #expect(insertedTexts == ["Own reply", "Own reply"])
+        })
 }
 
 /// 上の段の高さを切り替えるボタンを押すたびに、板を高くしているかの選択が替わり、ボタンの読み上げの文が替わること (高さ 874pt の画面)。
@@ -572,17 +832,7 @@ private func menuAction(menu: UIMenu, title: String) -> UIAction? {
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: NavigationStack { ReadingHistoryView() }
-                .environment(
-                    makeOnDeviceScreenCaptureController(
-                        latestReadingFileURL: nil,
-                        keyboardCaptureStatusFileURL: nil,
-                        keyboardChatsFileURL: nil,
-                        keyboardScreensDirectoryURL: nil,
-                        captureScreensDirectoryURL: nil,
-                        diagnosticsFileURL: nil,
-                        readingHistoryDirectoryURL: nil
-                    )
-                ),
+                .environment(makeScreenCaptureControllerWithoutFiles()),
             size: CGSize(width: 375, height: 667)
         ) { view in
             let window = try #require(view.window)
@@ -956,6 +1206,7 @@ private func withKeyboardView(
             ? KeyboardCaptureStatus(
                 captureStartedAt: Date(), receivedTranslationRequestNumber: nil, handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil)
             : nil,
+        onInsertText: { _ in },
         onRequestTranslation: { _ in false },
         onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
         operation: { keyboardView, _, _ in try await operation(keyboardView) }
@@ -1179,6 +1430,104 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
     }
     #expect(savedReplyGuidances == ["敬語でみじかく"])
     #expect(openedURLs == [replyGuidanceURL(chatID: chatID)])
+}
+
+/// 履歴の場所も共有の場所も使わない、本物の取り込みの状態を作って返す (画面が環境から受け取る値として渡す)
+private func makeScreenCaptureControllerWithoutFiles() -> ScreenCaptureController {
+    makeOnDeviceScreenCaptureController(
+        latestReadingFileURL: nil,
+        keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil
+    )
+}
+
+/// 空の履歴の場所を作り、名前が「Mika」で返信の指示が replyGuidance のチャットを 1 つ足して、場所とチャットの id を返す
+private func makeReadingHistoryWithChat(replyGuidance: String) throws -> (directoryURL: URL, chatID: UUID) {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    try changeChatReplyGuidance(
+        chatID: chatID, replyGuidance: replyGuidance, changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
+    return (directoryURL, chatID)
+}
+
+/// alert の題が key の操作を実行して alert を閉じる。UIAlertAction を実行する公開の API が無いため、テストの中だけで、操作が持つ処理を名前で取り出して呼ぶ
+private func performAlertAction(alertController: UIAlertController, key: String.LocalizationValue) throws {
+    let action = try #require(alertController.actions.first { $0.title == String(localized: key, bundle: .main) })
+    unsafeBitCast(try #require(action.value(forKey: "handler")) as AnyObject, to: (@convention(block) (UIAlertAction) -> Void).self)(action)
+    alertController.dismiss(animated: false)
+}
+
+/// スクリーンショットから読む画面は、画面の上部から読んだ名前に当たるチャットに書いてある返信の指示を、読み取りの処理に渡すこと
+@Test(.timeLimit(.minutes(1))) func chatReadingViewPassesChatReplyGuidanceToReading() async throws {
+    let directoryURL = try makeReadingHistoryWithChat(replyGuidance: "Keep it short").directoryURL
+    var passedReplyGuidances: [String?] = []
+    try await withDisplayedView(
+        rootView: NavigationStack {
+            ChatReadingView(
+                screenshot: nil,
+                recognizeTextLines: {
+                    [
+                        RecognizedTextLine(text: "Mika", boundingBox: CGRect(x: 0.3, y: 0.08, width: 0.4, height: 0.02)),
+                        RecognizedTextLine(text: "Are you free today?", boundingBox: CGRect(x: 0.05, y: 0.4, width: 0.5, height: 0.02)),
+                    ]
+                },
+                readChatContent: { _, _, _, replyGuidance in
+                    passedReplyGuidances.append(replyGuidance)
+                    return ([TranslatedMessage(originalText: "Are you free today?", translatedText: "今日空いてる?")], [])
+                },
+                screenImage: nil,
+                loadScreenImageFileImage: nil,
+                readingHistoryDirectoryURL: { directoryURL }
+            )
+        }
+        .environment(makeScreenCaptureControllerWithoutFiles()),
+        size: CGSize(width: 375, height: 667)
+    ) { _ in
+        try await wait { !passedReplyGuidances.isEmpty }
+    }
+    #expect(passedReplyGuidances == ["Keep it short"])
+}
+
+/// チャットの画面の右上のメニューの「返信の指示」を押すと、今の指示が入った欄が出て、書き換えて「保存」を押すと、前後の空白を除いた指示がチャットに入り、
+/// キーボードが読む一覧にもすぐ入ること
+@Test(.timeLimit(.minutes(1))) func readingMomentMenuSavesReplyGuidance() async throws {
+    let (directoryURL, chatID) = try makeReadingHistoryWithChat(replyGuidance: "Keep it short")
+    let keyboardChatsFileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: NavigationStack {
+                ReadingMomentPagesView(
+                    chatID: chatID,
+                    firstReadingMomentID: nil,
+                    onChangeReadingHistory: nil,
+                    keyboardChatsFileURL: { keyboardChatsFileURL },
+                    directoryURL: directoryURL
+                )
+            }
+            .environment(makeScreenCaptureControllerWithoutFiles()),
+            size: CGSize(width: 375, height: 667)
+        ) { view in
+            let window = try #require(view.window)
+            try await wait { navigationBarMenuButton(view: window) != nil }
+            try await openMenuAndPerformAction(button: try #require(navigationBarMenuButton(view: window)), key: "Notes for replies")
+            try await wait { (window.rootViewController?.presentedViewController as? UIAlertController)?.textFields?.first != nil }
+            let alertController = try #require(window.rootViewController?.presentedViewController as? UIAlertController)
+            let textField = try #require(alertController.textFields?.first)
+            #expect(textField.text == "Keep it short")
+            textField.text = " Be polite "
+            textField.sendActions(for: .editingChanged)
+            try performAlertAction(alertController: alertController, key: "Save")
+            try await wait { loadChats(directoryURL: directoryURL).first?.replyGuidance != "Keep it short" }
+        }
+    }
+    #expect(loadChats(directoryURL: directoryURL).map(\.replyGuidance) == ["Be polite"])
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).map(\.replyGuidance) == ["Be polite"])
 }
 
 /// 返信の指示を書く画面の見出しの読み上げは、見出しと名前を分けて並べても、「「チャットの名前」の返信の指示」の 1 つの文であること
