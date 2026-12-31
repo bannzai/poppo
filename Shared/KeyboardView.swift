@@ -409,7 +409,7 @@ struct KeyboardContentView: View {
         // 8: 上の段と画面が別のかたまりに見える間隔
         VStack(spacing: 8) {
             topBar
-            if translationState == .notCapturing {
+            if translationState == .notCapturing, screens.isEmpty {
                 Spacer()
                 // ja: 「Poppo」を開いて画面の取り込みを始めると画面のチャットを翻訳できます
                 Text("Open '\(Text("Poppo"))' and start screen capture to translate the chat on your screen")
@@ -419,6 +419,16 @@ struct KeyboardContentView: View {
                     .accessibilityIdentifier("keyboard_not_capturing")
                 Spacer()
             } else {
+                if translationState == .notCapturing {
+                    // ja: 画面の取り込みが止まっています
+                    //
+                    // 「Poppo」を開いて画面の取り込みを始めると、返信を書けます
+                    Text("Screen capture has stopped\nOpen '\(Text("Poppo"))' and start screen capture to write a reply")
+                        .font(.caption)
+                        .foregroundStyle(.poppoStale)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("keyboard_capture_stopped")
+                }
                 if translationState == .fullAccessRequired, let statusText = keyboardTranslationStatusText(translationState: translationState) {
                     Text(statusText)
                         .font(.caption)
@@ -885,6 +895,7 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
     var body: some View {
         let translationOverlayState = keyboardScreenTranslationOverlayState(
             requestedAt: translationOverlayRequest?.requestedAt,
+            isCapturing: translationState != .notCapturing,
             canRequest: translationState != .fullAccessRequired,
             // ?? false: 求めていない時は requestedAt が nil で、この値は使われない
             isRequestSent: translationOverlayRequest?.isSent ?? false,
@@ -908,9 +919,9 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
                                     translationOverlayRequest = nil
                                 } else {
                                     // 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)。
-                                    // フルアクセスを許可されていない時は頼まない (頼みを知らせられず、許可の案内を出すため)
+                                    // 取り込みが止まっている時とフルアクセスを許可されていない時は頼まない (頼みを扱われない・知らせられないため、案内を出す)
                                     translationOverlayRequest = (
-                                        now, translationState != .fullAccessRequired && onRequestScreenTranslationOverlay(screenNumber),
+                                        now, canRequestKeyboardScreenWork(translationState: translationState) && onRequestScreenTranslationOverlay(screenNumber),
                                         loadScreenTranslationOverlay(screenNumber).image
                                     )
                                 }
@@ -924,8 +935,8 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
                                 if let cropRange {
                                     KeyboardScreenCropRangeOverlay(
                                         cropRange: cropRange,
-                                        // フルアクセスを許可されていない時は動かせない (本体アプリに知らせられないため)
-                                        canAdjust: translationState != .fullAccessRequired,
+                                        // 取り込みが止まっている時とフルアクセスを許可されていない時は動かせない (本体アプリが扱わない・知らせられないため)
+                                        canAdjust: canRequestKeyboardScreenWork(translationState: translationState),
                                         onChange: {
                                             self.cropRange = $0
                                             isDraggingCropRange = true
@@ -1115,6 +1126,11 @@ func keyboardScreenTranslationOverlayStatusText(overlayState: KeyboardScreenTran
         nil
     case .fullAccessRequired:
         keyboardTranslationStatusText(translationState: .fullAccessRequired)
+    case .notCapturing:
+        // ja: 画面の取り込みが止まっているため、この画面を訳せません
+        //
+        // 「Poppo」を開いて画面の取り込みを始めてください
+        "This screen can't be translated while screen capture is stopped\nOpen '\(LocalizedStringResource("Poppo"))' and start screen capture"
     case .waiting:
         // ja: 訳しています…
         "Translating…"

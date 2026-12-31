@@ -291,6 +291,16 @@
         }
       }
     },
+    "Screen capture has stopped\nOpen '%@' and start screen capture to write a reply" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の取り込みが止まっています\n「%@」を開いて画面の取り込みを始めると、返信を書けます"
+          }
+        }
+      }
+    },
     "Scroll the chat and its screens appear here. Tap a screen to show its translation" : {
       "localizations" : {
         "ja" : {
@@ -357,6 +367,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "このチャットの言語はあなたの言語に翻訳できません\n「%@」でこのチャットの訳す言語を選び直してください"
+          }
+        }
+      }
+    },
+    "This screen can't be translated while screen capture is stopped\nOpen '%@' and start screen capture" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画面の取り込みが止まっているため、この画面を訳せません\n「%@」を開いて画面の取り込みを始めてください"
           }
         }
       }

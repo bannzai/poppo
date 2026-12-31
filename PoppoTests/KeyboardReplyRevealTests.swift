@@ -586,3 +586,30 @@ func keyboardReplyGuidanceButtonIsHiddenWithoutSelectedChatOrFullAccess(selectsC
             #expect(dismissCount == 1)
         })
 }
+
+/// 残した画面があるまま取り込みが止まった時 (本体アプリが置いた取り込みの状態が無くなった時) は、残した画面を出したまま、止まっている案内を出し、
+/// 「返信を書く」を押せなくすること (取り込み中は、案内が無く、押せる)
+@MainActor @Test(.timeLimit(.minutes(1))) func keyboardKeepsShowingScreensWithDisabledWriteReplyAfterCaptureStops() async throws {
+    try await withTwoScreenKeyboardView(
+        onRequestTranslation: { _ in false },
+        operation: { keyboardView, _, keyboardCaptureStatusFileURL in
+            try await wait { shownWriteReplyButton(keyboardView: keyboardView) != nil }
+            #expect(!(try #require(shownWriteReplyButton(keyboardView: keyboardView))).accessibilityTraits.contains(.notEnabled))
+            #expect(captureStoppedNotices(keyboardView: keyboardView).isEmpty)
+
+            try FileManager.default.removeItem(at: keyboardCaptureStatusFileURL)
+
+            try await wait { !captureStoppedNotices(keyboardView: keyboardView).isEmpty }
+            #expect(try #require(shownWriteReplyButton(keyboardView: keyboardView)).accessibilityTraits.contains(.notEnabled))
+        })
+}
+
+/// keyboardView の中の、取り込みが止まっている案内 (読み上げの文が、画面と同じ Bundle の訳の案内の 1 行目で始まる要素) を返す
+private func captureStoppedNotices(keyboardView: UIView) -> [NSObject] {
+    // ?? false: 読み上げの文の無い要素は当たらない
+    accessibilityElements(element: keyboardView) { label in
+        String(
+            localized: "Screen capture has stopped\nOpen '\(String(localized: "Poppo", bundle: .main))' and start screen capture to write a reply", bundle: .main
+        ).split(separator: "\n").first.map { label?.hasPrefix($0) ?? false } ?? false
+    }
+}

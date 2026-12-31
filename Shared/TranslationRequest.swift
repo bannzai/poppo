@@ -194,9 +194,16 @@ enum KeyboardTranslationState: Equatable {
 
 /// ある画面の「返信を書く」を押せるかを返す。isRequestedScreen は、その画面が、今の頼みの結果を出す画面 (最後に押した画面) か。
 /// 作っている間は、頼んだ画面のボタンだけ押せず (同じ頼みを重ねない)、ほかの画面のボタンは押せる (押すと、その画面の頼みに替わり、前の画面の結果は出ない)。
-/// フルアクセスを許可されていない間 (本体アプリへ頼みを知らせられない) は、どの画面も押せない
+/// 本体アプリに頼めない間 (canRequestKeyboardScreenWork) は、どの画面も押せない
 func canRequestKeyboardReply(translationState: KeyboardTranslationState, isRequestedScreen: Bool) -> Bool {
-    !(translationState == .translating && isRequestedScreen) && translationState != .fullAccessRequired
+    !(translationState == .translating && isRequestedScreen) && canRequestKeyboardScreenWork(translationState: translationState)
+}
+
+/// キーボードが、残した画面についての頼み (返信を書く・訳文を重ねた画像を作る・訳す範囲を直す) を本体アプリに出せるかを返す。
+/// 取り込みが止まっている間 (本体アプリは、止まった後の頼みを扱わない。止まる前に残した画面を見ることだけできる) と、
+/// フルアクセスを許可されていない間 (本体アプリへ頼みを知らせられない) は出せない
+func canRequestKeyboardScreenWork(translationState: KeyboardTranslationState) -> Bool {
+    translationState != .notCapturing && translationState != .fullAccessRequired
 }
 
 /// 頼みの状態か読み取り結果が変わった時の、「返信を書く」を押した記録を返す。replyRequest は今の記録 (最後に押した画面の番号・押した時刻
