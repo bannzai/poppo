@@ -109,10 +109,10 @@ final class ScreenCaptureController {
     /// (cutOffMessageEdges(lines:bottomEdge:) の値。文字を読めなかった時はどちらも nil)。テストで差し替える
     private let recognizeCutOffMessageEdges: @MainActor (CGImage, CGFloat?) async -> (top: CGFloat?, bottom: CGFloat?)
     /// 残した画面 (番号) ごとの、途切れた発言から訳す範囲を決めている途中の処理 (updateCropRangeFromCutOffMessageEdges)。
-    /// 終わった時に外し、利用者がその画面の範囲を動かした時・その画面が一覧から外れた時・残した画面を全部消す時に、止めて外す。
+    /// 終わった時に外し、利用者がその画面の範囲を動かした時・その画面が一覧から外れた時・残した画面について覚えていることを捨てる時 (取り込みが止まった時を含む。forgetKeyboardScreens(deletesFiles:)) に、止めて外す。
     /// テストが終わるのを待つために、外から読める
     private(set) var cutOffMessageEdgeTasks: [UInt32: Task<Void, Never>] = [:]
-    /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面を消す時に捨てる
+    /// 残した画面 (番号) ごとの、訳す範囲 (キーボードと共有する場所に書いたものと同じ)。残した画面について覚えていることを捨てる時 (取り込みが止まった時を含む。ファイルは残る) に捨てる
     private var keyboardScreenCropRanges: [UInt32: KeyboardScreenCropRange] = [:]
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調で、
     /// 渡した返信の指示 (nil は書いていない) に従う返信案を作る処理 (読み取りの方法が imageInput の時に使う)。
@@ -984,7 +984,7 @@ final class ScreenCaptureController {
 
     /// 残した画面 (番号 screenNumber。image はその元の大きさの画面、keyboardTopEdge は映った Poppo のキーボードの板の上の端) の文字を読み、
     /// 訳す範囲を、上の端・下の端で途切れた発言を外した範囲 (keyboardScreenCropVerticalRange(cutOffMessageEdges:keyboardTopEdge:)) に書き換える。
-    /// 読んでいる間に止められた時 (利用者が範囲を動かした・その画面が一覧から外れた・残した画面を全部消した) は書き換えない。
+    /// 読んでいる間に止められた時 (利用者が範囲を動かした・その画面が一覧から外れた・残した画面について覚えていることを捨てた (取り込みが止まった時を含む)) は書き換えない。
     /// 書けなかった時は、始めの範囲 (映っている範囲の全体) のままにする
     private func updateCropRangeFromCutOffMessageEdges(screenNumber: UInt32, image: CGImage, keyboardTopEdge: CGFloat?, captureCount: Int) async {
         let verticalRange = keyboardScreenCropVerticalRange(

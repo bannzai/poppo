@@ -611,7 +611,7 @@ private func captureStoppedNotices(keyboardView: UIView) -> [NSObject] {
         firstLineOfKey: "Screen capture has stopped\nOpen '\(String(localized: "Poppo", bundle: .main))' and start screen capture to write a reply")
 }
 
-/// 残した画面が screenNumbers の画面 (大きく出す画像つき) で、取り込み中か (isCapturing。取り込み中でない時は、本体アプリが置く取り込みの状態が無い) を選んだ
+/// 残した画面が screenNumbers の画面 (大きく出す画像と、訳す範囲つき) で、取り込み中か (isCapturing。取り込み中でない時は、本体アプリが置く取り込みの状態が無い) を選んだ
 /// キーボードの画面を出して operation を呼ぶ。onRequestScreenTranslationOverlay は、訳文を重ねた画像を本体アプリに頼む処理 (頼みを知らせられたかを返す)
 private func withKeyboardView(
     screenNumbers: [UInt32], isCapturing: Bool, onRequestScreenTranslationOverlay: @escaping (UInt32) -> Bool, operation: (UIView) async throws -> Void
@@ -624,6 +624,9 @@ private func withKeyboardView(
         // 40×80: 縦長の画面の形の、小さい画像 (中身は見ない)
         try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 80)).image { _ in }.jpegData(compressionQuality: 1))
             .write(to: keyboardScreenLargeImageFileURL(directoryURL: directoryURL, number: screenNumber))
+        // 0.1〜0.3: 2 本の線が、送らなくても板の中に見える位置 (画像は板より縦に長い)
+        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.3, visibleBottomEdge: 1))
+            .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: screenNumber))
     }
     let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
     if isCapturing {
@@ -715,6 +718,24 @@ func keyboardScreenImageRequestsTranslationOverlayOnlyWhileCapturing(isCapturing
             try await wait { !(isCapturing ? waitingNotices() : stoppedNotices()).isEmpty }
             #expect((isCapturing ? stoppedNotices() : waitingNotices()).isEmpty)
             #expect(requestedScreenNumbers.withLock { $0 } == (isCapturing ? [1] : []))
+        }
+    )
+}
+
+/// 訳す範囲の線は、取り込み中は動かせ、取り込みが止まっている時は動かせないこと (読み上げの要素が、押せない状態になる)
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bool) async throws {
+    try await withKeyboardView(
+        screenNumbers: [1], isCapturing: isCapturing, onRequestScreenTranslationOverlay: { _ in false },
+        operation: { keyboardView in
+            let cropRangeEdges = {
+                ["Top of the range to translate", "Bottom of the range to translate"].flatMap {
+                    accessibilityElements(element: keyboardView, label: String(localized: String.LocalizationValue($0), bundle: .main))
+                }
+            }
+            // 同じ要素が、読み上げの要素の列と view の列の両方からたどれて重なって返るため、数は比べない
+            try await wait { !cropRangeEdges().isEmpty }
+            #expect(cropRangeEdges().allSatisfy { $0.accessibilityTraits.contains(.notEnabled) == !isCapturing })
         }
     )
 }

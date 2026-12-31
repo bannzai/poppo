@@ -1110,6 +1110,8 @@ struct KeyboardScreenCropRangeOverlay: View {
         // ja: 訳す範囲の上の端 / 訳す範囲の下の端
         .accessibilityLabel(isTopEdge ? Text("Top of the range to translate") : Text("Bottom of the range to translate"))
         .accessibilityIdentifier(isTopEdge ? "keyboard_enlarged_screen_crop_top" : "keyboard_enlarged_screen_crop_bottom")
+        // 読み上げにも、動かせない線であることを伝える (読み上げの要素にした後に付ける。前に付けると、要素が押せない状態にならなかった)
+        .disabled(!canAdjust)
     }
 }
 

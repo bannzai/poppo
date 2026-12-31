@@ -909,20 +909,26 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 /// 上限の内の画面が残っている間 (上限ちょうどを含む) と、前面でない状態に変わった時は消さないこと。取り込み中は、上限を過ぎていても消さないこと (画面を残す処理が消す)
 @Test func activeSceneDeletesExpiredKeptScreensOnlyWhileNotCapturing() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    // 2 枚を残す (2 枚目は 1 枚目の 100 秒後)。古い 1 枚だけが上限を過ぎた時は消さないことを確かめるため
     await deliverSettledScreen(
         source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 50))
-    let capturedAt = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).first).capturedAt
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1101, image: try plainScreenImage(luminance: 210))
+    let capturedDates = loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.capturedAt)
+    #expect(capturedDates.count == 2)
+    let newestCapturedAt = try #require(capturedDates.last)
 
-    keeping.clock.now = capturedAt.addingTimeInterval(keyboardScreenLifetime + 1)
+    keeping.clock.now = newestCapturedAt.addingTimeInterval(keyboardScreenLifetime + 1)
     keeping.controller.handle(scenePhase: .active)
     #expect(FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
 
     keeping.controller.stop()
-    keeping.clock.now = capturedAt.addingTimeInterval(keyboardScreenLifetime)
+    // 古い 1 枚は上限を過ぎ (新しい 1 枚の 100 秒前)、新しい 1 枚は上限ちょうど
+    keeping.clock.now = newestCapturedAt.addingTimeInterval(keyboardScreenLifetime)
     keeping.controller.handle(scenePhase: .active)
-    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001])
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001, 1101])
 
-    keeping.clock.now = capturedAt.addingTimeInterval(keyboardScreenLifetime + 1)
+    keeping.clock.now = newestCapturedAt.addingTimeInterval(keyboardScreenLifetime + 1)
     keeping.controller.handle(scenePhase: .background)
     #expect(FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
     #expect(FileManager.default.fileExists(atPath: keeping.captureScreensDirectoryURL.path))
