@@ -114,47 +114,46 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(!(0..<20).contains { row in (0..<200).contains { Int(pixelBytes[(row * 200 + $0) * 4]) < 200 } })
 }
 
-/// 上下に伸びる字の無い行 (枠の高さが半分ほどになる) は、文字の大きさを比べる高さを補って、前後の行と同じかたまりに入ること (文の最後の行でも、最初の行でも)。
-/// 1 行だけの時は、かたまりの行の高さが、補った高さになること。見出しのすぐ下の、上下に伸びる字のある小さい本文は、別のかたまりのままにすること
-@Test func overlayTextBlocksJoinLinesWithoutAscendersAndDescenders() {
+/// 文の最後の、低く読まれた行は、前の行と同じかたまりに入ること (前の行の 1/1.7 まで。実測の、文の最後の短い行の比)。それより低い行と、
+/// 前の行より大きく高い行 (1.35 倍を超える。発言した人の名前の行の下の本文) は、別のかたまりにすること。空きは、前の行と次の行の高い方の高さと比べること
+@Test func overlayTextBlocksJoinLowerLastLineButNotMuchTallerLine() {
     let blocks = overlayTextBlocks(lines: [
-        RecognizedTextLine(text: "Please bring the printed tickets with you when you", boundingBox: CGRect(x: 0.1, y: 0.10, width: 0.7, height: 0.023)),
-        // 上に伸びる字が無い分、枠の上の端が下がり、前の行との空きが広い (0.010。補う前の枠の高さ 0.010 の 0.7 倍を超える)
-        RecognizedTextLine(text: "come.", boundingBox: CGRect(x: 0.1, y: 0.133, width: 0.1, height: 0.010)),
-        RecognizedTextLine(text: "no rooms are", boundingBox: CGRect(x: 0.1, y: 0.30, width: 0.3, height: 0.010)),
-        RecognizedTextLine(text: "left for Friday", boundingBox: CGRect(x: 0.1, y: 0.315, width: 0.4, height: 0.023)),
-        RecognizedTextLine(text: "sure", boundingBox: CGRect(x: 0.1, y: 0.50, width: 0.1, height: 0.010)),
-        RecognizedTextLine(text: "Team meeting", boundingBox: CGRect(x: 0.1, y: 0.70, width: 0.5, height: 0.04)),
-        RecognizedTextLine(text: "See you at noon", boundingBox: CGRect(x: 0.1, y: 0.75, width: 0.3, height: 0.02)),
+        RecognizedTextLine(text: "Please bring the printed tickets with you when", boundingBox: CGRect(x: 0.1, y: 0.10, width: 0.7, height: 0.0188)),
+        // 前の行の 1/1.40。枠の上の端が下がり、前の行との空き (0.013) は、この行の高さの 0.7 倍 (0.0094) を超えるが、前の行の高さの 0.7 倍 (0.0132) には収まる
+        RecognizedTextLine(text: "you come.", boundingBox: CGRect(x: 0.1, y: 0.1318, width: 0.1, height: 0.0134)),
+        RecognizedTextLine(text: "The meeting room on the third floor is closed", boundingBox: CGRect(x: 0.1, y: 0.30, width: 0.7, height: 0.0175)),
+        // 前の行の 1/1.75 (上限の 1.7 を超える)
+        RecognizedTextLine(text: "(edited)", boundingBox: CGRect(x: 0.1, y: 0.32, width: 0.1, height: 0.01)),
+        RecognizedTextLine(text: "Alex 8:04", boundingBox: CGRect(x: 0.1, y: 0.50, width: 0.3, height: 0.0134)),
+        // 前の行の 1.46 倍 (上限の 1.35 を超える)
+        RecognizedTextLine(text: "Thanks for the update! (I added it to the shared", boundingBox: CGRect(x: 0.1, y: 0.52, width: 0.7, height: 0.0196)),
+        // 前の行の 1.18 倍
+        RecognizedTextLine(text: "calendar just in case)", boundingBox: CGRect(x: 0.1, y: 0.545, width: 0.3, height: 0.0231)),
     ])
     #expect(
         blocks.map(\.text) == [
-            "Please bring the printed tickets with you when you come.", "no rooms are left for Friday", "sure", "Team meeting", "See you at noon",
+            "Please bring the printed tickets with you when you come.", "The meeting room on the third floor is closed", "(edited)", "Alex 8:04",
+            "Thanks for the update! (I added it to the shared calendar just in case)",
         ])
-    // 0.0001: 小数の掛け算の誤差の分
-    #expect(blocks.map { ($0.lineHeight * 10000).rounded() / 10000 } == [0.023, 0.023, 0.023, 0.04, 0.02])
+    #expect(blocks.map(\.lineHeight) == [0.0188, 0.0175, 0.01, 0.0134, 0.0231])
 }
 
-/// 上にも下にも伸びない小文字と低い句読点だけの文だけを、上下に伸びる字の無い行とみなすこと (大文字・数字・上下に伸びる小文字・英字の無い文は当たらない)
-@Test func isXHeightOnlyIsTrueOnlyForLowLetters() {
-    #expect(isXHeightOnly(text: "come."))
-    #expect(isXHeightOnly(text: "no, we can use more"))
-    #expect(!isXHeightOnly(text: "Come."))
-    #expect(!isXHeightOnly(text: "hello"))
-    #expect(!isXHeightOnly(text: "ago"))
-    #expect(!isXHeightOnly(text: "9:13"))
-    #expect(!isXHeightOnly(text: "..."))
-    #expect(!isXHeightOnly(text: "新着"))
-    #expect(!isXHeightOnly(text: ""))
+/// 文字の大きさを決める行の高さ: 画面の真ん中の行の高さに近いかたまり (1.35 倍まで高い・1/1.7 まで低い) は真ん中の高さ、それを超えて高い・低いかたまりは自分の高さになること
+@Test func overlayUniformLineHeightsUseMedianForNearBlocks() {
+    // 真ん中 (並べた時の 5 つのうち 3 番目) は 24。32 は 1.33 倍、15 は 1/1.6、33 は 1.375 倍、14 は 1/1.71
+    #expect(overlayUniformLineHeights(lineHeights: [14, 15, 24, 32, 33]) == [14, 24, 24, 24, 33])
+    #expect(overlayUniformLineHeights(lineHeights: []).isEmpty)
 }
 
 /// 同じ画面のかたまりの文字の大きさ: 行の高さが真ん中に近いかたまりは、真ん中の行の高さから同じ大きさにし、大きく違うかたまり (見出し) は自分の行の高さから決めること。
 /// 収まらないかたまりがある時は、すべてのかたまりを同じ比で縮め、下限でも収まらない時は下限にすること
 @Test func overlayFontSizesAreUniformWithinScreen() {
-    // 真ん中 (並べた時の 4 つのうち 3 番目) の行の高さは 24。18 と 20 は近い (1.35 倍まで) ため 24 から、40 は自分の高さから決める
+    // 真ん中 (並べた時の 4 つのうち 3 番目) の行の高さは 24。18 と 20 は近いため 24 から、40 は自分の高さから決める
     #expect(overlayFontSizes(lineHeights: [18, 20, 24, 40]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [19.2, 19.2, 19.2, 32])
-    // 28 は 20 の 1.35 倍を超えるため、それぞれの行の高さから決める
-    #expect(overlayFontSizes(lineHeights: [20, 28]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [16, 22.4])
+    // 真ん中は 28。20 は 28 の 1/1.4 で近いため、28 から決める
+    #expect(overlayFontSizes(lineHeights: [20, 28]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [22.4, 22.4])
+    // 真ん中は 20。28 は 20 の 1.4 倍 (1.35 を超える) ため、自分の高さから決める
+    #expect(overlayFontSizes(lineHeights: [20, 20, 28]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [16, 16, 22.4])
     // 2 つ目のかたまりが 13 以下でないと収まらない時は、1 つ目も同じ比 (0.8) で縮める
     #expect(
         overlayFontSizes(lineHeights: [20, 20, 40]) { blockIndex, fontSize in blockIndex != 1 || fontSize <= 13 }.map { ($0 * 100).rounded() / 100 }
@@ -162,6 +161,19 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     // どれだけ縮めても収まらない時は、下限 (0.6)
     #expect(overlayFontSizes(lineHeights: [20]) { _, _ in false }.map { ($0 * 100).rounded() / 100 } == [9.6])
     #expect(overlayFontSizes(lineHeights: []) { _, _ in true }.isEmpty)
+}
+
+/// 行の高さが真ん中より大きく低い (1/1.35 より低い) かたまりの訳文が、真ん中の高さからの大きさで収まらない時は、そのかたまりだけ、自分の行の高さからの大きさにし、
+/// ほかのかたまりは縮めないこと (短い 1 語の訳文が元の枠の幅に収まらないだけで、画面の全部の訳文が小さくならない)
+@Test func overlayFontSizesDoNotShrinkScreenForLowBlockThatDoesNotFit() {
+    // 真ん中は 24。16 は 1/1.5。16 のかたまりは、大きさ 13 以下でないと収まらない (自分の高さからの大きさは 12.8)
+    #expect(
+        overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 13 }.map { ($0 * 100).rounded() / 100 }
+            == [12.8, 19.2, 19.2])
+    // 自分の高さからの大きさでも収まらない時は、自分の高さからの下限 (7.68)
+    #expect(
+        overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, _ in blockIndex != 0 }.map { ($0 * 100).rounded() / 100 }
+            == [7.68, 19.2, 19.2])
 }
 
 /// 文は、書かれている言語ごとの組に分かれ、訳す先の言語の文はどの組にも入らず、言語を判定できない文と、短くて判定を当てにできない文は、
@@ -255,21 +267,22 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
         ).isEmpty)
 }
 
-/// 枠が行の高さより低いかたまり (上下に伸びる字の無い 1 行) は、枠を行の高さまで上下に広げて塗ること (広げた範囲にある、元の枠の外の線が消える)。
-/// 枠が行の高さと同じかたまりでは、同じ位置の線が残ること
-@Test func renderTranslationOverlayExpandsRectToLineHeight() throws {
-    // 線は、元の枠 (上から 40〜50 行) の外の、上から 28〜34 行にある
-    let image = try barImage(background: 240, bar: CGRect(x: 40, y: 28, width: 100, height: 6), barLuminance: 20)
-    #expect(
-        abs(
-            try redValue(
-                image: try #require(renderTranslationOverlay(image: image, blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.3)])),
-                column: 90, row: 31) - 240) <= 8)
-    #expect(
-        abs(
-            try redValue(
-                image: try #require(renderTranslationOverlay(image: image, blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1)])),
-                column: 90, row: 31) - 20) <= 8)
+/// 枠が、文字の大きさを決める行の高さ (画面の真ん中の行の高さ) より低いかたまり (低く読まれた 1 行) は、枠をその高さまで上下に広げて塗ること
+/// (広げた範囲にある、元の枠の外の線が消える)。ほかのかたまりも同じ高さの画面では、同じ位置の線が残ること
+@Test func renderTranslationOverlayExpandsRectToUniformLineHeight() throws {
+    // 線は、元の枠 (上から 40〜50 行) の外の、上から 36〜38 行にある。ほかの 2 つのかたまり (右下の隅) の行の高さが 0.15 の時、枠は上へ 3.5 行 + 外へ広げる 1.5 行 = 35 行目まで広がる
+    let overlaid = { (otherLineHeight: CGFloat) in
+        try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 40, y: 36, width: 100, height: 3), barLuminance: 20),
+                blocks: [
+                    ("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1),
+                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
+                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
+                ]))
+    }
+    #expect(abs(try redValue(image: try overlaid(0.15), column: 90, row: 37) - 240) <= 8)
+    #expect(abs(try redValue(image: try overlaid(0.1), column: 90, row: 37) - 20) <= 8)
 }
 
 /// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。

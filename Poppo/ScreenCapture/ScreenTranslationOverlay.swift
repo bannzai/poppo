@@ -10,51 +10,41 @@ nonisolated let overlayTextBlockMaximumLineGapRatio: CGFloat = 0.7
 /// 0.02: 折り返した文は左端がそろい、読み取りの枠のぶれ (数画素) は入る。発言した人の名前と本文のように左端が違う行は分ける見積もり (測っていない)
 nonisolated let overlayTextBlockMaximumLeftEdgeOffset: CGFloat = 0.02
 
-/// 次の行を同じかたまりに入れる、行の高さの比 (高い方 ÷ 低い方) の上限。
-/// 1.35: 同じ文字の大きさの行は、行に含まれる文字 (上下に伸びる字の有無) で枠の高さが 2〜3 割変わる。見出しと本文のように大きさが違う行は分ける見積もり (測っていない)
-nonisolated let overlayTextBlockMaximumLineHeightRatio: CGFloat = 1.35
+/// 次の行を同じかたまりに入れる、行の高さの比 (次の行 ÷ 前の行) の上限 (次の行の方が高い時)。
+/// 1.35: 同じ文字の大きさの行でも、行に含まれる文字で枠の高さが変わる (実機の Discord の画面を simulator の文字の読み取りに通した実測 (2026-12-31) で、
+/// 折り返した文の続きの行が前の行の 1.18 倍まで高くなった)。発言した人の名前の行と、その下の本文の行 (同じ実測で 1.46 倍) は分ける
+nonisolated let overlayTextBlockMaximumTallerLineHeightRatio: CGFloat = 1.35
 
-/// 上下に伸びる字の無い行 (例: "come."・"sure") の枠の高さに掛けて、上下に伸びる字のある行の枠の高さに合わせる比。
-/// 2.3: 文字の読み取りの行の枠は、行の字を囲む。小文字の高さだけの行の枠は文字の大きさの約 0.5 倍、上下に伸びる字のある行の枠は約 1.15 倍になるため、その比
-/// (見積もり。測っていない)。合わせないと、同じ文字の大きさなのに、文の最後の短い行が別のかたまりになり、訳文がその低い枠の大きさで、ずっと小さい字で出た
-/// (owner が 2026-12-31 に実機で見た)
-nonisolated let overlayXHeightOnlyLineHeightScale: CGFloat = 2.3
-
-/// 行の文 (text) が、上にも下にも伸びない字 (小文字の a c e m n o r s u v w x z と、低い句読点) だけで書かれているかを返す。
-/// 英字が 1 つも無い文 (数字・記号だけ・ほかの文字) は false (数字と大文字は上に伸びる。ほかの文字は、枠の高さが文字の大きさに近い)
-nonisolated func isXHeightOnly(text: String) -> Bool {
-    text.contains(where: \.isLetter) && text.allSatisfy { "acemnorsuvwxz .,:;…-".contains($0) }
-}
-
-/// 行 (line) の、文字の大きさを比べるための高さ (画像の高さを 1 とした値) を返す。上下に伸びる字の無い行 (isXHeightOnly) は、枠の高さに
-/// overlayXHeightOnlyLineHeightScale を掛け、ほかの行は枠の高さのまま
-nonisolated func overlayLineHeight(line: RecognizedTextLine) -> CGFloat {
-    line.boundingBox.height * (isXHeightOnly(text: line.text) ? overlayXHeightOnlyLineHeightScale : 1)
-}
+/// 次の行を同じかたまりに入れる、行の高さの比 (前の行 ÷ 次の行) の上限 (次の行の方が低い時)。
+/// 1.7: 文の最後の短い行は、字の種類が少なく、枠が低く読まれる (同じ実測で、文の最後の 2 語の行が前の行の 1/1.40、1 語の行が 1/1.35。1 つの文の中の行の高さは 33.9〜56.6 画素で、
+/// 最も高い行は最も低い行の 1.67 倍)。高い方の上限 (1.35) のままだと、最後の行が別のかたまりになり、訳文がその低い枠の大きさで、小さい字で出た (owner が 2026-12-31 に実機で見た)
+nonisolated let overlayTextBlockMaximumLowerLineHeightRatio: CGFloat = 1.7
 
 /// 読んだ文字の行 (lines) を、訳文を重ねるかたまり (折り返した 1 つの文を 1 つにする) にまとめ、上から順に返す。
-/// text はかたまりの行を空白でつないだ文、boundingBox はかたまりの行の全部を囲む枠、lineHeight はかたまりの行のうち最も高い行の高さ
-/// (どちらも画像の幅と高さをそれぞれ 1 とし、左上を原点にした値。行の高さは、文字の大きさを比べるための高さ overlayLineHeight で、
-/// 上下に伸びる字の無い行だけのかたまりでは、枠の高さより高い)。
-/// 行を上から見て、前の行のすぐ下にあり (overlayTextBlockMaximumLineGapRatio)、左端がそろい (overlayTextBlockMaximumLeftEdgeOffset)、
-/// 高さ (overlayLineHeight) が前の行と近い (overlayTextBlockMaximumLineHeightRatio) 行を、前の行と同じかたまりに入れる。文字が空の行は捨てる
+/// text はかたまりの行を空白でつないだ文、boundingBox はかたまりの行の全部を囲む枠、lineHeight はかたまりの行のうち最も高い行の枠の高さ
+/// (どちらも画像の幅と高さをそれぞれ 1 とし、左上を原点にした値)。
+/// 行を上から見て、前の行のすぐ下にあり (overlayTextBlockMaximumLineGapRatio。空きは、前の行と次の行の高い方の高さと比べる: 低く読まれた行は、
+/// 枠の上の端が下がって、前の行との空きが広く読まれる)、左端がそろい (overlayTextBlockMaximumLeftEdgeOffset)、
+/// 高さが前の行と近い (高い時は overlayTextBlockMaximumTallerLineHeightRatio、低い時は overlayTextBlockMaximumLowerLineHeightRatio) 行を、前の行と同じかたまりに入れる。
+/// 文字が空の行は捨てる
 nonisolated func overlayTextBlocks(lines: [RecognizedTextLine]) -> [(text: String, boundingBox: CGRect, lineHeight: CGFloat)] {
     lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         .sorted { ($0.boundingBox.minY, $0.boundingBox.minX) < ($1.boundingBox.minY, $1.boundingBox.minX) }
-        .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect, lastLineHeight: CGFloat)]()) { blocks, line in
+        .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect)]()) { blocks, line in
             if let lastBlock = blocks.last,
                 line.boundingBox.minY >= lastBlock.lastLineBoundingBox.midY,
-                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY <= overlayTextBlockMaximumLineGapRatio * overlayLineHeight(line: line),
+                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY
+                    <= overlayTextBlockMaximumLineGapRatio * max(line.boundingBox.height, lastBlock.lastLineBoundingBox.height),
                 abs(line.boundingBox.minX - lastBlock.boundingBox.minX) <= overlayTextBlockMaximumLeftEdgeOffset,
-                max(overlayLineHeight(line: line), lastBlock.lastLineHeight)
-                    <= overlayTextBlockMaximumLineHeightRatio * min(overlayLineHeight(line: line), lastBlock.lastLineHeight)
+                line.boundingBox.height <= overlayTextBlockMaximumTallerLineHeightRatio * lastBlock.lastLineBoundingBox.height,
+                lastBlock.lastLineBoundingBox.height <= overlayTextBlockMaximumLowerLineHeightRatio * line.boundingBox.height
             {
                 blocks[blocks.count - 1] = (
-                    lastBlock.text + " " + line.text, lastBlock.boundingBox.union(line.boundingBox),
-                    max(lastBlock.lineHeight, overlayLineHeight(line: line)), line.boundingBox, overlayLineHeight(line: line)
+                    lastBlock.text + " " + line.text, lastBlock.boundingBox.union(line.boundingBox), max(lastBlock.lineHeight, line.boundingBox.height),
+                    line.boundingBox
                 )
             } else {
-                blocks.append((line.text, line.boundingBox, overlayLineHeight(line: line), line.boundingBox, overlayLineHeight(line: line)))
+                blocks.append((line.text, line.boundingBox, line.boundingBox.height, line.boundingBox))
             }
         }
         .map { ($0.text, $0.boundingBox, $0.lineHeight) }
@@ -161,37 +151,48 @@ nonisolated let overlayFontSizeRatio: CGFloat = 0.8
 /// 0.6: 日本語への訳文は原文の英語より幅を取ることがあり縮める必要があるが、これより小さいとキーボードの幅に縮めた画像で読めなくなる見積もり (測っていない)
 nonisolated let overlayMinimumFontScale: CGFloat = 0.6
 
-/// 同じ画面の中で、訳文の文字の大きさをそろえるかたまりの、行の高さの比 (画面の真ん中の行の高さとの比。高い方 ÷ 低い方) の上限。
-/// 1.35: overlayTextBlockMaximumLineHeightRatio と同じ理由 (同じ文字の大きさの行の枠の高さは 2〜3 割変わる)。これを超えるかたまり (見出し・小さい注記) は、
-/// そのかたまりの行の高さから大きさを決める
-nonisolated let overlayUniformFontMaximumLineHeightRatio: CGFloat = 1.35
+/// 同じ画面の中で、訳文の文字の大きさをそろえるかたまりの、行の高さの比 (かたまりの行の高さ ÷ 画面の真ん中の行の高さ) の上限。
+/// 1.35: overlayTextBlockMaximumTallerLineHeightRatio と同じ実測から。これを超えるかたまり (見出し) は、そのかたまりの行の高さから大きさを決める
+nonisolated let overlayUniformFontMaximumTallerLineHeightRatio: CGFloat = 1.35
+
+/// 同じ画面の中で、訳文の文字の大きさをそろえるかたまりの、行の高さの比 (画面の真ん中の行の高さ ÷ かたまりの行の高さ) の上限。
+/// 1.7: overlayTextBlockMaximumLowerLineHeightRatio と同じ実測から (短い 1 行だけの発言は、同じ文字の大きさでも枠が低く読まれる)。
+/// これを超えて低いかたまり (小さい注記) は、そのかたまりの行の高さから大きさを決める
+nonisolated let overlayUniformFontMaximumLowerLineHeightRatio: CGFloat = 1.7
+
+/// 1 つの画面の、訳文を重ねるかたまりごとの、文字の大きさを決める行の高さを返す (lineHeights と同じ順・同じ単位)。lineHeights はかたまりの行の高さ。
+/// 行の高さが画面の真ん中 (中央値) に近いかたまり (overlayUniformFontMaximumTallerLineHeightRatio・overlayUniformFontMaximumLowerLineHeightRatio) は真ん中の行の高さ、
+/// ほかのかたまりは、そのかたまりの行の高さ
+nonisolated func overlayUniformLineHeights(lineHeights: [CGFloat]) -> [CGFloat] {
+    lineHeights.map { lineHeight in
+        let medianLineHeight = lineHeights.sorted()[lineHeights.count / 2]
+        return lineHeight <= overlayUniformFontMaximumTallerLineHeightRatio * medianLineHeight
+            && medianLineHeight <= overlayUniformFontMaximumLowerLineHeightRatio * lineHeight ? medianLineHeight : lineHeight
+    }
+}
 
 /// 1 つの画面の、訳文を重ねるかたまりごとの文字の大きさ (画素) を返す (lineHeights と同じ順)。lineHeights はかたまりの行の高さ (画素)、
 /// fits は、かたまりの位置 (0 始まり) と文字の大きさを渡して、訳文がそのかたまりの枠に収まるかを返す処理。
-/// 行の高さが画面の真ん中 (中央値) に近いかたまり (overlayUniformFontMaximumLineHeightRatio) は、真ん中の行の高さから、ほかのかたまりは、そのかたまりの行の高さから、
-/// 大きさを決める (overlayFontSizeRatio)。そのうえで、すべてのかたまりに同じ縮める比を掛ける: どのかたまりの訳文も枠に収まる、いちばん大きい比
-/// (1 から 0.05 刻みで overlayMinimumFontScale まで。それでも収まらないかたまりがあれば overlayMinimumFontScale。その時、収まらないかたまりのうち、
-/// 行の高さが真ん中より低いものは、そのかたまりの行の高さから決めた下限まで下げる)。
+/// 大きさは、画面でそろえた行の高さ (overlayUniformLineHeights) から決め (overlayFontSizeRatio)、すべてのかたまりに同じ縮める比を掛ける: 行の高さが真ん中より
+/// 大きく低くない (overlayUniformFontMaximumTallerLineHeightRatio の逆数まで) かたまりの訳文がどれも枠に収まる、いちばん大きい比
+/// (1 から 0.05 刻みで overlayMinimumFontScale まで。それでも収まらないかたまりがあれば overlayMinimumFontScale)。
+/// その大きさで収まらないかたまりは、そのかたまりの行の高さから決めた大きさ (同じ比)、それでも収まらなければ、そのかたまりの行の高さから決めた下限まで下げる
+/// (真ん中の高さに引き上げたままだと、そろえる前は収まっていた訳文の末尾が欠ける。低いかたまりを比を決める側に入れないのは、短い 1 語の訳文が
+/// 元の枠の幅に収まらないだけで、画面の全部の訳文が小さくならないため)。
 /// かたまりごとに縮めると、同じ大きさの原文の訳文が、かたまりによって違う大きさで出るため、画面でそろえる (owner が 2026-12-31 に実機で見て頼んだ)
 nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: Int, _ fontSize: CGFloat) -> Bool) -> [CGFloat] {
-    guard !lineHeights.isEmpty else {
-        return []
-    }
-    let medianLineHeight = lineHeights.sorted()[lineHeights.count / 2]
-    let baseFontSizes = lineHeights.map {
-        (max($0, medianLineHeight) <= overlayUniformFontMaximumLineHeightRatio * min($0, medianLineHeight) ? medianLineHeight : $0) * overlayFontSizeRatio
-    }
+    let uniformLineHeights = overlayUniformLineHeights(lineHeights: lineHeights)
     // 0.05 刻み: 収まる大きさを 1 段階ずつ探す。枠の高さとの差が目で分からない細かさ
     let fontScale =
         stride(from: CGFloat(1), through: overlayMinimumFontScale, by: -0.05).first { fontScale in
-            baseFontSizes.indices.allSatisfy { fits($0, baseFontSizes[$0] * fontScale) }
+            lineHeights.indices.allSatisfy {
+                uniformLineHeights[$0] > overlayUniformFontMaximumTallerLineHeightRatio * lineHeights[$0]
+                    || fits($0, uniformLineHeights[$0] * overlayFontSizeRatio * fontScale)
+            }
         } ?? overlayMinimumFontScale
-    return baseFontSizes.indices.map { blockIndex in
-        // 下限まで縮めても収まらないかたまりのうち、行の高さが真ん中より低いもの (真ん中の高さに引き上げた分だけ大きい) は、そのかたまりの行の高さの下限まで下げる
-        // (そろえる前は、その大きさで収まっていたことがある)
-        fits(blockIndex, baseFontSizes[blockIndex] * fontScale)
-            ? baseFontSizes[blockIndex] * fontScale
-            : min(baseFontSizes[blockIndex] * fontScale, lineHeights[blockIndex] * overlayFontSizeRatio * overlayMinimumFontScale)
+    return lineHeights.indices.map { blockIndex in
+        [uniformLineHeights[blockIndex] * fontScale, lineHeights[blockIndex] * fontScale].map { $0 * overlayFontSizeRatio }.first { fits(blockIndex, $0) }
+            ?? min(uniformLineHeights[blockIndex] * fontScale, lineHeights[blockIndex] * overlayMinimumFontScale) * overlayFontSizeRatio
     }
 }
 
@@ -213,16 +214,18 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     // 1: 画像の画素と同じ大きさで描く (既定は端末の画面の倍率で、画像が 3 倍の大きさになる)
     format.scale = 1
     format.opaque = true
-    let rects = blocks.map { block in
-        // 枠が行の高さより低いかたまり (上下に伸びる字の無い 1 行) は、枠を行の高さまで上下に広げる (元の低い枠のままだと、ほかのかたまりと同じ大きさの訳文が収まらない)。
+    let uniformLineHeights = overlayUniformLineHeights(lineHeights: blocks.map(\.lineHeight))
+    let rects = blocks.indices.map { blockIndex in
+        // 枠が、文字の大きさを決める行の高さより低いかたまり (低く読まれた 1 行) は、枠をその高さまで上下に広げる (元の低い枠のままだと、ほかのかたまりと同じ大きさの訳文が収まらない)。
         // 0.7: 小文字の上に空ける分 (上に伸びる字の高さ)。残りの 0.3 を下 (下に伸びる字の高さ) に空ける見積もり (測っていない)
         CGRect(
-            x: block.boundingBox.minX * CGFloat(image.width),
-            y: (block.boundingBox.minY - 0.7 * max(block.lineHeight - block.boundingBox.height, 0)) * CGFloat(image.height),
-            width: block.boundingBox.width * CGFloat(image.width),
-            height: max(block.boundingBox.height, block.lineHeight) * CGFloat(image.height)
+            x: blocks[blockIndex].boundingBox.minX * CGFloat(image.width),
+            y: (blocks[blockIndex].boundingBox.minY - 0.7 * max(uniformLineHeights[blockIndex] - blocks[blockIndex].boundingBox.height, 0)) * CGFloat(image.height),
+            width: blocks[blockIndex].boundingBox.width * CGFloat(image.width),
+            height: max(blocks[blockIndex].boundingBox.height, uniformLineHeights[blockIndex]) * CGFloat(image.height)
         ).insetBy(
-            dx: -overlayRectOutsetRatio * block.lineHeight * CGFloat(image.height), dy: -overlayRectOutsetRatio * block.lineHeight * CGFloat(image.height))
+            dx: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height),
+            dy: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height))
     }
     let fontSizes = overlayFontSizes(lineHeights: blocks.map { $0.lineHeight * CGFloat(image.height) }) { blockIndex, fontSize in
         NSAttributedString(string: blocks[blockIndex].translatedText, attributes: [.font: UIFont.systemFont(ofSize: fontSize)])
