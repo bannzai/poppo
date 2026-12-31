@@ -473,6 +473,8 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("keyboard_reply_guidance_save")
             }
+            // xxxLarge: 見出しの段が keyboardTopBarHeight より高くならないいちばん大きい設定
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             // 見出しとキーの間に残る高さに収まる、いちばん上の並べ方を使う
             // spacing の 8: 欄・候補・ボタンが別のかたまりに見える間隔 (どの並べ方でも同じ)
             ViewThatFits(in: .vertical) {
@@ -503,6 +505,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 #endif
                 // 横向きの画面などの低い板。板の高さの下限 (keyboardPanelHeightRange) では 30pt しか残らないため、1 段に並べる
                 HStack(spacing: 8) {
+                    // 1: 本文の文字 1 行 (xxxLarge で 27.7pt) が、30pt の段に切れずに収まるいちばん大きい余白
                     textField(verticalPadding: 1, alignment: .center)
                     failureMessage
                         // 0.7: 2 行の文が 30pt の段に収まる縮め方
