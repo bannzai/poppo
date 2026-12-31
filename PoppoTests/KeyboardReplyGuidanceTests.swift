@@ -1,5 +1,7 @@
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 import notify
 
 @testable import Poppo
@@ -606,4 +608,25 @@ func keyboardTextInputAppendsPunctuationToReadingOnlyWhileComposing(punctuation:
         loadKeyboardChatsApplyingReplyGuidanceRequests(requestsDirectoryURL: requestsDirectoryURL, chatsFileURL: keyboardChatsFileURL).map(\.replyGuidance)
             == ["Keep it short"])
     #expect(loadKeyboardChatsApplyingReplyGuidanceRequests(requestsDirectoryURL: nil, chatsFileURL: nil).isEmpty)
+}
+
+/// 返信の指示を書く画面の見出しは、チャットの名前が長くても、「返信の指示」の文が切れずに読めること (名前の方が切れる)。
+/// 「キャンセル」「保存」の文も折り返さずに読めること。画面を画像にして文字を読んで確かめる (名前と見出しを 1 行に並べると、見出しの方が「…」に切れていた)
+@MainActor @Test(.timeLimit(.minutes(1)), arguments: [320, 393] as [CGFloat])
+func keyboardReplyGuidanceEditorShowsWholeHeadingForLongChatTitle(width: CGFloat) async throws {
+    let lines = try await withDisplayedView(
+        rootView: KeyboardReplyGuidanceEditorView(
+            chatID: UUID(), chatTitle: "# a-very-long-channel-name-for-the-weekly-planning-and-review-meeting", needsInputModeSwitchKey: false,
+            onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}, input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+        )
+        .environment(\.locale, Locale(identifier: "ja")),
+        size: CGSize(width: width, height: keyboardPanelHeight),
+        operation: { try await recognizedLines(view: $0) }
+    )
+    #expect(lines.contains { $0.text.contains("返信の指示") }, "\(lines.map(\.text))")
+    // ボタンの文が折り返さない (名前が幅を取りすぎると「キャ」「ンセル」に分かれた)
+    #expect(lines.contains { $0.text.contains("キャンセル") }, "\(lines.map(\.text))")
+    #expect(lines.contains { $0.text.contains("保存") }, "\(lines.map(\.text))")
+    // 名前は、始めの部分が読める (読み取りが大文字と小文字・空白を取り違えることがあるため、小文字にして空白を除いて比べる)
+    #expect(lines.contains { $0.text.lowercased().replacing(" ", with: "").contains("a-very-long") }, "\(lines.map(\.text))")
 }
