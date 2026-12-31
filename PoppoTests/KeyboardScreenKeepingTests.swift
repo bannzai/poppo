@@ -388,10 +388,12 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     #expect(
         loadLatestReading(fileURL: keeping.latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Sure, what do you need?"])
 
-    // 取り込みを止めた後の知らせでは、範囲を書かない
+    // 取り込みを止めた後の知らせでは、範囲を書かない (止まる前の範囲のまま残る)
+    let cropRangeBeforeStop = try #require(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
     keeping.controller.stop()
     keeping.controller.handleScreenCropRangeRequest(screenNumber: 1001, topEdge: 0.1, bottomEdge: 0.9)
-    #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
+    #expect(cropRangeBeforeStop.topEdge != 0.1)
+    #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == cropRangeBeforeStop)
 }
 
 /// 画面は、文字を読み終えるのを待たずに、訳す範囲を映っている範囲の全体にして残すこと。文字を読んでいる間に届いた、大きく変わった画面も残すこと。
@@ -502,7 +504,7 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
             == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1))
 }
 
-/// 文字を読んでいる間に取り込みが終わった時は、読み終えた後に、消した画面の訳す範囲を書かないこと
+/// 文字を読んでいる間に取り込みが終わった時は、読み終えた後に、その画面の訳す範囲を書かないこと (止まった後は、残した画面のファイルを書き換えない。画面は残る)
 @Test func screenKeepingDoesNotSaveCropRangeWhenCaptureStopsWhileRecognizingCutOffMessageEdges() async throws {
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
     keeping.recorder.holdsCutOffMessageEdges = true
@@ -519,8 +521,11 @@ private func imageFileSize(fileURL: URL) -> CGSize? {
     keeping.recorder.openCutOffMessageEdges()
     await cutOffMessageEdgeTask.value
 
-    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).isEmpty)
-    #expect(loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001) == nil)
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001])
+    // 始めの範囲 (映っている範囲の全体) のまま: 読んだ結果 (0.25〜0.75) に書き換えない
+    #expect(
+        loadKeyboardScreenCropRange(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001)
+            == KeyboardScreenCropRange(topEdge: 0, bottomEdge: 1, visibleBottomEdge: 1))
 }
 
 /// 訳す範囲を決める処理には、残した画面に映った Poppo のキーボードの板の上の端を渡すこと (映っていない画面は nil)
@@ -862,9 +867,10 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     gate.open()
 }
 
-/// 取り込みを止めた時と、利用者が履歴を全部消した時に、残した画面 (小さい画像・大きく出す画像・一覧、元の大きさの画面) をディレクトリごと消すこと。
+/// 取り込みを止めた時は、残した画面 (小さい画像・大きく出す画像・一覧、元の大きさの画面) を消さず (キーボードが、残す秒数の上限まで出す)、
+/// 消そうともしないこと。次に取り込みを始めた時と、利用者が履歴を全部消した時に、ディレクトリごと消すこと。
 /// 消した後は、前に残した画面と同じ画面でも、最初の画面として残し直すこと (前の取り込みの画面と比べない)
-@Test func screenKeepingDeletesKeptScreensWhenCaptureStopsOrHistoryIsDeleted() async throws {
+@Test func screenKeepingKeepsKeptScreensWhenCaptureStopsAndDeletesWhenCaptureStartsOrHistoryIsDeleted() async throws {
     let readingHistoryDirectoryURL = try makeReadingHistoryDirectoryURL()
     let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: readingHistoryDirectoryURL, waitForScreenSampleInterval: {})
     let image = try plainScreenImage(luminance: 50)
@@ -874,11 +880,17 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
 
     keeping.controller.stop()
 
-    #expect(!FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
-    #expect(!FileManager.default.fileExists(atPath: keeping.captureScreensDirectoryURL.path))
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001])
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
+    #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.captureScreensDirectoryURL, number: 1001).path))
+    #expect(!keeping.controller.failedToDeleteLatestReading)
 
     keeping.controller.start()
     keeping.source.onEvent?(.started)
+
+    #expect(!FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
+    #expect(!FileManager.default.fileExists(atPath: keeping.captureScreensDirectoryURL.path))
+
     await deliverSettledScreen(source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1005, image: image)
 
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1005])
@@ -891,6 +903,39 @@ func translationRequestKeepsVideoPositionOfReadScreen(selectedNumber: UInt32, se
     await deliverSettledScreen(source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1009, image: image)
 
     #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1009])
+}
+
+/// 取り込みが止まった後に本体アプリの画面が前面になった時、止まる前に残した画面がどれも残す秒数の上限を過ぎていれば、残した画面をディレクトリごと消すこと。
+/// 上限の内の画面が残っている間 (上限ちょうどを含む) と、前面でない状態に変わった時は消さないこと。取り込み中は、上限を過ぎていても消さないこと (画面を残す処理が消す)
+@Test func activeSceneDeletesExpiredKeptScreensOnlyWhileNotCapturing() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    // 2 枚を残す (2 枚目は 1 枚目の 100 秒後)。古い 1 枚だけが上限を過ぎた時は消さないことを確かめるため
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 50))
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1101, image: try plainScreenImage(luminance: 210))
+    let capturedDates = loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.capturedAt)
+    #expect(capturedDates.count == 2)
+    let newestCapturedAt = try #require(capturedDates.last)
+
+    keeping.clock.now = newestCapturedAt.addingTimeInterval(keyboardScreenLifetime + 1)
+    keeping.controller.handle(scenePhase: .active)
+    #expect(FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
+
+    keeping.controller.stop()
+    // 古い 1 枚は上限を過ぎ (新しい 1 枚の 100 秒前)、新しい 1 枚は上限ちょうど
+    keeping.clock.now = newestCapturedAt.addingTimeInterval(keyboardScreenLifetime)
+    keeping.controller.handle(scenePhase: .active)
+    #expect(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).map(\.number) == [1001, 1101])
+
+    keeping.clock.now = newestCapturedAt.addingTimeInterval(keyboardScreenLifetime + 1)
+    keeping.controller.handle(scenePhase: .background)
+    #expect(FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
+    #expect(FileManager.default.fileExists(atPath: keeping.captureScreensDirectoryURL.path))
+
+    keeping.controller.handle(scenePhase: .active)
+    #expect(!FileManager.default.fileExists(atPath: keeping.keyboardScreensDirectoryURL.path))
+    #expect(!FileManager.default.fileExists(atPath: keeping.captureScreensDirectoryURL.path))
 }
 
 /// 選ばれた画面のうち、元の大きさの画面のファイルが消えている画面は読み飛ばし、残りの画面だけで読み取り結果を作ること
@@ -1070,25 +1115,6 @@ func controllerWithoutScreenDirectoriesKeepsNoScreenAndReadsLatestFrame(
 
     #expect(recorder.recognizedLuminances == [50])
     #expect(loadLatestReading(fileURL: latestReadingFileURL)?.messages.map(\.originalText) == ["Are you free today?", "Yes, after lunch"])
-}
-
-/// 取り込みが終わった時に、キーボードに並べるために残した画面を消せなかったら、そのことが controller に残ること (画面に出すため)。
-/// 消せなかった画面は、場所に残ったままになること
-@Test func screenKeepingRemembersFailureToDeleteKeyboardScreens() throws {
-    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
-    try FileManager.default.createDirectory(at: keeping.keyboardScreensDirectoryURL, withIntermediateDirectories: true)
-    try Data().write(to: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001))
-    // 書き込めないディレクトリは、中のファイルを消せないため、ディレクトリごと消せない
-    try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
-    defer {
-        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: keeping.keyboardScreensDirectoryURL.path)
-    }
-    #expect(!keeping.controller.failedToDeleteLatestReading)
-
-    keeping.controller.stop()
-
-    #expect(keeping.controller.failedToDeleteLatestReading)
-    #expect(FileManager.default.fileExists(atPath: keyboardScreenImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: 1001).path))
 }
 
 /// 利用者が履歴を全部消した時に、キーボードに並べるために残した画面を消せなかったら、エラーを投げること (消せたと表示しないため)。

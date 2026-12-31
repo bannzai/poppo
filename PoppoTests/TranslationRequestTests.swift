@@ -673,13 +673,15 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
 }
 #endif
 
-/// 「返信を書く」は、作っている間の頼んだ画面と、フルアクセスを許可されていない間だけ押せないこと。
+/// 「返信を書く」は、作っている間の頼んだ画面と、フルアクセスを許可されていない間・取り込みが止まっている間だけ押せないこと。
 /// 作っている間も、ほかの画面は押せること (作れなかった後・届かなかった後は、頼んだ画面ももう一度押せる)
 @Test func canRequestKeyboardReplyExceptOnRequestedScreenWhileTranslatingOrWithoutFullAccess() {
     #expect(!canRequestKeyboardReply(translationState: .translating, isRequestedScreen: true))
     #expect(canRequestKeyboardReply(translationState: .translating, isRequestedScreen: false))
     #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired, isRequestedScreen: true))
     #expect(!canRequestKeyboardReply(translationState: .fullAccessRequired, isRequestedScreen: false))
+    #expect(!canRequestKeyboardReply(translationState: .notCapturing, isRequestedScreen: true))
+    #expect(!canRequestKeyboardReply(translationState: .notCapturing, isRequestedScreen: false))
     for isRequestedScreen in [true, false] {
         #expect(canRequestKeyboardReply(translationState: .ready, isRequestedScreen: isRequestedScreen))
         #expect(canRequestKeyboardReply(translationState: .notSent, isRequestedScreen: isRequestedScreen))
@@ -687,6 +689,16 @@ func readTranslationRequestStatesIgnoresStatesWrittenDuringRead(requestNumberAft
         #expect(canRequestKeyboardReply(translationState: .noResponse, isRequestedScreen: isRequestedScreen))
         #expect(canRequestKeyboardReply(translationState: .noReadingSaved(.noMessages), isRequestedScreen: isRequestedScreen))
     }
+}
+
+/// 残した画面についての頼みは、取り込みが止まっている間とフルアクセスを許可されていない間だけ出せないこと (作っている間・作れなかった後は出せる)
+@Test func canRequestKeyboardScreenWorkOnlyWhileCapturingWithFullAccess() {
+    #expect(!canRequestKeyboardScreenWork(translationState: .notCapturing))
+    #expect(!canRequestKeyboardScreenWork(translationState: .fullAccessRequired))
+    #expect(canRequestKeyboardScreenWork(translationState: .ready))
+    #expect(canRequestKeyboardScreenWork(translationState: .translating))
+    #expect(canRequestKeyboardScreenWork(translationState: .notReceived))
+    #expect(canRequestKeyboardScreenWork(translationState: .noReadingSaved(.noMessages)))
 }
 
 /// 返信案の表示は、開いていて取り込み中の時だけ重ねて出すこと (開いたまま取り込みが止まった時は出さず、取り込みを始める案内を隠さない)
