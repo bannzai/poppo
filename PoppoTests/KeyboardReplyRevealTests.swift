@@ -571,6 +571,8 @@ func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter:
     var canSave = false
     var canOpenApp = false
     var closeCount = 0
+    /// 本体アプリを開くのを待つ間に、文字のキーを押す画面。押さない時は nil
+    var viewToTypeWhileOpening: UIView?
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
@@ -586,6 +588,9 @@ func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter:
                 \.openURL,
                 OpenURLAction { url in
                     events.append("open \(url.absoluteString)")
+                    if let viewToTypeWhileOpening {
+                        #expect(element(keyboardView: viewToTypeWhileOpening, key: "b")?.accessibilityActivate() == true)
+                    }
                     return canOpenApp ? .handled : .discarded
                 }),
             // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
@@ -602,20 +607,21 @@ func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter:
             #expect(events == ["save Hia", "save Hia", "open \(replyGuidanceURL(chatID: chatID).absoluteString)"])
             #expect(closeCount == 0)
 
-            canSave = false
-            try await press(keyboardView: view, key: "Save")
-            try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
-            #expect(element(keyboardView: view, key: "Saved, but couldn't open the app") == nil)
-            // 書き換えると、失敗の文が消える
+            // 書き換えると、保存した時の文ではなくなるため「保存しました」が消える
             try await press(keyboardView: view, key: "space")
-            try await wait { element(keyboardView: view, key: "Couldn't save. Try again") == nil }
+            try await wait { element(keyboardView: view, key: "Saved, but couldn't open the app") == nil }
+
+            // 開くのを待つ間に書き足した文は保存していないため、開けても閉じずに残す
+            canOpenApp = true
+            viewToTypeWhileOpening = view
+            try await press(keyboardView: view, key: "Enter in the app")
+            try await wait { accessibilityElements(element: view, isMatching: { $0 == nil }).contains { $0.accessibilityValue == "Hia b" } }
             #expect(closeCount == 0)
 
-            canSave = true
-            canOpenApp = true
+            viewToTypeWhileOpening = nil
             try await press(keyboardView: view, key: "Enter in the app")
             try await wait { closeCount == 1 }
-            #expect(events.count == 6)
+            #expect(events.suffix(2).first == "save Hia b")
         }
     }
 }

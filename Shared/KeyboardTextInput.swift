@@ -343,9 +343,9 @@ struct KeyboardReplyGuidanceEditorView: View {
     let needsInputModeSwitchKey: Bool
     /// 切り替えるキーを押した時に呼ぶ処理
     let onSwitchKeyboard: () -> Void
-    /// 「保存」を押した時に、書いた文を渡して呼ぶ処理。本体アプリへ渡す頼みを書けた時に true を返す
+    /// 「保存」か「アプリで入力」を押した時に、書いた文を渡して呼ぶ処理。本体アプリへ渡す頼みを書けた時に true を返す
     let onSave: (String) -> Bool
-    /// この画面を閉じる処理。「キャンセル」を押した時と、保存できた時に呼ぶ
+    /// この画面を閉じる処理。「キャンセル」を押した時、「保存」で保存できた時、「アプリで入力」で本体アプリを開けた時に呼ぶ
     let onClose: () -> Void
     /// 書いている途中の文と、キーの並びの状態。始めの文は、チャットに書いてある指示 (呼び出し側が渡す)
     @State var input: KeyboardTextInput
@@ -354,8 +354,6 @@ struct KeyboardReplyGuidanceEditorView: View {
     #if DEBUG
     /// URL を開く処理。「アプリで入力」で本体アプリを開く
     @Environment(\.openURL) private var openURL
-    /// 「アプリで入力」で URL を開いた結果を待っているか。待つ間に書いた文や、開き直した別のチャットの画面を、届いた結果が閉じないよう、操作を止める
-    @State private var isOpeningApp = false
     #endif
 
     var body: some View {
@@ -469,12 +467,13 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        #if DEBUG
         .onChange(of: input.text) {
             // 「保存しました」が、まだ保存していない文の上に残らないようにする
-            failure = nil
+            if failure == .openApp {
+                failure = nil
+            }
         }
-        #if DEBUG
-        .disabled(isOpeningApp)
         #endif
     }
 
@@ -512,11 +511,14 @@ struct KeyboardReplyGuidanceEditorView: View {
     /// 開発者メニューのあるビルドにだけ入れる: キーボード拡張が設定のほかのアプリを開くことを App Review Guidelines 4.4.1 が禁じるため
     private var enterInAppButton: some View {
         Button {
-            failure = onSave(input.text) ? nil : .save
+            let savedText = input.text
+            failure = onSave(savedText) ? nil : .save
             if failure == nil {
-                isOpeningApp = true
                 openURL(replyGuidanceURL(chatID: chatID)) { accepted in
-                    isOpeningApp = false
+                    // 開くのを待つ間に書き足した文は保存していないため、閉じずに残す
+                    if input.text != savedText {
+                        return
+                    }
                     failure = accepted ? nil : .openApp
                     if accepted {
                         onClose()
