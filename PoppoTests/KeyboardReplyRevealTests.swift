@@ -499,6 +499,85 @@ private struct LicensesSheetHost: View {
     }
 }
 
+/// view とその中から、押すとメニューが開く、ナビゲーションバーのボタンを返す。まだ無い時は nil
+private func navigationBarMenuButton(view: UIView) -> UIControl? {
+    if let control = view as? UIControl, control.showsMenuAsPrimaryAction {
+        return control
+    }
+    return view.subviews.lazy.compactMap { navigationBarMenuButton(view: $0) }.first
+}
+
+/// button を押してメニューを開き、題が key の項目を実行してメニューを閉じる。
+/// メニューの項目は開くまで作られず、開いた項目の表示は読み上げの操作 (accessibilityActivate) では押せないため
+/// (2026-12-31 に iOS 27.0 の simulator で確かめた)、開いているメニューから項目を取り出して実行する
+private func openMenuAndPerformAction(button: UIControl, key: String.LocalizationValue) async throws {
+    let title = String(localized: key, bundle: .main)
+    let interaction = try #require(button.contextMenuInteraction)
+    var action: UIAction?
+    button.performPrimaryAction()
+    try await wait {
+        interaction.updateVisibleMenu { menu in
+            action = menuAction(menu: menu, title: title)
+            return menu
+        }
+        return action != nil
+    }
+    try #require(action).performWithSender(nil, target: nil)
+    interaction.dismissMenu()
+}
+
+/// menu とその中のメニューから、題が title の項目を返す。無い時は nil
+private func menuAction(menu: UIMenu, title: String) -> UIAction? {
+    menu.children.lazy.compactMap { child in
+        if let submenu = child as? UIMenu {
+            return menuAction(menu: submenu, title: title)
+        }
+        return (child as? UIAction).flatMap { $0.title == title ? $0 : nil }
+    }.first
+}
+
+/// 本体アプリの最初の画面の右上のメニューの「ライセンス」を押すと、ライセンスの画面が出ること
+@Test(.timeLimit(.minutes(1))) func readingHistoryMenuOpensLicenses() async throws {
+    let licensesText = try #require(thirdPartyLicensesText())
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: NavigationStack { ReadingHistoryView() }
+                .environment(
+                    makeOnDeviceScreenCaptureController(
+                        latestReadingFileURL: nil,
+                        keyboardCaptureStatusFileURL: nil,
+                        keyboardChatsFileURL: nil,
+                        keyboardScreensDirectoryURL: nil,
+                        captureScreensDirectoryURL: nil,
+                        diagnosticsFileURL: nil,
+                        readingHistoryDirectoryURL: nil
+                    )
+                ),
+            size: CGSize(width: 375, height: 667)
+        ) { view in
+            let window = try #require(view.window)
+            try await wait { navigationBarMenuButton(view: window) != nil }
+            try await openMenuAndPerformAction(button: try #require(navigationBarMenuButton(view: window)), key: "Licenses")
+            try await wait { !accessibilityElements(element: window, label: licensesText).isEmpty }
+        }
+    }
+}
+
+/// 書いている文の読み上げの値が、確定した文に読みをつないだ文になること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorReadsConfirmedTextAndReading() async throws {
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)
+            ),
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await wait { accessibilityElements(element: view) { _ in true }.contains { $0.accessibilityValue == "敬語でみじかく" } }
+        }
+    }
+}
+
 /// ライセンスの画面に表記の全文が出て、「閉じる」を押すと閉じること
 @Test(.timeLimit(.minutes(1))) func licensesViewShowsLicensesTextAndCloses() async throws {
     let licensesText = try #require(thirdPartyLicensesText())
