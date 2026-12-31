@@ -462,7 +462,7 @@ private func withKeyboardView(
             #expect(candidatesScrollView.contentOffset.x > 0)
             try await press(keyboardView: view, key: "さ")
             try await wait { element(keyboardView: view, key: "傘") != nil }
-            #expect(try #require(scrollViews(view: view, isVertical: false).first).contentOffset.x == 0)
+            try await wait { scrollViews(view: view, isVertical: false).first?.contentOffset.x == 0 }
         }
     }
 }
