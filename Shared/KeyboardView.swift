@@ -5,6 +5,8 @@ import SwiftUI
 struct KeyboardView: View {
     /// キーボード拡張がシステムから読む値。画面の高さは板の高さを決めるのに、切り替えるキーの要否はキーを出すかに使う
     let systemState: KeyboardSystemState
+    /// 返信の指示を書く画面を出しているかの状態。キーボードの画面が作り直されても引き継げるよう、外から渡す
+    let replyGuidanceEditing: KeyboardReplyGuidanceEditing
     /// 切り替えるキーを押した時に呼ぶ処理。次のキーボードへ切り替える
     let onSwitchKeyboard: () -> Void
     /// キーボードを閉じるボタンを押した時に呼ぶ処理
@@ -83,6 +85,7 @@ struct KeyboardView: View {
                 // 選ばれていない状態に戻す時は、既定と同じ空文字を置く
                 onSelectChat: { selectedChatIDText = $0?.uuidString ?? "" },
                 canEditReplyGuidance: hasFullAccess(),
+                replyGuidanceEditing: replyGuidanceEditing,
                 onSaveReplyGuidance: { chatID, replyGuidance in
                     guard onSaveReplyGuidance(chatID, replyGuidance) else {
                         return false
@@ -186,6 +189,8 @@ struct KeyboardPanelView: View {
     /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
     /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
     let canEditReplyGuidance: Bool
+    /// 返信の指示を書く画面を出しているかの状態。書くボタンを押すと、選んだチャットの指示から書き始める
+    let replyGuidanceEditing: KeyboardReplyGuidanceEditing
     /// キーボードの中で返信の指示を書いて「保存」か「アプリで入力」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
@@ -234,6 +239,7 @@ struct KeyboardPanelView: View {
             selectedChatID: selectedChatID,
             onSelectChat: onSelectChat,
             canEditReplyGuidance: canEditReplyGuidance,
+            replyGuidanceEditing: replyGuidanceEditing,
             onSaveReplyGuidance: onSaveReplyGuidance,
             screens: screens,
             loadLargeScreenImage: loadLargeScreenImage,
@@ -343,6 +349,8 @@ struct KeyboardContentView: View {
     /// 返信の指示を書けるか (フルアクセスがあるか)。無い時は、本体アプリへ渡す頼みを共有する場所に書けないため、書くボタンを出さない
     /// (出典は KeyboardReplyGuidanceRequest。取り込み中かどうかには関わらない)
     let canEditReplyGuidance: Bool
+    /// 返信の指示を書く画面を出しているかの状態。書くボタンを押すと、選んだチャットの指示から書き始める
+    let replyGuidanceEditing: KeyboardReplyGuidanceEditing
     /// キーボードの中で返信の指示を書いて「保存」か「アプリで入力」を押した時に、チャットの識別子と、書いた文を渡して呼ぶ処理。頼みを書けた時に true を返す
     let onSaveReplyGuidance: (_ chatID: UUID, _ replyGuidance: String) -> Bool
     /// 出す画面 (古い順)。空の時は案内の文を出す
@@ -386,8 +394,6 @@ struct KeyboardContentView: View {
     let onRequestTranslation: (UInt32?) -> Void
     /// 板を出した時から、返信案を重ねて出しておくか (本体アプリの通しの再現が、返信案の出た板を描くために true にする。キーボードは false)
     let showsRepliesWhenOpened: Bool
-    /// 返信の指示を書く画面を出しているチャットの識別子。出していない時は nil
-    @State private var replyGuidanceEditingChatID: UUID?
     /// 「何分前の内容か」の文を作る言語と地域
     @Environment(\.locale) private var locale
     /// 利用者が端末で選んだ言語の並び。返信の指示を書く画面を出した時のキーの並びを決める
@@ -468,18 +474,14 @@ struct KeyboardContentView: View {
         }
         .overlay {
             // 書いている途中にチャットが一覧から消えた時は、画面を出さない (書いた指示を渡す先が無い)
-            if let editingChat = chats.first(where: { $0.id == replyGuidanceEditingChatID }) {
+            if let draft = replyGuidanceEditing.draft, let editingChat = chats.first(where: { $0.id == draft.chatID }) {
                 KeyboardReplyGuidanceEditorView(
-                    chatID: editingChat.id,
+                    draft: draft,
                     chatTitle: editingChat.title,
                     needsInputModeSwitchKey: needsInputModeSwitchKey,
                     onSwitchKeyboard: onSwitchKeyboard,
                     onSave: { onSaveReplyGuidance(editingChat.id, $0) },
-                    onClose: { replyGuidanceEditingChatID = nil },
-                    // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字は、大文字にしない状態から始める
-                    input: KeyboardTextInput(
-                        text: editingChat.replyGuidance ?? "", isShifted: false,
-                        layout: initialKeyboardTextLayout(preferredLanguages: preferredLanguages))
+                    onClose: { replyGuidanceEditing.draft = nil }
                 )
                 .padding(.horizontal, keyboardContentHorizontalPadding)
                 .padding(.vertical, keyboardContentVerticalPadding)
@@ -549,9 +551,14 @@ struct KeyboardContentView: View {
             .scrollEdgeEffectHidden()
             .accessibilityIdentifier("keyboard_chat_list")
             // 選んだチャットの返信の指示を書く (本体アプリへ渡すのに共有する場所へ書くため、フルアクセスが無い時は出さない)
-            if let selectedChatID, canEditReplyGuidance {
+            if canEditReplyGuidance, let selectedChat = chats.first(where: { $0.id == selectedChatID }) {
                 Button {
-                    replyGuidanceEditingChatID = selectedChatID
+                    replyGuidanceEditing.draft = KeyboardReplyGuidanceDraft(
+                        chatID: selectedChat.id,
+                        // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字は、大文字にしない状態から始める
+                        input: KeyboardTextInput(
+                            text: selectedChat.replyGuidance ?? "", isShifted: false,
+                            layout: initialKeyboardTextLayout(preferredLanguages: preferredLanguages)))
                 } label: {
                     // 「返信を書く」のボタンの絵 (square.and.pencil) と別の絵にする
                     Image(systemName: "slider.horizontal.3")

@@ -174,6 +174,7 @@ private func withKeyboardView(
         try await withDisplayedView(
             rootView: KeyboardView(
                 systemState: KeyboardSystemState(),
+                replyGuidanceEditing: KeyboardReplyGuidanceEditing(),
                 onSwitchKeyboard: {},
                 onDismissKeyboard: {},
                 latestReadingFileURL: latestReadingFileURL,
@@ -581,6 +582,7 @@ func keyboardHeightToggleButtonSwitchesExpandedSelection(screenHeight: CGFloat) 
         try await withDisplayedView(
             rootView: KeyboardView(
                 systemState: systemState,
+                replyGuidanceEditing: KeyboardReplyGuidanceEditing(),
                 onSwitchKeyboard: {},
                 onDismissKeyboard: {},
                 latestReadingFileURL: nil,
@@ -638,6 +640,8 @@ private func withKeyboardView(
     preferredLanguages: [String],
     onDismissKeyboard: @escaping () -> Void,
     onSaveReplyGuidance: @escaping (_ requestsDirectoryURL: URL, _ chatID: UUID, _ replyGuidance: String) -> Bool,
+    // 既定は書く画面を出していない状態: 引き継ぎを確かめるテストだけが、引き継いだ状態を渡す
+    replyGuidanceEditing: KeyboardReplyGuidanceEditing = KeyboardReplyGuidanceEditing(),
     operation: (UIView) async throws -> Void
 ) async throws {
     let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -657,6 +661,7 @@ private func withKeyboardView(
         try await withDisplayedView(
             rootView: KeyboardView(
                 systemState: KeyboardSystemState(),
+                replyGuidanceEditing: replyGuidanceEditing,
                 onSwitchKeyboard: {},
                 onDismissKeyboard: onDismissKeyboard,
                 latestReadingFileURL: nil,
@@ -712,6 +717,57 @@ private func withKeyboardView(
         })
 }
 
+/// 向きを変えた時のように、前のキーボードの画面が解放される前に次の画面が作られると、次の画面でも同じチャットの書く画面が開いていて、書いている途中の文が残ること。
+/// 「キャンセル」で閉じて開き直すと、書いている途中の文は残っていないこと。閉じた後に作られた画面と、キーボードを閉じた時のように前の画面が解放された後に作られた画面では、書く画面が開いていないこと
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceDraftSurvivesOnlyWhilePreviousKeyboardIsAlive() async throws {
+    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
+    /// 書く画面の欄に value の文が出ているか
+    let isShowingText = { (view: UIView, value: String) in accessibilityElements(element: view) { _ in true }.contains { $0.accessibilityValue == value } }
+    /// 書く画面の状態に editing を渡したキーボードの画面を出して operation を呼ぶ
+    @MainActor func showKeyboard(editing: KeyboardReplyGuidanceEditing, operation: @MainActor (UIView) async throws -> Void) async throws {
+        try await withKeyboardView(
+            chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"], onDismissKeyboard: {},
+            onSaveReplyGuidance: { _, _, _ in false }, replyGuidanceEditing: editing, operation: operation)
+    }
+    // キーボードの controller の代わり。nil にすると解放される
+    var ownerBeforeRotation: NSObject? = NSObject()
+    let editingBeforeRotation = KeyboardReplyGuidanceEditing.takingOverPrevious(owner: try #require(ownerBeforeRotation))
+    try await showKeyboard(editing: editingBeforeRotation) { view in
+        try await press(keyboardView: view, key: "Notes for replies")
+        try await press(keyboardView: view, key: "か")
+        try await press(keyboardView: view, key: "さ")
+        try await wait { isShowingText(view, "かさ") }
+    }
+    let ownerAfterRotation = NSObject()
+    // withExtendedLifetime: 変数は最後に使った後に解放されることがあるため、前の controller と状態が残っている間に作ることを保証する
+    let editingAfterRotation = withExtendedLifetime((ownerBeforeRotation, editingBeforeRotation)) {
+        KeyboardReplyGuidanceEditing.takingOverPrevious(owner: ownerAfterRotation)
+    }
+    ownerBeforeRotation = nil
+    try await showKeyboard(editing: editingAfterRotation) { view in
+        try await wait { isShowingText(view, "かさ") }
+        try await press(keyboardView: view, key: "た")
+        try await wait { isShowingText(view, "かさた") }
+        try await press(keyboardView: view, key: "Cancel")
+        try await wait { element(keyboardView: view, key: "Cancel") == nil }
+        try await press(keyboardView: view, key: "Notes for replies")
+        try await wait { element(keyboardView: view, key: "Cancel") != nil }
+        #expect(!isShowingText(view, "かさた"))
+        try await press(keyboardView: view, key: "Cancel")
+    }
+    var closedOwner: NSObject? = NSObject()
+    let closedEditing = try withExtendedLifetime((ownerAfterRotation, editingAfterRotation)) { KeyboardReplyGuidanceEditing.takingOverPrevious(owner: try #require(closedOwner)) }
+    #expect(closedEditing.draft == nil)
+
+    // controller が解放された後は、状態 (closedEditing) がまだ残っていても引き継がない
+    closedEditing.draft = KeyboardReplyGuidanceDraft(chatID: chat.id, input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters))
+    closedOwner = nil
+    let ownerAfterClosing = NSObject()
+    withExtendedLifetime(closedEditing) {
+        #expect(KeyboardReplyGuidanceEditing.takingOverPrevious(owner: ownerAfterClosing).draft == nil)
+    }
+}
+
 /// 日本語のキーで打つと変換の候補が並び、候補を押すと、漢字の文が確定して候補が消え、保存の処理に漢字の文が渡ること
 @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesSelectedKanjiCandidate() async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
@@ -739,8 +795,8 @@ private func withKeyboardView(
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
-                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+                draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)),
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}
             ),
             size: CGSize(width: 375, height: keyboardPanelHeight)
         ) { view in
@@ -768,7 +824,8 @@ private func withKeyboardView(
 func keyboardReplyGuidanceEditorShowsExampleOnlyWithoutText(input: KeyboardTextInput) async throws {
     let lines = try await withDisplayedView(
         rootView: KeyboardReplyGuidanceEditorView(
-            chatID: UUID(), chatTitle: "Test", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}, input: input),
+            draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: input),
+            chatTitle: "Test", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}),
         size: CGSize(width: 375, height: keyboardPanelHeight)
     ) { view in
         try await recognizedLines(view: view).map(\.text)
@@ -848,8 +905,8 @@ private func menuAction(menu: UIMenu, title: String) -> UIAction? {
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
-                input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)
+                draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)),
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}
             ),
             size: CGSize(width: 375, height: keyboardPanelHeight)
         ) { view in
@@ -879,8 +936,8 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
-                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+                draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)),
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}
             )
             .environment(\.dynamicTypeSize, dynamicTypeSize),
             size: size
@@ -919,12 +976,12 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: true, onSwitchKeyboard: { switchCount += 1 },
+                draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "か", isShifted: false, layout: .kana)),
+                chatTitle: "Mika", needsInputModeSwitchKey: true, onSwitchKeyboard: { switchCount += 1 },
                 onSave: { replyGuidance in
                     savedReplyGuidances.append(replyGuidance)
                     return true
-                }, onClose: {},
-                input: KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
+                }, onClose: {}
             ),
             // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
             size: CGSize(width: 375, height: keyboardPanelHeight)
@@ -1026,13 +1083,13 @@ func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter:
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: chatID, chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {},
+                draft: KeyboardReplyGuidanceDraft(chatID: chatID, input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters)),
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {},
                 onSave: { replyGuidance in
                     events.append("save \(replyGuidance)")
                     return canSave
                 },
-                onClose: { closeCount += 1 },
-                input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters)
+                onClose: { closeCount += 1 }
             )
             .environment(
                 \.openURL,
@@ -1325,7 +1382,8 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
             var canSave = false
             try await withDisplayedView(
                 rootView: KeyboardReplyGuidanceEditorView(
-                    chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in canSave }, onClose: {}, input: input
+                    draft: KeyboardReplyGuidanceDraft(chatID: UUID(), input: input),
+                    chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in canSave }, onClose: {}
                 )
                 .environment(\.dynamicTypeSize, dynamicTypeSize)
                 .environment(\.openURL, OpenURLAction { _ in .discarded }),
@@ -1407,13 +1465,13 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: chatID, chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {},
+                draft: KeyboardReplyGuidanceDraft(chatID: chatID, input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)),
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {},
                 onSave: { replyGuidance in
                     savedReplyGuidances.append(replyGuidance)
                     return true
                 },
-                onClose: { closeCount += 1 },
-                input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)
+                onClose: { closeCount += 1 }
             )
             .environment(
                 \.openURL,
