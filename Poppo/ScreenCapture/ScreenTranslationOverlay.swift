@@ -208,19 +208,19 @@ nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: I
 nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
 
 /// 訳文を重ねる枠 (rect。元の枠 boundingBox を外へ広げたもの) を、ほかのかたまりの枠 (otherBoundingBoxes) に重ならない所で止めて返す (単位と原点は、どれも同じ)。
-/// 元の枠より内側へは縮めない: 元の枠と重なっている枠がある側は、元の枠の端で止める。止めた分を、反対の側へ足すことはしない。
+/// 元の枠より内側へは縮めない: 元の枠と重なっている枠がある側は (端がちょうどそろう時も)、元の枠の端で止める。止めた分を、反対の側へ足すことはしない。
 /// 元の枠と縦の範囲が重なる枠には左右の端を、それで決めた横の範囲に重なる枠には上下の端を止める
 nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGRect, otherBoundingBoxes: [CGRect]) -> CGRect {
     let sideBoundingBoxes = otherBoundingBoxes.filter { $0.minY < boundingBox.maxY && boundingBox.minY < $0.maxY }
-    let minX = sideBoundingBoxes.filter { $0.minX < boundingBox.minX }.map { min($0.maxX, boundingBox.minX) }.reduce(rect.minX, max)
-    let maxX = sideBoundingBoxes.filter { boundingBox.maxX < $0.maxX }.map { max($0.minX, boundingBox.maxX) }.reduce(rect.maxX, min)
+    let minX = sideBoundingBoxes.filter { $0.minX <= boundingBox.minX }.map { min($0.maxX, boundingBox.minX) }.reduce(rect.minX, max)
+    let maxX = sideBoundingBoxes.filter { boundingBox.maxX <= $0.maxX }.map { max($0.minX, boundingBox.maxX) }.reduce(rect.maxX, min)
     let verticalBoundingBoxes = otherBoundingBoxes.filter { $0.minX < maxX && minX < $0.maxX }
-    let minY = verticalBoundingBoxes.filter { $0.minY < boundingBox.minY }.map { min($0.maxY, boundingBox.minY) }.reduce(rect.minY, max)
+    let minY = verticalBoundingBoxes.filter { $0.minY <= boundingBox.minY }.map { min($0.maxY, boundingBox.minY) }.reduce(rect.minY, max)
     return CGRect(
         x: minX,
         y: minY,
         width: maxX - minX,
-        height: verticalBoundingBoxes.filter { boundingBox.maxY < $0.maxY }.map { max($0.minY, boundingBox.maxY) }.reduce(rect.maxY, min) - minY
+        height: verticalBoundingBoxes.filter { boundingBox.maxY <= $0.maxY }.map { max($0.minY, boundingBox.maxY) }.reduce(rect.maxY, min) - minY
     )
 }
 

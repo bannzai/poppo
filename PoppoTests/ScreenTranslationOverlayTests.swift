@@ -321,11 +321,14 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     // 広げた範囲の外の上と下
     #expect(stoppedRect([CGRect(x: 100, y: 50, width: 50, height: 30), CGRect(x: 100, y: 130, width: 50, height: 30)]) == CGRect(x: 90, y: 80, width: 120, height: 50))
     // 元の枠と上で 5、下で 5 重なっている枠
-    #expect(stoppedRect([CGRect(x: 100, y: 85, width: 50, height: 20)]) == CGRect(x: 90, y: 100, width: 120, height: 30))
-    #expect(stoppedRect([CGRect(x: 100, y: 115, width: 50, height: 20)]) == CGRect(x: 90, y: 80, width: 120, height: 40))
+    #expect(stoppedRect([CGRect(x: 110, y: 85, width: 50, height: 20)]) == CGRect(x: 90, y: 100, width: 120, height: 30))
+    #expect(stoppedRect([CGRect(x: 110, y: 115, width: 50, height: 20)]) == CGRect(x: 90, y: 80, width: 120, height: 40))
     // 元の枠と上で 5 重なり、右か左へはみ出している枠: はみ出している側の端も、元の枠の端で止まる
-    #expect(stoppedRect([CGRect(x: 100, y: 85, width: 200, height: 20)]) == CGRect(x: 90, y: 100, width: 110, height: 30))
+    #expect(stoppedRect([CGRect(x: 110, y: 85, width: 190, height: 20)]) == CGRect(x: 90, y: 100, width: 110, height: 30))
     #expect(stoppedRect([CGRect(x: 0, y: 85, width: 150, height: 20)]) == CGRect(x: 100, y: 100, width: 110, height: 30))
+    // 元の枠の中に重なり、左上の角か右下の角がちょうどそろっている枠: そろっている側の端も、元の枠の端で止まる
+    #expect(stoppedRect([CGRect(x: 100, y: 100, width: 50, height: 10)]) == CGRect(x: 100, y: 100, width: 110, height: 30))
+    #expect(stoppedRect([CGRect(x: 150, y: 110, width: 50, height: 10)]) == CGRect(x: 90, y: 80, width: 110, height: 40))
 }
 
 /// 低く読まれた行が上下に隣り合い、広げた枠どうしが間の空き (50〜53 行) で重なる時に、下のかたまりを塗っても、空きまで描かれた上の訳文が消えないこと
