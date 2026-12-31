@@ -119,14 +119,9 @@ private func withTwoScreenKeyboardView(
     onRequestTranslation: @escaping (_ requestedAt: Date) -> Bool,
     operation: (UIView, _ latestReadingFileURL: URL, _ keyboardCaptureStatusFileURL: URL) async throws -> Void
 ) async throws {
-    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directoryURL) }
-    try JSONEncoder().encode([KeyboardScreen(number: 1, capturedAt: Date()), KeyboardScreen(number: 2, capturedAt: Date())])
-        .write(to: keyboardScreensListFileURL(directoryURL: directoryURL))
-    let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
-    let latestReadingFileURL = directoryURL.appendingPathComponent("latest-reading.json")
-    try save(
+    try await withKeyboardView(
+        screenNumbers: [1, 2],
+        hasScreenFiles: false,
         keyboardCaptureStatus: KeyboardCaptureStatus(
             captureStartedAt: Date(),
             // 本体アプリが、どの頼みも受け取ったことにする (遠い先の時刻の頼みの番号は、テストが送るどの頼みの番号よりも大きい): 受け取っていない頼みは
@@ -136,8 +131,43 @@ private func withTwoScreenKeyboardView(
             handledTranslationRequestNumber: nil,
             handledTranslationRequestFailure: nil
         ),
-        fileURL: keyboardCaptureStatusFileURL
+        onRequestTranslation: onRequestTranslation,
+        onRequestScreenTranslationOverlay: { _ in false },
+        operation: operation
     )
+}
+
+/// 残した画面が screenNumbers の画面のキーボードの画面を出して operation を呼ぶ。hasScreenFiles が true の時は、画面ごとに、大きく出す画像と訳す範囲のファイルを置く。
+/// keyboardCaptureStatus は本体アプリが置く取り込みの状態 (nil は置かない = 取り込み中でない)、onRequestTranslation は「返信を書く」で、頼んだ時刻を渡して呼ぶ処理
+/// (本体アプリへ頼みを送れたかを返す)、onRequestScreenTranslationOverlay は、訳文を重ねた画像を本体アプリに頼む処理 (頼みを知らせられたかを返す)。
+/// operation には、画面と、キーボードが読む読み取り結果・取り込みの状態のファイルの場所を渡す (テストが、本体アプリの代わりに書く)。高さの選択は、テストごとの UserDefaults に置く (ほかのテストと共有しない)
+private func withKeyboardView(
+    screenNumbers: [UInt32],
+    hasScreenFiles: Bool,
+    keyboardCaptureStatus: KeyboardCaptureStatus?,
+    onRequestTranslation: @escaping (_ requestedAt: Date) -> Bool,
+    onRequestScreenTranslationOverlay: @escaping (UInt32) -> Bool,
+    operation: (UIView, _ latestReadingFileURL: URL, _ keyboardCaptureStatusFileURL: URL) async throws -> Void
+) async throws {
+    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directoryURL) }
+    try JSONEncoder().encode(screenNumbers.map { KeyboardScreen(number: $0, capturedAt: Date()) }).write(to: keyboardScreensListFileURL(directoryURL: directoryURL))
+    if hasScreenFiles {
+        for screenNumber in screenNumbers {
+            // 40×80: 縦長の画面の形の、小さい画像 (中身は見ない)
+            try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 80)).image { _ in }.jpegData(compressionQuality: 1))
+                .write(to: keyboardScreenLargeImageFileURL(directoryURL: directoryURL, number: screenNumber))
+            // 0.1〜0.3: 2 本の線が、送らなくても板の中に見える位置 (画像は板より縦に長い)
+            try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.3, visibleBottomEdge: 1))
+                .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: screenNumber))
+        }
+    }
+    let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
+    let latestReadingFileURL = directoryURL.appendingPathComponent("latest-reading.json")
+    if let keyboardCaptureStatus {
+        try save(keyboardCaptureStatus: keyboardCaptureStatus, fileURL: keyboardCaptureStatusFileURL)
+    }
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardView(
@@ -152,7 +182,7 @@ private func withTwoScreenKeyboardView(
                 hasFullAccess: { true },
                 onInsertText: { _ in },
                 onRequestTranslation: { requestedAt, _, _ in onRequestTranslation(requestedAt) },
-                onRequestScreenTranslationOverlay: { _ in false },
+                onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
                 onRequestScreenCropRange: { _, _, _ in false },
                 onTranslationOutcome: { _ in },
                 onSaveReplyGuidance: { _, _ in false }
@@ -616,51 +646,17 @@ private func captureStoppedNotices(keyboardView: UIView) -> [NSObject] {
 private func withKeyboardView(
     screenNumbers: [UInt32], isCapturing: Bool, onRequestScreenTranslationOverlay: @escaping (UInt32) -> Bool, operation: (UIView) async throws -> Void
 ) async throws {
-    let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: directoryURL) }
-    try JSONEncoder().encode(screenNumbers.map { KeyboardScreen(number: $0, capturedAt: Date()) }).write(to: keyboardScreensListFileURL(directoryURL: directoryURL))
-    for screenNumber in screenNumbers {
-        // 40×80: 縦長の画面の形の、小さい画像 (中身は見ない)
-        try #require(UIGraphicsImageRenderer(size: CGSize(width: 40, height: 80)).image { _ in }.jpegData(compressionQuality: 1))
-            .write(to: keyboardScreenLargeImageFileURL(directoryURL: directoryURL, number: screenNumber))
-        // 0.1〜0.3: 2 本の線が、送らなくても板の中に見える位置 (画像は板より縦に長い)
-        try JSONEncoder().encode(KeyboardScreenCropRange(topEdge: 0.1, bottomEdge: 0.3, visibleBottomEdge: 1))
-            .write(to: keyboardScreenCropRangeFileURL(directoryURL: directoryURL, number: screenNumber))
-    }
-    let keyboardCaptureStatusFileURL = directoryURL.appendingPathComponent("keyboard-capture-status.json")
-    if isCapturing {
-        try save(
-            keyboardCaptureStatus: KeyboardCaptureStatus(
-                captureStartedAt: Date(), receivedTranslationRequestNumber: nil, handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil),
-            fileURL: keyboardCaptureStatusFileURL
-        )
-    }
-    try await withAccessibilityAutomation {
-        try await withDisplayedView(
-            rootView: KeyboardView(
-                systemState: KeyboardSystemState(),
-                onSwitchKeyboard: {},
-                onDismissKeyboard: {},
-                latestReadingFileURL: nil,
-                keyboardCaptureStatusFileURL: keyboardCaptureStatusFileURL,
-                keyboardChatsFileURL: nil,
-                keyboardScreensDirectoryURL: directoryURL,
-                keyboardReplyGuidanceRequestsDirectoryURL: nil,
-                hasFullAccess: { true },
-                onInsertText: { _ in },
-                onRequestTranslation: { _, _, _ in false },
-                onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
-                onRequestScreenCropRange: { _, _, _ in false },
-                onTranslationOutcome: { _ in },
-                onSaveReplyGuidance: { _, _ in false }
-            )
-            .defaultAppStorage(try #require(UserDefaults(suiteName: "poppo-tests-\(UUID().uuidString)"))),
-            // 393: iPhone 16 の画面の幅 (pt)
-            size: CGSize(width: 393, height: keyboardPanelHeight),
-            operation: operation
-        )
-    }
+    try await withKeyboardView(
+        screenNumbers: screenNumbers,
+        hasScreenFiles: true,
+        keyboardCaptureStatus: isCapturing
+            ? KeyboardCaptureStatus(
+                captureStartedAt: Date(), receivedTranslationRequestNumber: nil, handledTranslationRequestNumber: nil, handledTranslationRequestFailure: nil)
+            : nil,
+        onRequestTranslation: { _ in false },
+        onRequestScreenTranslationOverlay: onRequestScreenTranslationOverlay,
+        operation: { keyboardView, _, _ in try await operation(keyboardView) }
+    )
 }
 
 /// keyboardView の中の、読み上げの文が (画面と同じ Bundle の訳で) key の文の 1 行目で始まる要素を返す
@@ -693,7 +689,8 @@ func keyboardWithoutScreensShowsGuideForCaptureState(isCapturing: Bool) async th
         })
 }
 
-/// 取り込みが止まっている時に残した画面の画像を押すと、本体アプリに頼まず、取り込みを始める案内を出すこと。取り込み中に押すと、本体アプリに頼むこと
+/// 取り込みが止まっている時に残した画面の画像を押すと、本体アプリに頼まず、取り込みを始める案内を出すこと。取り込み中に押すと、本体アプリに頼むこと。
+/// どちらも、もう一度押すと、頼み直さずに元の画面に戻ること
 @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
 func keyboardScreenImageRequestsTranslationOverlayOnlyWhileCapturing(isCapturing: Bool) async throws {
     let requestedScreenNumbers = OSAllocatedUnfairLock(initialState: [UInt32]())
@@ -717,6 +714,11 @@ func keyboardScreenImageRequestsTranslationOverlayOnlyWhileCapturing(isCapturing
             let waitingNotices = { accessibilityElements(keyboardView: keyboardView, firstLineOfKey: "Translating…") }
             try await wait { !(isCapturing ? waitingNotices() : stoppedNotices()).isEmpty }
             #expect((isCapturing ? stoppedNotices() : waitingNotices()).isEmpty)
+            #expect(requestedScreenNumbers.withLock { $0 } == (isCapturing ? [1] : []))
+
+            // もう一度押すと、元の画面に戻る (案内が消える)。本体アプリには頼み直さない
+            #expect(try #require(screenImages().first).accessibilityActivate())
+            try await wait { stoppedNotices().isEmpty && waitingNotices().isEmpty }
             #expect(requestedScreenNumbers.withLock { $0 } == (isCapturing ? [1] : []))
         }
     )
