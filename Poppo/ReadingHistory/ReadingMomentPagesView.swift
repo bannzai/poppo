@@ -127,11 +127,14 @@ struct ReadingMomentPagesView: View {
             renameChatAlertActions
         }
         // ja: 返信の指示
-        .alert(Text("Notes for replies"), isPresented: $isEditingReplyGuidance) {
-            replyGuidanceAlertActions
-        } message: {
-            // ja: このチャットの返信案を作る時に従う指示を書けます (例: 敬語で短く)。次に読んだ時から使います
-            Text("Write notes to follow when suggesting replies in this chat, such as “keep it short and polite”. Used from your next reading")
+        .replyGuidanceAlert(title: Text("Notes for replies"), isPresented: $isEditingReplyGuidance, enteredReplyGuidance: $enteredReplyGuidance) {
+            if let chat {
+                changeReadingHistoryAndReload {
+                    try saveReplyGuidanceEnteredInApp(
+                        chatID: chat.id, enteredReplyGuidance: enteredReplyGuidance, changedAt: Date(), directoryURL: $0,
+                        keyboardChatsFileURL: keyboardChatsFileURL())
+                }
+            }
         }
         .sheet(isPresented: $isChangingChatIcon) {
             if let chat {
@@ -341,34 +344,6 @@ struct ReadingMomentPagesView: View {
             Label("More", systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("reading_moment_menu")
-    }
-
-    /// 返信の指示を入れる表示の操作 (指示の欄・保存・キャンセル)。空にして保存すると、指示を外す
-    @ViewBuilder private var replyGuidanceAlertActions: some View {
-        // ja: 例: 敬語で短く
-        TextField(text: $enteredReplyGuidance, prompt: Text("Example: keep it short and polite")) {
-            // ja: 返信の指示
-            Text("Notes for replies")
-        }
-        .accessibilityIdentifier("reading_moment_reply_guidance_field")
-        Button {
-            if let chat {
-                changeReadingHistoryAndReload {
-                    try saveReplyGuidanceEnteredInApp(
-                        chatID: chat.id, enteredReplyGuidance: enteredReplyGuidance, changedAt: Date(), directoryURL: $0,
-                        keyboardChatsFileURL: keyboardChatsFileURL())
-                }
-            }
-        } label: {
-            // ja: 保存
-            Text("Save")
-        }
-        .accessibilityIdentifier("reading_moment_reply_guidance_save")
-        Button(role: .cancel) {
-        } label: {
-            // ja: キャンセル
-            Text("Cancel")
-        }
     }
 
     /// チャットの名前を入れる表示の操作 (名前の欄・保存・キャンセル)

@@ -325,6 +325,8 @@ struct KeyboardKanaRowKeyView: View {
 /// 下に英語か日本語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
 /// 「保存」で onSave を呼び、保存できた時は呼び出し側がこの画面を閉じる
 struct KeyboardReplyGuidanceEditorView: View {
+    /// 指示を書くチャットの識別子
+    let chatID: UUID
     /// 指示を書くチャットの名前。見出しに出す
     let chatTitle: String
     /// システムが「次のキーボードへ切り替えるキー」の表示をキーボード側に求めているか
@@ -333,12 +335,18 @@ struct KeyboardReplyGuidanceEditorView: View {
     let onSwitchKeyboard: () -> Void
     /// 「保存」を押した時に、書いた文を渡して呼ぶ処理。本体アプリへ渡す頼みを書けた時に true を返す
     let onSave: (String) -> Bool
-    /// 「キャンセル」を押した時に呼ぶ処理
-    let onCancel: () -> Void
+    /// この画面を閉じる処理。「キャンセル」を押した時と、保存できた時に呼ぶ
+    let onClose: () -> Void
     /// 書いている途中の文と、キーの並びの状態。始めの文は、チャットに書いてある指示 (呼び出し側が渡す)
     @State var input: KeyboardTextInput
     /// 「保存」を押して、頼みを書けなかったか
     @State private var failedToSave = false
+    #if DEBUG
+    /// URL を開く処理。「アプリで入力」で本体アプリを開く
+    @Environment(\.openURL) private var openURL
+    /// 「アプリで入力」を押して、文は保存できたが、本体アプリを開けなかったか
+    @State private var failedToOpenApp = false
+    #endif
 
     var body: some View {
         // 8: 見出し・文の欄・キーが別のかたまりに見える間隔
@@ -350,7 +358,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                     .font(.footnote.weight(.semibold))
                     .lineLimit(1)
                 Spacer()
-                Button(action: onCancel) {
+                Button(action: onClose) {
                     // ja: キャンセル
                     Text("Cancel")
                         .font(.footnote)
@@ -362,6 +370,9 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .accessibilityIdentifier("keyboard_reply_guidance_cancel")
                 Button {
                     failedToSave = !onSave(input.text)
+                    if !failedToSave {
+                        onClose()
+                    }
                 } label: {
                     // ja: 保存
                     Text("Save")
@@ -406,6 +417,9 @@ struct KeyboardReplyGuidanceEditorView: View {
             .accessibilityElement()
             .accessibilityValue(Text(verbatim: input.text))
             .accessibilityIdentifier("keyboard_reply_guidance_text")
+            #if DEBUG
+            enterInAppButton
+            #endif
             switch input.layout {
             case .letters, .symbols:
                 VStack(spacing: keyboardTextKeyVerticalSpacing) {
@@ -446,6 +460,44 @@ struct KeyboardReplyGuidanceEditorView: View {
             }
         }
     }
+
+    #if DEBUG
+    /// 書いている途中の文を保存してから、本体アプリの、このチャットの返信の指示を書く画面を開くボタン。本体アプリを開けた時は、この画面を閉じる。
+    /// 開発者メニューのあるビルドにだけ入れる: キーボード拡張が設定のほかのアプリを開くことを App Review Guidelines 4.4.1 が禁じるため
+    private var enterInAppButton: some View {
+        HStack(spacing: 8) {
+            if failedToOpenApp {
+                // ja: 保存しましたがアプリを開けませんでした
+                Text("Saved, but couldn't open the app")
+                    .font(.caption)
+                    .foregroundStyle(.poppoError)
+                    .accessibilityIdentifier("keyboard_reply_guidance_open_app_failed")
+            }
+            Spacer()
+            Button {
+                failedToOpenApp = false
+                failedToSave = !onSave(input.text)
+                if !failedToSave {
+                    openURL(replyGuidanceURL(chatID: chatID)) { accepted in
+                        failedToOpenApp = !accepted
+                        if accepted {
+                            onClose()
+                        }
+                    }
+                }
+            } label: {
+                // ja: アプリで入力
+                Label("Enter in the app", systemImage: "arrow.up.forward.app")
+                    .font(.footnote)
+                    .foregroundStyle(.poppoAccent)
+                    .frame(minHeight: poppoMinimumTapSize)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("keyboard_reply_guidance_enter_in_app")
+        }
+    }
+    #endif
 
     /// 押すと input を key の後の状態にし、次のキーボードへ切り替えるキーの時は onSwitchKeyboard も呼ぶボタン。maxWidth はキーの幅の上限、maxHeight は高さの上限 (nil は keyboardTextKeyHeight のまま伸ばさない)
     private func keyButton(key: KeyboardTextKey, maxWidth: CGFloat, maxHeight: CGFloat?) -> some View {

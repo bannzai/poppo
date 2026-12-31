@@ -460,17 +460,12 @@ struct KeyboardContentView: View {
             // 書いている途中にチャットが一覧から消えた時は、画面を出さない (書いた指示を渡す先が無い)
             if let editingChat = chats.first(where: { $0.id == replyGuidanceEditingChatID }) {
                 KeyboardReplyGuidanceEditorView(
+                    chatID: editingChat.id,
                     chatTitle: editingChat.title,
                     needsInputModeSwitchKey: needsInputModeSwitchKey,
                     onSwitchKeyboard: onSwitchKeyboard,
-                    onSave: { replyGuidance in
-                        guard onSaveReplyGuidance(editingChat.id, replyGuidance) else {
-                            return false
-                        }
-                        replyGuidanceEditingChatID = nil
-                        return true
-                    },
-                    onCancel: { replyGuidanceEditingChatID = nil },
+                    onSave: { onSaveReplyGuidance(editingChat.id, $0) },
+                    onClose: { replyGuidanceEditingChatID = nil },
                     // ?? "": 指示を書いていないチャットは、空の欄から書き始める。英字は、大文字にしない状態から始める
                     input: KeyboardTextInput(
                         text: editingChat.replyGuidance ?? "", isShifted: false,
