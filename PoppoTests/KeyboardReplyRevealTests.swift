@@ -1045,28 +1045,58 @@ func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bo
     )
 }
 
-/// 「アプリで入力」のある書く画面が、開発者メニューで選べるいちばん低い板と、ふだんの高さの板の両方で、見出しからいちばん下のキーまで板からはみ出さず、ボタンがキーと重ならないこと
-@Test(.timeLimit(.minutes(1)), arguments: [true, false])
-func keyboardReplyGuidanceEditorFitsPanelHeight(isLowestPanel: Bool) async throws {
-    // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)。高さは、KeyboardView が付ける上下の余白を除く
-    let size = CGSize(width: 375, height: (isLowestPanel ? keyboardPanelHeightRange.lowerBound : keyboardPanelHeight) - keyboardContentVerticalPadding * 2)
+/// 書く画面が、いちばん低い板 (横向きの画面の板と、開発者メニューで選べる下限) と、ふだんの高さの板の両方で、見出しの段・文の欄・「アプリで入力」・変換の候補・キーが
+/// 板からはみ出さず、上下に重ならないこと。1 行の文が、欄の中で切れないこと。保存できなかった時も、同じく収まること
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        // 375: いちばん幅の狭い iPhone (iPhone SE) の縦向きの幅 (pt)。667: 同じ iPhone の横向きの幅
+        CGSize(width: 375, height: keyboardPanelHeight), CGSize(width: 375, height: keyboardPanelHeightRange.lowerBound),
+        CGSize(width: 667, height: keyboardPanelHeightRange.lowerBound),
+    ],
+    [
+        KeyboardTextInput(text: "か", isShifted: false, layout: .letters),
+        KeyboardTextInput(text: "か", isShifted: false, layout: .kana),
+        KeyboardTextInput(text: "", reading: "かさ", isShifted: false, layout: .kana),
+    ])
+func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: KeyboardTextInput) async throws {
+    // 高さは、KeyboardView が付ける上下の余白を除く
+    let size = CGSize(
+        width: panelSize.width - keyboardContentHorizontalPadding * 2, height: panelSize.height - keyboardContentVerticalPadding * 2)
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
-                // 日本語の並びは、変換の候補の列の分だけ高く、「アプリで入力」が無くてもいちばん低い板に収まらないため、低い板は英字の並びで確かめる
-                input: KeyboardTextInput(text: "", isShifted: false, layout: isLowestPanel ? .letters : .kana)
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}, input: input
             )
             .environment(\.dynamicTypeSize, .large),
             size: size
         ) { view in
-            try await wait { element(keyboardView: view, key: isLowestPanel ? "space" : "わ") != nil }
-            let cancelFrame = try #require(element(keyboardView: view, key: "Cancel")).accessibilityFrame
-            let enterInAppFrame = try #require(element(keyboardView: view, key: "Enter in the app")).accessibilityFrame
-            #expect(cancelFrame.minY >= -0.5)
-            #expect(try #require(element(keyboardView: view, key: isLowestPanel ? "space" : "わ")).accessibilityFrame.maxY <= size.height + 0.5)
-            #expect(enterInAppFrame.minY >= cancelFrame.maxY - 0.5)
-            #expect(enterInAppFrame.maxY <= (try #require(element(keyboardView: view, key: isLowestPanel ? "q" : "か"))).accessibilityFrame.minY + 0.5)
+            /// 今の画面の要素が、板の中に上から順に重ならずに並び、文が欄の中で切れていないことを確かめる
+            func expectFits() throws {
+                let saveFrame = try #require(element(keyboardView: view, key: "Save")).accessibilityFrame
+                let topKeyFrame = try #require(element(keyboardView: view, key: input.layout == .kana ? "か" : "q")).accessibilityFrame
+                #expect(saveFrame.minY >= -0.5)
+                #expect(try #require(element(keyboardView: view, key: input.layout == .kana ? "わ" : "space")).accessibilityFrame.maxY <= size.height + 0.5)
+                var middleFrames = [
+                    try #require(accessibilityElements(element: view) { _ in true }.first { $0.accessibilityValue == input.text + input.reading }).accessibilityFrame,
+                    try #require(element(keyboardView: view, key: "Enter in the app")).accessibilityFrame,
+                ]
+                if !input.reading.isEmpty {
+                    middleFrames.append(try #require(element(keyboardView: view, key: "傘")).accessibilityFrame)
+                }
+                for middleFrame in middleFrames {
+                    #expect(middleFrame.minY >= saveFrame.maxY - 0.5)
+                    #expect(middleFrame.maxY <= topKeyFrame.minY + 0.5)
+                    #expect(middleFrame.minX >= -0.5)
+                }
+                // 上下に送れる (中身が枠より高い) 欄が無い = 1 行の文が欄の中に全部出ている
+                #expect(scrollViews(view: view, isVertical: true).isEmpty)
+            }
+            try await wait { element(keyboardView: view, key: input.reading.isEmpty ? "Save" : "傘") != nil }
+            try expectFits()
+            try await press(keyboardView: view, key: "Save")
+            try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
+            try expectFits()
         }
     }
 }
