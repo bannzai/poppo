@@ -33,6 +33,7 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
 /// 履歴にあるチャットの URL ではそのチャットを返し、履歴に無いチャットの URL と、ほかの host の URL では返さないこと
 @Test func replyGuidanceEditingChatFindsOnlyChatsInHistory() throws {
     let directoryURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directoryURL) }
     let chat = try #require(
         try addChat(
