@@ -479,7 +479,7 @@ private func withKeyboardView(
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
                 input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
             ),
             size: CGSize(width: 375, height: keyboardPanelHeight)
@@ -508,7 +508,7 @@ private func withKeyboardView(
 func keyboardReplyGuidanceEditorShowsExampleOnlyWithoutText(input: KeyboardTextInput) async throws {
     let lines = try await withDisplayedView(
         rootView: KeyboardReplyGuidanceEditorView(
-            chatTitle: "Test", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {}, input: input),
+            chatID: UUID(), chatTitle: "Test", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {}, input: input),
         size: CGSize(width: 375, height: keyboardPanelHeight)
     ) { view in
         try await recognizedLines(view: view).map(\.text)
@@ -598,7 +598,7 @@ private func menuAction(menu: UIMenu, title: String) -> UIAction? {
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
                 input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)
             ),
             size: CGSize(width: 375, height: keyboardPanelHeight)
@@ -629,7 +629,7 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
                 input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
             )
             .environment(\.dynamicTypeSize, dynamicTypeSize),
@@ -669,11 +669,11 @@ func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: Dynami
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: KeyboardReplyGuidanceEditorView(
-                chatTitle: "Mika", needsInputModeSwitchKey: true, onSwitchKeyboard: { switchCount += 1 },
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: true, onSwitchKeyboard: { switchCount += 1 },
                 onSave: { replyGuidance in
                     savedReplyGuidances.append(replyGuidance)
                     return true
-                }, onCancel: {},
+                }, onClose: {},
                 input: KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
             ),
             // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
@@ -759,6 +759,139 @@ func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter:
             try await wait { element(keyboardView: view, key: "Save") == nil }
             #expect(savedReplyGuidances.last == "Yoab")
         })
+}
+
+/// 「アプリで入力」を押すと、書いている途中の文を保存してから、選んだチャットの URL を開くこと。
+/// 保存できない時は URL を開かずに文が残り、本体アプリを開けない時は、画面が閉じずにその旨が出て、開けた時は画面が閉じること。
+/// 本体アプリを開けなかった旨は、文を書き換えると消えること。開くのを待つ間に書き足した時は、開けても画面が閉じずに文が残ること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTextBeforeOpeningApp() async throws {
+    let chatID = UUID()
+    /// 保存の処理と URL を開く処理が呼ばれた順
+    var events: [String] = []
+    var canSave = false
+    var canOpenApp = false
+    var closeCount = 0
+    /// 本体アプリを開くのを待つ間に、文字のキーを押す画面。押さない時は nil
+    var viewToTypeWhileOpening: UIView?
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatID: chatID, chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {},
+                onSave: { replyGuidance in
+                    events.append("save \(replyGuidance)")
+                    return canSave
+                },
+                onClose: { closeCount += 1 },
+                input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters)
+            )
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    events.append("open \(url.absoluteString)")
+                    if let viewToTypeWhileOpening {
+                        #expect(element(keyboardView: viewToTypeWhileOpening, key: "b")?.accessibilityActivate() == true)
+                    }
+                    return canOpenApp ? .handled : .discarded
+                }),
+            // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await press(keyboardView: view, key: "a")
+            try await press(keyboardView: view, key: "Enter in the app")
+            try await wait { element(keyboardView: view, key: "Couldn't save. Try again") != nil }
+            #expect(events == ["save Hia"])
+
+            canSave = true
+            try await press(keyboardView: view, key: "Enter in the app")
+            try await wait { element(keyboardView: view, key: "Saved, but couldn't open the app") != nil }
+            #expect(events == ["save Hia", "save Hia", "open \(replyGuidanceURL(chatID: chatID).absoluteString)"])
+            #expect(closeCount == 0)
+
+            // 書き換えると、保存した時の文ではなくなるため「保存しました」が消える
+            try await press(keyboardView: view, key: "space")
+            try await wait { element(keyboardView: view, key: "Saved, but couldn't open the app") == nil }
+
+            // 開くのを待つ間に書き足した文は保存していないため、開けても閉じずに残す
+            canOpenApp = true
+            viewToTypeWhileOpening = view
+            try await press(keyboardView: view, key: "Enter in the app")
+            try await wait { accessibilityElements(element: view, isMatching: { $0 == nil }).contains { $0.accessibilityValue == "Hia b" } }
+            #expect(closeCount == 0)
+
+            viewToTypeWhileOpening = nil
+            try await press(keyboardView: view, key: "Enter in the app")
+            try await wait { closeCount == 1 }
+            #expect(events.suffix(2).first == "save Hia b")
+        }
+    }
+}
+
+/// view とその中の view から、文の欄 (UITextView) を返す。無い時は nil
+private func textView(view: UIView) -> UITextView? {
+    (view as? UITextView) ?? view.subviews.lazy.compactMap { textView(view: $0) }.first
+}
+
+/// 本体アプリの書く画面を、保存できなかったかの状態を持って出す画面。状態が変わった時に描き直すには View が持つ必要があるため置く
+private struct ReplyGuidanceEditorHostView: View {
+    /// 指示を書くチャットの名前
+    let chatTitle: String
+    /// 欄の文
+    @Binding var enteredReplyGuidance: String
+    /// 欄の文を保存する処理。保存できたかを返す
+    let onSave: () -> Bool
+    /// 画面を閉じる処理
+    let onClose: () -> Void
+    /// 直前の「保存」で保存できなかったか
+    @State private var failedToSave = false
+
+    var body: some View {
+        ReplyGuidanceEditorView(
+            chatTitle: chatTitle, enteredReplyGuidance: $enteredReplyGuidance, failedToSave: $failedToSave, onSave: onSave, onClose: onClose)
+    }
+}
+
+/// 本体アプリの書く画面は、始めの文とカーソルが入った欄を出し、欄で書き換えた文を保存の処理が読めること。
+/// 保存できない時は、画面を閉じずに文を残してその旨を出し、保存できた時と「キャンセル」では閉じること
+@Test(.timeLimit(.minutes(1))) func replyGuidanceEditorKeepsTextUntilSaved() async throws {
+    var enteredReplyGuidance = "Keep it short"
+    var savedReplyGuidances: [String] = []
+    var canSave = false
+    var closeCount = 0
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: ReplyGuidanceEditorHostView(
+                chatTitle: "Mika",
+                enteredReplyGuidance: Binding(get: { enteredReplyGuidance }, set: { enteredReplyGuidance = $0 }),
+                onSave: {
+                    savedReplyGuidances.append(enteredReplyGuidance)
+                    return canSave
+                },
+                onClose: { closeCount += 1 }
+            ),
+            // 375 x 667: いちばん小さい iPhone (iPhone SE) の画面の大きさ (pt)
+            size: CGSize(width: 375, height: 667)
+        ) { view in
+            try await wait { textView(view: view)?.isFirstResponder == true }
+            let replyGuidanceTextView = try #require(textView(view: view))
+            #expect(replyGuidanceTextView.text == "Keep it short")
+            replyGuidanceTextView.insertText(" and polite")
+            try await wait { enteredReplyGuidance == "Keep it short and polite" }
+
+            try await press(keyboardView: view, key: "Save")
+            try await wait { element(keyboardView: view, key: "Couldn't update your readings") != nil }
+            #expect(savedReplyGuidances == ["Keep it short and polite"])
+            #expect(replyGuidanceTextView.text == "Keep it short and polite")
+            #expect(closeCount == 0)
+
+            canSave = true
+            try await press(keyboardView: view, key: "Save")
+            try await wait { closeCount == 1 }
+
+            try await press(keyboardView: view, key: "Cancel")
+            try await wait { closeCount == 2 }
+            #expect(savedReplyGuidances.count == 2)
+        }
+    }
 }
 
 /// チャットを選んでいない時と、フルアクセスが無い時 (取り込み中でない時を含む) は、返信の指示を書くボタンが出ないこと (チャットのアイコンは出ている)
@@ -910,4 +1043,64 @@ func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bo
                     .allSatisfy { $0.accessibilityTraits.contains(.notEnabled) == !isCapturing })
         }
     )
+}
+
+/// 「アプリで入力」のある書く画面が、開発者メニューで選べるいちばん低い板と、ふだんの高さの板の両方で、見出しからいちばん下のキーまで板からはみ出さず、ボタンがキーと重ならないこと
+@Test(.timeLimit(.minutes(1)), arguments: [true, false])
+func keyboardReplyGuidanceEditorFitsPanelHeight(isLowestPanel: Bool) async throws {
+    // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)。高さは、KeyboardView が付ける上下の余白を除く
+    let size = CGSize(width: 375, height: (isLowestPanel ? keyboardPanelHeightRange.lowerBound : keyboardPanelHeight) - keyboardContentVerticalPadding * 2)
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatID: UUID(), chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onClose: {},
+                // 日本語の並びは、変換の候補の列の分だけ高く、「アプリで入力」が無くてもいちばん低い板に収まらないため、低い板は英字の並びで確かめる
+                input: KeyboardTextInput(text: "", isShifted: false, layout: isLowestPanel ? .letters : .kana)
+            )
+            .environment(\.dynamicTypeSize, .large),
+            size: size
+        ) { view in
+            try await wait { element(keyboardView: view, key: isLowestPanel ? "space" : "わ") != nil }
+            let cancelFrame = try #require(element(keyboardView: view, key: "Cancel")).accessibilityFrame
+            let enterInAppFrame = try #require(element(keyboardView: view, key: "Enter in the app")).accessibilityFrame
+            #expect(cancelFrame.minY >= -0.5)
+            #expect(try #require(element(keyboardView: view, key: isLowestPanel ? "space" : "わ")).accessibilityFrame.maxY <= size.height + 0.5)
+            #expect(enterInAppFrame.minY >= cancelFrame.maxY - 0.5)
+            #expect(enterInAppFrame.maxY <= (try #require(element(keyboardView: view, key: isLowestPanel ? "q" : "か"))).accessibilityFrame.minY + 0.5)
+        }
+    }
+}
+
+/// 「アプリで入力」を押すと、確定していない読みも、ひらがなのまま続けた文で保存してから本体アプリを開き、画面が閉じること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesReadingBeforeOpeningApp() async throws {
+    var savedReplyGuidances: [String] = []
+    var openedURLs: [URL] = []
+    var closeCount = 0
+    let chatID = UUID()
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatID: chatID, chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {},
+                onSave: { replyGuidance in
+                    savedReplyGuidances.append(replyGuidance)
+                    return true
+                },
+                onClose: { closeCount += 1 },
+                input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)
+            )
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    openedURLs.append(url)
+                    return .handled
+                }),
+            // 375: いちばん幅の狭い iPhone (iPhone SE) の画面の幅 (pt)
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await press(keyboardView: view, key: "Enter in the app")
+            try await wait { closeCount == 1 }
+        }
+    }
+    #expect(savedReplyGuidances == ["敬語でみじかく"])
+    #expect(openedURLs == [replyGuidanceURL(chatID: chatID)])
 }

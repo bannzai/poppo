@@ -440,6 +440,26 @@
           }
         }
       }
+    },
+    "Enter in the app" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリで入力"
+          }
+        }
+      }
+    },
+    "Saved, but couldn't open the app" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存しましたがアプリを開けませんでした"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
