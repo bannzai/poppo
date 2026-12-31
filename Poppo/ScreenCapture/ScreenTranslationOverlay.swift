@@ -207,12 +207,33 @@ nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: I
 /// 0.15: 文字の読み取りの枠は字の端ぎりぎりのことがあり、元の文字の縁が枠の外に残らないようにする (測っていない)
 nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
 
+/// 訳文を重ねる枠 (rect。元の枠 boundingBox を外へ広げたもの) を、ほかのかたまりの枠 (otherBoundingBoxes) に重ならない所で止めて返す (単位と原点は、どれも同じ)。
+/// 元の枠より内側へは縮めない: 元の枠と重なっている枠がある側は (端がちょうどそろう時も)、元の枠の端で止める。止めた分を、反対の側へ足すことはしない。
+/// 元の枠と縦の範囲が重なる枠には左右の端を、それで決めた横の範囲に重なる枠には上下の端を止める
+nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGRect, otherBoundingBoxes: [CGRect]) -> CGRect {
+    let sideBoundingBoxes = otherBoundingBoxes.filter { $0.minY < boundingBox.maxY && boundingBox.minY < $0.maxY }
+    let minX = sideBoundingBoxes.filter { $0.minX <= boundingBox.minX }.map { min($0.maxX, boundingBox.minX) }.reduce(rect.minX, max)
+    let maxX = sideBoundingBoxes.filter { boundingBox.maxX <= $0.maxX }.map { max($0.minX, boundingBox.maxX) }.reduce(rect.maxX, min)
+    let verticalBoundingBoxes = otherBoundingBoxes.filter { $0.minX < maxX && minX < $0.maxX }
+    let minY = verticalBoundingBoxes.filter { $0.minY <= boundingBox.minY }.map { min($0.maxY, boundingBox.minY) }.reduce(rect.minY, max)
+    return CGRect(
+        x: minX,
+        y: minY,
+        width: maxX - minX,
+        height: verticalBoundingBoxes.filter { boundingBox.maxY <= $0.maxY }.map { max($0.minY, boundingBox.maxY) }.reduce(rect.maxY, min) - minY
+    )
+}
+
 /// image の、文字のかたまり (blocks。boundingBox と lineHeight は画像の幅と高さをそれぞれ 1 とし、左上を原点にした値) の位置に、
 /// 訳文 (translatedText) を重ねた画像を返す。かたまりの枠を、その場所の背景の色 (overlayColors) で塗って元の文字を消し、
 /// 元の文字の色で訳文を描く。文字の大きさは、画面の中でそろえて決め (overlayFontSizes)、それでも枠に収まらない分は末尾を省く。
+/// recognizedBoundingBoxes は、image から読んだすべてのかたまりの枠 (訳文を重ねないかたまりと、blocks のかたまりを含む。単位は blocks の boundingBox と同じ)。
+/// 塗る枠は、元の文字の枠より外へ広げるが、ほかのかたまりの枠に重ならない所で止める (overlayRectAvoidingBoundingBoxes)。
+/// 隣り合うかたまりの広げた枠どうしは、間の空きで重なることがあるため、どのかたまりの訳文も、すべての枠を塗った後に描く。
+/// 元の枠どうしが重なるかたまりでは、先に描いた訳文と重なって読めなくならないよう、訳文を描く直前に、元の枠をもう一度塗る。
 /// 作れない時は nil
 @MainActor func renderTranslationOverlay(
-    image: CGImage, blocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)]
+    image: CGImage, blocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)], recognizedBoundingBoxes: [CGRect]
 ) -> CGImage? {
     guard let pixelBytes = screenPixelBytes(image: image) else {
         return nil
@@ -222,32 +243,46 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     format.scale = 1
     format.opaque = true
     let uniformLineHeights = overlayUniformLineHeights(lineHeights: blocks.map(\.lineHeight))
+    let imageScale = CGAffineTransform(scaleX: CGFloat(image.width), y: CGFloat(image.height))
     let rects = blocks.indices.map { blockIndex in
         // 枠が、文字の大きさを決める行の高さより低いかたまり (低く読まれた 1 行) は、枠をその高さまで上下に広げる (元の低い枠のままだと、ほかのかたまりと同じ大きさの訳文が収まらない)。
         // 0.7: 小文字の上に空ける分 (上に伸びる字の高さ)。残りの 0.3 を下 (下に伸びる字の高さ) に空ける見積もり (測っていない)
-        CGRect(
-            x: blocks[blockIndex].boundingBox.minX * CGFloat(image.width),
-            y: (blocks[blockIndex].boundingBox.minY - 0.7 * max(uniformLineHeights[blockIndex] - blocks[blockIndex].boundingBox.height, 0)) * CGFloat(image.height),
-            width: blocks[blockIndex].boundingBox.width * CGFloat(image.width),
-            height: max(blocks[blockIndex].boundingBox.height, uniformLineHeights[blockIndex]) * CGFloat(image.height)
-        ).insetBy(
-            dx: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height),
-            dy: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height))
+        overlayRectAvoidingBoundingBoxes(
+            rect: CGRect(
+                x: blocks[blockIndex].boundingBox.minX * CGFloat(image.width),
+                y: (blocks[blockIndex].boundingBox.minY - 0.7 * max(uniformLineHeights[blockIndex] - blocks[blockIndex].boundingBox.height, 0)) * CGFloat(image.height),
+                width: blocks[blockIndex].boundingBox.width * CGFloat(image.width),
+                height: max(blocks[blockIndex].boundingBox.height, uniformLineHeights[blockIndex]) * CGFloat(image.height)
+            ).insetBy(
+                dx: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height),
+                dy: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height)),
+            boundingBox: blocks[blockIndex].boundingBox.applying(imageScale),
+            otherBoundingBoxes: recognizedBoundingBoxes.filter { $0 != blocks[blockIndex].boundingBox }.map { $0.applying(imageScale) }
+        )
     }
     let fontSizes = overlayFontSizes(lineHeights: blocks.map { $0.lineHeight * CGFloat(image.height) }) { blockIndex, fontSize in
         NSAttributedString(string: blocks[blockIndex].translatedText, attributes: [.font: UIFont.systemFont(ofSize: fontSize)])
             .boundingRect(with: CGSize(width: rects[blockIndex].width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height
             <= rects[blockIndex].height
     }
+    let fillBackground = { (background: (red: UInt8, green: UInt8, blue: UInt8), rect: CGRect) in
+        UIColor(red: CGFloat(background.red) / 255, green: CGFloat(background.green) / 255, blue: CGFloat(background.blue) / 255, alpha: 1).setFill()
+        UIRectFill(rect)
+    }
+    let colors = rects.map { overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: $0) }
     return UIGraphicsImageRenderer(size: CGSize(width: image.width, height: image.height), format: format).image { _ in
         UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         for blockIndex in blocks.indices {
-            guard let colors = overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: rects[blockIndex]) else {
+            guard let colors = colors[blockIndex] else {
                 continue
             }
-            UIColor(red: CGFloat(colors.background.red) / 255, green: CGFloat(colors.background.green) / 255, blue: CGFloat(colors.background.blue) / 255, alpha: 1)
-                .setFill()
-            UIRectFill(rects[blockIndex])
+            fillBackground(colors.background, rects[blockIndex])
+        }
+        for blockIndex in blocks.indices {
+            guard let colors = colors[blockIndex] else {
+                continue
+            }
+            fillBackground(colors.background, blocks[blockIndex].boundingBox.applying(imageScale))
             NSAttributedString(
                 string: blocks[blockIndex].translatedText,
                 attributes: [
@@ -357,7 +392,7 @@ nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Lan
     guard !translatedBlocks.isEmpty else {
         return .failure(.untranslatableLanguage)
     }
-    return renderTranslationOverlay(image: image, blocks: translatedBlocks).map { .success($0) } ?? .failure(.failed)
+    return renderTranslationOverlay(image: image, blocks: translatedBlocks, recognizedBoundingBoxes: blocks.map(\.boundingBox)).map { .success($0) } ?? .failure(.failed)
 }
 
 /// 訳文を重ねた画像の頼みについて、本体アプリで起きたこと。開発者メニューの控えに並べて、実機で頼みが届いたか・どこで止まったかを読む
