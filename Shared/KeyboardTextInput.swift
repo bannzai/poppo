@@ -601,20 +601,46 @@ struct KeyboardReplyGuidanceEditorView: View {
     private var header: some View {
         // 8: 見出しとボタンが別の語に見える間隔
         HStack(spacing: 8) {
+            // 見出しと、どのチャットの指示かを別の文に分けて並べる: 1 つの文に「「チャットの名前」の返信の指示」と並べると、名前が長い時に
+            // 「返信の指示」の方が切れて、何の画面かが分からなかった (owner が 2026-12-31 に実機で見た)。
+            // 見出しと 2 つのボタンの文は、名前より先に幅を取り (layoutPriority)、1 行のまま折り返さない (名前が幅を取ると、「キャンセル」が
+            // 2 行に折り返した)。名前は、残った幅で末尾を切る。文字を大きくして、名前を除いても 3 つの文が幅に収まらない時は、3 つの文を縮める
+            // (minimumScaleFactor。0.5: 文字の大きさを最大にした時の 3 つの文の幅 (見積もりで約 530pt) が、幅 320pt の画面に収まる比)。
+            // 2 行に分けないのは、いちばん低い板 (横向き) で文字を大きくした時に、見出しの段が高くなってキーが板からはみ出すため
+            // 6: 見出しと名前が別の語に見える間隔
+            HStack(spacing: 6) {
+                // ja: 返信の指示
+                Text("Notes for replies")
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .layoutPriority(1)
+                Text(verbatim: chatTitle)
+                    .font(.footnote)
+                    .foregroundStyle(.poppoSecondaryText)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            // 読み上げは、今までと同じ 1 つの文にする
+            .accessibilityElement(children: .ignore)
             // ja: 「\(chatTitle)」の返信の指示
-            Text("Notes for replies in '\(Text(verbatim: chatTitle))'")
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-            Spacer()
+            .accessibilityLabel(Text("Notes for replies in '\(Text(verbatim: chatTitle))'"))
+            // 1: 2 つのボタンと同じ優先度。Spacer より先に幅を分け合い、余った幅だけを Spacer に渡す
+            .layoutPriority(1)
+            // 0: 名前が長い時は、名前とボタンの間を HStack の間隔だけにして、名前に使える幅を減らさない
+            Spacer(minLength: 0)
             Button(action: onClose) {
                 // ja: キャンセル
                 Text("Cancel")
                     .font(.footnote)
                     .foregroundStyle(.poppoSecondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .layoutPriority(1)
             .accessibilityIdentifier("keyboard_reply_guidance_cancel")
             Button {
                 failure = onSave(keyboardTextInputConfirmingReading(input: draft.input).text) ? nil : .save
@@ -626,10 +652,13 @@ struct KeyboardReplyGuidanceEditorView: View {
                 Text("Save")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.poppoAccent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                     .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .layoutPriority(1)
             .accessibilityIdentifier("keyboard_reply_guidance_save")
         }
     }

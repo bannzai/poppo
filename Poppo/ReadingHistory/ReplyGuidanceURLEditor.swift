@@ -100,8 +100,11 @@ struct ReplyGuidanceEditorView: View {
             }
             .padding()
             .poppoScreenBackground()
-            // ja: 「\(チャットの名前)」の返信の指示
-            .navigationTitle(Text("Notes for replies in '\(Text(verbatim: chatTitle))'"))
+            // 題と、どのチャットの指示かを分ける: 1 つの題に「「チャットの名前」の返信の指示」と並べると、名前が長い時に「返信の指示」の方が切れる
+            // (キーボードの中の同じ見出しで、owner が 2026-12-31 に実機で見た)
+            // ja: 返信の指示
+            .navigationTitle(Text("Notes for replies"))
+            .navigationSubtitle(Text(verbatim: chatTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
