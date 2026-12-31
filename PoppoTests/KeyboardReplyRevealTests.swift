@@ -391,7 +391,7 @@ private func withKeyboardView(
     }
 }
 
-/// 端末の言語が日本語の時は、書く画面が日本語の並びで開き、行のキー・「゛゜小」・空白・削除を押すと、書いた文が保存の処理に渡ること。
+/// 端末の言語が日本語の時は、書く画面が日本語の並びで開き、行のキー・「゛゜小」・確定・空白・削除を押すと、書いた文が保存の処理に渡ること (確定していない読みは、ひらがなのまま渡る)。
 /// 英字の並びへ替えると日本語の行のキーが消え、日本語の並びへ戻すと出ること
 @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTextTypedWithKanaKeys() async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
@@ -407,6 +407,7 @@ private func withKeyboardView(
             try await press(keyboardView: view, key: "た")
             try await press(keyboardView: view, key: "は")
             try await press(keyboardView: view, key: "Dakuten, handakuten, or small kana")
+            try await press(keyboardView: view, key: "Confirm")
             try await press(keyboardView: view, key: "space")
             try await press(keyboardView: view, key: "、")
             try await press(keyboardView: view, key: "な")
@@ -419,6 +420,175 @@ private func withKeyboardView(
             try await press(keyboardView: view, key: "Save")
             #expect(savedReplyGuidances == ["たば 、aわ"])
         })
+}
+
+/// 日本語のキーで打つと変換の候補が並び、候補を押すと、漢字の文が確定して候補が消え、保存の処理に漢字の文が渡ること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesSelectedKanjiCandidate() async throws {
+    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
+    var savedReplyGuidances: [String] = []
+    try await withKeyboardView(
+        chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"], onDismissKeyboard: {},
+        onSaveReplyGuidance: { _, _, replyGuidance in
+            savedReplyGuidances.append(replyGuidance)
+            return true
+        },
+        operation: { view in
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await press(keyboardView: view, key: "か")
+            try await press(keyboardView: view, key: "さ")
+            try await wait { element(keyboardView: view, key: "傘") != nil }
+            try await press(keyboardView: view, key: "傘")
+            try await wait { element(keyboardView: view, key: "傘") == nil }
+            try await press(keyboardView: view, key: "Save")
+            #expect(savedReplyGuidances == ["傘"])
+        })
+}
+
+/// 変換の候補が欄の幅に収まらない時は横に送れて、送った後に続けて打つと、新しい候補の列が先頭から出ること
+@Test(.timeLimit(.minutes(1))) func keyboardKanaCandidatesReturnToFirstCandidateAfterTyping() async throws {
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+            ),
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await press(keyboardView: view, key: "か")
+            try await wait { !scrollViews(view: view, isVertical: false).isEmpty }
+            let candidatesScrollView = try #require(scrollViews(view: view, isVertical: false).first)
+            candidatesScrollView.setContentOffset(
+                CGPoint(x: candidatesScrollView.contentSize.width - candidatesScrollView.bounds.width, y: 0), animated: false)
+            #expect(candidatesScrollView.contentOffset.x > 0)
+            try await press(keyboardView: view, key: "さ")
+            try await wait { element(keyboardView: view, key: "傘") != nil }
+            #expect(try #require(scrollViews(view: view, isVertical: false).first).contentOffset.x == 0)
+        }
+    }
+}
+
+/// 書く画面の例の文は、確定した文と読みの両方が空の時だけ出て、どちらかがある時は書いた文が出ること
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        KeyboardTextInput(text: "", reading: "", isShifted: false, layout: .letters),
+        KeyboardTextInput(text: "", reading: "mikan", isShifted: false, layout: .letters),
+        KeyboardTextInput(text: "mikan", reading: "", isShifted: false, layout: .letters),
+    ])
+func keyboardReplyGuidanceEditorShowsExampleOnlyWithoutText(input: KeyboardTextInput) async throws {
+    let lines = try await withDisplayedView(
+        rootView: KeyboardReplyGuidanceEditorView(
+            chatTitle: "Test", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {}, input: input),
+        size: CGSize(width: 375, height: keyboardPanelHeight)
+    ) { view in
+        try await recognizedLines(view: view).map(\.text)
+    }
+    let isEmpty = input.text.isEmpty && input.reading.isEmpty
+    // 例の文は、端末の言語の訳で出る
+    #expect(lines.contains { $0.contains("敬語") || $0.contains("polite") } == isEmpty, "\(lines)")
+    #expect(lines.contains { $0.contains("mikan") } == !isEmpty, "\(lines)")
+}
+
+/// LicensesView を sheet で出す画面
+private struct LicensesSheetHost: View {
+    /// sheet を出しているか。始めは true: メニューを開かずに、出た後の画面から確かめるため
+    @State var isShowingLicenses = true
+
+    var body: some View {
+        Color.clear.sheet(isPresented: $isShowingLicenses) { LicensesView() }
+    }
+}
+
+/// view とその中から、押すとメニューが開く、ナビゲーションバーのボタンを返す。まだ無い時は nil
+private func navigationBarMenuButton(view: UIView) -> UIControl? {
+    if let control = view as? UIControl, control.showsMenuAsPrimaryAction {
+        return control
+    }
+    return view.subviews.lazy.compactMap { navigationBarMenuButton(view: $0) }.first
+}
+
+/// button を押してメニューを開き、題が key の項目を実行してメニューを閉じる。
+/// メニューの項目は開くまで作られず、開いた項目の表示は読み上げの操作 (accessibilityActivate) では押せないため
+/// (2026-12-31 に iOS 27.0 の simulator で確かめた)、開いているメニューから項目を取り出して実行する
+private func openMenuAndPerformAction(button: UIControl, key: String.LocalizationValue) async throws {
+    let title = String(localized: key, bundle: .main)
+    let interaction = try #require(button.contextMenuInteraction)
+    var action: UIAction?
+    button.performPrimaryAction()
+    try await wait {
+        interaction.updateVisibleMenu { menu in
+            action = menuAction(menu: menu, title: title)
+            return menu
+        }
+        return action != nil
+    }
+    try #require(action).performWithSender(nil, target: nil)
+    interaction.dismissMenu()
+}
+
+/// menu とその中のメニューから、題が title の項目を返す。無い時は nil
+private func menuAction(menu: UIMenu, title: String) -> UIAction? {
+    menu.children.lazy.compactMap { child in
+        if let submenu = child as? UIMenu {
+            return menuAction(menu: submenu, title: title)
+        }
+        return (child as? UIAction).flatMap { $0.title == title ? $0 : nil }
+    }.first
+}
+
+/// 本体アプリの最初の画面の右上のメニューの「ライセンス」を押すと、ライセンスの画面が出ること
+@Test(.timeLimit(.minutes(1))) func readingHistoryMenuOpensLicenses() async throws {
+    let licensesText = try #require(thirdPartyLicensesText())
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: NavigationStack { ReadingHistoryView() }
+                .environment(
+                    makeOnDeviceScreenCaptureController(
+                        latestReadingFileURL: nil,
+                        keyboardCaptureStatusFileURL: nil,
+                        keyboardChatsFileURL: nil,
+                        keyboardScreensDirectoryURL: nil,
+                        captureScreensDirectoryURL: nil,
+                        diagnosticsFileURL: nil,
+                        readingHistoryDirectoryURL: nil
+                    )
+                ),
+            size: CGSize(width: 375, height: 667)
+        ) { view in
+            let window = try #require(view.window)
+            try await wait { navigationBarMenuButton(view: window) != nil }
+            try await openMenuAndPerformAction(button: try #require(navigationBarMenuButton(view: window)), key: "Licenses")
+            try await wait { !accessibilityElements(element: window, label: licensesText).isEmpty }
+        }
+    }
+}
+
+/// 書いている文の読み上げの値が、確定した文に読みをつないだ文になること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorReadsConfirmedTextAndReading() async throws {
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana)
+            ),
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await wait { accessibilityElements(element: view) { _ in true }.contains { $0.accessibilityValue == "敬語でみじかく" } }
+        }
+    }
+}
+
+/// ライセンスの画面に表記の全文が出て、「閉じる」を押すと閉じること
+@Test(.timeLimit(.minutes(1))) func licensesViewShowsLicensesTextAndCloses() async throws {
+    let licensesText = try #require(thirdPartyLicensesText())
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(rootView: LicensesSheetHost(), size: CGSize(width: 375, height: 667)) { view in
+            let window = try #require(view.window)
+            try await wait { !accessibilityElements(element: window, label: licensesText).isEmpty }
+            try await press(keyboardView: window, key: "Close")
+            try await wait { accessibilityElements(element: window, label: licensesText).isEmpty }
+        }
+    }
 }
 
 /// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定では、文字が縮まずにキーが伸び、板からはみ出さないこと。どちらの大きさでも、4 つの列のいちばん上の行といちばん下の行の位置がそろうこと
