@@ -36,19 +36,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      # Xcode 26 の xcodebuild は、SwiftPM のキャッシュが空の runner で package を取得すると、取得を終えた後に
-      # 「count of array (7) differs from count of index set (6)」の例外で落ちる。落ちた後にもう一度実行すると通る
-      # (26.6・26.5・26.4.1 での実測: https://github.com/bannzai/poppo/issues/289 )。
-      # CodeQL の init の後は xcodebuild が遅くなるため、取得は init の前に済ませる
-      - name: Swift Package を取得する
+      # Package.resolved には、Xcode 27 でだけ依存に入る ClaudeForFoundationModels の固定がある (Packages/PoppoClaude/Package.swift)。
+      # Xcode 26 の xcodebuild は、依存に無い package の固定があると、package の取得の後に
+      # 「count of array (7) differs from count of index set (6)」の例外で落ちる (固定の有無で比べた実測: https://github.com/bannzai/poppo/actions/runs/52906582899 )
+      - name: Xcode 26 で使わない package の固定を外す
         run: |
-          for attempt in 1 2 3; do
-            if xcodebuild -resolvePackageDependencies -project "Poppo.xcodeproj" -scheme "Poppo"; then
-              exit 0
-            fi
-            echo "::warning::package の取得に失敗した ($attempt 回目)"
-          done
-          exit 1
+          resolved="Poppo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          jq 'del(.pins[] | select(.identity == "claudeforfoundationmodels"))' "$resolved" > "$RUNNER_TEMP/Package.resolved"
+          cp "$RUNNER_TEMP/Package.resolved" "$resolved"
       - uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           languages: swift
