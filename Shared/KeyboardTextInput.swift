@@ -492,16 +492,15 @@ struct KeyboardReplyGuidanceEditorView: View {
                     .accessibilityIdentifier("keyboard_reply_guidance_open_app_failed")
             }
             // 板が低くて (横向きの画面など) 欄の下にボタンを置く高さが無い時は、欄の右に置く
+            // spacing の 8: 欄とボタンが別のかたまりに見える間隔 (どちらの置き方でも同じ)
             ViewThatFits(in: .vertical) {
-                // 8: 欄とボタンが別のかたまりに見える間隔
                 VStack(alignment: .trailing, spacing: 8) {
-                    // 44 (poppoMinimumTapSize): 1 行の文が内側の余白ごと見える高さ
+                    // 欄の高さの下限: 1 行の文が内側の余白ごと見える高さ
                     textField
                         .frame(minHeight: poppoMinimumTapSize, idealHeight: poppoMinimumTapSize, maxHeight: .infinity)
                     enterInAppButton
                         .frame(height: poppoMinimumTapSize)
                 }
-                // 8: 欄とボタンが別のかたまりに見える間隔
                 HStack(spacing: 8) {
                     textField
                     enterInAppButton
