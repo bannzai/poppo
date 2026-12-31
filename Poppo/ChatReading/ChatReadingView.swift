@@ -133,8 +133,7 @@ func recognizeTextLines(screenshot: PHAsset) async throws -> [RecognizedTextLine
 /// (翻訳を作る方法は、文字を読む方法 (textRecognition) の時だけ使う。画像をモデルに渡す方法では、モデルが発言・訳文・返信案をまとめて作るため)。
 /// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service (画像をモデルに渡す方法では使わない)。
 /// translateTexts は、文を渡した言語へ訳す処理 (Translation は simulator で訳さないため、テストで差し替える)。
-/// canReadImage と generateChatReading は、モデルが今画面の画像から読み取れるかを返す処理と、画像・モデル・指示の文を受け取ってモデルが返した値を返す処理
-/// (画像を受け付けるモデルは simulator で使えないため、テストで差し替える)
+/// canReadImage と generateChatReading は、readChat(image:replyModel:targetLanguage:chatPartnerRelationship:replyGuidance:canReadImage:generateChatReading:) に渡す処理
 func makeReadChatContent(
     loadImage: @escaping @MainActor () async throws -> CGImage,
     // standard: 開発者メニューが選択を保存する場所
@@ -142,10 +141,8 @@ func makeReadChatContent(
     // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
     apiKeyKeychainService: String = replyModelAPIKeyKeychainService,
     translateTexts: @escaping @MainActor ([String], Locale.Language) async throws -> [String] = { try await translateOnDevice(texts: $0, targetLanguage: $1) },
-    canReadImage: @escaping @MainActor (ReplyModel) -> Bool = { canReadImage(replyModel: $0) },
-    generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = {
-        try await generateChatReading(image: $0, replyModel: $1, instructions: $2, apiKeyKeychainService: replyModelAPIKeyKeychainService)
-    }
+    canReadImage: @escaping @MainActor (ReplyModel) -> Bool = canReadImage(replyModel:),
+    generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = generateChatReading(image:replyModel:instructions:)
 ) -> @MainActor ([RecognizedTextLine], Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
     messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
 ) {

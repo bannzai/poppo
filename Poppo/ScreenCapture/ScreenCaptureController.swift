@@ -83,7 +83,7 @@ final class ScreenCaptureController {
     /// 返信案を作るモデルとして選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedReplyModel: @MainActor () -> ReplyModel
     /// 渡したモデルで返信案を作れるか (そのモデルが使えるか) を返す処理
-    private let canGenerateReplies: @MainActor (ReplyModel) -> Bool
+    let canGenerateReplies: @MainActor (ReplyModel) -> Bool
     /// 発言から、渡したモデルで、渡した相手との関係 (nil は未選択) に合う口調で、渡した返信の指示 (Chat.replyGuidance。nil は書いていない) に従う返信の文を作る処理
     let generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?, String?) async throws -> [String]
     /// 翻訳を作る方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ

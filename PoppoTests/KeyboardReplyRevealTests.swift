@@ -832,17 +832,7 @@ private func menuAction(menu: UIMenu, title: String) -> UIAction? {
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: NavigationStack { ReadingHistoryView() }
-                .environment(
-                    makeOnDeviceScreenCaptureController(
-                        latestReadingFileURL: nil,
-                        keyboardCaptureStatusFileURL: nil,
-                        keyboardChatsFileURL: nil,
-                        keyboardScreensDirectoryURL: nil,
-                        captureScreensDirectoryURL: nil,
-                        diagnosticsFileURL: nil,
-                        readingHistoryDirectoryURL: nil
-                    )
-                ),
+                .environment(makeScreenCaptureControllerWithoutFiles()),
             size: CGSize(width: 375, height: 667)
         ) { view in
             let window = try #require(view.window)

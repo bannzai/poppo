@@ -118,8 +118,7 @@ struct PoppoApp: App {
 /// diagnosticsFileURL は診断の記録を置く場所、
 /// readingHistoryDirectoryURL は読み取った時点と取り込みの動画を残す場所 (nil なら残さない)、
 /// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service (画像をモデルに渡す方法では使わない)。
-/// canReadImage と generateChatReading は、モデルが今画面の画像から読み取れるかを返す処理と、画像・モデル・指示の文を受け取ってモデルが返した値を返す処理
-/// (画像を受け付けるモデルは simulator で使えないため、テストで差し替える)
+/// canReadImage と generateChatReading は、readChat(image:replyModel:targetLanguage:chatPartnerRelationship:replyGuidance:canReadImage:generateChatReading:) に渡す処理
 func makeOnDeviceScreenCaptureController(
     latestReadingFileURL: URL?,
     keyboardCaptureStatusFileURL: URL?,
@@ -130,10 +129,8 @@ func makeOnDeviceScreenCaptureController(
     readingHistoryDirectoryURL: URL?,
     // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
     apiKeyKeychainService: String = replyModelAPIKeyKeychainService,
-    canReadImage: @escaping @MainActor (ReplyModel) -> Bool = { canReadImage(replyModel: $0) },
-    generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = {
-        try await generateChatReading(image: $0, replyModel: $1, instructions: $2, apiKeyKeychainService: replyModelAPIKeyKeychainService)
-    }
+    canReadImage: @escaping @MainActor (ReplyModel) -> Bool = canReadImage(replyModel:),
+    generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = generateChatReading(image:replyModel:instructions:)
 ) -> ScreenCaptureController {
     ScreenCaptureController(
         makeSource: makeScreenCaptureSource,

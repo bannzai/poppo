@@ -99,7 +99,7 @@ func imageChatReadingContent(generatedContent: GeneratedContent) throws -> (mess
 /// 画面の画像 (image) を replyModel のモデルに直接渡し、写っている発言ごとの原文と訳文と、返信案を作る。
 /// canReadImage に replyModel を渡して false が返った時は、モデルを呼ばずに ChatReadingError.modelCannotReadImage を投げる
 /// (Vision で読む方法へ切り替えると、どちらの方法の結果かが分からなくなるため)。
-/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:instructions:apiKeyKeychainService:))、
+/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:instructions:))、
 /// translateTexts は返信の文を訳す処理。返信案の意味は、モデルに書かせず返信の文そのものを訳して作る
 /// (送る前に確かめる文が、送る文の訳であるようにするため。readChat(lines:...) と同じ)。返信の文を訳せなかった時は、返信案を空にして翻訳だけを返し、
 /// 訳せなかった理由を replyTranslationError に入れる (訳す処理が投げたエラー。訳文の数が返信の文と合わない時は ChatReadingError.incompleteTranslation)。
@@ -168,10 +168,8 @@ func readChat(
     targetLanguage: Locale.Language,
     chatPartnerRelationship: ChatPartnerRelationship?,
     replyGuidance: String?,
-    canReadImage: @MainActor (ReplyModel) -> Bool = { canReadImage(replyModel: $0) },
-    generateChatReading: @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = {
-        try await generateChatReading(image: $0, replyModel: $1, instructions: $2, apiKeyKeychainService: replyModelAPIKeyKeychainService)
-    }
+    canReadImage: @MainActor (ReplyModel) -> Bool,
+    generateChatReading: @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
     try await readChat(
         image: image,
@@ -224,17 +222,16 @@ func acceptsImages(replyModel: ReplyModel, apiKeyKeychainService: String) -> Boo
 
 /// 画面の画像 (image) と指示の文 (instructions。imageChatReadingInstructions の値) を replyModel のモデルに渡し、発言と訳文と返信の文を
 /// GeneratedChatReading の形で作らせ、モデルが返した値を返す。モデルが使えない時・画像を受け付けない時は失敗するため、
-/// 呼ぶ前に canReadImage(replyModel:) を確かめる。apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service。
+/// 呼ぶ前に canReadImage(replyModel:) を確かめる。API キーが要るモデルのキーは、replyModelAPIKeyKeychainService に保存してあるものを使う。
 /// 端末の外へ送るモデルでは、画面の画像と指示の文がそのモデルの提供元のサーバーへ送られる
 func generateChatReading(
     image: CGImage,
     replyModel: ReplyModel,
-    instructions: String,
-    apiKeyKeychainService: String
+    instructions: String
 ) async throws -> GeneratedContent {
     try await generateChatReading(
         image: image,
-        model: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService),
+        model: languageModel(replyModel: replyModel, apiKeyKeychainService: replyModelAPIKeyKeychainService),
         instructions: instructions
     )
 }
@@ -264,8 +261,7 @@ func acceptsImages(replyModel: ReplyModel, apiKeyKeychainService: String) -> Boo
 func generateChatReading(
     image: CGImage,
     replyModel: ReplyModel,
-    instructions: String,
-    apiKeyKeychainService: String
+    instructions: String
 ) async throws -> GeneratedContent {
     throw ReplyModelNotInSDKError()
 }

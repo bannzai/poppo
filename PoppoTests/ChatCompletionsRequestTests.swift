@@ -537,7 +537,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
     }
 
     /// 本物の取り込みの状態 (makeOnDeviceScreenCaptureController) が持つ、返信の文を作る処理と、翻訳と返信案を 1 回で作る処理に渡した返信の指示が、
-    /// モデルへ送る指示の文に入ること
+    /// モデルへ送る指示の文に入ること。返信案を作れるかの判定が、渡した保存先のキーを見ること
     @Test(arguments: TranslationMethod.allCases)
     func screenCaptureControllerSendsReplyGuidanceToModel(translationMethod: TranslationMethod) async throws {
         defer {
@@ -555,6 +555,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
             apiKeyKeychainService: keychainService
         )
         let messages = [ExtractedMessage(text: "Are you free today?", isFromUser: false)]
+        #expect(screenCaptureController.canGenerateReplies(.openAI))
 
         switch translationMethod {
         case .translationFramework:
@@ -565,5 +566,7 @@ private func chatCompletionsResponseBody(content: String) throws -> Data {
         }
 
         try expectOpenAIRequestCarriesReplyGuidance(translationMethod: translationMethod)
+        deleteAPIKeys()
+        #expect(!screenCaptureController.canGenerateReplies(.openAI))
     }
 }

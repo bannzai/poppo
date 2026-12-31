@@ -353,8 +353,6 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     )
 }
 
-// LanguageModel プロトコルと Transcript の画像の部品は iOS 27 の SDK (Swift 6.4 以降) にしか無いため、コンパイラの版で分ける
-// (理由は Poppo/ChatReading/ReplyGeneration.swift の同じ分け方のコメント)
 /// 画像をモデルに渡す読み取りで、スクリーンショットと動画の場面の読み取りの処理 (makeReadChatContent) に渡した返信の指示が、モデルへ渡す指示の文に入ること
 @Test func screenshotReadingFromImagePassesReplyGuidanceToModel() async throws {
     let userDefaults = try makeEmptyUserDefaults()
@@ -411,6 +409,8 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
         ])
 }
 
+// LanguageModel プロトコルと Transcript の画像の部品は iOS 27 の SDK (Swift 6.4 以降) にしか無いため、コンパイラの版で分ける
+// (理由は Poppo/ChatReading/ReplyGeneration.swift の同じ分け方のコメント)
 #if compiler(>=6.4)
 /// 偽物のモデルが受け取った会話の記録 (Transcript) を残しておく入れ物。偽物のモデルの実行側は要求のたびに作り直されるため、
 /// モデルの設定に入れ物を持たせて、テストから読めるようにする
