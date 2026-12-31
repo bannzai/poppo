@@ -85,12 +85,13 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
 
     let overlaid = try #require(
-        renderTranslationOverlay(image: image, blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1)])
+        renderTranslationOverlay(image: image, blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1)], recognizedBoundingBoxes: [])
     )
     let untouched = try #require(
         renderTranslationOverlay(
             image: try barImage(background: 240, bar: CGRect(x: 40, y: 80, width: 100, height: 10), barLuminance: 20),
-            blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1)]
+            blocks: [("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1)],
+            recognizedBoundingBoxes: []
         )
     )
 
@@ -106,7 +107,8 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     let pixelBytes = try #require(
         renderTranslationOverlay(
             image: try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20),
-            blocks: [("■■■■■■■■", CGRect(x: 0.2, y: 0.3, width: 0.5, height: 0.3), 0.3)]
+            blocks: [("■■■■■■■■", CGRect(x: 0.2, y: 0.3, width: 0.5, height: 0.3), 0.3)],
+            recognizedBoundingBoxes: []
         ).flatMap { screenPixelBytes(image: $0) }
     )
     #expect((30..<60).contains { row in (40..<140).contains { Int(pixelBytes[(row * 200 + $0) * 4]) < 80 } })
@@ -228,7 +230,8 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
         let overlaid = try #require(
             renderTranslationOverlay(
                 image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
-                blocks: [("あいう", CGRect(x: 0.05, y: 0.1, width: 0.9, height: 0.3), 0.3), (neighborText, CGRect(x: 0.05, y: 0.6, width: 0.9, height: 0.3), 0.3)]))
+                blocks: [("あいう", CGRect(x: 0.05, y: 0.1, width: 0.9, height: 0.3), 0.3), (neighborText, CGRect(x: 0.05, y: 0.6, width: 0.9, height: 0.3), 0.3)],
+                recognizedBoundingBoxes: []))
         // 短い訳文の枠の中 (上から 10〜40 行) の、背景より暗い画素の数
         return try (10..<40).reduce(0) { count, row in
             try (10..<190).reduce(count) { try redValue(image: overlaid, column: $1, row: row) < 200 ? $0 + 1 : $0 }
@@ -275,18 +278,156 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
 /// (広げた範囲にある、元の枠の外の線が消える)。ほかのかたまりも同じ高さの画面では、同じ位置の線が残ること
 @Test func renderTranslationOverlayExpandsRectToUniformLineHeight() throws {
     // 線は、元の枠 (上から 40〜50 行) の外の、上から 36〜38 行にある。ほかの 2 つのかたまり (右下の隅) の行の高さが 0.15 の時、枠は上へ 3.5 行 + 外へ広げる 1.5 行 = 35 行目まで広がる
+    let boundingBox = CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1)
     let overlaid = { (otherLineHeight: CGFloat) in
-        try #require(
+        let otherBoundingBox = CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight)
+        return try #require(
             renderTranslationOverlay(
                 image: try barImage(background: 240, bar: CGRect(x: 40, y: 36, width: 100, height: 3), barLuminance: 20),
                 blocks: [
-                    ("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1),
-                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
-                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
-                ]))
+                    ("", boundingBox, 0.1), ("", otherBoundingBox, otherLineHeight), ("", otherBoundingBox, otherLineHeight),
+                ],
+                // 自分の枠と、離れた所の枠だけの時は、広がるのを止めない
+                recognizedBoundingBoxes: [boundingBox, otherBoundingBox]))
     }
     #expect(abs(try redValue(image: try overlaid(0.15), column: 90, row: 37) - 240) <= 8)
     #expect(abs(try redValue(image: try overlaid(0.1), column: 90, row: 37) - 20) <= 8)
+}
+
+/// 訳文を重ねる枠は、上下左右のどの側でも、広げた先にあるほかの枠の端で止まり、広げた先に無い枠では止まらないこと。
+/// 元の枠と重なっている枠がある側は、元の枠の端で止まり、元の枠より内側へは縮まないこと
+@Test func overlayRectAvoidingBoundingBoxesStopsAtOtherBoundingBoxes() {
+    let stoppedRect = { (otherBoundingBoxes: [CGRect]) in
+        overlayRectAvoidingBoundingBoxes(
+            rect: CGRect(x: 90, y: 80, width: 120, height: 50), boundingBox: CGRect(x: 100, y: 100, width: 100, height: 20), otherBoundingBoxes: otherBoundingBoxes)
+    }
+    #expect(stoppedRect([]) == CGRect(x: 90, y: 80, width: 120, height: 50))
+    // 上 (下の端が 95) と下 (上の端が 125)。2 つある側は、近い方で止まる
+    #expect(stoppedRect([CGRect(x: 100, y: 60, width: 50, height: 35), CGRect(x: 100, y: 60, width: 50, height: 30)]) == CGRect(x: 90, y: 95, width: 120, height: 35))
+    #expect(stoppedRect([CGRect(x: 100, y: 125, width: 50, height: 30), CGRect(x: 100, y: 128, width: 50, height: 30)]) == CGRect(x: 90, y: 80, width: 120, height: 45))
+    // 左 (右の端が 96) と右 (左の端が 205)。横で止めた後に横の範囲が重ならない枠は、上下を止めない
+    #expect(stoppedRect([CGRect(x: 50, y: 90, width: 46, height: 20)]) == CGRect(x: 96, y: 80, width: 114, height: 50))
+    #expect(stoppedRect([CGRect(x: 205, y: 90, width: 50, height: 20)]) == CGRect(x: 90, y: 80, width: 115, height: 50))
+    // 斜め上: 横へ広げた範囲 (90〜100) にかかる枠では止まり、かからない枠では止まらない
+    #expect(stoppedRect([CGRect(x: 50, y: 60, width: 45, height: 30)]) == CGRect(x: 90, y: 90, width: 120, height: 40))
+    #expect(stoppedRect([CGRect(x: 205, y: 60, width: 50, height: 30)]) == CGRect(x: 90, y: 90, width: 120, height: 40))
+    #expect(stoppedRect([CGRect(x: 50, y: 60, width: 40, height: 30)]) == CGRect(x: 90, y: 80, width: 120, height: 50))
+    // 斜め下: 止まるのは下の端だけで、左右の端は止まらない
+    #expect(stoppedRect([CGRect(x: 50, y: 125, width: 45, height: 30)]) == CGRect(x: 90, y: 80, width: 120, height: 45))
+    #expect(stoppedRect([CGRect(x: 205, y: 125, width: 50, height: 30)]) == CGRect(x: 90, y: 80, width: 120, height: 45))
+    // 元の枠の左の端・右の端にちょうど接する枠
+    #expect(stoppedRect([CGRect(x: 50, y: 90, width: 50, height: 20)]) == CGRect(x: 100, y: 80, width: 110, height: 50))
+    #expect(stoppedRect([CGRect(x: 200, y: 90, width: 50, height: 20)]) == CGRect(x: 90, y: 80, width: 110, height: 50))
+    // 広げた範囲の外の上と下
+    #expect(stoppedRect([CGRect(x: 100, y: 50, width: 50, height: 30), CGRect(x: 100, y: 130, width: 50, height: 30)]) == CGRect(x: 90, y: 80, width: 120, height: 50))
+    // 元の枠と上で 5、下で 5 重なっている枠
+    #expect(stoppedRect([CGRect(x: 110, y: 85, width: 50, height: 20)]) == CGRect(x: 90, y: 100, width: 120, height: 30))
+    #expect(stoppedRect([CGRect(x: 110, y: 115, width: 50, height: 20)]) == CGRect(x: 90, y: 80, width: 120, height: 40))
+    // 元の枠と上で 5 重なり、右か左へはみ出している枠: はみ出している側の端も、元の枠の端で止まる
+    #expect(stoppedRect([CGRect(x: 110, y: 85, width: 190, height: 20)]) == CGRect(x: 90, y: 100, width: 110, height: 30))
+    #expect(stoppedRect([CGRect(x: 0, y: 85, width: 150, height: 20)]) == CGRect(x: 100, y: 100, width: 110, height: 30))
+    // 元の枠の中に重なり、左上の角か右下の角がちょうどそろっている枠: そろっている側の端も、元の枠の端で止まる
+    #expect(stoppedRect([CGRect(x: 100, y: 100, width: 50, height: 10)]) == CGRect(x: 100, y: 100, width: 110, height: 30))
+    #expect(stoppedRect([CGRect(x: 150, y: 110, width: 50, height: 10)]) == CGRect(x: 90, y: 80, width: 110, height: 40))
+}
+
+/// 低く読まれた行が上下に隣り合い、広げた枠どうしが間の空き (50〜53 行) で重なる時に、下のかたまりを塗っても、空きまで描かれた上の訳文が消えないこと
+@Test func renderTranslationOverlayDoesNotEraseTranslatedTextInGapBetweenBlocks() throws {
+    let upperBoundingBox = CGRect(x: 0.2, y: 0.4, width: 0.3, height: 0.1)
+    let lowerBoundingBox = CGRect(x: 0.2, y: 0.53, width: 0.3, height: 0.1)
+    let otherBoundingBox = CGRect(x: 0.9, y: 0.05, width: 0.05, height: 0.16)
+    let pixelBytes = try #require(
+        renderTranslationOverlay(
+            image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
+            blocks: [
+                // 2 行に折り返し、2 行目の g の下に伸びる部分が空きにかかる長さの訳文
+                (String(repeating: "g", count: 20), upperBoundingBox, 0.1),
+                ("", lowerBoundingBox, 0.1),
+                ("", otherBoundingBox, 0.16), ("", otherBoundingBox, 0.16), ("", otherBoundingBox, 0.16),
+            ],
+            recognizedBoundingBoxes: [upperBoundingBox, lowerBoundingBox, otherBoundingBox]
+        ).flatMap { screenPixelBytes(image: $0) })
+    #expect((50..<53).contains { row in (40..<100).contains { Int(pixelBytes[(row * 200 + $0) * 4]) < 160 } })
+}
+
+/// 元の枠の中に別のかたまりの枠がある時 (折り返した発言の短い最後の行の右に、別の小さい行がある画面) に、後のかたまりの枠の中に、先のかたまりの訳文が残らないこと
+@Test func renderTranslationOverlayErasesEarlierTranslatedTextInsideLaterBlock() throws {
+    let outerBoundingBox = CGRect(x: 0.1, y: 0.2, width: 0.8, height: 0.4)
+    let innerBoundingBox = CGRect(x: 0.6, y: 0.42, width: 0.25, height: 0.16)
+    let darkPixelCount = { (innerBlocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)]) in
+        let pixelBytes = try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
+                blocks: [(String(repeating: "W", count: 40), outerBoundingBox, 0.2)] + innerBlocks,
+                recognizedBoundingBoxes: [outerBoundingBox, innerBoundingBox]
+            ).flatMap { screenPixelBytes(image: $0) })
+        return (44..<56).reduce(0) { count, row in (122..<168).filter { Int(pixelBytes[(row * 200 + $0) * 4]) < 160 }.count + count }
+    }
+    // 後のかたまりが無ければ、先のかたまりの訳文がその場所まで描かれる (配置の確認)
+    #expect(try darkPixelCount([]) > 0)
+    #expect(try darkPixelCount([("", innerBoundingBox, 0.16)]) == 0)
+}
+
+/// 低く読まれた 1 行のすぐ上に別のかたまりがある画面では、広げた枠を上のかたまりの枠の下の端で止め、上のかたまりの下の端の線を消さないこと
+/// (上のかたまりが訳文を重ねないかたまりの時も同じ)。上のかたまりの枠を渡さない時は、線が消えること (広げた枠が線にかかる配置であることの確認)
+@Test func renderTranslationOverlayDoesNotEraseBlockAboveExpandedRect() throws {
+    // issue #286 の例の位置と高さを 4 倍にした値 (画像の高さが 100 画素のため): 上のかたまりは 40〜48 行、低い行は 50〜56 行、ほかのかたまりの行の高さは 10 行。
+    // 低い行の枠は、止めないと上の端が 50 - 0.7 * 4 - 0.15 * 6 = 46.3 行になる。線は 47 行
+    let lowerBoundingBox = CGRect(x: 0.2, y: 0.5, width: 0.5, height: 0.06)
+    let otherBoundingBox = CGRect(x: 0.9, y: 0.8, width: 0.05, height: 0.1)
+    let overlaid = { (upperBoundingBoxes: [CGRect]) in
+        try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 40, y: 47, width: 100, height: 1), barLuminance: 20),
+                blocks: [("", lowerBoundingBox, 0.06), ("", otherBoundingBox, 0.1), ("", otherBoundingBox, 0.1)],
+                recognizedBoundingBoxes: upperBoundingBoxes + [lowerBoundingBox, otherBoundingBox]))
+    }
+    #expect(abs(try redValue(image: try overlaid([CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.08)]), column: 90, row: 47) - 20) <= 8)
+    #expect(abs(try redValue(image: try overlaid([]), column: 90, row: 47) - 240) <= 8)
+}
+
+/// 訳文の文字の大きさは、ほかのかたまりで止めた後の枠で決めること: 低い行のすぐ上と下にかたまりがある時は、無い時より、訳文が小さく描かれる
+/// (低い行の枠のまわりの、背景と違う色の画素が少なくなる)
+@Test func renderTranslationOverlayFitsFontSizeToStoppedRect() throws {
+    let lowerBoundingBox = CGRect(x: 0.1, y: 0.4, width: 0.6, height: 0.2)
+    let otherBoundingBox = CGRect(x: 0.9, y: 0.05, width: 0.05, height: 0.32)
+    let inkCount = { (neighborBoundingBoxes: [CGRect]) in
+        let pixelBytes = try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
+                blocks: [("あいう", lowerBoundingBox, 0.2), ("", otherBoundingBox, 0.32), ("", otherBoundingBox, 0.32)],
+                recognizedBoundingBoxes: neighborBoundingBoxes + [lowerBoundingBox, otherBoundingBox]
+            ).flatMap { screenPixelBytes(image: $0) })
+        return (20..<80).reduce(0) { count, row in (0..<160).filter { Int(pixelBytes[(row * 200 + $0) * 4]) < 200 }.count + count }
+    }
+    let stoppedInkCount = try inkCount([CGRect(x: 0.1, y: 0.2, width: 0.6, height: 0.2), CGRect(x: 0.1, y: 0.6, width: 0.6, height: 0.2)])
+    #expect(stoppedInkCount > 0)
+    #expect(try stoppedInkCount < inkCount([]))
+}
+
+/// 画面の画像から作る時、訳文を重ねない行 (訳す先の言語の行) の枠も避けること: 低く読まれた外国語の行のすぐ上の、日本語の行の下の端の線が残る
+@Test func makeScreenTranslationOverlayImageKeepsUntranslatedLineAboveExpandedRect() async throws {
+    let overlaid = { (upperLines: [RecognizedTextLine]) in
+        try await makeScreenTranslationOverlayImage(
+            image: try barImage(background: 240, bar: CGRect(x: 40, y: 47, width: 100, height: 1), barLuminance: 20),
+            targetLanguage: Locale.Language(identifier: "ja"),
+            // 低い行と同じかたまりにならないよう、上の行は左端を 0.05 ずらす
+            recognizeTextLines: { _ in
+                upperLines + [
+                    RecognizedTextLine(text: "The meeting room is booked for tomorrow.", boundingBox: CGRect(x: 0.2, y: 0.5, width: 0.5, height: 0.06)),
+                    RecognizedTextLine(text: "Please arrive ten minutes early.", boundingBox: CGRect(x: 0.75, y: 0.05, width: 0.2, height: 0.1)),
+                    RecognizedTextLine(text: "The schedule has been changed again.", boundingBox: CGRect(x: 0.75, y: 0.8, width: 0.2, height: 0.1)),
+                ]
+            },
+            translateTexts: { texts, _ in texts.map { _ in "" } }
+        ).get()
+    }
+    #expect(
+        abs(
+            try redValue(
+                image: try await overlaid([RecognizedTextLine(text: "新着メッセージがあります", boundingBox: CGRect(x: 0.15, y: 0.4, width: 0.5, height: 0.08))]), column: 90,
+                row: 47) - 20) <= 8)
+    #expect(abs(try redValue(image: try await overlaid([]), column: 90, row: 47) - 240) <= 8)
 }
 
 /// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。
