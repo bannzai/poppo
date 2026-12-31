@@ -440,45 +440,11 @@ struct KeyboardReplyGuidanceEditorView: View {
     var body: some View {
         // 8: 見出し・文の欄・キーが別のかたまりに見える間隔
         VStack(spacing: 8) {
-            // 8: 見出しとボタンが別の語に見える間隔
-            HStack(spacing: 8) {
-                // ja: 「\(chatTitle)」の返信の指示
-                Text("Notes for replies in '\(Text(verbatim: chatTitle))'")
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                Spacer()
-                Button(action: onClose) {
-                    // ja: キャンセル
-                    Text("Cancel")
-                        .font(.footnote)
-                        .foregroundStyle(.poppoSecondaryText)
-                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("keyboard_reply_guidance_cancel")
-                Button {
-                    failure = onSave(keyboardTextInputConfirmingReading(input: input).text) ? nil : .save
-                    if failure == nil {
-                        onClose()
-                    }
-                } label: {
-                    // ja: 保存
-                    Text("Save")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.poppoAccent)
-                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("keyboard_reply_guidance_save")
-            }
-            // xxxLarge: 見出しの段が keyboardTopBarHeight より高くならないいちばん大きい設定
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            // 見出しとキーの間に残る高さに収まる、いちばん上の並べ方を使う
-            // spacing の 8: 欄・候補・ボタンが別のかたまりに見える間隔 (どの並べ方でも同じ)
+            // キーの上に残る高さに収まる、いちばん上の並べ方を使う
+            // spacing の 8: 見出し・欄・候補・ボタンが別のかたまりに見える間隔 (どの並べ方でも同じ)
             ViewThatFits(in: .vertical) {
                 VStack(alignment: .trailing, spacing: 8) {
+                    header
                     failureMessage
                     multilineTextField
                     #if DEBUG
@@ -492,6 +458,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 }
                 #if DEBUG
                 VStack(spacing: 8) {
+                    header
                     failureMessage
                     HStack(spacing: 8) {
                         multilineTextField
@@ -504,21 +471,24 @@ struct KeyboardReplyGuidanceEditorView: View {
                 }
                 #endif
                 // 横向きの画面などの低い板。板の高さの下限 (keyboardPanelHeightRange) では 30pt しか残らないため、1 段に並べる
-                HStack(spacing: 8) {
-                    // 1: 本文の文字 1 行 (xxxLarge で 27.7pt) が、30pt の段に切れずに収まるいちばん大きい余白
-                    textField(verticalPadding: 1, alignment: .center)
-                    failureMessage
-                        // 0.7: 2 行の文が 30pt の段に収まる縮め方
-                        .minimumScaleFactor(0.7)
-                    // 読みが無い間は、文の欄を広く使う
-                    if input.layout == .kana, !input.reading.isEmpty {
-                        kanaCandidates
+                VStack(spacing: 8) {
+                    header
+                    HStack(spacing: 8) {
+                        // 1: 本文の文字 1 行 (xxxLarge で 27.7pt) が、30pt の段に切れずに収まるいちばん大きい余白
+                        textField(verticalPadding: 1, alignment: .center, exampleLineLimit: 1)
+                        failureMessage
+                            // 0.7: 2 行の文が 30pt の段に収まる縮め方
+                            .minimumScaleFactor(0.7)
+                        // 読みが無い間は、文の欄を広く使う
+                        if input.layout == .kana, !input.reading.isEmpty {
+                            kanaCandidates
+                        }
+                        #if DEBUG
+                        enterInAppButton
+                        #endif
                     }
-                    #if DEBUG
-                    enterInAppButton
-                    #endif
                 }
-                // xxxLarge: 本文の文字 1 行が、30pt の段の中に切れずに収まるいちばん大きい設定
+                // xxxLarge: 見出しが keyboardTopBarHeight より高くならず、本文の文字 1 行が 30pt の段の中に切れずに収まる、いちばん大きい設定
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             switch input.layout {
@@ -577,6 +547,43 @@ struct KeyboardReplyGuidanceEditorView: View {
         #endif
     }
 
+    /// 見出しと、「キャンセル」・「保存」のボタンの段
+    private var header: some View {
+        // 8: 見出しとボタンが別の語に見える間隔
+        HStack(spacing: 8) {
+            // ja: 「\(chatTitle)」の返信の指示
+            Text("Notes for replies in '\(Text(verbatim: chatTitle))'")
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+            Spacer()
+            Button(action: onClose) {
+                // ja: キャンセル
+                Text("Cancel")
+                    .font(.footnote)
+                    .foregroundStyle(.poppoSecondaryText)
+                    .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("keyboard_reply_guidance_cancel")
+            Button {
+                failure = onSave(keyboardTextInputConfirmingReading(input: input).text) ? nil : .save
+                if failure == nil {
+                    onClose()
+                }
+            } label: {
+                // ja: 保存
+                Text("Save")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.poppoAccent)
+                    .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("keyboard_reply_guidance_save")
+        }
+    }
+
     /// 直前に押したボタンの失敗の文。失敗していない時は何も出さない
     @ViewBuilder private var failureMessage: some View {
         if failure == .save {
@@ -609,18 +616,21 @@ struct KeyboardReplyGuidanceEditorView: View {
     /// 残る高さいっぱいに伸びて、複数の行を見られる文の欄。高さの下限は、1 行の文が内側の余白ごと見える高さ
     private var multilineTextField: some View {
         // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない余白
-        textField(verticalPadding: 12, alignment: .top)
+        textField(verticalPadding: 12, alignment: .top, exampleLineLimit: nil)
             .frame(minHeight: poppoMinimumTapSize, idealHeight: poppoMinimumTapSize, maxHeight: .infinity)
     }
 
-    /// 書いている文を出す欄。空の時は書き方の例を出す。verticalPadding は文の上下の余白、alignment は欄より短い文を置く位置
-    private func textField(verticalPadding: CGFloat, alignment: UnitPoint) -> some View {
+    /// 書いている文を出す欄。空の時は書き方の例を出す。verticalPadding は文の上下の余白、alignment は欄より短い文を置く位置、exampleLineLimit は書き方の例の行数の上限 (nil は上限なし)
+    private func textField(verticalPadding: CGFloat, alignment: UnitPoint, exampleLineLimit: Int?) -> some View {
         ScrollView {
             Group {
                 if input.text.isEmpty, input.reading.isEmpty {
                     // ja: 例: 敬語で短く
                     Text("Example: keep it short and polite")
                         .foregroundStyle(.poppoSecondaryText)
+                        .lineLimit(exampleLineLimit)
+                        // 0.7: 英語の例の文が、いちばん幅の狭い iPhone の 1 段の欄に収まる縮め方
+                        .minimumScaleFactor(0.7)
                 } else {
                     Text(keyboardTextInputAttributedText(input: input))
                         .foregroundStyle(.poppoPrimaryText)

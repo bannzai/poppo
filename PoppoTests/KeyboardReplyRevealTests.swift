@@ -1046,7 +1046,7 @@ func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bo
 }
 
 /// 書く画面が、いちばん低い板 (横向きの画面の板と、開発者メニューで選べる下限) からふだんの高さの板まで、どの並べ方になる高さでも、見出しの段・文の欄・「アプリで入力」・変換の候補・キーが
-/// 板からはみ出さず、重ならないこと。1 行の文が、欄の中で切れないこと。保存できなかった時と、保存した後にアプリを開けなかった時も、同じく収まること。
+/// 板からはみ出さず、重ならないこと。1 行の文と書き方の例が欄の中で切れず、欄より長い文は末尾が見えること。保存できなかった時と、保存した後にアプリを開けなかった時も、同じく収まること。
 /// いちばん低い板の英字の並びは、端末の文字の大きさがいちばん大きい設定でも収まること (日本語のキーは文字に合わせて伸びるため、対象にしない)
 @Test(
     .timeLimit(.minutes(1)),
@@ -1061,6 +1061,9 @@ func keyboardScreenCropRangeEdgesAreAdjustableOnlyWhileCapturing(isCapturing: Bo
         KeyboardTextInput(text: "か", isShifted: false, layout: .letters),
         KeyboardTextInput(text: "か", isShifted: false, layout: .kana),
         KeyboardTextInput(text: "", reading: "かさ", isShifted: false, layout: .kana),
+        KeyboardTextInput(text: "", isShifted: false, layout: .kana),
+        // 100: どの板の欄にも収まらない長さ
+        KeyboardTextInput(text: String(repeating: "長い文", count: 100), isShifted: false, layout: .kana),
     ])
 func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: KeyboardTextInput) async throws {
     // 高さは、KeyboardView が付ける上下の余白を除く
@@ -1084,7 +1087,7 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
                     #expect(saveFrame.minY >= -0.5)
                     #expect(try #require(element(keyboardView: view, key: input.layout == .kana ? "わ" : "space")).accessibilityFrame.maxY <= size.height + 0.5)
                     var middleFrames = [
-                        try #require(accessibilityElements(element: view) { _ in true }.first { $0.accessibilityValue == input.text + input.reading }).accessibilityFrame,
+                        try #require(accessibilityElements(element: view) { _ in true }.first { $0.isAccessibilityElement && ($0.accessibilityLabel ?? "").isEmpty && ($0.accessibilityValue ?? "") == input.text + input.reading }).accessibilityFrame,
                         try #require(element(keyboardView: view, key: "Enter in the app")).accessibilityFrame,
                     ]
                     if !input.reading.isEmpty {
@@ -1106,8 +1109,15 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
                             #expect(!middleFrame.insetBy(dx: 0.5, dy: 0.5).intersects(otherFrame), "\(middleFrames)")
                         }
                     }
-                    // 上下に送れる (中身が枠より高い) 欄が無い = 1 行の文が欄の中に全部出ている
-                    #expect(scrollViews(view: view, isVertical: true).isEmpty)
+                    if input.text.count > 1 {
+                        // 末尾まで送られている。1: 端数の誤差
+                        try await wait {
+                            scrollViews(view: view, isVertical: true).first.map { abs($0.contentSize.height - $0.bounds.maxY) < 1 } == true
+                        }
+                    } else {
+                        // 上下に送れる (中身が枠より高い) 欄が無い = 1 行の文か書き方の例が、欄の中に全部出ている
+                        #expect(scrollViews(view: view, isVertical: true).isEmpty)
+                    }
                     return middleFrames
                 }
                 try await wait { element(keyboardView: view, key: input.reading.isEmpty ? "Save" : "傘") != nil }
