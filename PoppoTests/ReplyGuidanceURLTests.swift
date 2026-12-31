@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import Poppo
 
@@ -98,11 +99,11 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
     let requestsDirectoryURL = directoryURL.appendingPathComponent("requests", isDirectory: true)
     let readingHistoryDirectoryURL = directoryURL.appendingPathComponent("history", isDirectory: true)
     /// 履歴のディレクトリに書けるかを切り替える
-    func setHistoryWritable(_ isWritable: Bool) throws {
+    func setHistoryWritable(isWritable: Bool) throws {
         try FileManager.default.setAttributes([.posixPermissions: isWritable ? 0o700 : 0o500], ofItemAtPath: readingHistoryDirectoryURL.path)
     }
     defer {
-        try? setHistoryWritable(true)
+        try? setHistoryWritable(isWritable: true)
         try? FileManager.default.removeItem(at: directoryURL)
     }
     try FileManager.default.createDirectory(at: readingHistoryDirectoryURL, withIntermediateDirectories: true)
@@ -119,8 +120,37 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
             keyboardChatsFileURL: directoryURL.appendingPathComponent("keyboard-chats.json"))
     }
 
-    try setHistoryWritable(false)
+    try setHistoryWritable(isWritable: false)
     #expect(editingChat() == nil)
-    try setHistoryWritable(true)
+    try setHistoryWritable(isWritable: true)
     #expect(editingChat()?.replyGuidance == "Keep it short")
+}
+
+/// 言語を決めて作れる UITextInputMode。UITextInputMode は言語を渡して作れないため、class を継承して言語だけを替える
+private final class FixedLanguageInputMode: UITextInputMode {
+    /// primaryLanguage が返す言語
+    private let fixedPrimaryLanguage: String
+
+    // class は memberwise initializer が自動で作られないため書く
+    init(fixedPrimaryLanguage: String) {
+        self.fixedPrimaryLanguage = fixedPrimaryLanguage
+        super.init()
+    }
+
+    // UITextInputMode が NSSecureCoding に準拠するため要る。テストでは復元しない
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// init に渡した言語
+    override var primaryLanguage: String? { fixedPrimaryLanguage }
+}
+
+/// 本体アプリの書く画面が始めに出すキーボードに、Poppo と絵文字のキーボードを飛ばした先頭のものを選び、文を書くキーボードが無い時は選ばないこと
+@Test func systemKeyboardInputModeSelectsFirstTextKeyboard() {
+    let japanese = FixedLanguageInputMode(fixedPrimaryLanguage: "ja-JP")
+    let poppoAndEmoji = [FixedLanguageInputMode(fixedPrimaryLanguage: "mul"), FixedLanguageInputMode(fixedPrimaryLanguage: "emoji")]
+    #expect(
+        systemKeyboardInputMode(activeInputModes: poppoAndEmoji + [japanese, FixedLanguageInputMode(fixedPrimaryLanguage: "en-US")]) === japanese)
+    #expect(systemKeyboardInputMode(activeInputModes: poppoAndEmoji) == nil)
 }

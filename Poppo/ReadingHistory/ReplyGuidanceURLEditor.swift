@@ -9,6 +9,8 @@ struct ReplyGuidanceURLEditorModifier: ViewModifier {
     @State private var editingChat: Chat?
     /// 書く画面の欄の文
     @State private var enteredReplyGuidance = ""
+    /// 書く画面の直前の「保存」で保存できなかったか
+    @State private var failedToSave = false
 
     func body(content: Content) -> some View {
         content
@@ -22,11 +24,12 @@ struct ReplyGuidanceURLEditorModifier: ViewModifier {
                 }
                 // 書いていない時は空の欄から書き始める
                 enteredReplyGuidance = chat.replyGuidance ?? ""
+                failedToSave = false
                 editingChat = chat
             }
             .sheet(item: $editingChat) { chat in
                 ReplyGuidanceEditorView(
-                    chatTitle: chat.title, enteredReplyGuidance: $enteredReplyGuidance,
+                    chatTitle: chat.title, enteredReplyGuidance: $enteredReplyGuidance, failedToSave: $failedToSave,
                     onSave: {
                         changeReadingHistory(directoryURL: readingHistoryDirectoryURL()) {
                             try saveReplyGuidanceEnteredInApp(
@@ -34,7 +37,12 @@ struct ReplyGuidanceURLEditorModifier: ViewModifier {
                                 keyboardChatsFileURL: keyboardChatsFileURL())
                         }
                     },
-                    onClose: { editingChat = nil })
+                    onClose: { editingChat = nil }
+                )
+                // シートは別の表示の階層に出るため、根で当てた見た目をここでも当てる
+                .poppoThemed()
+                // 下へなぞっただけで、書いた文が保存されずに消えないようにする。閉じるのは「キャンセル」と「保存」だけにする
+                .interactiveDismissDisabled()
             }
     }
 }
@@ -65,12 +73,12 @@ struct ReplyGuidanceEditorView: View {
     let chatTitle: String
     /// 欄の文
     @Binding var enteredReplyGuidance: String
+    /// 直前の「保存」で保存できなかったか。その時は画面を閉じず、文を残してその旨を出す
+    @Binding var failedToSave: Bool
     /// 欄の文を保存する処理。保存できたかを返す
     let onSave: () -> Bool
     /// この画面を閉じる処理。「キャンセル」を押した時と、保存できた時に呼ぶ
     let onClose: () -> Void
-    /// 直前の「保存」で保存できなかったか。その時は画面を閉じず、文を残してその旨を出す
-    @State private var failedToSave = false
 
     var body: some View {
         NavigationStack {
@@ -171,7 +179,7 @@ private struct SystemKeyboardTextView: UIViewRepresentable {
 private final class SystemKeyboardUITextView: UITextView {
     /// 始めに出すキーボード。文を書くキーボードが端末に無い時は、iOS が選ぶもの
     override var textInputMode: UITextInputMode? {
-        UITextInputMode.activeInputModes.first { isSystemKeyboardLanguage(primaryLanguage: $0.primaryLanguage) } ?? super.textInputMode
+        systemKeyboardInputMode(activeInputModes: UITextInputMode.activeInputModes) ?? super.textInputMode
     }
 
     /// 画面に出た時に、欄にカーソルを入れる
@@ -183,8 +191,14 @@ private final class SystemKeyboardUITextView: UITextView {
     }
 }
 
+/// 端末で使えるキーボード (activeInputModes) のうち、文を書くキーボードで先頭のもの。無い時は nil
+func systemKeyboardInputMode(activeInputModes: [UITextInputMode]) -> UITextInputMode? {
+    activeInputModes.first { isSystemKeyboardLanguage(primaryLanguage: $0.primaryLanguage) }
+}
+
 /// キーボードの言語 (UITextInputMode.primaryLanguage) が、文を書くキーボードのものか。
-/// Poppo のキーボード (PoppoKeyboard-Info.plist の PrimaryLanguage) と、絵文字のキーボードは false
+/// Poppo のキーボード (PoppoKeyboard-Info.plist の PrimaryLanguage) と、絵文字のキーボードは false。
+/// 絵文字のキーボードの言語が "emoji" なのは、iOS 27.0 の simulator の UITextInputMode.activeInputModes で確かめた (2026-12-31)
 nonisolated func isSystemKeyboardLanguage(primaryLanguage: String?) -> Bool {
     primaryLanguage != nil && primaryLanguage != "mul" && primaryLanguage != "emoji"
 }

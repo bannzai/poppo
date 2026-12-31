@@ -625,6 +625,25 @@ private func textView(view: UIView) -> UITextView? {
     (view as? UITextView) ?? view.subviews.lazy.compactMap { textView(view: $0) }.first
 }
 
+/// 本体アプリの書く画面を、保存できなかったかの状態を持って出す画面。状態が変わった時に描き直すには View が持つ必要があるため置く
+private struct ReplyGuidanceEditorHostView: View {
+    /// 指示を書くチャットの名前
+    let chatTitle: String
+    /// 欄の文
+    @Binding var enteredReplyGuidance: String
+    /// 欄の文を保存する処理。保存できたかを返す
+    let onSave: () -> Bool
+    /// 画面を閉じる処理
+    let onClose: () -> Void
+    /// 直前の「保存」で保存できなかったか
+    @State private var failedToSave = false
+
+    var body: some View {
+        ReplyGuidanceEditorView(
+            chatTitle: chatTitle, enteredReplyGuidance: $enteredReplyGuidance, failedToSave: $failedToSave, onSave: onSave, onClose: onClose)
+    }
+}
+
 /// 本体アプリの書く画面は、始めの文とカーソルが入った欄を出し、欄で書き換えた文を保存の処理が読めること。
 /// 保存できない時は、画面を閉じずに文を残してその旨を出し、保存できた時と「キャンセル」では閉じること
 @Test(.timeLimit(.minutes(1))) func replyGuidanceEditorKeepsTextUntilSaved() async throws {
@@ -634,7 +653,7 @@ private func textView(view: UIView) -> UITextView? {
     var closeCount = 0
     try await withAccessibilityAutomation {
         try await withDisplayedView(
-            rootView: ReplyGuidanceEditorView(
+            rootView: ReplyGuidanceEditorHostView(
                 chatTitle: "Mika",
                 enteredReplyGuidance: Binding(get: { enteredReplyGuidance }, set: { enteredReplyGuidance = $0 }),
                 onSave: {

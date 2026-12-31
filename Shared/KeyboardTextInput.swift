@@ -354,6 +354,8 @@ struct KeyboardReplyGuidanceEditorView: View {
     #if DEBUG
     /// URL を開く処理。「アプリで入力」で本体アプリを開く
     @Environment(\.openURL) private var openURL
+    /// 「アプリで入力」で URL を開いた結果を待っているか。待つ間に書いた文や、開き直した別のチャットの画面を、届いた結果が閉じないよう、操作を止める
+    @State private var isOpeningApp = false
     #endif
 
     var body: some View {
@@ -471,6 +473,9 @@ struct KeyboardReplyGuidanceEditorView: View {
             // 「保存しました」が、まだ保存していない文の上に残らないようにする
             failure = nil
         }
+        #if DEBUG
+        .disabled(isOpeningApp)
+        #endif
     }
 
     /// 書いている文を出す欄。空の時は書き方の例を出す
@@ -509,7 +514,9 @@ struct KeyboardReplyGuidanceEditorView: View {
         Button {
             failure = onSave(input.text) ? nil : .save
             if failure == nil {
+                isOpeningApp = true
                 openURL(replyGuidanceURL(chatID: chatID)) { accepted in
+                    isOpeningApp = false
                     failure = accepted ? nil : .openApp
                     if accepted {
                         onClose()
