@@ -321,12 +321,12 @@ struct KeyboardKanaRowKeyView: View {
     }
 }
 
-/// 返信の指示を書く画面 (KeyboardReplyGuidanceEditorView) で、直前に押したボタンの失敗。次にどちらかのボタンを押すとその結果に替わり、文を書き換えると消える
+/// 返信の指示を書く画面 (KeyboardReplyGuidanceEditorView) で、直前に押したボタンの失敗。次にどちらかのボタンを押すとその結果に替わる
 private enum KeyboardReplyGuidanceEditorFailure {
     /// 本体アプリへ渡す頼みを書けなかった
     case save
     #if DEBUG
-    /// 「アプリで入力」で文は保存できたが、本体アプリを開けなかった
+    /// 「アプリで入力」で文は保存できたが、本体アプリを開けなかった。文を書き換えると消える
     case openApp
     #endif
 }

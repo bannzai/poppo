@@ -563,7 +563,7 @@ func keyboardKanaRowKeyOffersFlickCharactersAsAccessibilityActions(rowCharacter:
 
 /// 「アプリで入力」を押すと、書いている途中の文を保存してから、選んだチャットの URL を開くこと。
 /// 保存できない時は URL を開かずに文が残り、本体アプリを開けない時は、画面が閉じずにその旨が出て、開けた時は画面が閉じること。
-/// 本体アプリを開けなかった後に「保存」に失敗した時は、保存できなかった旨だけが出ること
+/// 本体アプリを開けなかった旨は、文を書き換えると消えること。開くのを待つ間に書き足した時は、開けても画面が閉じずに文が残ること
 @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTextBeforeOpeningApp() async throws {
     let chatID = UUID()
     /// 保存の処理と URL を開く処理が呼ばれた順
