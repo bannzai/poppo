@@ -9,7 +9,7 @@ nonisolated enum KeyboardTextKey: Hashable, Sendable {
     case shift
     /// 末尾の 1 文字を消すキー
     case delete
-    /// 空白を足すキー
+    /// 空白を足すキー。変換の前の読みがある間は、読みをひらがなのまま確定するキーになる
     case space
     /// 数字と記号のキーの並びに替えるキー
     case symbols
@@ -52,8 +52,11 @@ nonisolated enum KeyboardFlickDirection: Sendable {
 
 /// キーボードの中で書いている途中の文と、キーの並びの状態
 nonisolated struct KeyboardTextInput: Equatable, Sendable {
-    /// 書いている途中の文。キーは末尾に足し、末尾から消す (途中の位置には入れない)
+    /// 書いている途中の文のうち、確定した部分。キーは末尾に足し、末尾から消す (途中の位置には入れない)
     var text: String
+    /// 変換の前の読み。日本語のキーで打って、まだ候補でもひらがなのままでも確定していない文字で、text の後ろに続く。
+    /// 始めは空: 書く画面は、前に書いた指示を確定した文として開く
+    var reading = ""
     /// 次に押す英字を大文字にするか
     var isShifted: Bool
     /// 出しているキーの並び
@@ -171,33 +174,71 @@ nonisolated func keyboardKanaVariant(character: Character) -> Character? {
     return nil
 }
 
-/// input の状態で key を押した後の状態を返す。文字と空白は末尾に足し、消すキーは末尾の 1 文字を消す (空の時は何もしない)。
+/// input の読みを、ひらがなのまま確定した後の状態を返す。読みが空の時は input のまま
+nonisolated func keyboardTextInputConfirmingReading(input: KeyboardTextInput) -> KeyboardTextInput {
+    KeyboardTextInput(text: input.text + input.reading, isShifted: input.isShifted, layout: input.layout)
+}
+
+/// input の読みを、選んだ候補 candidate で確定した後の状態を返す。候補が読みの前の部分だけを変換したものの時は、残りの読みを変換の前のまま残す。
+/// 候補が今の読みから作ったものでない時は input のまま (続けて打った直後は、前の読みの候補がまだ並んでいることがある)
+nonisolated func keyboardTextInputAfterCandidate(input: KeyboardTextInput, candidate: KeyboardKanaCandidate) -> KeyboardTextInput {
+    guard candidate.reading == input.reading else {
+        return input
+    }
+    return KeyboardTextInput(
+        text: input.text + candidate.text, reading: candidate.remainingReading, isShifted: input.isShifted, layout: input.layout)
+}
+
+/// input の状態で key を押した後の状態を返す。文字は、日本語の並びでは読みの末尾に、ほかの並びでは確定した文の末尾に足す
+/// (日本語の並びの句読点と記号は、読みが空の時は変換するものが無いため、確定した文に足す)。空白のキーは、読みがある時は読みをひらがなのまま確定し、無い時は空白を足す。
+/// 消すキーは、読みがある時は読みの、無い時は確定した文の末尾の 1 文字を消す (どちらも空の時は何もしない)。
 /// 文字を 1 つ足すと、大文字にする状態は外れる (次の 1 文字だけを大文字にする)。日本語の行のキーは、タップした時の文字 (行の 1 文字目) を足す
-/// (なぞった時は、呼び出し側が入る文字を .character で渡す)。濁点・半濁点・小さい文字に替えるキーは、末尾の 1 文字が替えられない時は何もしない。
-/// 次のキーボードへ切り替えるキーは状態を変えない (替えるのは呼び出し側)
+/// (なぞった時は、呼び出し側が入る文字を .character で渡す)。濁点・半濁点・小さい文字に替えるキーは、消すキーと同じ末尾の 1 文字を替え、替えられない時は何もしない。
+/// 英語の並びへ替えるキーは、読みをひらがなのまま確定する。次のキーボードへ切り替えるキーは状態を変えない (替えるのは呼び出し側)
 nonisolated func keyboardTextInputAfterKey(input: KeyboardTextInput, key: KeyboardTextKey) -> KeyboardTextInput {
+    var changedInput = input
+    let editedText: WritableKeyPath<KeyboardTextInput, String> = input.reading.isEmpty ? \.text : \.reading
     switch key {
     case .character(let character), .kanaRow(let character):
-        KeyboardTextInput(text: input.text + character, isShifted: false, layout: input.layout)
+        if input.layout == .kana, !(input.reading.isEmpty && character.allSatisfy(\.isPunctuation)) {
+            changedInput.reading += character
+        } else {
+            changedInput.text += character
+        }
+        changedInput.isShifted = false
     case .space:
-        KeyboardTextInput(text: input.text + " ", isShifted: input.isShifted, layout: input.layout)
+        if input.reading.isEmpty {
+            changedInput.text += " "
+        } else {
+            changedInput = keyboardTextInputConfirmingReading(input: input)
+        }
     case .delete:
-        KeyboardTextInput(text: String(input.text.dropLast()), isShifted: input.isShifted, layout: input.layout)
+        changedInput[keyPath: editedText] = String(input[keyPath: editedText].dropLast())
     case .kanaVariant:
-        KeyboardTextInput(
-            text: input.text.last.flatMap { keyboardKanaVariant(character: $0) }.map { input.text.dropLast() + String($0) } ?? input.text,
-            isShifted: input.isShifted, layout: input.layout)
+        if let variant = input[keyPath: editedText].last.flatMap({ keyboardKanaVariant(character: $0) }) {
+            changedInput[keyPath: editedText] = input[keyPath: editedText].dropLast() + String(variant)
+        }
     case .shift:
-        KeyboardTextInput(text: input.text, isShifted: !input.isShifted, layout: input.layout)
+        changedInput.isShifted.toggle()
     case .symbols:
-        KeyboardTextInput(text: input.text, isShifted: input.isShifted, layout: .symbols)
+        changedInput = keyboardTextInputConfirmingReading(input: input)
+        changedInput.layout = .symbols
     case .letters:
-        KeyboardTextInput(text: input.text, isShifted: input.isShifted, layout: .letters)
+        changedInput = keyboardTextInputConfirmingReading(input: input)
+        changedInput.layout = .letters
     case .kana:
-        KeyboardTextInput(text: input.text, isShifted: input.isShifted, layout: .kana)
+        changedInput.layout = .kana
     case .switchKeyboard:
-        input
+        break
     }
+    return changedInput
+}
+
+/// 書いている文の欄に出す文を返す。確定した文の後ろに、下線つきの読みと、次の文字が入る位置の印の縦の線を続ける
+nonisolated func keyboardTextInputAttributedText(input: KeyboardTextInput) -> AttributedString {
+    var reading = AttributedString(input.reading)
+    reading.underlineStyle = .single
+    return AttributedString(input.text) + reading + AttributedString("|")
 }
 
 /// キーを見分ける accessibilityIdentifier の末尾を返す (文字のキーは文字そのもの、日本語の行のキーは行の 1 文字目)
@@ -331,8 +372,45 @@ private enum KeyboardReplyGuidanceEditorFailure {
     #endif
 }
 
+/// 読みの変換の候補を横に並べ、横に送って見られる列。候補が無い時も同じ高さの空きを残す
+struct KeyboardKanaCandidatesView: View {
+    /// 並べる候補。左からの順
+    let candidates: [KeyboardKanaCandidate]
+    /// タップした候補を渡して呼ぶ処理
+    let onSelect: (KeyboardKanaCandidate) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: keyboardTextKeyHorizontalSpacing) {
+                ForEach(Array(candidates.enumerated()), id: \.offset) { offset, candidate in
+                    Button {
+                        onSelect(candidate)
+                    } label: {
+                        Text(verbatim: candidate.text)
+                            .font(.body)
+                            .foregroundStyle(.poppoPrimaryText)
+                            .lineLimit(1)
+                            // 12: 隣の候補と別の語に見える余白 (書いている文の欄の内側の余白と同じ)
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: poppoMinimumTapSize, minHeight: poppoMinimumTapSize)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("keyboard_kana_candidate_\(offset)")
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        // 読みが変わったら、横に送った位置を先頭の候補へ戻す
+        .id(candidates.first?.reading)
+        .frame(height: poppoMinimumTapSize)
+        // xxxLarge: 本文の文字が、決まった高さの列の中に切れずに収まるいちばん大きい設定
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
 /// キーボードの中で、選んでいるチャットの返信の指示 (Chat.replyGuidance) を書く画面。上に見出しと「キャンセル」「保存」、その下に書いている文、
-/// 下に英語か日本語のキーを並べる。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
+/// 下に英語か日本語のキーを並べる。日本語のキーで打った文字は読みになり、キーの上に並ぶ変換の候補をタップするか、空白のキーの「確定」で確定する。キーを押すたびに自分で文を書き換える (システムのキーボードが出ない事情は KeyboardTextKey)。
 /// 「保存」で onSave を呼び、保存できた時は onClose を呼ぶ
 struct KeyboardReplyGuidanceEditorView: View {
     /// 指示を書くチャットの識別子
@@ -343,7 +421,7 @@ struct KeyboardReplyGuidanceEditorView: View {
     let needsInputModeSwitchKey: Bool
     /// 切り替えるキーを押した時に呼ぶ処理
     let onSwitchKeyboard: () -> Void
-    /// 「保存」か「アプリで入力」を押した時に、書いた文を渡して呼ぶ処理。本体アプリへ渡す頼みを書けた時に true を返す
+    /// 「保存」か「アプリで入力」を押した時に、書いた文 (確定していない読みは、ひらがなのまま続ける) を渡して呼ぶ処理。本体アプリへ渡す頼みを書けた時に true を返す
     let onSave: (String) -> Bool
     /// この画面を閉じる処理。「キャンセル」を押した時、「保存」で保存できた時、「アプリで入力」で本体アプリを開けた時に呼ぶ
     let onClose: () -> Void
@@ -355,6 +433,10 @@ struct KeyboardReplyGuidanceEditorView: View {
     /// URL を開く処理。「アプリで入力」で本体アプリを開く
     @Environment(\.openURL) private var openURL
     #endif
+    /// 読みの変換の候補。続けて打った直後は、前の読みの候補が残っている
+    @State private var candidates: [KeyboardKanaCandidate] = []
+    /// 読みの変換器。この画面を閉じると、読み込んだ辞書のメモリごと手放す
+    @State private var kanaConverter = KeyboardKanaConverter()
 
     var body: some View {
         // 8: 見出し・文の欄・キーが別のかたまりに見える間隔
@@ -377,7 +459,7 @@ struct KeyboardReplyGuidanceEditorView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("keyboard_reply_guidance_cancel")
                 Button {
-                    failure = onSave(input.text) ? nil : .save
+                    failure = onSave(keyboardTextInputConfirmingReading(input: input).text) ? nil : .save
                     if failure == nil {
                         onClose()
                     }
@@ -445,6 +527,9 @@ struct KeyboardReplyGuidanceEditorView: View {
                     }
                 }
             case .kana:
+                KeyboardKanaCandidatesView(candidates: input.reading.isEmpty ? [] : candidates) { candidate in
+                    input = keyboardTextInputAfterCandidate(input: input, candidate: candidate)
+                }
                 HStack(spacing: keyboardTextKeyHorizontalSpacing) {
                     ForEach(keyboardKanaKeyColumns(needsInputModeSwitchKey: needsInputModeSwitchKey), id: \.self) { keyColumn in
                         VStack(spacing: keyboardTextKeyVerticalSpacing) {
@@ -462,13 +547,20 @@ struct KeyboardReplyGuidanceEditorView: View {
                         }
                     }
                 }
-                // 英語の並びと同じ 4 段の高さを下限にして、並びを替えた時に文の欄の大きさが変わらないようにする。文字を大きくする設定では、キーに合わせて伸びる
+                // 英語の並びと同じ 4 段の高さを下限にして、並びを替えた時にキーの上の端の位置が変わらないようにする。文字を大きくする設定では、キーに合わせて伸びる
                 .frame(minHeight: keyboardTextKeyHeight * 4 + keyboardTextKeyVerticalSpacing * 3)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .task(id: input.reading) {
+            let updatedCandidates = await kanaConverter.candidates(reading: input.reading)
+            // 待つ間に続けて打たれた時は、後の読みの候補に任せる
+            if !Task.isCancelled {
+                candidates = updatedCandidates
+            }
+        }
         #if DEBUG
-        .onChange(of: input.text) {
+        .onChange(of: keyboardTextInputConfirmingReading(input: input).text) {
             // 「保存しました」が、まだ保存していない文の上に残らないようにする
             if failure == .openApp {
                 failure = nil
@@ -481,13 +573,12 @@ struct KeyboardReplyGuidanceEditorView: View {
     private var textField: some View {
         ScrollView {
             Group {
-                if input.text.isEmpty {
+                if input.text.isEmpty, input.reading.isEmpty {
                     // ja: 例: 敬語で短く
                     Text("Example: keep it short and polite")
                         .foregroundStyle(.poppoSecondaryText)
                 } else {
-                    // 末尾の縦の線は、次の文字が入る位置の印
-                    Text(verbatim: input.text + "|")
+                    Text(keyboardTextInputAttributedText(input: input))
                         .foregroundStyle(.poppoPrimaryText)
                 }
             }
@@ -502,7 +593,7 @@ struct KeyboardReplyGuidanceEditorView: View {
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))
         .accessibilityElement()
-        .accessibilityValue(Text(verbatim: input.text))
+        .accessibilityValue(Text(verbatim: input.text + input.reading))
         .accessibilityIdentifier("keyboard_reply_guidance_text")
     }
 
@@ -511,12 +602,12 @@ struct KeyboardReplyGuidanceEditorView: View {
     /// 開発者メニューのあるビルドにだけ入れる: キーボード拡張が設定のほかのアプリを開くことを App Review Guidelines 4.4.1 が禁じるため
     private var enterInAppButton: some View {
         Button {
-            let savedText = input.text
+            let savedText = keyboardTextInputConfirmingReading(input: input).text
             failure = onSave(savedText) ? nil : .save
             if failure == nil {
                 openURL(replyGuidanceURL(chatID: chatID)) { accepted in
                     // 開くのを待つ間に書き足した文は保存していないため、閉じずに残す
-                    if input.text != savedText {
+                    if keyboardTextInputConfirmingReading(input: input).text != savedText {
                         return
                     }
                     failure = accepted ? nil : .openApp
@@ -572,9 +663,16 @@ struct KeyboardReplyGuidanceEditorView: View {
                 // ja: 削除
                 .accessibilityLabel(Text("Delete"))
         case .space:
-            // ja: 空白
-            Text("space")
-                .font(.footnote)
+            Group {
+                if input.reading.isEmpty {
+                    // ja: 空白
+                    Text("space")
+                } else {
+                    // ja: 確定
+                    Text("Confirm")
+                }
+            }
+            .font(.footnote)
         case .symbols:
             Text(verbatim: "123")
                 .font(.footnote)

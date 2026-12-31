@@ -41,6 +41,16 @@
         }
       }
     },
+    "Confirm" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "確定"
+          }
+        }
+      }
+    },
     "Couldn't save. Try again" : {
       "localizations" : {
         "ja" : {
