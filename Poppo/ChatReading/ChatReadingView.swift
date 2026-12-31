@@ -1,3 +1,4 @@
+import FoundationModels
 import Photos
 import SwiftUI
 import Translation
