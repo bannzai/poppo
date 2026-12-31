@@ -114,6 +114,276 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(!(0..<20).contains { row in (0..<200).contains { Int(pixelBytes[(row * 200 + $0) * 4]) < 200 } })
 }
 
+/// 文の最後の、低く読まれた行は、前の行と同じかたまりに入ること (前の行の 1/1.7 まで。実測の、文の最後の短い行の比)。それより低い行と、
+/// 前の行より大きく高い行 (1.35 倍を超える。発言した人の名前の行の下の本文) は、別のかたまりにすること。空きは、前の行と次の行の高い方の高さと比べること
+@Test func overlayTextBlocksJoinLowerLastLineButNotMuchTallerLine() {
+    let blocks = overlayTextBlocks(lines: [
+        RecognizedTextLine(text: "Please bring the printed tickets with you when", boundingBox: CGRect(x: 0.1, y: 0.10, width: 0.7, height: 0.0188)),
+        // 前の行の 1/1.40。枠の上の端が下がり、前の行との空き (0.013) は、この行の高さの 0.7 倍 (0.0094) を超えるが、前の行の高さの 0.7 倍 (0.0132) には収まる
+        RecognizedTextLine(text: "you come.", boundingBox: CGRect(x: 0.1, y: 0.1318, width: 0.1, height: 0.0134)),
+        RecognizedTextLine(text: "The meeting room on the third floor is closed", boundingBox: CGRect(x: 0.1, y: 0.30, width: 0.7, height: 0.0175)),
+        // 前の行の 1/1.75 (上限の 1.7 を超える)
+        RecognizedTextLine(text: "(edited)", boundingBox: CGRect(x: 0.1, y: 0.32, width: 0.1, height: 0.01)),
+        RecognizedTextLine(text: "Alex 8:04", boundingBox: CGRect(x: 0.1, y: 0.50, width: 0.3, height: 0.0134)),
+        // 前の行の 1.46 倍 (上限の 1.35 を超える)
+        RecognizedTextLine(text: "Thanks for the update! (I added it to the shared", boundingBox: CGRect(x: 0.1, y: 0.52, width: 0.7, height: 0.0196)),
+        // 前の行の 1.18 倍
+        RecognizedTextLine(text: "calendar just in case)", boundingBox: CGRect(x: 0.1, y: 0.545, width: 0.3, height: 0.0231)),
+    ])
+    #expect(
+        blocks.map(\.text) == [
+            "Please bring the printed tickets with you when you come.", "The meeting room on the third floor is closed", "(edited)", "Alex 8:04",
+            "Thanks for the update! (I added it to the shared calendar just in case)",
+        ])
+    #expect(blocks.map(\.lineHeight) == [0.0188, 0.0175, 0.01, 0.0134, 0.0231])
+}
+
+/// 文字の大きさを決める行の高さ: 画面の真ん中の行の高さに近いかたまり (1.35 倍まで高い・1/1.7 まで低い) は真ん中の高さ、それを超えて高い・低いかたまりは自分の高さになること
+@Test func overlayUniformLineHeightsUseMedianForNearBlocks() {
+    // 真ん中 (並べた時の 5 つのうち 3 番目) は 24。32 は 1.33 倍、15 は 1/1.6、33 は 1.375 倍、14 は 1/1.71
+    #expect(overlayUniformLineHeights(lineHeights: [14, 15, 24, 32, 33]) == [14, 24, 24, 24, 33])
+    #expect(overlayUniformLineHeights(lineHeights: []).isEmpty)
+}
+
+/// 同じ画面のかたまりの文字の大きさ: 行の高さが真ん中に近いかたまりは、真ん中の行の高さから同じ大きさにし、大きく違うかたまり (見出し) は自分の行の高さから決めること。
+/// 収まらないかたまりがある時は、すべてのかたまりを同じ比で縮め、下限でも収まらない時は下限にすること
+@Test func overlayFontSizesAreUniformWithinScreen() {
+    // 真ん中 (並べた時の 4 つのうち 3 番目) の行の高さは 24。18 と 20 は近いため 24 から、40 は自分の高さから決める
+    #expect(overlayFontSizes(lineHeights: [18, 20, 24, 40]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [19.2, 19.2, 19.2, 32])
+    // 真ん中は 28。20 は 28 の 1/1.4 で近いため、28 から決める
+    #expect(overlayFontSizes(lineHeights: [20, 28]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [22.4, 22.4])
+    // 真ん中は 20。28 は 20 の 1.4 倍 (1.35 を超える) ため、自分の高さから決める
+    #expect(overlayFontSizes(lineHeights: [20, 20, 28]) { _, _ in true }.map { ($0 * 100).rounded() / 100 } == [16, 16, 22.4])
+    // 2 つ目のかたまりが 13 以下でないと収まらない時は、1 つ目も同じ比 (0.8) で縮める
+    #expect(
+        overlayFontSizes(lineHeights: [20, 20, 40]) { blockIndex, fontSize in blockIndex != 1 || fontSize <= 13 }.map { ($0 * 100).rounded() / 100 }
+            == [12.8, 12.8, 25.6])
+    // どれだけ縮めても収まらない時は、下限 (0.6)
+    #expect(overlayFontSizes(lineHeights: [20]) { _, _ in false }.map { ($0 * 100).rounded() / 100 } == [9.6])
+    #expect(overlayFontSizes(lineHeights: []) { _, _ in true }.isEmpty)
+}
+
+/// 行の高さが真ん中より大きく低い (1/1.35 より低い) かたまりの訳文が、真ん中の高さからの大きさで収まらない時は、そのかたまりだけ、自分の行の高さからの大きさにし、
+/// ほかのかたまりは縮めないこと (短い 1 語の訳文が元の枠の幅に収まらないだけで、画面の全部の訳文が小さくならない)
+@Test func overlayFontSizesDoNotShrinkScreenForLowBlockThatDoesNotFit() {
+    // 真ん中は 24。16 は 1/1.5。16 のかたまりは、大きさ 13 以下でないと収まらない (自分の高さからの大きさは 12.8)
+    #expect(
+        overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 13 }.map { ($0 * 100).rounded() / 100 }
+            == [12.8, 19.2, 19.2])
+    // 自分の高さからの大きさ (12.8) で収まらない時は、そのかたまりだけ 0.05 刻みで縮める (12 以下で収まる時は 0.9 倍の 11.52)
+    #expect(
+        overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 12 }.map { ($0 * 100).rounded() / 100 }
+            == [11.52, 19.2, 19.2])
+    // どれだけ縮めても収まらない時は、自分の高さからの下限 (7.68)
+    #expect(
+        overlayFontSizes(lineHeights: [16, 24, 24]) { blockIndex, _ in blockIndex != 0 }.map { ($0 * 100).rounded() / 100 }
+            == [7.68, 19.2, 19.2])
+}
+
+/// 文は、書かれている言語ごとの組に分かれ、訳す先の言語の文はどの組にも入らず、言語を判定できない文と、短くて判定を当てにできない文は、
+/// 文字のいちばん多い組に入ること (その組が後ろにあっても)。組は、入れた後の最初の文の順に並ぶこと。
+/// 外国語と判定できた文が無い時は、判定できない文だけの組になり、訳す先の言語の文だけの時は空になること
+@Test func overlayTextLanguageGroupsSplitTextsByLanguage() {
+    let japanese = Locale.Language(identifier: "ja")
+    #expect(
+        overlayTextLanguageGroups(
+            texts: [
+                "8:34",
+                "Bonjour à tous, voici la nouvelle version de notre application.",
+                "新着メッセージがあります",
+                "The meeting room on the second floor is booked for tomorrow morning from nine to eleven.",
+                "Hi",
+                "Please let me know if the schedule does not work for you and we will find another time.",
+            ], targetLanguage: japanese) == [[0, 3, 4, 5], [1]])
+    #expect(overlayTextLanguageGroups(texts: ["新着メッセージがあります", "8:34", "Hi"], targetLanguage: japanese) == [[1, 2]])
+    #expect(overlayTextLanguageGroups(texts: ["新着メッセージがあります", "これは日本語で書かれた文です"], targetLanguage: japanese).isEmpty)
+    #expect(overlayTextLanguageGroups(texts: [], targetLanguage: japanese).isEmpty)
+}
+
+/// 言語を判定できない文は、文の数ではなく、文字の数の合計がいちばん多い組に入ること (フランス語は長い 1 文、英語は短めの 2 文)
+@Test func overlayTextLanguageGroupsPutUndeterminedTextsIntoGroupWithMostCharacters() {
+    #expect(
+        overlayTextLanguageGroups(
+            texts: [
+                "The meeting room is booked.",
+                "Please arrive ten minutes early.",
+                "Bonjour à tous, voici la nouvelle version de notre application, avec une interface plus simple et plus rapide pour tous les utilisateurs.",
+                "8:34",
+            ], targetLanguage: Locale.Language(identifier: "ja")) == [[0, 1], [2, 3]])
+}
+
+/// 行の高さが真ん中より低いかたまりの訳文が、下限まで縮めても収まらない時は、そのかたまりだけ、自分の行の高さから決めた下限まで下げること
+/// (真ん中の高さに引き上げたままだと、そろえる前は収まっていた訳文の末尾が欠ける)
+@Test func overlayFontSizesShrinkLowerBlockToItsOwnMinimumWhenItDoesNotFit() {
+    // 18 のかたまりは、大きさ 9 以下でないと収まらない。真ん中 (24) からの下限は 11.52、自分の高さからの下限は 8.64
+    #expect(
+        overlayFontSizes(lineHeights: [18, 24, 24]) { blockIndex, fontSize in blockIndex != 0 || fontSize <= 9 }.map { ($0 * 100).rounded() / 100 }
+            == [8.64, 11.52, 11.52])
+}
+
+/// 描画は、画面でそろえた大きさを使うこと: 同じ行の高さの 2 つのかたまりのうち、片方の訳文が長くて縮む時は、もう片方の短い訳文も小さく描かれる
+/// (短い訳文の枠の中の、背景と違う色の画素が、隣の訳文が短い時より少なくなる)
+@Test func renderTranslationOverlayDrawsUniformFontSizeWithinScreen() throws {
+    let inkCount = { (neighborText: String) in
+        let overlaid = try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 0, y: 0, width: 1, height: 1), barLuminance: 240),
+                blocks: [("あいう", CGRect(x: 0.05, y: 0.1, width: 0.9, height: 0.3), 0.3), (neighborText, CGRect(x: 0.05, y: 0.6, width: 0.9, height: 0.3), 0.3)]))
+        // 短い訳文の枠の中 (上から 10〜40 行) の、背景より暗い画素の数
+        return try (10..<40).reduce(0) { count, row in
+            try (10..<190).reduce(count) { try redValue(image: overlaid, column: $1, row: row) < 200 ? $0 + 1 : $0 }
+        }
+    }
+    #expect(try inkCount(String(repeating: "長い訳文です。", count: 12)) < inkCount("えお"))
+}
+
+/// 短い文 (20 文字より短い) は、訳す先の言語と判定された時だけ言語を返し、ほかの言語と判定された時は、判定できない文として扱うこと (19 文字は扱い、20 文字は扱わない)
+@Test func overlayTextLanguageKeyIgnoresDetectionOfShortForeignTexts() {
+    let japanese = Locale.Language(identifier: "ja")
+    #expect(overlayTextLanguageKey(text: "Hi", targetLanguage: japanese) == nil)
+    #expect(overlayTextLanguageKey(text: "こんにちは", targetLanguage: japanese) == "ja-Jpan")
+    #expect(overlayTextLanguageKey(text: "The meeting room on the second floor is booked.", targetLanguage: japanese) == "en-Latn")
+    #expect(overlayTextLanguageKey(text: "8:34", targetLanguage: japanese) == nil)
+    // 19 文字と 20 文字 (どちらも英語と判定される文)
+    #expect("The room is booked.".count == 19)
+    #expect(overlayTextLanguageKey(text: "The room is booked.", targetLanguage: japanese) == nil)
+    #expect("The rooms are booked".count == 20)
+    #expect(overlayTextLanguageKey(text: "The rooms are booked", targetLanguage: japanese) == "en-Latn")
+}
+
+/// 言語を比べる文字列は、文字の体系まで含み、簡体字の中国語と繁体字の中国語を分けること。体系を書いていない言語は、ふつう使う体系を補うこと
+@Test func overlayLanguageKeySeparatesChineseScripts() {
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "zh-Hans")) == "zh-Hans")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "zh-Hant")) == "zh-Hant")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "zh-TW")) == "zh-Hant")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "ja")) == "ja-Jpan")
+    #expect(overlayLanguageKey(language: Locale.Language(identifier: "en-US")) == "en-Latn")
+}
+
+/// 訳す先が繁体字の中国語の時、簡体字の中国語の文は、訳す文として組に入ること (言語のコードだけで比べると、訳す必要が無い文として外れる)
+@Test func overlayTextLanguageGroupsTranslateSimplifiedChineseToTraditionalChinese() {
+    #expect(
+        overlayTextLanguageGroups(
+            texts: ["我们明天上午九点在二楼的会议室开会，请大家准时参加，不要迟到。"], targetLanguage: Locale.Language(identifier: "zh-Hant")) == [[0]])
+    #expect(
+        overlayTextLanguageGroups(
+            texts: ["我们明天上午九点在二楼的会议室开会，请大家准时参加，不要迟到。"], targetLanguage: Locale.Language(identifier: "zh-Hans")
+        ).isEmpty)
+}
+
+/// 枠が、文字の大きさを決める行の高さ (画面の真ん中の行の高さ) より低いかたまり (低く読まれた 1 行) は、枠をその高さまで上下に広げて塗ること
+/// (広げた範囲にある、元の枠の外の線が消える)。ほかのかたまりも同じ高さの画面では、同じ位置の線が残ること
+@Test func renderTranslationOverlayExpandsRectToUniformLineHeight() throws {
+    // 線は、元の枠 (上から 40〜50 行) の外の、上から 36〜38 行にある。ほかの 2 つのかたまり (右下の隅) の行の高さが 0.15 の時、枠は上へ 3.5 行 + 外へ広げる 1.5 行 = 35 行目まで広がる
+    let overlaid = { (otherLineHeight: CGFloat) in
+        try #require(
+            renderTranslationOverlay(
+                image: try barImage(background: 240, bar: CGRect(x: 40, y: 36, width: 100, height: 3), barLuminance: 20),
+                blocks: [
+                    ("", CGRect(x: 0.2, y: 0.4, width: 0.5, height: 0.1), 0.1),
+                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
+                    ("", CGRect(x: 0.9, y: 0.8, width: 0.05, height: otherLineHeight), otherLineHeight),
+                ]))
+    }
+    #expect(abs(try redValue(image: try overlaid(0.15), column: 90, row: 37) - 240) <= 8)
+    #expect(abs(try redValue(image: try overlaid(0.1), column: 90, row: 37) - 20) <= 8)
+}
+
+/// 訳す先の言語 (日本語) の画面の文言と、外国語の発言が混ざった画面では、外国語の発言だけを訳して重ねること (日本語の文言は訳す処理に渡さない)。
+/// 言語の組のうち、訳せない言語の組があっても、訳せた組があれば画像を作ること。訳す言語が端末に無い組か、ほかの失敗の組がある時は、訳せた組があっても
+/// 画像を作らずに理由を返すこと (訳す言語が端末に無いことを先に知らせる)
+@Test func makeScreenTranslationOverlayImageTranslatesForeignTextsOnMixedScreen() async throws {
+    let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
+    let english = "The meeting room on the second floor is booked for tomorrow morning from nine to eleven."
+    let french = "Bonjour à tous, voici la nouvelle version de notre application pour la photographie."
+    let lines = [
+        RecognizedTextLine(text: "新着メッセージがあります", boundingBox: CGRect(x: 0.1, y: 0.05, width: 0.5, height: 0.1)),
+        RecognizedTextLine(text: english, boundingBox: CGRect(x: 0.1, y: 0.35, width: 0.8, height: 0.1)),
+        RecognizedTextLine(text: french, boundingBox: CGRect(x: 0.1, y: 0.70, width: 0.8, height: 0.1)),
+    ]
+    var translatedTextGroups: [[String]] = []
+    let result = { (translate: @escaping @MainActor ([String]) throws -> [String]) async -> Result<CGImage, KeyboardTranslationFailure> in
+        translatedTextGroups = []
+        return await makeScreenTranslationOverlayImage(
+            image: image,
+            targetLanguage: Locale.Language(identifier: "ja"),
+            recognizeTextLines: { _ in lines },
+            translateTexts: { texts, _ in
+                translatedTextGroups.append(texts)
+                return try translate(texts)
+            }
+        )
+    }
+
+    #expect((try? await result { $0.map { "訳: \($0)" } }.get()) != nil)
+    #expect(translatedTextGroups == [[english], [french]])
+
+    // 訳せない言語の組があっても、訳せた組があれば画像を作る
+    #expect(
+        (try? await result {
+            guard $0 == [english] else {
+                throw ChatReadingError.untranslatableLanguage
+            }
+            return ["訳"]
+        }.get()) != nil)
+    // 訳す言語が端末に無い組がある時は、訳せた組があっても、画像を作らずに理由を返す (言語を入れた後に、全部を訳した画像を作る)
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({
+            guard $0 == [english] else {
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+            }
+            return ["訳"]
+        }).get()
+    }
+    // ほかの失敗の組がある時も、訳せた組があっても、画像を作らずに失敗を返す (次に頼まれた時に作り直す)
+    await #expect(throws: KeyboardTranslationFailure.failed) {
+        try await result({
+            guard $0 == [english] else {
+                throw CocoaError(.fileReadUnknown)
+            }
+            return ["訳"]
+        }).get()
+    }
+
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({
+            guard $0 == [english] else {
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+            }
+            throw ChatReadingError.untranslatableLanguage
+        }).get()
+    }
+    // 訳す言語が端末に無い組と、ほかの失敗の組: 言語が無いことを先に知らせる
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({
+            guard $0 == [english] else {
+                throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+            }
+            throw CocoaError(.fileReadUnknown)
+        }).get()
+    }
+    // 訳せない言語の組と、ほかの失敗の組: 失敗を返す
+    await #expect(throws: KeyboardTranslationFailure.failed) {
+        try await result({
+            guard $0 == [english] else {
+                throw ChatReadingError.untranslatableLanguage
+            }
+            throw CocoaError(.fileReadUnknown)
+        }).get()
+    }
+    // 訳す言語が端末に無い組の後ろの組は、訳す処理に渡さない (画像を作らないことが決まっていて、訳している間に利用者に頼まれると、言語を入れる案内が出なくなる)
+    await #expect(throws: KeyboardTranslationFailure.languageNotInstalled) {
+        try await result({ _ in
+            throw ChatReadingError.languageNotInstalled(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ja"))
+        }).get()
+    }
+    #expect(translatedTextGroups == [[english]])
+    // どの組も訳せない言語: 訳す文が無い時と同じ理由を返す
+    await #expect(throws: KeyboardTranslationFailure.untranslatableLanguage) {
+        try await result({ _ in throw ChatReadingError.untranslatableLanguage }).get()
+    }
+}
+
 /// 訳文を重ねた画像を作れなかった理由が、起きたことごとに分かれること: 文字が無い・訳す言語が端末に無い・訳せない言語・どの訳文も原文と同じ・ほかの失敗
 @Test func makeScreenTranslationOverlayImageReturnsFailureByCause() async throws {
     let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
