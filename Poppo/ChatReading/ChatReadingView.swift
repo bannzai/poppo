@@ -143,9 +143,11 @@ func makeReadChatContent(
     translateTexts: @escaping @MainActor ([String], Locale.Language) async throws -> [String] = { try await translateOnDevice(texts: $0, targetLanguage: $1) },
     canReadImage: @escaping @MainActor (ReplyModel) -> Bool = canReadImage(replyModel:),
     generateChatReading: @escaping @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent = generateChatReading(image:replyModel:instructions:)
-) -> @MainActor ([RecognizedTextLine], Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
-    messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
-) {
+)
+    -> @MainActor ([RecognizedTextLine], Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
+        messages: [TranslatedMessage], replySuggestions: [ReplySuggestion]
+    )
+{
     { lines, targetLanguage, chatPartnerRelationship, replyGuidance in
         try await readChat(
             lines: lines,
