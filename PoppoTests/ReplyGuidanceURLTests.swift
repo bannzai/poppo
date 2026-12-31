@@ -43,3 +43,18 @@ func replyGuidanceChatIDIgnoresOtherURLs(urlText: String) throws {
     #expect(
         replyGuidanceEditingChat(url: try #require(URL(string: "com.bannzai.poppo://settings/\(chat.id.uuidString)")), directoryURL: directoryURL) == nil)
 }
+
+/// 本体アプリの書く画面が始めに出すキーボードに、Poppo のキーボード・絵文字のキーボード・言語の分からないキーボードを選ばないこと
+@Test func isSystemKeyboardLanguageExcludesPoppoAndEmojiKeyboards() throws {
+    #expect(isSystemKeyboardLanguage(primaryLanguage: "ja-JP"))
+    #expect(isSystemKeyboardLanguage(primaryLanguage: "en-US"))
+    #expect(!isSystemKeyboardLanguage(primaryLanguage: "emoji"))
+    #expect(!isSystemKeyboardLanguage(primaryLanguage: nil))
+    // Poppo のキーボードの言語は、本体アプリに入っている拡張の Info.plist から読む
+    #expect(
+        !isSystemKeyboardLanguage(
+            primaryLanguage: try #require(
+                (Bundle(url: try #require(Bundle.main.builtInPlugInsURL).appendingPathComponent("PoppoKeyboard.appex"))?
+                    .object(forInfoDictionaryKey: "NSExtension") as? NSDictionary)?
+                    .value(forKeyPath: "NSExtensionAttributes.PrimaryLanguage") as? String)))
+}

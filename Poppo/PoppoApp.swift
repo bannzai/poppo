@@ -63,7 +63,7 @@ struct PoppoApp: App {
                 .environment(keyboardVisibilityRecorder)
                 #if DEBUG
             .environment(debugKeyboardTranslationSession)
-            .modifier(ReplyGuidanceURLAlertModifier())
+            .modifier(ReplyGuidanceURLEditorModifier())
                 #endif
                 .poppoThemed()
                 .task {
