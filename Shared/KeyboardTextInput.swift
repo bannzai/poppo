@@ -372,7 +372,7 @@ private enum KeyboardReplyGuidanceEditorFailure {
     #endif
 }
 
-/// 読みの変換の候補を横に並べ、横に送って見られる列。候補が無い時も同じ高さの空きを残す
+/// 読みの変換の候補を横に並べ、横に送って見られる列。高さは、候補の有無に関わらず、置く側が決めた高さいっぱいになる
 struct KeyboardKanaCandidatesView: View {
     /// 並べる候補。左からの順
     let candidates: [KeyboardKanaCandidate]
@@ -392,7 +392,7 @@ struct KeyboardKanaCandidatesView: View {
                             .lineLimit(1)
                             // 12: 隣の候補と別の語に見える余白 (書いている文の欄の内側の余白と同じ)
                             .padding(.horizontal, 12)
-                            .frame(minWidth: poppoMinimumTapSize, minHeight: poppoMinimumTapSize)
+                            .frame(minWidth: poppoMinimumTapSize, maxHeight: .infinity)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -403,7 +403,6 @@ struct KeyboardKanaCandidatesView: View {
         .scrollIndicators(.hidden)
         // 読みが変わったら、横に送った位置を先頭の候補へ戻す
         .id(candidates.first?.reading)
-        .frame(height: poppoMinimumTapSize)
         // xxxLarge: 本文の文字が、決まった高さの列の中に切れずに収まるいちばん大きい設定
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -441,74 +440,57 @@ struct KeyboardReplyGuidanceEditorView: View {
     var body: some View {
         // 8: 見出し・文の欄・キーが別のかたまりに見える間隔
         VStack(spacing: 8) {
-            // 8: 見出しとボタンが別の語に見える間隔
-            HStack(spacing: 8) {
-                // ja: 「\(chatTitle)」の返信の指示
-                Text("Notes for replies in '\(Text(verbatim: chatTitle))'")
-                    .font(.footnote.weight(.semibold))
-                    .lineLimit(1)
-                Spacer()
-                Button(action: onClose) {
-                    // ja: キャンセル
-                    Text("Cancel")
-                        .font(.footnote)
-                        .foregroundStyle(.poppoSecondaryText)
-                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("keyboard_reply_guidance_cancel")
-                Button {
-                    failure = onSave(keyboardTextInputConfirmingReading(input: input).text) ? nil : .save
-                    if failure == nil {
-                        onClose()
-                    }
-                } label: {
-                    // ja: 保存
-                    Text("Save")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.poppoAccent)
-                        .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("keyboard_reply_guidance_save")
-            }
-            if failure == .save {
-                // ja: 保存できませんでした。もう一度お試しください
-                Text("Couldn't save. Try again")
-                    .font(.caption)
-                    .foregroundStyle(.poppoError)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("keyboard_reply_guidance_save_failed")
-            }
-            #if DEBUG
-            if failure == .openApp {
-                // ja: 保存しましたがアプリを開けませんでした
-                Text("Saved, but couldn't open the app")
-                    .font(.caption)
-                    .foregroundStyle(.poppoError)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityIdentifier("keyboard_reply_guidance_open_app_failed")
-            }
-            // 板が低くて (横向きの画面など) 欄の下にボタンを置く高さが無い時は、欄の右に置く
-            // spacing の 8: 欄とボタンが別のかたまりに見える間隔 (どちらの置き方でも同じ)
+            // キーの上に残る高さに収まる、いちばん上の並べ方を使う
+            // spacing の 8: 見出し・欄・候補・ボタンが別のかたまりに見える間隔 (どの並べ方でも同じ)
             ViewThatFits(in: .vertical) {
                 VStack(alignment: .trailing, spacing: 8) {
-                    // 欄の高さの下限: 1 行の文が内側の余白ごと見える高さ
-                    textField
-                        .frame(minHeight: poppoMinimumTapSize, idealHeight: poppoMinimumTapSize, maxHeight: .infinity)
+                    header
+                    failureMessage
+                    multilineTextField
+                    #if DEBUG
                     enterInAppButton
                         .frame(height: poppoMinimumTapSize)
+                    #endif
+                    if input.layout == .kana {
+                        kanaCandidates
+                            .frame(height: poppoMinimumTapSize)
+                    }
                 }
-                HStack(spacing: 8) {
-                    textField
-                    enterInAppButton
+                #if DEBUG
+                VStack(spacing: 8) {
+                    header
+                    failureMessage
+                    HStack(spacing: 8) {
+                        multilineTextField
+                        enterInAppButton
+                    }
+                    if input.layout == .kana {
+                        kanaCandidates
+                            .frame(height: poppoMinimumTapSize)
+                    }
                 }
+                #endif
+                // 横向きの画面などの低い板。板の高さの下限 (keyboardPanelHeightRange) では 30pt しか残らないため、1 段に並べる
+                VStack(spacing: 8) {
+                    header
+                    HStack(spacing: 8) {
+                        // 1: 本文の文字 1 行 (xxxLarge で 27.7pt) が、30pt の段に切れずに収まるいちばん大きい余白
+                        textField(verticalPadding: 1, alignment: .center, exampleLineLimit: 1)
+                        failureMessage
+                            // 0.7: 2 行の文が 30pt の段に収まる縮め方
+                            .minimumScaleFactor(0.7)
+                        // 読みが無い間は、文の欄を広く使う
+                        if input.layout == .kana, !input.reading.isEmpty {
+                            kanaCandidates
+                        }
+                        #if DEBUG
+                        enterInAppButton
+                        #endif
+                    }
+                }
+                // xxxLarge: 見出しが keyboardTopBarHeight より高くならず、本文の文字 1 行が 30pt の段の中に切れずに収まる、いちばん大きい設定
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
-            #else
-            textField
-            #endif
             switch input.layout {
             case .letters, .symbols:
                 VStack(spacing: keyboardTextKeyVerticalSpacing) {
@@ -526,9 +508,6 @@ struct KeyboardReplyGuidanceEditorView: View {
                     }
                 }
             case .kana:
-                KeyboardKanaCandidatesView(candidates: input.reading.isEmpty ? [] : candidates) { candidate in
-                    input = keyboardTextInputAfterCandidate(input: input, candidate: candidate)
-                }
                 HStack(spacing: keyboardTextKeyHorizontalSpacing) {
                     ForEach(keyboardKanaKeyColumns(needsInputModeSwitchKey: needsInputModeSwitchKey), id: \.self) { keyColumn in
                         VStack(spacing: keyboardTextKeyVerticalSpacing) {
@@ -568,14 +547,90 @@ struct KeyboardReplyGuidanceEditorView: View {
         #endif
     }
 
-    /// 書いている文を出す欄。空の時は書き方の例を出す
-    private var textField: some View {
+    /// 見出しと、「キャンセル」・「保存」のボタンの段
+    private var header: some View {
+        // 8: 見出しとボタンが別の語に見える間隔
+        HStack(spacing: 8) {
+            // ja: 「\(chatTitle)」の返信の指示
+            Text("Notes for replies in '\(Text(verbatim: chatTitle))'")
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+            Spacer()
+            Button(action: onClose) {
+                // ja: キャンセル
+                Text("Cancel")
+                    .font(.footnote)
+                    .foregroundStyle(.poppoSecondaryText)
+                    .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("keyboard_reply_guidance_cancel")
+            Button {
+                failure = onSave(keyboardTextInputConfirmingReading(input: input).text) ? nil : .save
+                if failure == nil {
+                    onClose()
+                }
+            } label: {
+                // ja: 保存
+                Text("Save")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.poppoAccent)
+                    .frame(minWidth: poppoMinimumTapSize, minHeight: keyboardTopBarHeight)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("keyboard_reply_guidance_save")
+        }
+    }
+
+    /// 直前に押したボタンの失敗の文。失敗していない時は何も出さない
+    @ViewBuilder private var failureMessage: some View {
+        if failure == .save {
+            // ja: 保存できませんでした。もう一度お試しください
+            Text("Couldn't save. Try again")
+                .font(.caption)
+                .foregroundStyle(.poppoError)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("keyboard_reply_guidance_save_failed")
+        }
+        #if DEBUG
+        if failure == .openApp {
+            // ja: 保存しましたがアプリを開けませんでした
+            Text("Saved, but couldn't open the app")
+                .font(.caption)
+                .foregroundStyle(.poppoError)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("keyboard_reply_guidance_open_app_failed")
+        }
+        #endif
+    }
+
+    /// 今の読みの変換の候補の列。読みが無い時は候補を並べない
+    private var kanaCandidates: some View {
+        KeyboardKanaCandidatesView(candidates: input.reading.isEmpty ? [] : candidates) { candidate in
+            input = keyboardTextInputAfterCandidate(input: input, candidate: candidate)
+        }
+    }
+
+    /// 残る高さいっぱいに伸びて、複数の行を見られる文の欄。高さの下限は、1 行の文が内側の余白ごと見える高さ
+    private var multilineTextField: some View {
+        // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない余白
+        textField(verticalPadding: 12, alignment: .top, exampleLineLimit: nil)
+            .frame(minHeight: poppoMinimumTapSize, idealHeight: poppoMinimumTapSize, maxHeight: .infinity)
+    }
+
+    /// 書いている文を出す欄。空の時は書き方の例を出す。verticalPadding は文の上下の余白、alignment は欄より短い文を置く位置、exampleLineLimit は書き方の例の行数の上限 (nil は上限なし)
+    private func textField(verticalPadding: CGFloat, alignment: UnitPoint, exampleLineLimit: Int?) -> some View {
         ScrollView {
             Group {
                 if input.text.isEmpty, input.reading.isEmpty {
                     // ja: 例: 敬語で短く
                     Text("Example: keep it short and polite")
                         .foregroundStyle(.poppoSecondaryText)
+                        .lineLimit(exampleLineLimit)
+                        // 0.7: 英語の例の文が、いちばん幅の狭い iPhone の 1 段の欄に収まる縮め方
+                        .minimumScaleFactor(0.7)
                 } else {
                     Text(keyboardTextInputAttributedText(input: input))
                         .foregroundStyle(.poppoPrimaryText)
@@ -583,11 +638,12 @@ struct KeyboardReplyGuidanceEditorView: View {
             }
             .font(.body)
             .frame(maxWidth: .infinity, alignment: .leading)
-            // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない内側の余白
-            .padding(12)
+            // 12: 文が欄の角の丸み (poppoSmallCornerRadius) に掛からない余白
+            .padding(.horizontal, 12)
+            .padding(.vertical, verticalPadding)
         }
-        // 短い文は欄の上の端から出し、長くなって欄に収まらない時は、末尾 (次の文字が入る位置) が見えるようにする
-        .defaultScrollAnchor(.top, for: .alignment)
+        // 長くなって欄に収まらない時は、末尾 (次の文字が入る位置) が見えるようにする
+        .defaultScrollAnchor(alignment, for: .alignment)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(.bottom, for: .sizeChanges)
         .background(.poppoSurface, in: .rect(cornerRadius: poppoSmallCornerRadius))

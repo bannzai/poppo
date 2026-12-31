@@ -315,7 +315,7 @@ struct KeyboardMarkerView: View {
 /// キーボードの板の高さ (開発者メニューで高さを選んでいない時の値)。画面の低い端末では、これより低くする (keyboardPanelHeightLimitedByScreen(screenHeight:))。
 /// 500: owner が実機 (ビルド 32) で決めた (2026-12-30。documents/DIRECTION.md「決めたこと」)。600 では、チャットアプリの画面がほとんど隠れ、
 /// キーボードを閉じる操作ができなかった。前の値は 600 (owner が実機のビルド 30 で選んだ)、その前は 440・340 (見積もり)
-let keyboardPanelHeight: CGFloat = 500
+nonisolated let keyboardPanelHeight: CGFloat = 500
 
 /// キーボードの地の上下の端から中身までの余白。
 /// 8: 中身どうしの間隔 (8) と同じにして、限られた高さを余白で使いすぎない
