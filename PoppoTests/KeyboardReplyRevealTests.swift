@@ -444,6 +444,74 @@ private func withKeyboardView(
         })
 }
 
+/// 変換の候補が欄の幅に収まらない時は横に送れて、送った後に続けて打つと、新しい候補の列が先頭から出ること
+@Test(.timeLimit(.minutes(1))) func keyboardKanaCandidatesReturnToFirstCandidateAfterTyping() async throws {
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: KeyboardReplyGuidanceEditorView(
+                chatTitle: "Mika", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {},
+                input: KeyboardTextInput(text: "", isShifted: false, layout: .kana)
+            ),
+            size: CGSize(width: 375, height: keyboardPanelHeight)
+        ) { view in
+            try await press(keyboardView: view, key: "か")
+            try await wait { !scrollViews(view: view, isVertical: false).isEmpty }
+            let candidatesScrollView = try #require(scrollViews(view: view, isVertical: false).first)
+            candidatesScrollView.setContentOffset(
+                CGPoint(x: candidatesScrollView.contentSize.width - candidatesScrollView.bounds.width, y: 0), animated: false)
+            #expect(candidatesScrollView.contentOffset.x > 0)
+            try await press(keyboardView: view, key: "さ")
+            try await wait { element(keyboardView: view, key: "傘") != nil }
+            #expect(try #require(scrollViews(view: view, isVertical: false).first).contentOffset.x == 0)
+        }
+    }
+}
+
+/// 書く画面の例の文は、確定した文と読みの両方が空の時だけ出て、どちらかがある時は書いた文が出ること
+@Test(
+    .timeLimit(.minutes(1)),
+    arguments: [
+        KeyboardTextInput(text: "", reading: "", isShifted: false, layout: .letters),
+        KeyboardTextInput(text: "", reading: "mikan", isShifted: false, layout: .letters),
+        KeyboardTextInput(text: "mikan", reading: "", isShifted: false, layout: .letters),
+    ])
+func keyboardReplyGuidanceEditorShowsExampleOnlyWithoutText(input: KeyboardTextInput) async throws {
+    let lines = try await withDisplayedView(
+        rootView: KeyboardReplyGuidanceEditorView(
+            chatTitle: "Test", needsInputModeSwitchKey: false, onSwitchKeyboard: {}, onSave: { _ in false }, onCancel: {}, input: input),
+        size: CGSize(width: 375, height: keyboardPanelHeight)
+    ) { view in
+        try await recognizedLines(view: view).map(\.text)
+    }
+    let isEmpty = input.text.isEmpty && input.reading.isEmpty
+    // 例の文は、端末の言語の訳で出る
+    #expect(lines.contains { $0.contains("敬語") || $0.contains("polite") } == isEmpty, "\(lines)")
+    #expect(lines.contains { $0.contains("mikan") } == !isEmpty, "\(lines)")
+}
+
+/// LicensesView を sheet で出す画面
+private struct LicensesSheetHost: View {
+    /// sheet を出しているか。始めは true: メニューを開かずに、出た後の画面から確かめるため
+    @State var isShowingLicenses = true
+
+    var body: some View {
+        Color.clear.sheet(isPresented: $isShowingLicenses) { LicensesView() }
+    }
+}
+
+/// ライセンスの画面に表記の全文が出て、「閉じる」を押すと閉じること
+@Test(.timeLimit(.minutes(1))) func licensesViewShowsLicensesTextAndCloses() async throws {
+    let licensesText = try #require(thirdPartyLicensesText())
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(rootView: LicensesSheetHost(), size: CGSize(width: 375, height: 667)) { view in
+            let window = try #require(view.window)
+            try await wait { !accessibilityElements(element: window, label: licensesText).isEmpty }
+            try await press(keyboardView: window, key: "Close")
+            try await wait { accessibilityElements(element: window, label: licensesText).isEmpty }
+        }
+    }
+}
+
 /// 日本語の並びのキーが、標準の文字の大きさでは 4 段の決まった高さで、右の列の空白のキーが 2 段分に伸び、文字を最大にする設定では、文字が縮まずにキーが伸び、板からはみ出さないこと。どちらの大きさでも、4 つの列のいちばん上の行といちばん下の行の位置がそろうこと
 @Test(.timeLimit(.minutes(1)), arguments: [DynamicTypeSize.large, .accessibility5])
 func keyboardReplyGuidanceEditorKeepsKanaKeysInsidePanel(dynamicTypeSize: DynamicTypeSize) async throws {

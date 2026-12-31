@@ -236,7 +236,18 @@ func keyboardTextInputAppendsPunctuationToReadingOnlyWhileComposing(punctuation:
     #expect(candidates.contains(KeyboardKanaCandidate(text: "敬語", reading: "けいごでみじかく", remainingReading: "でみじかく")))
     #expect(await kanaConverter.candidates(reading: "").isEmpty)
     // 前の読みの変換が、次の読みの候補に残らない
-    #expect(await kanaConverter.candidates(reading: "みじかく").contains(KeyboardKanaCandidate(text: "短く", reading: "みじかく", remainingReading: "")))
+    let nextCandidates = await kanaConverter.candidates(reading: "みじかく")
+    #expect(nextCandidates.contains(KeyboardKanaCandidate(text: "短く", reading: "みじかく", remainingReading: "")))
+    #expect(!nextCandidates.contains { $0.text.contains("敬語") }, "\(nextCandidates)")
+}
+
+/// 続けて打たれて取り消された Task では、変換せずに空の候補を返すこと
+@Test func keyboardKanaConverterReturnsNoCandidatesInCancelledTask() async {
+    #expect(
+        await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return await KeyboardKanaConverter().candidates(reading: "けいご")
+        }.value.isEmpty)
 }
 
 /// ライセンスの表記に、変換器と辞書の名前と、それぞれのライセンスの文が入っていること
