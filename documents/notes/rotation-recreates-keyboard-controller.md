@@ -20,4 +20,4 @@ iOS 27.0 の simulator (iPhone SE (第 3 世代)) の Safari で、`UIInputViewC
 
 **なぜ:** https://github.com/bannzai/poppo/issues/300 で、向きを変えると SwiftUI の `@State` に持った書きかけの文が消えた。
 
-**どう使う:** 向きを変えても残したい値は、controller と画面の外に持つ。前の controller が残っているかで、向きを変えた時と、閉じて出し直した時を見分けられる (`KeyboardReplyGuidanceEditing.takingOverPrevious(owner:)`)。閉じてから 1〜2 秒以内に出し直した時は見分けられない。画面に渡した状態の object は、controller が解放された後も残ることがあったため、見分けるのには controller 自身の解放を使う。Poppo へ切り替えて最初に出した controller は、閉じた後も `deinit` のログが出なかった (2 回中 2 回。理由は調べていない)。Safari 以外のアプリと実機では測っていない。
+**どう使う:** 向きを変えても残したい値は、controller と画面の外に持つ。向きを変えた時と、閉じて出し直した時は、前の `viewWillDisappear` から次の `viewDidLoad` までの時間で見分ける (`KeyboardReplyGuidanceEditing.takingOverPrevious(now:)`)。controller が解放されたかでは見分けない: Poppo へ切り替えて最初に出した controller は、閉じた後も `deinit` のログが出なかった (2 回中 2 回。理由は調べていない)。Safari 以外のアプリと実機では測っていない。

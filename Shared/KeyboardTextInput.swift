@@ -432,24 +432,24 @@ final class KeyboardReplyGuidanceDraft {
 final class KeyboardReplyGuidanceEditing {
     /// 書いている途中の指示。書く画面を出していない時は nil
     var draft: KeyboardReplyGuidanceDraft?
-    /// takingOverPrevious(owner:) が最後に作った状態
-    private static weak var latest: KeyboardReplyGuidanceEditing?
-    /// latest を使うキーボードの controller。解放された後は nil
-    private static weak var latestOwner: AnyObject?
+    /// この状態を使うキーボードの画面が、最後に引っ込み始めた時刻。まだ引っ込んでいない時は nil
+    var disappearedAt: ContinuousClock.Instant?
+    /// takingOverPrevious(now:) が最後に作った状態。まだ作っていない時は nil
+    private static var latest: KeyboardReplyGuidanceEditing?
 
-    /// 前のキーボードの controller がまだ解放されていない時は、その書いている途中の指示を引き継いだ状態を、解放された後は、書く画面を出していない状態を作って返す。
-    /// owner は、返した状態を使う controller。状態が解放されたかではなく owner が解放されたかで見分けるのは、
-    /// controller が解放された後も、状態が解放されずに残ることがあるため (2027-01-01 に iOS 27.0 の simulator のログで見た)。
-    /// 向きを変えた時は、前の controller が解放される 0.5〜1 秒前に新しい controller が作られる。キーボードを閉じた時とほかのアプリへ移った時は、
-    /// 引っ込んでから 1〜2 秒で解放される (どちらも同じ simulator で測った。実機では測っていない)。
+    /// 前のキーボードの画面が引っ込み始めてから 2 秒以内か、まだ引っ込んでいない時は、その書いている途中の指示を引き継いだ状態を、
+    /// それより後は、書く画面を出していない状態を作って返す。now は今の時刻。
+    /// 2 秒: 向きを変えた時は、前の画面が引っ込み始めてから次の画面が作られるまでが 0.54 秒と 0.55 秒だった
+    /// (2027-01-01 に iOS 27.0 の simulator のログで測った。実機では測っていない)。遅い端末でも文を失わないよう、その 3 倍より長くとる。
+    /// controller が解放されたかで見分けないのは、キーボードを閉じた後も解放されない controller があったため (同じ simulator のログで見た)。
     /// 冪等ではない: 呼ぶたびに新しい状態を作り、次に引き継ぐ元をそれに替える
-    static func takingOverPrevious(owner: AnyObject) -> KeyboardReplyGuidanceEditing {
+    static func takingOverPrevious(now: ContinuousClock.Instant) -> KeyboardReplyGuidanceEditing {
         let editing = KeyboardReplyGuidanceEditing()
-        if latestOwner != nil {
-            editing.draft = latest?.draft
+        // ?? now: まだ引っ込んでいない前の画面は、今引っ込んだ画面と同じに扱って引き継ぐ
+        if let latest, (latest.disappearedAt ?? now).duration(to: now) <= .seconds(2) {
+            editing.draft = latest.draft
         }
         latest = editing
-        latestOwner = owner
         return editing
     }
 }

@@ -11,7 +11,7 @@ final class KeyboardViewController: UIInputViewController {
     /// システムから読んだ、切り替えるキーの要否と画面の高さ。キーボードの画面 (KeyboardView) が監視する
     private let keyboardSystemState = KeyboardSystemState()
     /// 返信の指示を書く画面を出しているかの状態。向きを変えて作り直された時は、前の controller の書いている途中の指示を引き継ぐ
-    private lazy var replyGuidanceEditing = KeyboardReplyGuidanceEditing.takingOverPrevious(owner: self)
+    private let replyGuidanceEditing = KeyboardReplyGuidanceEditing.takingOverPrevious(now: .now)
     /// 測った覆う範囲を送るかを、view の出入りの時点ごとに決める状態。同じ値を送り直さないために持つ
     private var keyboardCoverageSignalGate = KeyboardCoverageSignalGate()
     /// keyboardShownSignalInterval 秒ごとに、出入りの合図を決める状態 (keyboardVisibilitySignalGate) に .tick を渡す timer。
@@ -128,6 +128,11 @@ final class KeyboardViewController: UIInputViewController {
         super.viewDidAppear(animated)
         postKeyboardVisibilitySignalIfNeeded(moment: .didAppear)
         postKeyboardCoverageIfNeeded(moment: .didAppear)
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        replyGuidanceEditing.disappearedAt = .now
     }
 
     override func viewDidDisappear(_ animated: Bool) {
