@@ -717,53 +717,56 @@ private func withKeyboardView(
         })
 }
 
-/// 向きを変えた時のように、前のキーボードの画面が引っ込み始めてから 2 秒以内に次の画面が作られると、次の画面でも同じチャットの書く画面が開いていて、書いている途中の文が残ること。
-/// 「キャンセル」で閉じて開き直すと、書いている途中の文は残っていないこと。閉じた後に作られた画面では、書く画面が開いていないこと
-@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceDraftSurvivesRotation() async throws {
-    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
-    /// 書く画面の欄に value の文が出ているか
-    let isShowingText = { (view: UIView, value: String) in accessibilityElements(element: view) { _ in true }.contains { $0.accessibilityValue == value } }
-    /// 書く画面の状態に editing を渡したキーボードの画面を出して operation を呼ぶ
-    @MainActor func showKeyboard(editing: KeyboardReplyGuidanceEditing, operation: @MainActor (UIView) async throws -> Void) async throws {
-        try await withKeyboardView(
-            chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"], onDismissKeyboard: {},
-            onSaveReplyGuidance: { _, _, _ in false }, replyGuidanceEditing: editing, operation: operation)
+/// 書いている途中の返信の指示を、次に作られるキーボードの画面が引き継ぐかを確かめるテスト。引き継ぐ元 (`KeyboardReplyGuidanceEditing` が最後に作った状態) はテストの間で共有されるため、1 つずつ動かす
+@Suite(.serialized) struct KeyboardReplyGuidanceEditingTests {
+    /// 向きを変えた時のように、前のキーボードの画面が引っ込み始めてから 2 秒以内に次の画面が作られると、次の画面でも同じチャットの書く画面が開いていて、書いている途中の文が残ること。
+    /// 「キャンセル」で閉じて開き直すと、書いている途中の文は残っていないこと。閉じた後に作られた画面では、書く画面が開いていないこと
+    @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceDraftSurvivesRotation() async throws {
+        let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
+        /// 書く画面の欄に value の文が出ているか
+        let isShowingText = { (view: UIView, value: String) in accessibilityElements(element: view) { _ in true }.contains { $0.accessibilityValue == value } }
+        /// 書く画面の状態に editing を渡したキーボードの画面を出して operation を呼ぶ
+        @MainActor func showKeyboard(editing: KeyboardReplyGuidanceEditing, operation: @MainActor (UIView) async throws -> Void) async throws {
+            try await withKeyboardView(
+                chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"], onDismissKeyboard: {},
+                onSaveReplyGuidance: { _, _, _ in false }, replyGuidanceEditing: editing, operation: operation)
+        }
+        let editingBeforeRotation = KeyboardReplyGuidanceEditing.takingOverPrevious(now: .now)
+        // 前に動いたテストの書いている途中の指示を引き継いでいても、書く画面を出していない状態から始める
+        editingBeforeRotation.draft = nil
+        try await showKeyboard(editing: editingBeforeRotation) { view in
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await press(keyboardView: view, key: "か")
+            try await press(keyboardView: view, key: "さ")
+            try await wait { isShowingText(view, "かさ") }
+        }
+        let rotatedAt = ContinuousClock.now
+        editingBeforeRotation.keyboardWillDisappear(now: rotatedAt)
+        try await showKeyboard(editing: .takingOverPrevious(now: rotatedAt.advanced(by: .seconds(2)))) { view in
+            try await wait { isShowingText(view, "かさ") }
+            try await press(keyboardView: view, key: "た")
+            try await wait { isShowingText(view, "かさた") }
+            try await press(keyboardView: view, key: "Cancel")
+            try await wait { element(keyboardView: view, key: "Cancel") == nil }
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await wait { element(keyboardView: view, key: "Cancel") != nil }
+            #expect(!isShowingText(view, "かさた"))
+            try await press(keyboardView: view, key: "Cancel")
+        }
+        #expect(KeyboardReplyGuidanceEditing.takingOverPrevious(now: .now).draft == nil)
     }
-    let editingBeforeRotation = KeyboardReplyGuidanceEditing.takingOverPrevious(now: .now)
-    // 前に動いたテストの書いている途中の指示を引き継いでいても、書く画面を出していない状態から始める
-    editingBeforeRotation.draft = nil
-    try await showKeyboard(editing: editingBeforeRotation) { view in
-        try await press(keyboardView: view, key: "Notes for replies")
-        try await press(keyboardView: view, key: "か")
-        try await press(keyboardView: view, key: "さ")
-        try await wait { isShowingText(view, "かさ") }
-    }
-    let rotatedAt = ContinuousClock.now
-    editingBeforeRotation.keyboardWillDisappear(now: rotatedAt)
-    try await showKeyboard(editing: .takingOverPrevious(now: rotatedAt.advanced(by: .seconds(2)))) { view in
-        try await wait { isShowingText(view, "かさ") }
-        try await press(keyboardView: view, key: "た")
-        try await wait { isShowingText(view, "かさた") }
-        try await press(keyboardView: view, key: "Cancel")
-        try await wait { element(keyboardView: view, key: "Cancel") == nil }
-        try await press(keyboardView: view, key: "Notes for replies")
-        try await wait { element(keyboardView: view, key: "Cancel") != nil }
-        #expect(!isShowingText(view, "かさた"))
-        try await press(keyboardView: view, key: "Cancel")
-    }
-    #expect(KeyboardReplyGuidanceEditing.takingOverPrevious(now: .now).draft == nil)
-}
 
-/// 前のキーボードの画面がまだ引っ込んでいない時は書いている途中の指示を引き継ぎ、引っ込み始めてから 2 秒を過ぎた時は、前の状態が残っていても引き継がないこと
-@Test func keyboardReplyGuidanceDraftIsDroppedAfterKeyboardWasClosed() {
-    let closedAt = ContinuousClock.now
-    KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt).draft = KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters))
-    let closedEditing = KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt)
-    #expect(closedEditing.draft?.input.text == "Hi")
+    /// 前のキーボードの画面がまだ引っ込んでいない時は書いている途中の指示を引き継ぎ、引っ込み始めてから 2 秒を過ぎた時は、前の状態が残っていても引き継がないこと
+    @Test func keyboardReplyGuidanceDraftIsDroppedAfterKeyboardWasClosed() {
+        let closedAt = ContinuousClock.now
+        KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt).draft = KeyboardReplyGuidanceDraft(chatID: UUID(), input: KeyboardTextInput(text: "Hi", isShifted: false, layout: .letters))
+        let closedEditing = KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt)
+        #expect(closedEditing.draft?.input.text == "Hi")
 
-    closedEditing.keyboardWillDisappear(now: closedAt)
-    #expect(KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt.advanced(by: .milliseconds(2001))).draft == nil)
-    #expect(closedEditing.draft != nil)
+        closedEditing.keyboardWillDisappear(now: closedAt)
+        #expect(KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt.advanced(by: .milliseconds(2001))).draft == nil)
+        #expect(closedEditing.draft != nil)
+    }
 }
 
 /// 書いている途中の指示のチャットが一覧に無い時は、書く画面を出さないこと
