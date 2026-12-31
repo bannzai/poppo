@@ -1,4 +1,5 @@
 import CoreGraphics
+import NaturalLanguage
 import UIKit
 
 /// 読んだ文字の行を、訳文を重ねるかたまりにまとめる時に、次の行を同じかたまりに入れる行の間の空きの上限 (行の高さを 1 とした比)。
@@ -9,25 +10,34 @@ nonisolated let overlayTextBlockMaximumLineGapRatio: CGFloat = 0.7
 /// 0.02: 折り返した文は左端がそろい、読み取りの枠のぶれ (数画素) は入る。発言した人の名前と本文のように左端が違う行は分ける見積もり (測っていない)
 nonisolated let overlayTextBlockMaximumLeftEdgeOffset: CGFloat = 0.02
 
-/// 次の行を同じかたまりに入れる、行の高さの比 (高い方 ÷ 低い方) の上限。
-/// 1.35: 同じ文字の大きさの行は、行に含まれる文字 (上下に伸びる字の有無) で枠の高さが 2〜3 割変わる。見出しと本文のように大きさが違う行は分ける見積もり (測っていない)
-nonisolated let overlayTextBlockMaximumLineHeightRatio: CGFloat = 1.35
+/// 次の行を同じかたまりに入れる、行の高さの比 (次の行 ÷ 前の行) の上限 (次の行の方が高い時)。
+/// 1.35: 同じ文字の大きさの行でも、行に含まれる文字で枠の高さが変わる (実機の Discord の画面を simulator の文字の読み取りに通した実測 (2026-12-31) で、
+/// 折り返した文の続きの行が前の行の 1.18 倍まで高くなった)。発言した人の名前の行と、その下の本文の行 (同じ実測で 1.46 倍) は分ける
+nonisolated let overlayTextBlockMaximumTallerLineHeightRatio: CGFloat = 1.35
+
+/// 次の行を同じかたまりに入れる、行の高さの比 (前の行 ÷ 次の行) の上限 (次の行の方が低い時)。
+/// 1.7: 文の最後の短い行は、字の種類が少なく、枠が低く読まれる (同じ実測で、文の最後の 2 語の行が前の行の 1/1.40、1 語の行が 1/1.35。1 つの文の中の行の高さは 33.9〜56.6 画素で、
+/// 最も高い行は最も低い行の 1.67 倍)。高い方の上限 (1.35) のままだと、最後の行が別のかたまりになり、訳文がその低い枠の大きさで、小さい字で出た (owner が 2026-12-31 に実機で見た)
+nonisolated let overlayTextBlockMaximumLowerLineHeightRatio: CGFloat = 1.7
 
 /// 読んだ文字の行 (lines) を、訳文を重ねるかたまり (折り返した 1 つの文を 1 つにする) にまとめ、上から順に返す。
-/// text はかたまりの行を空白でつないだ文、boundingBox はかたまりの行の全部を囲む枠、lineHeight はかたまりの行のうち最も高い行の高さ
+/// text はかたまりの行を空白でつないだ文、boundingBox はかたまりの行の全部を囲む枠、lineHeight はかたまりの行のうち最も高い行の枠の高さ
 /// (どちらも画像の幅と高さをそれぞれ 1 とし、左上を原点にした値)。
-/// 行を上から見て、前の行のすぐ下にあり (overlayTextBlockMaximumLineGapRatio)、左端がそろい (overlayTextBlockMaximumLeftEdgeOffset)、
-/// 高さが前の行と近い (overlayTextBlockMaximumLineHeightRatio) 行を、前の行と同じかたまりに入れる。文字が空の行は捨てる
+/// 行を上から見て、前の行のすぐ下にあり (overlayTextBlockMaximumLineGapRatio。空きは、前の行と次の行の高い方の高さと比べる: 低く読まれた行は、
+/// 枠の上の端が下がって、前の行との空きが広く読まれる)、左端がそろい (overlayTextBlockMaximumLeftEdgeOffset)、
+/// 高さが前の行と近い (高い時は overlayTextBlockMaximumTallerLineHeightRatio、低い時は overlayTextBlockMaximumLowerLineHeightRatio) 行を、前の行と同じかたまりに入れる。
+/// 文字が空の行は捨てる
 nonisolated func overlayTextBlocks(lines: [RecognizedTextLine]) -> [(text: String, boundingBox: CGRect, lineHeight: CGFloat)] {
     lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         .sorted { ($0.boundingBox.minY, $0.boundingBox.minX) < ($1.boundingBox.minY, $1.boundingBox.minX) }
         .reduce(into: [(text: String, boundingBox: CGRect, lineHeight: CGFloat, lastLineBoundingBox: CGRect)]()) { blocks, line in
             if let lastBlock = blocks.last,
                 line.boundingBox.minY >= lastBlock.lastLineBoundingBox.midY,
-                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY <= overlayTextBlockMaximumLineGapRatio * line.boundingBox.height,
+                line.boundingBox.minY - lastBlock.lastLineBoundingBox.maxY
+                    <= overlayTextBlockMaximumLineGapRatio * max(line.boundingBox.height, lastBlock.lastLineBoundingBox.height),
                 abs(line.boundingBox.minX - lastBlock.boundingBox.minX) <= overlayTextBlockMaximumLeftEdgeOffset,
-                max(line.boundingBox.height, lastBlock.lastLineBoundingBox.height)
-                    <= overlayTextBlockMaximumLineHeightRatio * min(line.boundingBox.height, lastBlock.lastLineBoundingBox.height)
+                line.boundingBox.height <= overlayTextBlockMaximumTallerLineHeightRatio * lastBlock.lastLineBoundingBox.height,
+                lastBlock.lastLineBoundingBox.height <= overlayTextBlockMaximumLowerLineHeightRatio * line.boundingBox.height
             {
                 blocks[blocks.count - 1] = (
                     lastBlock.text + " " + line.text, lastBlock.boundingBox.union(line.boundingBox), max(lastBlock.lineHeight, line.boundingBox.height),
@@ -141,13 +151,65 @@ nonisolated let overlayFontSizeRatio: CGFloat = 0.8
 /// 0.6: 日本語への訳文は原文の英語より幅を取ることがあり縮める必要があるが、これより小さいとキーボードの幅に縮めた画像で読めなくなる見積もり (測っていない)
 nonisolated let overlayMinimumFontScale: CGFloat = 0.6
 
+/// 同じ画面の中で、訳文の文字の大きさをそろえるかたまりの、行の高さの比 (かたまりの行の高さ ÷ 画面の真ん中の行の高さ) の上限。
+/// 1.35: overlayTextBlockMaximumTallerLineHeightRatio と同じ実測から。これを超えるかたまり (見出し) は、そのかたまりの行の高さから大きさを決める
+nonisolated let overlayUniformFontMaximumTallerLineHeightRatio: CGFloat = 1.35
+
+/// 同じ画面の中で、訳文の文字の大きさをそろえるかたまりの、行の高さの比 (画面の真ん中の行の高さ ÷ かたまりの行の高さ) の上限。
+/// 1.7: overlayTextBlockMaximumLowerLineHeightRatio と同じ実測から (短い 1 行だけの発言は、同じ文字の大きさでも枠が低く読まれる)。
+/// これを超えて低いかたまり (小さい注記) は、そのかたまりの行の高さから大きさを決める
+nonisolated let overlayUniformFontMaximumLowerLineHeightRatio: CGFloat = 1.7
+
+/// 1 つの画面の、訳文を重ねるかたまりごとの、文字の大きさを決める行の高さを返す (lineHeights と同じ順・同じ単位)。lineHeights はかたまりの行の高さ。
+/// 行の高さが画面の真ん中 (中央値) に近いかたまり (overlayUniformFontMaximumTallerLineHeightRatio・overlayUniformFontMaximumLowerLineHeightRatio) は真ん中の行の高さ、
+/// ほかのかたまりは、そのかたまりの行の高さ
+nonisolated func overlayUniformLineHeights(lineHeights: [CGFloat]) -> [CGFloat] {
+    lineHeights.map { lineHeight in
+        let medianLineHeight = lineHeights.sorted()[lineHeights.count / 2]
+        return lineHeight <= overlayUniformFontMaximumTallerLineHeightRatio * medianLineHeight
+            && medianLineHeight <= overlayUniformFontMaximumLowerLineHeightRatio * lineHeight ? medianLineHeight : lineHeight
+    }
+}
+
+/// 1 つの画面の、訳文を重ねるかたまりごとの文字の大きさ (画素) を返す (lineHeights と同じ順)。lineHeights はかたまりの行の高さ (画素)、
+/// fits は、かたまりの位置 (0 始まり) と文字の大きさを渡して、訳文がそのかたまりの枠に収まるかを返す処理。
+/// 大きさは、画面でそろえた行の高さ (overlayUniformLineHeights) から決め (overlayFontSizeRatio)、すべてのかたまりに同じ縮める比を掛ける: 行の高さが真ん中より
+/// 大きく低くない (overlayUniformFontMaximumTallerLineHeightRatio の逆数まで) かたまりの訳文がどれも枠に収まる、いちばん大きい比
+/// (1 から 0.05 刻みで overlayMinimumFontScale まで。それでも収まらないかたまりがあれば overlayMinimumFontScale)。
+/// その大きさで収まらないかたまりは、そのかたまりの行の高さから決めた大きさ (同じ比から 0.05 刻みで、収まるまで縮める)、それでも収まらなければ、そのかたまりの行の高さから決めた下限まで下げる
+/// (真ん中の高さに引き上げたままだと、そろえる前は収まっていた訳文の末尾が欠ける。低いかたまりを比を決める側に入れないのは、短い 1 語の訳文が
+/// 元の枠の幅に収まらないだけで、画面の全部の訳文が小さくならないため)。
+/// かたまりごとに縮めると、同じ大きさの原文の訳文が、かたまりによって違う大きさで出るため、画面でそろえる (owner が 2026-12-31 に実機で見て頼んだ)
+nonisolated func overlayFontSizes(lineHeights: [CGFloat], fits: (_ blockIndex: Int, _ fontSize: CGFloat) -> Bool) -> [CGFloat] {
+    let uniformLineHeights = overlayUniformLineHeights(lineHeights: lineHeights)
+    // 0.05 刻み: 収まる大きさを 1 段階ずつ探す。枠の高さとの差が目で分からない細かさ
+    let fontScale =
+        stride(from: CGFloat(1), through: overlayMinimumFontScale, by: -0.05).first { fontScale in
+            lineHeights.indices.allSatisfy {
+                uniformLineHeights[$0] > overlayUniformFontMaximumTallerLineHeightRatio * lineHeights[$0]
+                    || fits($0, uniformLineHeights[$0] * overlayFontSizeRatio * fontScale)
+            }
+        } ?? overlayMinimumFontScale
+    return lineHeights.indices.map { blockIndex in
+        fits(blockIndex, uniformLineHeights[blockIndex] * overlayFontSizeRatio * fontScale)
+            ? uniformLineHeights[blockIndex] * overlayFontSizeRatio * fontScale
+            : min(
+                uniformLineHeights[blockIndex] * fontScale,
+                lineHeights[blockIndex]
+                    * (stride(from: fontScale, through: overlayMinimumFontScale, by: -0.05).first {
+                        fits(blockIndex, lineHeights[blockIndex] * overlayFontSizeRatio * $0)
+                    } ?? overlayMinimumFontScale)
+            ) * overlayFontSizeRatio
+    }
+}
+
 /// 訳文を重ねる枠を、読んだ文字の枠から外へ広げる幅の、行の高さに対する比。
 /// 0.15: 文字の読み取りの枠は字の端ぎりぎりのことがあり、元の文字の縁が枠の外に残らないようにする (測っていない)
 nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
 
 /// image の、文字のかたまり (blocks。boundingBox と lineHeight は画像の幅と高さをそれぞれ 1 とし、左上を原点にした値) の位置に、
 /// 訳文 (translatedText) を重ねた画像を返す。かたまりの枠を、その場所の背景の色 (overlayColors) で塗って元の文字を消し、
-/// 元の文字の色で訳文を描く。訳文が枠に収まるまで文字を縮め (overlayMinimumFontScale まで)、それでも収まらない分は末尾を省く。
+/// 元の文字の色で訳文を描く。文字の大きさは、画面の中でそろえて決め (overlayFontSizes)、それでも枠に収まらない分は末尾を省く。
 /// 作れない時は nil
 @MainActor func renderTranslationOverlay(
     image: CGImage, blocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)]
@@ -159,47 +221,100 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     // 1: 画像の画素と同じ大きさで描く (既定は端末の画面の倍率で、画像が 3 倍の大きさになる)
     format.scale = 1
     format.opaque = true
+    let uniformLineHeights = overlayUniformLineHeights(lineHeights: blocks.map(\.lineHeight))
+    let rects = blocks.indices.map { blockIndex in
+        // 枠が、文字の大きさを決める行の高さより低いかたまり (低く読まれた 1 行) は、枠をその高さまで上下に広げる (元の低い枠のままだと、ほかのかたまりと同じ大きさの訳文が収まらない)。
+        // 0.7: 小文字の上に空ける分 (上に伸びる字の高さ)。残りの 0.3 を下 (下に伸びる字の高さ) に空ける見積もり (測っていない)
+        CGRect(
+            x: blocks[blockIndex].boundingBox.minX * CGFloat(image.width),
+            y: (blocks[blockIndex].boundingBox.minY - 0.7 * max(uniformLineHeights[blockIndex] - blocks[blockIndex].boundingBox.height, 0)) * CGFloat(image.height),
+            width: blocks[blockIndex].boundingBox.width * CGFloat(image.width),
+            height: max(blocks[blockIndex].boundingBox.height, uniformLineHeights[blockIndex]) * CGFloat(image.height)
+        ).insetBy(
+            dx: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height),
+            dy: -overlayRectOutsetRatio * blocks[blockIndex].lineHeight * CGFloat(image.height))
+    }
+    let fontSizes = overlayFontSizes(lineHeights: blocks.map { $0.lineHeight * CGFloat(image.height) }) { blockIndex, fontSize in
+        NSAttributedString(string: blocks[blockIndex].translatedText, attributes: [.font: UIFont.systemFont(ofSize: fontSize)])
+            .boundingRect(with: CGSize(width: rects[blockIndex].width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height
+            <= rects[blockIndex].height
+    }
     return UIGraphicsImageRenderer(size: CGSize(width: image.width, height: image.height), format: format).image { _ in
         UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        for block in blocks {
-            let lineHeight = block.lineHeight * CGFloat(image.height)
-            let rect = CGRect(
-                x: block.boundingBox.minX * CGFloat(image.width),
-                y: block.boundingBox.minY * CGFloat(image.height),
-                width: block.boundingBox.width * CGFloat(image.width),
-                height: block.boundingBox.height * CGFloat(image.height)
-            ).insetBy(dx: -overlayRectOutsetRatio * lineHeight, dy: -overlayRectOutsetRatio * lineHeight)
-            guard let colors = overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: rect) else {
+        for blockIndex in blocks.indices {
+            guard let colors = overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: rects[blockIndex]) else {
                 continue
             }
             UIColor(red: CGFloat(colors.background.red) / 255, green: CGFloat(colors.background.green) / 255, blue: CGFloat(colors.background.blue) / 255, alpha: 1)
                 .setFill()
-            UIRectFill(rect)
-            let attributedText = { (fontScale: CGFloat) -> NSAttributedString in
-                NSAttributedString(
-                    string: block.translatedText,
-                    attributes: [
-                        .font: UIFont.systemFont(ofSize: lineHeight * overlayFontSizeRatio * fontScale),
-                        .foregroundColor: UIColor(
-                            red: CGFloat(colors.text.red) / 255, green: CGFloat(colors.text.green) / 255, blue: CGFloat(colors.text.blue) / 255, alpha: 1
-                        ),
-                    ]
-                )
-            }
-            // 0.05 刻み: 収まる大きさを 1 段階ずつ探す。枠の高さとの差が目で分からない細かさ
-            (stride(from: CGFloat(1), through: overlayMinimumFontScale, by: -0.05).map(attributedText).first {
-                $0.boundingRect(with: CGSize(width: rect.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height
-                    <= rect.height
-            } ?? attributedText(overlayMinimumFontScale))
-            .draw(with: rect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            UIRectFill(rects[blockIndex])
+            NSAttributedString(
+                string: blocks[blockIndex].translatedText,
+                attributes: [
+                    .font: UIFont.systemFont(ofSize: fontSizes[blockIndex]),
+                    .foregroundColor: UIColor(
+                        red: CGFloat(colors.text.red) / 255, green: CGFloat(colors.text.green) / 255, blue: CGFloat(colors.text.blue) / 255, alpha: 1
+                    ),
+                ]
+            )
+            .draw(with: rects[blockIndex], options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
         }
     }.cgImage
 }
 
-/// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりごとに targetLanguage へ訳して (translateTexts)、
-/// 文字の位置に訳文を重ねた画像を返す。訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。
-/// 作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages、訳す言語が端末に無い時は languageNotInstalled、
-/// 訳す必要が無いか訳せない言語の時 (どのかたまりの訳文も原文と同じ時を含む) は untranslatableLanguage、ほかの翻訳の失敗は failed
+/// 文の組 (texts) の位置 (0 始まり) を、書かれている言語ごとの組に分けて返す (組の並びは、判定できない文を入れた後の、組の最初の文の順。組の中は元の順)。
+/// targetLanguage で書かれた文 (訳す必要が無い) は、どの組にも入れない。言語を判定できない文 (短い文・記号だけの文など。overlayTextLanguageKey が nil) は、文字の数の合計がいちばん多い組に入れる
+/// (その画面の主な外国語の、短い発言とみなす)。外国語と判定できた文が無い時は、判定できない文だけの組を 1 つ返す。訳す文が 1 つも無い時 (どの文も targetLanguage で書かれている) は空を返す。
+/// 画面の全体で原文の言語を 1 つに決めると、利用者の言語の画面の文言 (例: 日本語の「新着メッセージ」) と外国語の発言が混ざった画面で、
+/// 全体が利用者の言語と判定されて、外国語の発言まで訳されなかった (owner が 2026-12-31 に実機で見た) ため、文ごとに言語を決める
+nonisolated func overlayTextLanguageGroups(texts: [String], targetLanguage: Locale.Language) -> [[Int]] {
+    let languageKeys = texts.map { overlayTextLanguageKey(text: $0, targetLanguage: targetLanguage) }
+    let foreignGroups = Dictionary(grouping: texts.indices.filter { languageKeys[$0] != nil && languageKeys[$0] != overlayLanguageKey(language: targetLanguage) }) {
+        languageKeys[$0]
+    }
+    .values
+    guard let largestGroup = foreignGroups.max(by: { $0.reduce(0) { $0 + texts[$1].count } < $1.reduce(0) { $0 + texts[$1].count } }) else {
+        // 外国語と判定できた文が無い時は、判定できない文だけを 1 つの組にする (短い外国語の発言だけの画面を、訳す処理に渡して確かめさせる)
+        return [texts.indices.filter { languageKeys[$0] == nil }].filter { !$0.isEmpty }
+    }
+    return foreignGroups.map { group in
+        group == largestGroup ? (group + texts.indices.filter { languageKeys[$0] == nil }).sorted() : group
+    }
+    // ?? 0: 組は空にならない (Dictionary(grouping:) の値は 1 つ以上の要素を持つ)
+    .sorted { ($0.first ?? 0) < ($1.first ?? 0) }
+}
+
+/// 言語 (language) を、訳す必要があるかを比べるための文字列にして返す: 言語のコードと、文字の体系 (例: "en-Latn"・"zh-Hans"・"zh-Hant")。
+/// 文字の体系まで含めるのは、言語のコードだけで比べると、簡体字の中国語と繁体字の中国語が同じになり、片方からもう片方へ訳す時に、訳す必要が無い文として外れるため。
+/// 体系を書いていない言語 (例: "zh-TW"・"ja") は、その言語と地域でふつう使う体系を補う (maximalIdentifier)
+nonisolated func overlayLanguageKey(language: Locale.Language) -> String {
+    // ?? "": コードか体系を決められない言語は、空の文字にして比べる (同じく決められない言語どうしだけが同じになる)
+    [Locale.Language(identifier: language.maximalIdentifier).languageCode?.identifier ?? "", Locale.Language(identifier: language.maximalIdentifier).script?.identifier ?? ""]
+        .joined(separator: "-")
+}
+
+/// 言語の判定をそのまま使う文の、文字の数の下限。これより短い文は、訳す先の言語と判定された時を除いて、判定できない文として扱う。
+/// 20: 短い文は別の言語と判定されることがある (例: 英語の "Hi" がカタルーニャ語と判定された。documents/DIRECTION.md の 2026-12-10 の行の実測)。
+/// 1 つの文として言語が決まる長さの見積もり (測っていない)
+nonisolated let overlayTextLanguageMinimumLength = 20
+
+/// 文 (text) が書かれている言語を、比べるための文字列 (overlayLanguageKey) にして返す。判定できない時と、overlayTextLanguageMinimumLength より短い文が
+/// targetLanguage のほかの言語と判定された時は nil (短い文の判定は当てにせず、その画面の主な外国語の組に入れるため。targetLanguage と判定された短い文は、
+/// 訳さない文としてそのまま返す)
+nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Language) -> String? {
+    NLLanguageRecognizer.dominantLanguage(for: text).map { overlayLanguageKey(language: Locale.Language(identifier: $0.rawValue)) }.flatMap {
+        text.count >= overlayTextLanguageMinimumLength || $0 == overlayLanguageKey(language: targetLanguage) ? $0 : nil
+    }
+}
+
+/// 画面の画像 (image) の文字を読み (recognizeTextLines)、文のかたまりを、書かれている言語ごとの組に分け (overlayTextLanguageGroups)、
+/// 組ごとに targetLanguage へ訳して (translateTexts。組の文は、同じ言語と判定された文と、判定できずにその組へ入れた文)、文字の位置に訳文を重ねた画像を返す。
+/// targetLanguage で書かれたかたまりと、訳文が原文と同じかたまり (訳す必要が無い文) には重ねない。訳せない言語の組 (untranslatableLanguage) があっても、
+/// 訳せた組の訳文は重ねる (その組は、後からも訳せない)。
+/// 画像を作れなかった時は理由を返す: 文字を読めない・描けない時は failed、文字が無い時は noMessages。
+/// 訳す言語が端末に無い組が 1 つでもある時は languageNotInstalled (訳せた組があっても、画像を作らない。言語を入れた後に、全部を訳した画像を作るため。その組の後ろの組は訳さない)、
+/// 無くて、ほかの失敗の組がある時は failed (同じく画像を作らない。次に頼まれた時に作り直すため)。
+/// どちらも無く、重ねる訳文が無い時 (どのかたまりも targetLanguage で書かれているか、訳せない言語か、訳文が原文と同じ) は untranslatableLanguage
 @MainActor func makeScreenTranslationOverlayImage(
     image: CGImage,
     targetLanguage: Locale.Language,
@@ -212,19 +327,35 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
     guard !blocks.isEmpty else {
         return .failure(.noMessages)
     }
-    let translatedTexts: [String]
-    do {
-        translatedTexts = try await translateTexts(blocks.map(\.text), targetLanguage)
-    } catch ChatReadingError.languageNotInstalled {
-        return .failure(.languageNotInstalled)
-    } catch ChatReadingError.untranslatableLanguage {
-        return .failure(.untranslatableLanguage)
-    } catch {
+    var translatedBlocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)] = []
+    var hasFailedLanguageGroup = false
+    for languageGroup in overlayTextLanguageGroups(texts: blocks.map(\.text), targetLanguage: targetLanguage) {
+        do {
+            let translatedTexts = try await translateTexts(languageGroup.map { blocks[$0].text }, targetLanguage)
+            guard translatedTexts.count == languageGroup.count else {
+                hasFailedLanguageGroup = true
+                continue
+            }
+            translatedBlocks += zip(languageGroup, translatedTexts).filter { blocks[$0].text != $1 }.map {
+                ($1, blocks[$0].boundingBox, blocks[$0].lineHeight)
+            }
+        } catch ChatReadingError.languageNotInstalled {
+            // 訳す言語が端末に無い組が 1 つでもあれば画像を作らないため、残りの組は訳さずに返す (残りを訳している間に利用者に頼まれると、呼び出し側が、
+            // この組の失敗を、利用者に頼まれていない処理の失敗として扱ったままになり、言語を入れる案内が出ない)
+            return .failure(.languageNotInstalled)
+        } catch ChatReadingError.untranslatableLanguage {
+            continue
+        } catch {
+            hasFailedLanguageGroup = true
+        }
+    }
+    // もう一度試せば訳せる組が残っている時は、訳せた組があっても、画像を作らずに理由を返す: 一部だけ訳した画像を書くと、
+    // 呼び出し側は「画像がある」として作り直さない
+    guard !hasFailedLanguageGroup else {
         return .failure(.failed)
     }
-    let translatedBlocks = zip(blocks, translatedTexts).filter { $0.text != $1 }.map { ($1, $0.boundingBox, $0.lineHeight) }
-    guard translatedTexts.count == blocks.count, !translatedBlocks.isEmpty else {
-        return .failure(translatedTexts.count == blocks.count ? .untranslatableLanguage : .failed)
+    guard !translatedBlocks.isEmpty else {
+        return .failure(.untranslatableLanguage)
     }
     return renderTranslationOverlay(image: image, blocks: translatedBlocks).map { .success($0) } ?? .failure(.failed)
 }
@@ -247,8 +378,8 @@ nonisolated enum ScreenTranslationOverlayEvent: Equatable, Sendable {
     case droppedPrefetchForNewerScreen
     /// 作っている間に取り込みが終わったか、その画面が残す対象から外れたため、何も書かなかった
     case droppedCaptureEndedOrScreenRemoved
-    /// 作っている間に訳す先の言語が選び直されていたため、作った画像を書かず、作り直す
-    case remakingForChangedLanguage
+    /// 作っている間に、訳文を重ねた画像が作り直しになった (訳す先の言語が選び直された・言語のダウンロードが終わった) ため、作った画像を書かず、作り直す
+    case remakingForInvalidatedImage
     /// 訳文を重ねた画像を書いた
     case wroteImage
     /// 画像を作れなかった (か書けなかった) ため、理由を書いた

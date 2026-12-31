@@ -1265,6 +1265,58 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
             atPath: keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber).path))
 }
 
+/// 言語のダウンロードが終わった時は、残している画面の、訳文を重ねた画像を消すこと (言語が入る前に作った画像は、入った言語で訳し直した結果ではないため)。
+/// 次に頼まれた時に、作り直すこと
+@Test func finishLanguageDownloadDeletesTranslationOverlayImagesToRemake() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let screenNumber = try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number
+    let translatedImageFileURL = keyboardScreenTranslatedImageFileURL(directoryURL: keeping.keyboardScreensDirectoryURL, number: screenNumber)
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(FileManager.default.fileExists(atPath: translatedImageFileURL.path))
+
+    keeping.controller.finishLanguageDownload(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+    #expect(!FileManager.default.fileExists(atPath: translatedImageFileURL.path))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(screenNumber: screenNumber, isPrefetch: false)
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+    #expect(FileManager.default.fileExists(atPath: translatedImageFileURL.path))
+}
+
+/// 言語のダウンロードが終わった時は、残している画面の、作れなかった理由も消すこと (理由が残ると、先に作っておく処理がその画面を作り直さない)
+@Test func finishLanguageDownloadDeletesTranslationOverlayFailures() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+    let failureFileURL = keyboardScreenTranslationFailureFileURL(
+        directoryURL: keeping.keyboardScreensDirectoryURL,
+        number: try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number)
+    try Data(KeyboardTranslationFailure.languageNotInstalled.rawValue.utf8).write(to: failureFileURL)
+
+    keeping.controller.finishLanguageDownload(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+    #expect(!FileManager.default.fileExists(atPath: failureFileURL.path))
+}
+
+/// 訳文を重ねた画像を作っている間に、言語のダウンロードが終わった時は、作っていた結果 (言語が入る前の翻訳) を使わず、作り直してから画像を書くこと
+@Test func finishLanguageDownloadRemakesTranslationOverlayBeingMade() async throws {
+    let keeping = startKeyboardScreenKeeping(readingHistoryDirectoryURL: nil, waitForScreenSampleInterval: {})
+    keeping.recorder.linesByLuminance = [200: chatScreenLines(messages: [("Are you free today?", false)])]
+    await deliverSettledScreen(
+        source: keeping.source, controller: keeping.controller, clock: keeping.clock, receivedAt: 1001, image: try plainScreenImage(luminance: 200))
+
+    keeping.controller.handleScreenTranslationOverlayRequest(
+        screenNumber: try #require(loadKeyboardScreens(directoryURL: keeping.keyboardScreensDirectoryURL).last).number, isPrefetch: false)
+    // 作る処理は、まだ始まったばかり (終わるのは、次に main を空けた後)
+    keeping.controller.finishLanguageDownload(source: Locale.Language(identifier: "fr"), target: Locale.Language(identifier: "ja"))
+    await waitUntilScreenTranslationOverlaysFinish(controller: keeping.controller)
+
+    #expect(keeping.controller.screenTranslationOverlayEvents.map(\.event) == [.started, .remakingForInvalidatedImage, .started, .wroteImage])
+}
+
 /// 画面を残す数の上限を超えて古い画面を消す時に、その画面の、訳文を重ねた画像と作れなかった理由のファイルも消すこと (残る画面のものは消さない)
 @Test func savingKeyboardScreenOverLimitDeletesTranslationOverlayFilesOfRemovedScreen() throws {
     let keyboardScreensDirectoryURL = FileManager.default.temporaryDirectory.appending(path: "KeyboardScreenKeepingTests-\(UUID().uuidString)")
@@ -1393,7 +1445,7 @@ private func waitUntilScreenTranslationOverlaysFinish(controller: ScreenCaptureC
     #expect(translatedTargetLanguages.suffix(2) == [Locale.Language(identifier: "ja"), Locale.Language(identifier: "fr")])
     #expect(
         controller.screenTranslationOverlayEvents.suffix(5).map(\.event)
-            == [.started, .ignoredAlreadyMaking, .remakingForChangedLanguage, .started, .wroteImage]
+            == [.started, .ignoredAlreadyMaking, .remakingForInvalidatedImage, .started, .wroteImage]
     )
 }
 
@@ -1658,7 +1710,7 @@ func prefetchRemadeForChangedLanguageStaysPrefetch(optsOutBeforeRemake: Bool) as
 
     #expect(
         keeping.controller.screenTranslationOverlayEvents.map(\.event).sorted { "\($0)" < "\($1)" }
-            == [.remakingForChangedLanguage, .remakingForChangedLanguage, .startedPrefetch, .startedPrefetch]
+            == [.remakingForInvalidatedImage, .remakingForInvalidatedImage, .startedPrefetch, .startedPrefetch]
             + (optsOutBeforeRemake ? [] : [.startedPrefetch, .startedPrefetch, .wroteImage, .wroteImage]))
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[1]) != optsOutBeforeRemake)
     #expect(translatedImageExists(directoryURL: keeping.keyboardScreensDirectoryURL, screenNumber: keeping.screenNumbers[2]) != optsOutBeforeRemake)
