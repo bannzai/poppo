@@ -197,7 +197,8 @@ private func withKeyboardView(
     }
 }
 
-/// keyboardView の横に送る UIScrollView を、指で送ったように 2 枚目の画面へ送り、見えている画面が firstPageScrollView のものから替わるのを待つ
+/// keyboardView の横に送る UIScrollView を、指で送ったように 2 枚目の画面へ送り、見えている画面が firstPageScrollView のものから替わり、
+/// 上の段の「何枚目か」も 2 枚目になるのを待つ (位置が替わった直後は、画面が見ている画面の番号をまだ更新していないことがあり、その間に「返信を書く」を押しても送られない。iOS 27.0 の simulator で確かめた)
 private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScrollView) async throws {
     let pagerScrollView = try #require(scrollViews(view: keyboardView, isVertical: false).first)
     // 指で送ったことを delegate に知らせる: 位置を変えるだけでは、SwiftUI の scrollPosition が見ている画面の番号を更新しない (iOS 27 の simulator で確かめた)
@@ -205,7 +206,10 @@ private func scrollToSecondPage(keyboardView: UIView, firstPageScrollView: UIScr
     pagerScrollView.setContentOffset(CGPoint(x: pagerScrollView.bounds.width, y: 0), animated: false)
     pagerScrollView.delegate?.scrollViewDidEndDragging?(pagerScrollView, willDecelerate: false)
     // ?? false: 真ん中に画面が無い間 (横に送っている途中) は、まだ替わっていないとして待つ
-    try await wait { shownPageScrollView(keyboardView: keyboardView).map { $0 !== firstPageScrollView } ?? false }
+    try await wait {
+        (shownPageScrollView(keyboardView: keyboardView).map { $0 !== firstPageScrollView } ?? false)
+            && !accessibilityElements(element: keyboardView, label: "2 / 2").isEmpty
+    }
 }
 
 /// 画面 A で「返信を書く」を押して頼みを送れなかった後、画面 B に移ってもう一度押して同じく送れなかった時に、画面 B が下の端まで自動で送られること。
@@ -460,8 +464,6 @@ private func noMessagesNotices(keyboardView: UIView) -> [NSObject] {
             try await scrollToTop(scrollView: firstPageScrollView)
             try await scrollToSecondPage(keyboardView: view, firstPageScrollView: firstPageScrollView)
             let secondPageScrollView = try #require(shownPageScrollView(keyboardView: view))
-            // 1.5 秒: 横に送った直後に押すと 2 枚目は送られなかった (iOS 27.0 の simulator で確かめた) ため、キーボードが 1 秒ごとに表示を更新するのを 1 回以上待つ
-            try await Task.sleep(for: .milliseconds(1500))
             #expect(!isScrolledToBottom(scrollView: secondPageScrollView))
             try await pressWriteReply(keyboardView: view)
             try await wait { isScrolledToBottom(scrollView: secondPageScrollView) }
