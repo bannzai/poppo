@@ -739,7 +739,7 @@ private func withKeyboardView(
         try await wait { isShowingText(view, "かさ") }
     }
     let rotatedAt = ContinuousClock.now
-    editingBeforeRotation.disappearedAt = rotatedAt
+    editingBeforeRotation.keyboardWillDisappear(now: rotatedAt)
     try await showKeyboard(editing: .takingOverPrevious(now: rotatedAt.advanced(by: .seconds(2)))) { view in
         try await wait { isShowingText(view, "かさ") }
         try await press(keyboardView: view, key: "た")
@@ -761,7 +761,7 @@ private func withKeyboardView(
     let closedEditing = KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt)
     #expect(closedEditing.draft?.input.text == "Hi")
 
-    closedEditing.disappearedAt = closedAt
+    closedEditing.keyboardWillDisappear(now: closedAt)
     #expect(KeyboardReplyGuidanceEditing.takingOverPrevious(now: closedAt.advanced(by: .milliseconds(2001))).draft == nil)
     #expect(closedEditing.draft != nil)
 }

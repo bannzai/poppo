@@ -132,7 +132,7 @@ final class KeyboardViewController: UIInputViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        replyGuidanceEditing.disappearedAt = .now
+        replyGuidanceEditing.keyboardWillDisappear(now: .now)
     }
 
     override func viewDidDisappear(_ animated: Bool) {

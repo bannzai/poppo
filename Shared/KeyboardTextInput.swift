@@ -433,7 +433,7 @@ final class KeyboardReplyGuidanceEditing {
     /// 書いている途中の指示。書く画面を出していない時は nil
     var draft: KeyboardReplyGuidanceDraft?
     /// この状態を使うキーボードの画面が、最後に引っ込み始めた時刻。まだ引っ込んでいない時は nil
-    var disappearedAt: ContinuousClock.Instant?
+    private var disappearedAt: ContinuousClock.Instant?
     /// takingOverPrevious(now:) が最後に作った状態。まだ作っていない時は nil
     private static var latest: KeyboardReplyGuidanceEditing?
 
@@ -451,6 +451,11 @@ final class KeyboardReplyGuidanceEditing {
         }
         latest = editing
         return editing
+    }
+
+    /// この状態を使うキーボードの画面が引っ込み始めた時に呼ぶ。now は今の時刻で、takingOverPrevious(now:) が引き継ぐかを決めるのに使う
+    func keyboardWillDisappear(now: ContinuousClock.Instant) {
+        disappearedAt = now
     }
 }
 
