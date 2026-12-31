@@ -353,6 +353,62 @@ func imageChatReadingContentThrowsForBlankMessageText(text: String, translatedTe
     )
 }
 
+/// 画像をモデルに渡す読み取りで、スクリーンショットと動画の場面の読み取りの処理 (makeReadChatContent) に渡した返信の指示が、モデルへ渡す指示の文に入ること
+@Test func screenshotReadingFromImagePassesReplyGuidanceToModel() async throws {
+    let userDefaults = try makeEmptyUserDefaults()
+    save(selectedChatReadingMethod: .imageInput, userDefaults: userDefaults)
+    save(selectedReplyModel: .claude, userDefaults: userDefaults)
+    var passedInstructions: [String] = []
+
+    #expect(
+        try await makeReadChatContent(
+            loadImage: { try makeImage() },
+            userDefaults: userDefaults,
+            canReadImage: { $0 == .claude },
+            generateChatReading: { _, _, instructions in
+                passedInstructions.append(instructions)
+                // 返信の文は空にする: 返信の文があると、simulator で動かない Translation を呼ぶため
+                return makeGeneratedChatReadingContent(messages: [("Hi", "やあ")], replies: [])
+            }
+        )([], Locale.Language(identifier: "ja"), .superiorOrClient, "Keep it short")
+        .messages.map(\.translatedText) == ["やあ"]
+    )
+    #expect(passedInstructions.first?.contains("Note: Keep it short") == true)
+    #expect(
+        passedInstructions == [
+            imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .superiorOrClient, replyGuidance: "Keep it short")
+        ])
+}
+
+/// 本物の取り込みの状態 (makeOnDeviceScreenCaptureController) が持つ、画像をモデルに渡す読み取りの処理に渡した返信の指示が、モデルへ渡す指示の文に入ること
+@Test func screenCaptureControllerPassesReplyGuidanceToImageModel() async throws {
+    var passedInstructions: [String] = []
+    #expect(
+        try await makeOnDeviceScreenCaptureController(
+            latestReadingFileURL: nil,
+            keyboardCaptureStatusFileURL: nil,
+            keyboardChatsFileURL: nil,
+            keyboardScreensDirectoryURL: nil,
+            captureScreensDirectoryURL: nil,
+            diagnosticsFileURL: nil,
+            readingHistoryDirectoryURL: nil,
+            canReadImage: { $0 == .claude },
+            generateChatReading: { _, _, instructions in
+                passedInstructions.append(instructions)
+                // 返信の文は空にする: 返信の文があると、simulator で動かない Translation を呼ぶため
+                return makeGeneratedChatReadingContent(messages: [("Hi", "やあ")], replies: [])
+            }
+        )
+        .readChatFromImage(try makeImage(), .claude, Locale.Language(identifier: "ja"), .superiorOrClient, "Keep it short")
+        .messages.map(\.translatedText) == ["やあ"]
+    )
+    #expect(passedInstructions.first?.contains("Note: Keep it short") == true)
+    #expect(
+        passedInstructions == [
+            imageChatReadingInstructions(targetLanguage: Locale.Language(identifier: "ja"), chatPartnerRelationship: .superiorOrClient, replyGuidance: "Keep it short")
+        ])
+}
+
 // LanguageModel プロトコルと Transcript の画像の部品は iOS 27 の SDK (Swift 6.4 以降) にしか無いため、コンパイラの版で分ける
 // (理由は Poppo/ChatReading/ReplyGeneration.swift の同じ分け方のコメント)
 #if compiler(>=6.4)

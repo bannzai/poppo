@@ -99,7 +99,7 @@ func imageChatReadingContent(generatedContent: GeneratedContent) throws -> (mess
 /// 画面の画像 (image) を replyModel のモデルに直接渡し、写っている発言ごとの原文と訳文と、返信案を作る。
 /// canReadImage に replyModel を渡して false が返った時は、モデルを呼ばずに ChatReadingError.modelCannotReadImage を投げる
 /// (Vision で読む方法へ切り替えると、どちらの方法の結果かが分からなくなるため)。
-/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:targetLanguage:chatPartnerRelationship:replyGuidance:apiKeyKeychainService:))、
+/// generateChatReading は画像とモデルを受け取ってモデルが返した値を返す処理 (本物は generateChatReading(image:replyModel:instructions:))、
 /// translateTexts は返信の文を訳す処理。返信案の意味は、モデルに書かせず返信の文そのものを訳して作る
 /// (送る前に確かめる文が、送る文の訳であるようにするため。readChat(lines:...) と同じ)。返信の文を訳せなかった時は、返信案を空にして翻訳だけを返し、
 /// 訳せなかった理由を replyTranslationError に入れる (訳す処理が投げたエラー。訳文の数が返信の文と合わない時は ChatReadingError.incompleteTranslation)。
@@ -160,25 +160,26 @@ func englishLanguageName(language: Locale.Language) -> String {
 /// 口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う返信案を作らせ、発言ごとの原文と訳文と、返信案を返す。返信の文の意味は端末内の Translation で targetLanguage へ訳して作る。
 /// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、画面の画像がそのモデルの提供元のサーバーへ送られる。
 /// readChat(image:replyModel:canReadImage:generateChatReading:translateTexts:) と同じエラーを投げる
+/// canReadImage と generateChatReading は、モデルが今画面の画像から読み取れるかを返す処理と、画像・モデル・指示の文を受け取ってモデルが返した値を返す処理
+/// (画像を受け付けるモデルは simulator で使えないため、テストで差し替える)。
 func readChat(
     image: CGImage,
     replyModel: ReplyModel,
     targetLanguage: Locale.Language,
     chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?
+    replyGuidance: String?,
+    canReadImage: @MainActor (ReplyModel) -> Bool,
+    generateChatReading: @MainActor (CGImage, ReplyModel, String) async throws -> GeneratedContent
 ) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?) {
     try await readChat(
         image: image,
         replyModel: replyModel,
-        canReadImage: { canReadImage(replyModel: $0) },
+        canReadImage: canReadImage,
         generateChatReading: {
             try await generateChatReading(
-                image: $0,
-                replyModel: $1,
-                targetLanguage: targetLanguage,
-                chatPartnerRelationship: chatPartnerRelationship,
-                replyGuidance: replyGuidance,
-                apiKeyKeychainService: replyModelAPIKeyKeychainService
+                $0,
+                $1,
+                imageChatReadingInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance)
             )
         },
         translateTexts: { try await translateOnDevice(texts: $0, targetLanguage: targetLanguage) }
@@ -204,7 +205,7 @@ func canReadImage(
     canGenerateReplies(replyModel) && acceptsImages(replyModel)
 }
 
-/// replyModel のモデルが、画像を受け付けるかを返す (モデルが今使えるかは見ない。canGenerateReplies(replyModel:) が見る)
+/// replyModel のモデルが、画像を受け付けるかを返す (モデルが今使えるかは見ない。canGenerateReplies(replyModel:apiKeyKeychainService:) が見る)
 func acceptsImages(replyModel: ReplyModel) -> Bool {
     acceptsImages(replyModel: replyModel, apiKeyKeychainService: replyModelAPIKeyKeychainService)
 }
@@ -219,22 +220,19 @@ func acceptsImages(replyModel: ReplyModel, apiKeyKeychainService: String) -> Boo
     languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService).capabilities.contains(.vision)
 }
 
-/// 画面の画像 (image) を replyModel のモデルに渡し、targetLanguage へ訳した発言と、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従う
-/// 返信の文を GeneratedChatReading の形で作らせ、モデルが返した値を返す。モデルが使えない時・画像を受け付けない時は失敗するため、
-/// 呼ぶ前に canReadImage(replyModel:) を確かめる。apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service。
+/// 画面の画像 (image) と指示の文 (instructions。imageChatReadingInstructions の値) を replyModel のモデルに渡し、発言と訳文と返信の文を
+/// GeneratedChatReading の形で作らせ、モデルが返した値を返す。モデルが使えない時・画像を受け付けない時は失敗するため、
+/// 呼ぶ前に canReadImage(replyModel:) を確かめる。API キーが要るモデルのキーは、replyModelAPIKeyKeychainService に保存してあるものを使う。
 /// 端末の外へ送るモデルでは、画面の画像と指示の文がそのモデルの提供元のサーバーへ送られる
 func generateChatReading(
     image: CGImage,
     replyModel: ReplyModel,
-    targetLanguage: Locale.Language,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?,
-    apiKeyKeychainService: String
+    instructions: String
 ) async throws -> GeneratedContent {
     try await generateChatReading(
         image: image,
-        model: languageModel(replyModel: replyModel, apiKeyKeychainService: apiKeyKeychainService),
-        instructions: imageChatReadingInstructions(targetLanguage: targetLanguage, chatPartnerRelationship: chatPartnerRelationship, replyGuidance: replyGuidance)
+        model: languageModel(replyModel: replyModel, apiKeyKeychainService: replyModelAPIKeyKeychainService),
+        instructions: instructions
     )
 }
 
@@ -263,10 +261,7 @@ func acceptsImages(replyModel: ReplyModel, apiKeyKeychainService: String) -> Boo
 func generateChatReading(
     image: CGImage,
     replyModel: ReplyModel,
-    targetLanguage: Locale.Language,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?,
-    apiKeyKeychainService: String
+    instructions: String
 ) async throws -> GeneratedContent {
     throw ReplyModelNotInSDKError()
 }

@@ -832,17 +832,7 @@ private func menuAction(menu: UIMenu, title: String) -> UIAction? {
     try await withAccessibilityAutomation {
         try await withDisplayedView(
             rootView: NavigationStack { ReadingHistoryView() }
-                .environment(
-                    makeOnDeviceScreenCaptureController(
-                        latestReadingFileURL: nil,
-                        keyboardCaptureStatusFileURL: nil,
-                        keyboardChatsFileURL: nil,
-                        keyboardScreensDirectoryURL: nil,
-                        captureScreensDirectoryURL: nil,
-                        diagnosticsFileURL: nil,
-                        readingHistoryDirectoryURL: nil
-                    )
-                ),
+                .environment(makeScreenCaptureControllerWithoutFiles()),
             size: CGSize(width: 375, height: 667)
         ) { view in
             let window = try #require(view.window)
@@ -1440,4 +1430,102 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
     }
     #expect(savedReplyGuidances == ["敬語でみじかく"])
     #expect(openedURLs == [replyGuidanceURL(chatID: chatID)])
+}
+
+/// 履歴の場所も共有の場所も使わない、本物の取り込みの状態を作って返す (画面が環境から受け取る値として渡す)
+private func makeScreenCaptureControllerWithoutFiles() -> ScreenCaptureController {
+    makeOnDeviceScreenCaptureController(
+        latestReadingFileURL: nil,
+        keyboardCaptureStatusFileURL: nil,
+        keyboardChatsFileURL: nil,
+        keyboardScreensDirectoryURL: nil,
+        captureScreensDirectoryURL: nil,
+        diagnosticsFileURL: nil,
+        readingHistoryDirectoryURL: nil
+    )
+}
+
+/// 空の履歴の場所を作り、名前が「Mika」で返信の指示が replyGuidance のチャットを 1 つ足して、場所とチャットの id を返す
+private func makeReadingHistoryWithChat(replyGuidance: String) throws -> (directoryURL: URL, chatID: UUID) {
+    let directoryURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+    let chatID = UUID()
+    _ = try addChat(id: chatID, title: "Mika", icon: nil, targetLanguageIdentifier: nil, chatPartnerRelationship: nil, directoryURL: directoryURL)
+    try changeChatReplyGuidance(
+        chatID: chatID, replyGuidance: replyGuidance, changedAt: Date(timeIntervalSinceReferenceDate: 500), directoryURL: directoryURL)
+    return (directoryURL, chatID)
+}
+
+/// alert の題が key の操作を実行して alert を閉じる。UIAlertAction を実行する公開の API が無いため、テストの中だけで、操作が持つ処理を名前で取り出して呼ぶ
+private func performAlertAction(alertController: UIAlertController, key: String.LocalizationValue) throws {
+    let action = try #require(alertController.actions.first { $0.title == String(localized: key, bundle: .main) })
+    unsafeBitCast(try #require(action.value(forKey: "handler")) as AnyObject, to: (@convention(block) (UIAlertAction) -> Void).self)(action)
+    alertController.dismiss(animated: false)
+}
+
+/// スクリーンショットから読む画面は、画面の上部から読んだ名前に当たるチャットに書いてある返信の指示を、読み取りの処理に渡すこと
+@Test(.timeLimit(.minutes(1))) func chatReadingViewPassesChatReplyGuidanceToReading() async throws {
+    let directoryURL = try makeReadingHistoryWithChat(replyGuidance: "Keep it short").directoryURL
+    var passedReplyGuidances: [String?] = []
+    try await withDisplayedView(
+        rootView: NavigationStack {
+            ChatReadingView(
+                screenshot: nil,
+                recognizeTextLines: {
+                    [
+                        RecognizedTextLine(text: "Mika", boundingBox: CGRect(x: 0.3, y: 0.08, width: 0.4, height: 0.02)),
+                        RecognizedTextLine(text: "Are you free today?", boundingBox: CGRect(x: 0.05, y: 0.4, width: 0.5, height: 0.02)),
+                    ]
+                },
+                readChatContent: { _, _, _, replyGuidance in
+                    passedReplyGuidances.append(replyGuidance)
+                    return ([TranslatedMessage(originalText: "Are you free today?", translatedText: "今日空いてる?")], [])
+                },
+                screenImage: nil,
+                loadScreenImageFileImage: nil,
+                readingHistoryDirectoryURL: { directoryURL }
+            )
+        }
+        .environment(makeScreenCaptureControllerWithoutFiles()),
+        size: CGSize(width: 375, height: 667)
+    ) { _ in
+        try await wait { !passedReplyGuidances.isEmpty }
+    }
+    #expect(passedReplyGuidances == ["Keep it short"])
+}
+
+/// チャットの画面の右上のメニューの「返信の指示」を押すと、今の指示が入った欄が出て、書き換えて「保存」を押すと、前後の空白を除いた指示がチャットに入り、
+/// キーボードが読む一覧にもすぐ入ること
+@Test(.timeLimit(.minutes(1))) func readingMomentMenuSavesReplyGuidance() async throws {
+    let (directoryURL, chatID) = try makeReadingHistoryWithChat(replyGuidance: "Keep it short")
+    let keyboardChatsFileURL = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).json")
+    try await withAccessibilityAutomation {
+        try await withDisplayedView(
+            rootView: NavigationStack {
+                ReadingMomentPagesView(
+                    chatID: chatID,
+                    firstReadingMomentID: nil,
+                    onChangeReadingHistory: nil,
+                    keyboardChatsFileURL: { keyboardChatsFileURL },
+                    directoryURL: directoryURL
+                )
+            }
+            .environment(makeScreenCaptureControllerWithoutFiles()),
+            size: CGSize(width: 375, height: 667)
+        ) { view in
+            let window = try #require(view.window)
+            try await wait { navigationBarMenuButton(view: window) != nil }
+            try await openMenuAndPerformAction(button: try #require(navigationBarMenuButton(view: window)), key: "Notes for replies")
+            try await wait { (window.rootViewController?.presentedViewController as? UIAlertController)?.textFields?.first != nil }
+            let alertController = try #require(window.rootViewController?.presentedViewController as? UIAlertController)
+            let textField = try #require(alertController.textFields?.first)
+            #expect(textField.text == "Keep it short")
+            textField.text = " Be polite "
+            textField.sendActions(for: .editingChanged)
+            try performAlertAction(alertController: alertController, key: "Save")
+            try await wait { loadChats(directoryURL: directoryURL).first?.replyGuidance != "Keep it short" }
+        }
+    }
+    #expect(loadChats(directoryURL: directoryURL).map(\.replyGuidance) == ["Be polite"])
+    #expect(loadKeyboardChats(fileURL: keyboardChatsFileURL).map(\.replyGuidance) == ["Be polite"])
 }

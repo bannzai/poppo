@@ -200,10 +200,14 @@ func languageModel(replyModel: ReplyModel, apiKeyKeychainService: String) -> any
 }
 
 /// replyModel のモデルで、今返信案を作れるか (モデルが使える端末・状態か) を返す
-func canGenerateReplies(replyModel: ReplyModel) -> Bool {
+func canGenerateReplies(
+    replyModel: ReplyModel,
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService
+) -> Bool {
     canGenerateReplies(
         replyModel: replyModel,
-        apiKeyKeychainService: replyModelAPIKeyKeychainService,
+        apiKeyKeychainService: apiKeyKeychainService,
         isAppAttestSupported: DCAppAttestService.shared.isSupported
     )
 }
@@ -233,32 +237,16 @@ func canGenerateReplies(replyModel: ReplyModel, apiKeyKeychainService: String, i
 }
 
 /// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従って作る。
-/// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:) を確かめる。
-/// Private Cloud Compute では Apple の、OpenAI では OpenAI の、Gemini では Google の、Claude では Anthropic のサーバーへ、messages の発言が送られる
-func generateReplyTexts(
-    messages: [ExtractedMessage],
-    replyModel: ReplyModel,
-    chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?
-) async throws -> [String] {
-    try await generateReplyTexts(
-        messages: messages,
-        replyModel: replyModel,
-        chatPartnerRelationship: chatPartnerRelationship,
-        replyGuidance: replyGuidance,
-        apiKeyKeychainService: replyModelAPIKeyKeychainService
-    )
-}
-
-/// replyModel のモデルで、会話に続けて利用者が送れる返信の文を、相手の言語で、chatPartnerRelationship (相手との関係。nil は未選択) に合う口調で、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従って作る。
 /// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service。
+/// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:apiKeyKeychainService:) を確かめる。
 /// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、messages の発言がそのモデルの提供元のサーバーへ送られる
 func generateReplyTexts(
     messages: [ExtractedMessage],
     replyModel: ReplyModel,
     chatPartnerRelationship: ChatPartnerRelationship?,
     replyGuidance: String?,
-    apiKeyKeychainService: String
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService
 ) async throws -> [String] {
     try await generateReplyTexts(
         messages: messages,
@@ -285,34 +273,17 @@ private func generateReplyTexts(
 
 /// replyModel のモデルで、発言 (messages) の targetLanguage への訳文と、会話に続けて利用者が送れる返信の文とその意味を、1 回の呼び出しで作る。
 /// 返信の文は chatPartnerRelationship (相手との関係。nil は未選択) に合う口調にし、replyGuidance (利用者がチャットに書いた返信の指示。nil は書いていない) に従わせる。
-/// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:) を確かめる。
+/// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service。
+/// モデルが使えない端末・状態では失敗するため、呼ぶ前に canGenerateReplies(replyModel:apiKeyKeychainService:) を確かめる。
 /// 端末の外へ送るモデル (sendsMessagesOutsideDevice(replyModel:) が true) では、messages の発言がそのモデルの提供元のサーバーへ送られる
 func generateTranslationsAndReplies(
     messages: [ExtractedMessage],
     targetLanguage: Locale.Language,
     replyModel: ReplyModel,
     chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?
-) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
-    try await generateTranslationsAndReplies(
-        messages: messages,
-        targetLanguage: targetLanguage,
-        replyModel: replyModel,
-        chatPartnerRelationship: chatPartnerRelationship,
-        replyGuidance: replyGuidance,
-        apiKeyKeychainService: replyModelAPIKeyKeychainService
-    )
-}
-
-/// generateTranslationsAndReplies(messages:targetLanguage:replyModel:chatPartnerRelationship:replyGuidance:) と同じものを作る。
-/// apiKeyKeychainService は、API キーが要るモデルのキーを保存してある Keychain の service
-func generateTranslationsAndReplies(
-    messages: [ExtractedMessage],
-    targetLanguage: Locale.Language,
-    replyModel: ReplyModel,
-    chatPartnerRelationship: ChatPartnerRelationship?,
     replyGuidance: String?,
-    apiKeyKeychainService: String
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService
 ) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
     translatedTextsAndReplySuggestions(
         generated: try await LanguageModelSession(
@@ -329,7 +300,11 @@ struct ReplyModelNotInSDKError: Error {}
 
 /// replyModel のモデルで、今返信案を作れるか (モデルが使える端末・状態か) を返す。
 /// この SDK には LanguageModel プロトコルが無いため、端末内のモデルのほかは使えないと答える (端末内のモデルへは切り替えない)
-func canGenerateReplies(replyModel: ReplyModel) -> Bool {
+func canGenerateReplies(
+    replyModel: ReplyModel,
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService
+) -> Bool {
     switch replyModel {
     case .onDevice:
         SystemLanguageModel.default.isAvailable
@@ -344,7 +319,9 @@ func generateReplyTexts(
     messages: [ExtractedMessage],
     replyModel: ReplyModel,
     chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?
+    replyGuidance: String?,
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService
 ) async throws -> [String] {
     switch replyModel {
     case .onDevice:
@@ -367,7 +344,9 @@ func generateTranslationsAndReplies(
     targetLanguage: Locale.Language,
     replyModel: ReplyModel,
     chatPartnerRelationship: ChatPartnerRelationship?,
-    replyGuidance: String?
+    replyGuidance: String?,
+    // replyModelAPIKeyKeychainService: 開発者メニューで入力したキーの保存先。テストだけが、ほかの保存先を渡す
+    apiKeyKeychainService: String = replyModelAPIKeyKeychainService
 ) async throws -> (translatedTexts: [String], replySuggestions: [ReplySuggestion]) {
     switch replyModel {
     case .onDevice:

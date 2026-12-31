@@ -24,8 +24,11 @@ struct ReadingMomentPagesView: View {
     /// 最初の画面へ知らせる処理。最初の画面がタブと一覧を読み直す。
     /// 一覧の行から進んだ画面として出している時は nil (一覧は戻った時に読み直し、ナビゲーションバーにはこのチャットの名前を出す)
     let onChangeReadingHistory: (() -> Void)?
-    /// 履歴を置くディレクトリの場所。作れない時は nil で、何も出さない
-    @State private var directoryURL = readingHistoryDirectoryURL()
+    /// キーボードが読むチャットの一覧を置くファイルの場所を返す処理。返信の指示を保存した時に、一覧を書き直す
+    // 本物の共有の場所: テストだけが、ほかの場所を返す処理を渡す
+    var keyboardChatsFileURL: @MainActor () -> URL? = { Poppo.keyboardChatsFileURL() }
+    /// 履歴を置くディレクトリの場所。作れない時は nil で、何も出さない。テストは、ほかの場所を渡す
+    @State var directoryURL = readingHistoryDirectoryURL()
     /// 横に送って見返す時点。古い順
     @State private var readingMoments: [ReadingMoment] = []
     /// このチャット。名前を読めなかった時点を開いた時と、チャットが消えた時は nil

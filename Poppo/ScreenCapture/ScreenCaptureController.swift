@@ -83,9 +83,9 @@ final class ScreenCaptureController {
     /// 返信案を作るモデルとして選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedReplyModel: @MainActor () -> ReplyModel
     /// 渡したモデルで返信案を作れるか (そのモデルが使えるか) を返す処理
-    private let canGenerateReplies: @MainActor (ReplyModel) -> Bool
+    let canGenerateReplies: @MainActor (ReplyModel) -> Bool
     /// 発言から、渡したモデルで、渡した相手との関係 (nil は未選択) に合う口調で、渡した返信の指示 (Chat.replyGuidance。nil は書いていない) に従う返信の文を作る処理
-    private let generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?, String?) async throws -> [String]
+    let generateReplyTexts: @MainActor ([ExtractedMessage], ReplyModel, ChatPartnerRelationship?, String?) async throws -> [String]
     /// 翻訳を作る方法として選ばれているものを返す処理。取り込み中に選び直されることがあるため、画面を読むたびに呼ぶ
     private let selectedTranslationMethod: @MainActor () -> TranslationMethod
     /// アプリ全体で訳す先として選ばれている言語を返す処理。読んだ画面のチャット (Chat) で言語を選んでいない時と、チャットが分からない時に使う
@@ -96,7 +96,7 @@ final class ScreenCaptureController {
     private let selectedChatPartnerRelationship: @MainActor () -> ChatPartnerRelationship?
     /// 発言から、渡したモデルで、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調で、渡した返信の指示 (nil は書いていない) に従う返信案を 1 回の呼び出しで作る処理
     /// (翻訳を作る方法が TranslationMethod.replyModel の時に使う)
-    private let generateTranslationsAndReplies:
+    let generateTranslationsAndReplies:
         @MainActor ([ExtractedMessage], ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (
             translatedTexts: [String], replySuggestions: [ReplySuggestion]
         )
@@ -117,7 +117,7 @@ final class ScreenCaptureController {
     /// 画面の画像を渡したモデルに直接渡して、発言ごとの原文と、渡した言語への訳文と、渡した相手との関係 (nil は未選択) に合う口調で、
     /// 渡した返信の指示 (nil は書いていない) に従う返信案を作る処理 (読み取りの方法が imageInput の時に使う)。
     /// 返す replyTranslationError は、返信案が空になった時の、返信の文を訳せなかった理由 (readChat(image:...) と同じ)
-    private let readChatFromImage: @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
+    let readChatFromImage: @MainActor (CGImage, ReplyModel, Locale.Language, ChatPartnerRelationship?, String?) async throws -> (messages: [TranslatedMessage], replySuggestions: [ReplySuggestion], replyTranslationError: (any Error)?)
     /// 進んでいる途中の、取り込んだ画面の読み取り。読み取っていない間は nil。
     /// 途中の間は次の読み取りを始めない。テストは、この値を待って読み取りが終わったことを知る
     @ObservationIgnored private(set) var readingTask: Task<Void, Never>?
