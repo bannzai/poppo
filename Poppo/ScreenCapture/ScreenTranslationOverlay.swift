@@ -209,11 +209,11 @@ nonisolated let overlayRectOutsetRatio: CGFloat = 0.15
 
 /// 訳文を重ねる枠 (rect。元の枠 boundingBox を外へ広げたもの) を、ほかのかたまりの枠 (otherBoundingBoxes) に重ならない所で止めて返す (単位と原点は、どれも同じ)。
 /// 元の枠より内側へは縮めない: 元の枠と重なっている枠がある側は、元の枠の端で止める。止めた分を、反対の側へ足すことはしない。
-/// 元の枠の横に並ぶ枠 (縦の範囲が重なり、横の範囲は重ならない) には左右の端を、それで決めた横の範囲に重なるほかの枠には上下の端を止める
+/// 元の枠と縦の範囲が重なる枠には左右の端を、それで決めた横の範囲に重なる枠には上下の端を止める
 nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGRect, otherBoundingBoxes: [CGRect]) -> CGRect {
     let sideBoundingBoxes = otherBoundingBoxes.filter { $0.minY < boundingBox.maxY && boundingBox.minY < $0.maxY }
-    let minX = sideBoundingBoxes.map(\.maxX).filter { $0 <= boundingBox.minX }.reduce(rect.minX, max)
-    let maxX = sideBoundingBoxes.map(\.minX).filter { boundingBox.maxX <= $0 }.reduce(rect.maxX, min)
+    let minX = sideBoundingBoxes.filter { $0.minX < boundingBox.minX }.map { min($0.maxX, boundingBox.minX) }.reduce(rect.minX, max)
+    let maxX = sideBoundingBoxes.filter { boundingBox.maxX < $0.maxX }.map { max($0.minX, boundingBox.maxX) }.reduce(rect.maxX, min)
     let verticalBoundingBoxes = otherBoundingBoxes.filter { $0.minX < maxX && minX < $0.maxX }
     let minY = verticalBoundingBoxes.filter { $0.minY < boundingBox.minY }.map { min($0.maxY, boundingBox.minY) }.reduce(rect.minY, max)
     return CGRect(
@@ -229,6 +229,7 @@ nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGR
 /// 元の文字の色で訳文を描く。文字の大きさは、画面の中でそろえて決め (overlayFontSizes)、それでも枠に収まらない分は末尾を省く。
 /// recognizedBoundingBoxes は、image から読んだすべてのかたまりの枠 (訳文を重ねないかたまりと、blocks のかたまりを含む。単位は blocks の boundingBox と同じ)。
 /// 塗る枠は、元の文字の枠より外へ広げるが、ほかのかたまりの枠に重ならない所で止める (overlayRectAvoidingBoundingBoxes)。
+/// 隣り合うかたまりの広げた枠どうしは、間の空きで重なることがあるため、どのかたまりの訳文も、すべての枠を塗った後に描く。
 /// 作れない時は nil
 @MainActor func renderTranslationOverlay(
     image: CGImage, blocks: [(translatedText: String, boundingBox: CGRect, lineHeight: CGFloat)], recognizedBoundingBoxes: [CGRect]
@@ -263,15 +264,21 @@ nonisolated func overlayRectAvoidingBoundingBoxes(rect: CGRect, boundingBox: CGR
             .boundingRect(with: CGSize(width: rects[blockIndex].width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], context: nil).height
             <= rects[blockIndex].height
     }
+    let colors = rects.map { overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: $0) }
     return UIGraphicsImageRenderer(size: CGSize(width: image.width, height: image.height), format: format).image { _ in
         UIImage(cgImage: image).draw(in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         for blockIndex in blocks.indices {
-            guard let colors = overlayColors(pixelBytes: pixelBytes, width: image.width, height: image.height, rect: rects[blockIndex]) else {
+            guard let colors = colors[blockIndex] else {
                 continue
             }
             UIColor(red: CGFloat(colors.background.red) / 255, green: CGFloat(colors.background.green) / 255, blue: CGFloat(colors.background.blue) / 255, alpha: 1)
                 .setFill()
             UIRectFill(rects[blockIndex])
+        }
+        for blockIndex in blocks.indices {
+            guard let colors = colors[blockIndex] else {
+                continue
+            }
             NSAttributedString(
                 string: blocks[blockIndex].translatedText,
                 attributes: [
