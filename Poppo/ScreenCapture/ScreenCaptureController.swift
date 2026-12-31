@@ -26,7 +26,7 @@ final class ScreenCaptureController {
     private(set) var status = ScreenCaptureStatus.notStarted
     /// 直近の 1 回の取り込みの診断の記録。一度も始めていない時は nil
     private(set) var diagnostics: ScreenCaptureDiagnostics?
-    /// 取り込みが終わった時に、読み取り結果か、キーボードに並べるために残した画面を削除できなかったか。削除できた時と、まだ終わっていない時は false
+    /// 取り込みが終わった時に読み取り結果を、または、取り込みを始めた時・対象を選び直した時・本体アプリを起動した時・履歴を全部消した時に、キーボードに並べるために残した画面を、削除できなかったか。削除できた時と、まだ終わっていない時は false
     private(set) var failedToDeleteLatestReading = false
     /// 直前の止める操作で取り込みを止められなかった時の、エラーの種類 (ドメインとコード) と説明。
     /// 止められた時・止める操作をやり直した時・取り込みが終わった時は nil。nil でない間は、画面を取り込み続けているかもしれない
@@ -165,7 +165,7 @@ final class ScreenCaptureController {
     private(set) var screenTranslationOverlayEvents: [(date: Date, screenNumber: UInt32, event: ScreenTranslationOverlayEvent)] = []
     /// 画面が落ち着いたかを確かめる間隔 (screenSampleInterval) を待つ処理。間隔を空けて見た 2 つの画面が大きく変わっていなければ、落ち着いた画面として扱う
     private let waitForScreenSampleInterval: @MainActor () async -> Void
-    /// 今の取り込みで残している、キーボードに並べる画面 (古い順)。取り込みが始まった時・対象を選び直した時・終わった時・履歴を全部消した時に、画像ごと消す
+    /// 今の取り込みで残している、キーボードに並べる画面 (古い順)。取り込みが始まった時・対象を選び直した時・履歴を全部消した時に、画像ごと消す。終わった時は、この一覧だけを空にする (画像と一覧のファイルは、キーボードが出すために残す)
     private var keyboardScreens: [KeyboardScreen] = []
     /// 最後に残した画面に付けた番号。本体アプリを起動してからまだ残していない時は nil。取り込みが終わっても持ち続ける (次の取り込みで番号を重ねないため)
     private var lastKeyboardScreenNumber: UInt32?
@@ -193,7 +193,7 @@ final class ScreenCaptureController {
     /// keyboardChatsFileURL はキーボードの上の段に並べるチャットの一覧 (KeyboardChat) を置く場所 (nil なら置かない)。
     /// keyboardScreensDirectoryURL と captureScreensDirectoryURL は、取り込み中に大きく変わった画面 (KeyboardScreen) の小さい画像・大きく出す画像・キーボードに頼まれた時と先に作っておく時に作る訳文を重ねた画像とそれを作れなかった理由・一覧、元の大きさの画面を置く場所
     /// (どちらかが nil なら画面を残さず、翻訳を頼まれた時は最後に受け取った映像だけを読む)。waitForScreenSampleInterval は、
-    /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (読み取り結果と同じく、取り込み中にアプリが終了した時に消せなかったもの)。
+    /// 画面が落ち着いたかを確かめる間隔を待つ処理 (テストで差し替える)。2 つの場所に画面が残っていれば消す (取り込みが止まった後にキーボードが出すために残したものと、取り込み中にアプリが終了した時に消せなかったもの)。
     /// 訳す先の言語と相手との関係と返信の指示は、キーボードで選ばれているチャット (選ばれていない時は、画面から読んだチャットの名前に当たるチャット) で選んであるものを使う
     /// (readingHistoryDirectoryURL のチャット (Chat)。チャットで言語を選んでいない時は selectedTargetLanguage が返した言語、
     /// チャットが選ばれておらず名前も読めなかった時は selectedChatPartnerRelationship が返した関係)。

@@ -892,6 +892,20 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
     /// 訳す範囲の線を指で動かしている途中か
     @State private var isDraggingCropRange = false
 
+    /// 画像を押した時に呼ぶ。訳文を重ねるよう求めている時は、元の画面に戻す。求めていない時は、求めた記録を残し、本体アプリに訳文を重ねた画像を頼む。
+    /// 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)。
+    /// 取り込みが止まっている時とフルアクセスを許可されていない時は頼まない (頼みを扱われない・知らせられないため、案内を出す。canRequestKeyboardScreenWork)
+    private func toggleTranslationOverlay() {
+        if translationOverlayRequest != nil {
+            translationOverlayRequest = nil
+        } else {
+            translationOverlayRequest = (
+                now, canRequestKeyboardScreenWork(translationState: translationState) && onRequestScreenTranslationOverlay(screenNumber),
+                loadScreenTranslationOverlay(screenNumber).image
+            )
+        }
+    }
+
     var body: some View {
         let translationOverlayState = keyboardScreenTranslationOverlayState(
             requestedAt: translationOverlayRequest?.requestedAt,
@@ -914,19 +928,10 @@ struct KeyboardScreenPageView<WriteReplyArea: View>: View {
                             .resizable()
                             .aspectRatio(contentMode: .fit)
                             .contentShape(.rect)
-                            .onTapGesture {
-                                if translationOverlayRequest != nil {
-                                    translationOverlayRequest = nil
-                                } else {
-                                    // 画像が既にある時も頼む (本体アプリが、訳す先の言語が選び直されていれば作り直し、同じなら何もしない)。
-                                    // 取り込みが止まっている時とフルアクセスを許可されていない時は頼まない (頼みを扱われない・知らせられないため、案内を出す)
-                                    translationOverlayRequest = (
-                                        now, canRequestKeyboardScreenWork(translationState: translationState) && onRequestScreenTranslationOverlay(screenNumber),
-                                        loadScreenTranslationOverlay(screenNumber).image
-                                    )
-                                }
-                            }
+                            .onTapGesture { toggleTranslationOverlay() }
                             .accessibilityAddTraits(.isButton)
+                            // 読み上げの操作 (ダブルタップ) でも、画像をタップした時と同じ処理を呼ぶ (タップの認識に頼らない)
+                            .accessibilityAction(.default) { toggleTranslationOverlay() }
                             // ja: 訳文を重ねる
                             .accessibilityLabel(Text("Show translation on the screen"))
                             .accessibilityAddTraits(translationOverlayState == .shown ? .isSelected : [])
