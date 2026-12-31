@@ -147,16 +147,107 @@ func keyboardTextInputAfterKanaVariantKeyKeepsOtherCharacters(text: String) {
     #expect(keyboardTextInputAfterKey(input: input, key: .kanaVariant) == input)
 }
 
-/// 日本語の並びへ替えるキーと英字へ戻すキーは並びだけを替え、日本語の並びのまま、行のキーのタップ・空白・削除が末尾に効くこと
+/// 日本語の並びへ替えるキーと英字へ戻すキーは並びだけを替え、日本語の並びのまま、読みが空の時の空白と削除が、確定した文の末尾に効くこと
 @Test func keyboardTextInputAfterKeySwitchesToKanaAndTypes() {
     let kanaInput = KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
     #expect(keyboardTextInputAfterKey(input: KeyboardTextInput(text: "か", isShifted: false, layout: .letters), key: .kana) == kanaInput)
     #expect(keyboardTextInputAfterKey(input: KeyboardTextInput(text: "か", isShifted: false, layout: .symbols), key: .kana) == kanaInput)
     #expect(keyboardTextInputAfterKey(input: kanaInput, key: .letters) == KeyboardTextInput(text: "か", isShifted: false, layout: .letters))
-    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .kanaRow("な")) == KeyboardTextInput(text: "かな", isShifted: false, layout: .kana))
-    #expect(keyboardTextInputAfterKey(input: kanaInput, key: .character("に")) == KeyboardTextInput(text: "かに", isShifted: false, layout: .kana))
     #expect(keyboardTextInputAfterKey(input: kanaInput, key: .space) == KeyboardTextInput(text: "か ", isShifted: false, layout: .kana))
     #expect(keyboardTextInputAfterKey(input: kanaInput, key: .delete) == KeyboardTextInput(text: "", isShifted: false, layout: .kana))
+}
+
+/// 日本語の並びの行のキーとなぞった文字は、確定した文を変えずに読みの末尾に足し、削除と「゛゜小」は読みの末尾にだけ効くこと。
+/// 読みが無くなった後の削除は、確定した文の末尾を消すこと
+@Test func keyboardTextInputEditsReadingBeforeConfirmedText() {
+    var input = KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
+    input = keyboardTextInputAfterKey(input: input, key: .kanaRow("は"))
+    #expect(input == KeyboardTextInput(text: "か", reading: "は", isShifted: false, layout: .kana))
+    input = keyboardTextInputAfterKey(input: input, key: .character("き"))
+    #expect(input == KeyboardTextInput(text: "か", reading: "はき", isShifted: false, layout: .kana))
+    input = keyboardTextInputAfterKey(input: input, key: .kanaVariant)
+    #expect(input == KeyboardTextInput(text: "か", reading: "はぎ", isShifted: false, layout: .kana))
+    input = keyboardTextInputAfterKey(input: input, key: .delete)
+    #expect(input == KeyboardTextInput(text: "か", reading: "は", isShifted: false, layout: .kana))
+    input = keyboardTextInputAfterKey(input: input, key: .delete)
+    #expect(input == KeyboardTextInput(text: "か", isShifted: false, layout: .kana))
+    #expect(keyboardTextInputAfterKey(input: input, key: .delete) == KeyboardTextInput(text: "", isShifted: false, layout: .kana))
+}
+
+/// 読みがある時、空白のキーは空白を足さずに読みをひらがなのまま確定し、英語の並びへ替えるキーは確定してから並びを替えること。次のキーボードへ切り替えるキーは読みを残すこと
+@Test func keyboardTextInputConfirmsReadingAsKana() {
+    let input = KeyboardTextInput(text: "短く", reading: "かく", isShifted: false, layout: .kana)
+    #expect(keyboardTextInputAfterKey(input: input, key: .space) == KeyboardTextInput(text: "短くかく", isShifted: false, layout: .kana))
+    #expect(keyboardTextInputAfterKey(input: input, key: .letters) == KeyboardTextInput(text: "短くかく", isShifted: false, layout: .letters))
+    #expect(keyboardTextInputAfterKey(input: input, key: .symbols) == KeyboardTextInput(text: "短くかく", isShifted: false, layout: .symbols))
+    #expect(keyboardTextInputAfterKey(input: input, key: .switchKeyboard) == input)
+}
+
+/// 句読点と記号は、読みが空の時は確定した文に、読みがある時は読みに足すこと。「ー」は記号ではなく読みとして足すこと
+@Test(arguments: ["、", "。", "？", "！"])
+func keyboardTextInputAppendsPunctuationToReadingOnlyWhileComposing(punctuation: String) {
+    let input = KeyboardTextInput(text: "か", isShifted: false, layout: .kana)
+    #expect(
+        keyboardTextInputAfterKey(input: input, key: .character(punctuation))
+            == KeyboardTextInput(text: "か" + punctuation, isShifted: false, layout: .kana))
+    #expect(
+        keyboardTextInputAfterKey(input: KeyboardTextInput(text: "か", reading: "な", isShifted: false, layout: .kana), key: .character(punctuation))
+            == KeyboardTextInput(text: "か", reading: "な" + punctuation, isShifted: false, layout: .kana))
+    #expect(
+        keyboardTextInputAfterKey(input: input, key: .character("ー")) == KeyboardTextInput(text: "か", reading: "ー", isShifted: false, layout: .kana))
+}
+
+/// 候補を選ぶと、読みがその候補に替わって確定し、読みの前の部分だけの候補では残りの読みが残ること。前の読みから作った候補では何も変わらないこと
+@Test func keyboardTextInputAfterCandidateReplacesReading() {
+    let input = KeyboardTextInput(text: "必ず", reading: "けいごでみじかく", isShifted: false, layout: .kana)
+    #expect(
+        keyboardTextInputAfterCandidate(
+            input: input, candidate: KeyboardKanaCandidate(text: "敬語で短く", reading: "けいごでみじかく", remainingReading: ""))
+            == KeyboardTextInput(text: "必ず敬語で短く", isShifted: false, layout: .kana))
+    #expect(
+        keyboardTextInputAfterCandidate(
+            input: input, candidate: KeyboardKanaCandidate(text: "敬語で", reading: "けいごでみじかく", remainingReading: "みじかく"))
+            == KeyboardTextInput(text: "必ず敬語で", reading: "みじかく", isShifted: false, layout: .kana))
+    #expect(
+        keyboardTextInputAfterCandidate(input: input, candidate: KeyboardKanaCandidate(text: "敬語", reading: "けいご", remainingReading: "")) == input)
+}
+
+/// 文の欄には、確定した文・読み・縦の線がこの順に出て、読みにだけ下線が付くこと
+@Test func keyboardTextInputAttributedTextUnderlinesOnlyReading() {
+    let attributedText = keyboardTextInputAttributedText(input: KeyboardTextInput(text: "敬語で", reading: "みじかく", isShifted: false, layout: .kana))
+    #expect(String(attributedText.characters) == "敬語でみじかく|")
+    #expect(attributedText.runs.filter { $0.underlineStyle != nil }.map { String(attributedText[$0.range].characters) } == ["みじかく"])
+}
+
+/// 辞書の場所は、キーボード拡張では自分の中、本体アプリでは中に入っているキーボード拡張の中であること
+@Test func keyboardKanaDictionaryURLPointsIntoKeyboardExtension() {
+    let dictionaryPath = "AzooKeyKanaKanjiConverter_KanaKanjiConverterModuleWithDefaultDictionary.bundle/Dictionary"
+    #expect(
+        keyboardKanaDictionaryURL(bundleURL: URL(filePath: "/Poppo.app/PlugIns/PoppoKeyboard.appex")).path()
+            == "/Poppo.app/PlugIns/PoppoKeyboard.appex/\(dictionaryPath)/")
+    #expect(keyboardKanaDictionaryURL(bundleURL: URL(filePath: "/Poppo.app")).path() == "/Poppo.app/PlugIns/PoppoKeyboard.appex/\(dictionaryPath)/")
+}
+
+/// 変換器が、読みの全体を変換した漢字かな交じりの文と、読みの前の部分だけを変換した候補 (残りの読みつき) を返すこと。読みが空の時は候補が無いこと
+@Test func keyboardKanaConverterReturnsKanjiCandidates() async {
+    let kanaConverter = KeyboardKanaConverter()
+    let candidates = await kanaConverter.candidates(reading: "けいごでみじかく")
+    #expect(candidates.contains(KeyboardKanaCandidate(text: "敬語で短く", reading: "けいごでみじかく", remainingReading: "")))
+    #expect(candidates.contains(KeyboardKanaCandidate(text: "敬語", reading: "けいごでみじかく", remainingReading: "でみじかく")))
+    #expect(await kanaConverter.candidates(reading: "").isEmpty)
+    // 前の読みの変換が、次の読みの候補に残らない
+    #expect(await kanaConverter.candidates(reading: "みじかく").contains(KeyboardKanaCandidate(text: "短く", reading: "みじかく", remainingReading: "")))
+}
+
+/// ライセンスの表記に、変換器と辞書の名前と、それぞれのライセンスの文が入っていること
+@Test func thirdPartyLicensesTextContainsConverterAndDictionary() throws {
+    let licensesText = try #require(thirdPartyLicensesText())
+    for expectedText in [
+        "AzooKeyKanaKanjiConverter", "Copyright (c) 2023 Miwa / Ensan", "azooKey_dictionary_storage", "Copyright 2024 Miwa / ensan", "Apache License",
+        "azooKey_emoji_dictionary_storage", "UNICODE LICENSE V3",
+    ] {
+        #expect(licensesText.contains(expectedText), "\(expectedText)")
+    }
 }
 
 /// 書く画面を出した時の並びは、端末の言語の先頭が日本語の時だけ日本語で、ほかの言語の時と並びが空の時は英字であること

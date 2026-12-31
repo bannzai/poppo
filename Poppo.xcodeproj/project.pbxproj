@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		3B2BFE2AD6460AF2A4FFCF10 /* PoppoKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A23034E0A983E06D39CB87B0 /* PoppoKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6F1C3A8E2D4B5C7091E2A3B4 /* PoppoClaude in Frameworks */ = {isa = PBXBuildFile; productRef = C7D9E1F3A5B6C8D0E2F4A6B8 /* PoppoClaude */; };
+		8E1B5D3F7A9C2E4B6D8F0A1C /* KanaKanjiConverterModule in Frameworks */ = {isa = PBXBuildFile; productRef = A4C6E8F0B2D4E6A8C0F1B3D5 /* KanaKanjiConverterModule */; };
+		D2F4A6B8C0E1F3A5B7D9E1C3 /* KanaKanjiConverterModuleWithDefaultDictionary in Frameworks */ = {isa = PBXBuildFile; productRef = E5A7C9D1F3B5D7E9A1C2F4B6 /* KanaKanjiConverterModuleWithDefaultDictionary */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -106,6 +108,15 @@
 			buildActionMask = 2147483647;
 			files = (
 				6F1C3A8E2D4B5C7091E2A3B4 /* PoppoClaude in Frameworks */,
+				8E1B5D3F7A9C2E4B6D8F0A1C /* KanaKanjiConverterModule in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B7D9F1A3C5E7A9B1D3F5C7E9 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D2F4A6B8C0E1F3A5B7D9E1C3 /* KanaKanjiConverterModuleWithDefaultDictionary in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,6 +174,7 @@
 			buildConfigurationList = B12BF1954A2903A0422C0AAB /* Build configuration list for PBXNativeTarget "PoppoKeyboard" */;
 			buildPhases = (
 				8C89879FEDBC936880423C87 /* Sources */,
+				B7D9F1A3C5E7A9B1D3F5C7E9 /* Frameworks */,
 				5B7D2E9A41C36F08D2A9E471 /* Resources */,
 			);
 			buildRules = (
@@ -175,6 +187,7 @@
 			);
 			name = PoppoKeyboard;
 			packageProductDependencies = (
+				E5A7C9D1F3B5D7E9A1C2F4B6 /* KanaKanjiConverterModuleWithDefaultDictionary */,
 			);
 			productName = PoppoKeyboard;
 			productReference = A23034E0A983E06D39CB87B0 /* PoppoKeyboard.appex */;
@@ -201,6 +214,7 @@
 			name = Poppo;
 			packageProductDependencies = (
 				C7D9E1F3A5B6C8D0E2F4A6B8 /* PoppoClaude */,
+				A4C6E8F0B2D4E6A8C0F1B3D5 /* KanaKanjiConverterModule */,
 			);
 			productName = Poppo;
 			productReference = 634B645E06A5CCAA80874D46 /* Poppo.app */;
@@ -228,6 +242,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				B3C5D7E9F1A2B4C6D8E0F2A4 /* XCLocalSwiftPackageReference "Packages/PoppoClaude" */,
+				F6B8D0E2A4C6F8B0D2E3A5C7 /* XCRemoteSwiftPackageReference "AzooKeyKanaKanjiConverter" */,
 			);
 			preferredProjectObjectVersion = 77;
 			projectDirPath = "";
@@ -603,10 +618,31 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		F6B8D0E2A4C6F8B0D2E3A5C7 /* XCRemoteSwiftPackageReference "AzooKeyKanaKanjiConverter" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/azooKey/AzooKeyKanaKanjiConverter";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.11.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		C7D9E1F3A5B6C8D0E2F4A6B8 /* PoppoClaude */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PoppoClaude;
+		};
+		A4C6E8F0B2D4E6A8C0F1B3D5 /* KanaKanjiConverterModule */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F6B8D0E2A4C6F8B0D2E3A5C7 /* XCRemoteSwiftPackageReference "AzooKeyKanaKanjiConverter" */;
+			productName = KanaKanjiConverterModule;
+		};
+		E5A7C9D1F3B5D7E9A1C2F4B6 /* KanaKanjiConverterModuleWithDefaultDictionary */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F6B8D0E2A4C6F8B0D2E3A5C7 /* XCRemoteSwiftPackageReference "AzooKeyKanaKanjiConverter" */;
+			productName = KanaKanjiConverterModuleWithDefaultDictionary;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

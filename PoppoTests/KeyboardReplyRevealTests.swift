@@ -391,7 +391,7 @@ private func withKeyboardView(
     }
 }
 
-/// 端末の言語が日本語の時は、書く画面が日本語の並びで開き、行のキー・「゛゜小」・空白・削除を押すと、書いた文が保存の処理に渡ること。
+/// 端末の言語が日本語の時は、書く画面が日本語の並びで開き、行のキー・「゛゜小」・確定・空白・削除を押すと、書いた文が保存の処理に渡ること (確定していない読みは、ひらがなのまま渡る)。
 /// 英字の並びへ替えると日本語の行のキーが消え、日本語の並びへ戻すと出ること
 @Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesTextTypedWithKanaKeys() async throws {
     let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
@@ -407,6 +407,7 @@ private func withKeyboardView(
             try await press(keyboardView: view, key: "た")
             try await press(keyboardView: view, key: "は")
             try await press(keyboardView: view, key: "Dakuten, handakuten, or small kana")
+            try await press(keyboardView: view, key: "Confirm")
             try await press(keyboardView: view, key: "space")
             try await press(keyboardView: view, key: "、")
             try await press(keyboardView: view, key: "な")
@@ -418,6 +419,28 @@ private func withKeyboardView(
             try await press(keyboardView: view, key: "わ")
             try await press(keyboardView: view, key: "Save")
             #expect(savedReplyGuidances == ["たば 、aわ"])
+        })
+}
+
+/// 日本語のキーで打つと変換の候補が並び、候補を押すと、漢字の文が確定して候補が消え、保存の処理に漢字の文が渡ること
+@Test(.timeLimit(.minutes(1))) func keyboardReplyGuidanceEditorSavesSelectedKanjiCandidate() async throws {
+    let chat = KeyboardChat(id: UUID(), title: "Mika", icon: nil)
+    var savedReplyGuidances: [String] = []
+    try await withKeyboardView(
+        chat: chat, selectedChatID: chat.id, hasFullAccess: true, pendingRequests: [], preferredLanguages: ["ja-JP"], onDismissKeyboard: {},
+        onSaveReplyGuidance: { _, _, replyGuidance in
+            savedReplyGuidances.append(replyGuidance)
+            return true
+        },
+        operation: { view in
+            try await press(keyboardView: view, key: "Notes for replies")
+            try await press(keyboardView: view, key: "か")
+            try await press(keyboardView: view, key: "さ")
+            try await wait { element(keyboardView: view, key: "傘") != nil }
+            try await press(keyboardView: view, key: "傘")
+            try await wait { element(keyboardView: view, key: "傘") == nil }
+            try await press(keyboardView: view, key: "Save")
+            #expect(savedReplyGuidances == ["傘"])
         })
 }
 
