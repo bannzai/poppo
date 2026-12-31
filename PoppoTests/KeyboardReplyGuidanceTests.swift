@@ -250,12 +250,13 @@ func keyboardTextInputAppendsPunctuationToReadingOnlyWhileComposing(punctuation:
         }.value.isEmpty)
 }
 
-/// ライセンスの表記に、変換器と辞書の名前と、それぞれのライセンスの文が入っていること
+/// ライセンスの表記に、変換器・辞書・変換器が同梱する tokenizer のデータの名前と、それぞれのライセンスの文かリンクが入っていること
 @Test func thirdPartyLicensesTextContainsConverterAndDictionary() throws {
     let licensesText = try #require(thirdPartyLicensesText())
     for expectedText in [
         "AzooKeyKanaKanjiConverter", "Copyright (c) 2023 Miwa / Ensan", "azooKey_dictionary_storage", "Copyright 2024 Miwa / ensan", "Apache License",
         "azooKey_emoji_dictionary_storage", "UNICODE LICENSE V3",
+        "ku-nlp/gpt2-small-japanese-char", "https://creativecommons.org/licenses/by-sa/4.0/",
     ] {
         #expect(licensesText.contains(expectedText), "\(expectedText)")
     }

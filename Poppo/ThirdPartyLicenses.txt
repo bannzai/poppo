@@ -98,6 +98,17 @@ authorization of the copyright holder.
 
 ----------------------------------------
 
+gpt2-small-japanese-char (tokenizer data)
+https://huggingface.co/ku-nlp/gpt2-small-japanese-char
+By ku-nlp
+
+Licensed under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0).
+https://creativecommons.org/licenses/by-sa/4.0/
+
+This app includes the copy of the tokenizer data distributed with AzooKeyKanaKanjiConverter. Some files in that copy differ from the files at the URL above. This app makes no further changes to them.
+
+----------------------------------------
+
 azooKey_dictionary_storage
 https://github.com/ensan-hcl/azooKey_dictionary_storage
 Copyright 2024 Miwa / ensan
