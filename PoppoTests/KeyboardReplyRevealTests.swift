@@ -1072,7 +1072,7 @@ func keyboardReplyGuidanceEditorFitsPanelHeight(panelSize: CGSize, input: Keyboa
             size: size
         ) { view in
             /// 今の画面の要素が、板の中に上から順に重ならずに並び、文が欄の中で切れていないことを確かめる
-            func expectFits() throws {
+            @MainActor func expectFits() throws {
                 let saveFrame = try #require(element(keyboardView: view, key: "Save")).accessibilityFrame
                 let topKeyFrame = try #require(element(keyboardView: view, key: input.layout == .kana ? "か" : "q")).accessibilityFrame
                 #expect(saveFrame.minY >= -0.5)
