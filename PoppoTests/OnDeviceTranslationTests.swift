@@ -152,6 +152,16 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
             texts: ["Alex Morgan 2026/11/03, 8:04", "# weekly-planning-room", "2:07"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
 }
 
+/// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと
+@Test func mostWrittenConfidentlyDetectedLanguageDoesNotDependOnOrderOfTexts() {
+    let english = "The meeting room on the second floor is booked!!"
+    let french = "Bonjour, la réunion commence à dix heures demain"
+    #expect(english.count == french.count)
+    #expect(mostWrittenConfidentlyDetectedLanguage(texts: [english, french])?.languageCode == "en")
+    #expect(mostWrittenConfidentlyDetectedLanguage(texts: [french, english])?.languageCode == "en")
+    #expect(mostWrittenConfidentlyDetectedLanguage(texts: ["Alex Morgan 2026/11/03, 8:04", "2:07"]) == nil)
+}
+
 /// 訳した文を、元の並びの中の訳した位置にだけ戻し、訳さなかった位置 (利用者の言語で書かれた文) は元の文のまま返すこと
 @Test func replacingTextsPutsTranslationsBackAtTheirPositions() {
     #expect(

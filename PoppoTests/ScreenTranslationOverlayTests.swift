@@ -240,8 +240,9 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     #expect(try inkCount(String(repeating: "長い訳文です。", count: 12)) < inkCount("えお"))
 }
 
-/// 短い文 (20 文字より短い) は、訳す先の言語と判定された時だけ言語を返し、ほかの言語と判定された時は、判定できない文として扱うこと (19 文字は扱い、20 文字は扱わない)
-@Test func overlayTextLanguageKeyIgnoresDetectionOfShortForeignTexts() {
+/// 判定を当てにできない文 (20 文字より短い文と、20 文字以上でも判定の確からしさが低い文) は、訳す先の言語と判定された時だけ言語を返し、
+/// ほかの言語と判定された時は、判定できない文として扱うこと (19 文字は扱い、20 文字で確からしさが高い文は扱わない)
+@Test func overlayTextLanguageKeyIgnoresUnreliableDetectionOfForeignTexts() {
     let japanese = Locale.Language(identifier: "ja")
     #expect(overlayTextLanguageKey(text: "Hi", targetLanguage: japanese) == nil)
     #expect(overlayTextLanguageKey(text: "こんにちは", targetLanguage: japanese) == "ja-Jpan")

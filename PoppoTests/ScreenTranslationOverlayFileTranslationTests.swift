@@ -23,7 +23,7 @@ nonisolated struct OverlayTextsToTranslate: Codable, Equatable {
 /// 画面の画像 (環境変数 POPPO_OVERLAY_IMAGE_FILE) の文字を読み、本体アプリと同じ処理 (makeScreenTranslationOverlayImage と translateForeignTexts) で、
 /// 言語の組に分け、組ごとに、訳す先の言語で書かれた文を除いて原文の言語を判定し、訳して重ねる。Translation を呼ぶ所だけを、ファイルの訳文に差し替える。
 /// 訳文のファイル (環境変数 POPPO_OVERLAY_TRANSLATIONS_FILE。原文をキー、訳文を値にした JSON) が無い時は、Translation に渡すはずの文と原文の言語を、
-/// 組ごとの並びの JSON で `<画像>.texts.json` に書く (1 回目)。ある時は、その訳文を重ねた画像を `<画像>.overlay.png` に書く
+/// 組ごとの並びの JSON で `<画像>.texts.json` に書く (1 回目。画像の文字を読めない・文字が無い時は、書かずに、理由を出して落ちる)。ある時は、その訳文を重ねた画像を `<画像>.overlay.png` に書く
 /// (2 回目。訳文の無い文は原文のまま返し、重ねない)。画像を作れなかった時 (どの組も訳せない等) は、理由を出して落ちる
 @MainActor @Test(.enabled(if: ProcessInfo.processInfo.environment["POPPO_OVERLAY_IMAGE_FILE"] != nil))
 func screenTranslationOverlayImageWithTranslationsFromFile() async throws {
@@ -46,6 +46,11 @@ func screenTranslationOverlayImageWithTranslationsFromFile() async throws {
         }
     )
     guard translations != nil else {
+        // 1 回目は、訳文を原文のまま返すため、重ねる訳文が無い (untranslatableLanguage) で終わる。ほかの終わり方 (文字を読めない・文字が無い等) は、訳す文を書かずに落とす
+        guard case .failure(.untranslatableLanguage) = result else {
+            Issue.record("画像から、訳す文を取り出せなかった: \(result.map { _ in "訳文を重ねた画像が出来た" })")
+            return
+        }
         try JSONEncoder().encode(textsToTranslate).write(to: URL(fileURLWithPath: imagePath + ".texts.json"))
         return
     }

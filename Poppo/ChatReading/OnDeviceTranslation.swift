@@ -113,6 +113,7 @@ nonisolated func detectSourceLanguage(texts: [String], targetLanguage: Locale.La
 }
 
 /// 文の組のうち、判定を当てにできる文 (confidentlyDetectedLanguage) の言語を、その言語の文の文字の数の合計がいちばん多いものに決めて返す。
+/// 文字の数の合計が同じ言語がある時は、言語の識別子 (maximalIdentifier) の辞書の順で先のものにする (文の並びや実行ごとに結果が変わらないようにする)。
 /// 当てにできる文が 1 つも無い時は nil
 nonisolated func mostWrittenConfidentlyDetectedLanguage(texts: [String]) -> Locale.Language? {
     texts.reduce(into: [String: (language: Locale.Language, characterCount: Int)]()) { characterCounts, text in
@@ -123,7 +124,7 @@ nonisolated func mostWrittenConfidentlyDetectedLanguage(texts: [String]) -> Loca
         characterCounts[language.maximalIdentifier, default: (language, 0)].characterCount += text.count
     }
     .values
-    .max { $0.characterCount < $1.characterCount }?
+    .max { ($0.characterCount, $1.language.maximalIdentifier) < ($1.characterCount, $0.language.maximalIdentifier) }?
     .language
 }
 
