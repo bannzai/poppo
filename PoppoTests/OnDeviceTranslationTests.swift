@@ -172,11 +172,16 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(confidentlyDetectedLanguage(text: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 release-notes ^ělE")?.languageCode == "cs")
 }
 
-/// 除いて確かめるのは、文の半分より短い語だけで、ちょうど半分の語 (26 文字の文の、13 文字の中国語) は除かずに判定をそのまま使うこと。
-/// 文が 1 文字長いと、同じ語が半分より短くなり、判定を当てにできない文として nil を返すこと (どちらの文も、中国語の語だけで中国語と判定される)
-@Test func confidentlyDetectedLanguageChecksOnlyWordsShorterThanHalfOfText() {
-    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家 release-note")?.languageCode == "zh")
-    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家 release-notes") == nil)
+/// ラテン文字のほかの文字体系の字を含む語は、除くと判定が変わっても除かずに、判定をそのまま使うこと
+/// (英語の語が混ざった中国語の発言と、読み取りの崩れではない、キリル文字の短い発言)
+@Test func confidentlyDetectedLanguageKeepsTextsWrittenInNonLatinScript() {
+    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家 release-notes")?.languageCode == "zh")
+    #expect(confidentlyDetectedLanguage(text: "Зустріч завтра о 10:00.")?.languageCode == "uk")
+}
+
+/// 1 語を除いた残りが数字だけで、言語を判定できなくなる文も、判定を当てにできない文として nil を返すこと (除く前は、最後の 1 語だけでチェコ語と判定される)
+@Test func confidentlyDetectedLanguageIgnoresSingleWordWithNumbers() {
+    #expect(confidentlyDetectedLanguage(text: "1234567890 1234567890 ^ělE") == nil)
 }
 
 /// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと
