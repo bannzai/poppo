@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import Translation
+
 @testable import Poppo
 
 /// テスト用に、Translation が返す訳文 1 つを作る。対応を取るのに使う clientIdentifier と訳文だけを変える
@@ -93,7 +94,10 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(!isWritten(text: "", language: Locale.Language(identifier: "ja")))
 }
 
-/// 訳す文 (英語) から原文の言語を判定して返すこと。判定した言語が訳す先と同じ時と、文が無い時は、訳せないことを表す nil を返すこと
+/// 訳す文の組から原文の言語を判定して返すこと。判定した言語が訳す先と同じ時と、文が無い時は、訳せないことを表す nil を返すこと。
+/// 決める順: 文をつないだ全体の判定がはっきりしている時 (確からしさ 0.8 以上) は、その言語 (短い発言が並ぶ組に、長い別の言語の文が 1 つ混ざっても変わらない)。
+/// はっきりしない時は、判定を当てにできる文の文字の数の合計がいちばん多い言語 (文の数ではない。名前・日時・URL の行は数えない)。
+/// 当てにできる文も無い時は、つないだ全体の判定
 @Test func detectSourceLanguageReturnsLanguageOfTextsUnlessItIsTargetLanguage() {
     #expect(
         detectSourceLanguage(
@@ -108,6 +112,54 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
         ) == nil
     )
     #expect(detectSourceLanguage(texts: [], targetLanguage: Locale.Language(identifier: "ja")) == nil)
+    // 文になっている発言が 1 つと、名前と日時・URL・アプリの名前の行が混ざった組は、発言の言語になる。
+    // この組は、つないだ全体から判定するとオランダ語になる (Mac の上で測った確からしさ: 全体は nl=0.62。発言だけは en=0.93、ほかの行はどれも 0.8 未満)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "sven 2026/10/21, 8:34", "Hi all, I just shipped a tiny film editor.", "https://www.threadr.com/share/K1gt3HmRk/", "Threadr",
+                "NeoKino - Vintage Film Kamera (@neokino.kam) on Threadr", "# post-engasjement-boost", "2:07", "1 / 5",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 1 つずつは短い (20 文字未満の) 中国語の発言が並び、長い英語の文が 1 つ混ざった組は、つないだ全体の判定がはっきりしている (zh-Hans=1.00) ため、中国語になる
+    // (長い文だけで決めると、英語になる)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "我们明天下午三点开会可以吗", "可以，我会准时参加这个会议", "那我先把资料发给你们看看", "谢谢，我今天晚上会认真看完", "如果有问题请随时联系我们",
+                "好的，这个时间对我来说没问题", "会议室还没有预订，谁来负责", "我来预订，你们不用担心这个", "The meeting room on the second floor is booked.",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "zh")
+    // つないだ全体の判定がはっきりしない組 (Mac の上で測った確からしさ: fr=0.79) は、当てにできる文の文字の数の合計が多い言語になる
+    // (フランス語の 1 文 40 文字より、英語の 2 文 98 文字)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "Bonjour à tous, la réunion est reportée.", "The meeting room on the second floor is booked.",
+                "Please bring the printed tickets with you tomorrow.",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 文の数と文字の数の合計で、多い言語が分かれる組 (英語は 1 文 88 文字、フランス語は 2 文で 46 文字) は、文字の数の合計が多い英語になる。
+    // この組は、つないだ全体の判定がはっきりしない (Mac の上で測った確からしさ: en=0.50 fr=0.45)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "The meeting room on the second floor is booked for tomorrow morning from nine to eleven.", "Bonjour à tous, merci.", "La réunion est reportée.",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 短い文だけの組は、つないだ全体の判定がはっきりしていれば (en=0.93)、その言語になる
+    #expect(
+        detectSourceLanguage(texts: ["See you soon", "Thank you all"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 当てにできる文が無く (名前と日時・チャンネルの名前・時刻の行だけ)、つないだ全体の判定もはっきりしない組 (en=0.51) は、全体の判定を使う (nil にしない)
+    #expect(
+        detectSourceLanguage(
+            texts: ["Alex Morgan 2026/11/03, 8:04", "# weekly-planning-room", "2:07"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+}
+
+/// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと
+@Test func mostWrittenConfidentlyDetectedLanguageDoesNotDependOnOrderOfTexts() {
+    let english = "The meeting room on the second floor is booked!!"
+    let french = "Bonjour, la réunion commence à dix heures demain"
+    #expect(english.count == french.count)
+    #expect(mostWrittenConfidentlyDetectedLanguage(texts: [english, french])?.languageCode == "en")
+    #expect(mostWrittenConfidentlyDetectedLanguage(texts: [french, english])?.languageCode == "en")
+    #expect(mostWrittenConfidentlyDetectedLanguage(texts: ["Alex Morgan 2026/11/03, 8:04", "2:07"]) == nil)
 }
 
 /// 訳した文を、元の並びの中の訳した位置にだけ戻し、訳さなかった位置 (利用者の言語で書かれた文) は元の文のまま返すこと
