@@ -66,6 +66,7 @@ expect "引数が多い時は exit 2" 2 ABSENT "$work/empty.json" ja "$work/out-
 expect "訳す文の組のファイルが無い時は、訳文を書かずに exit 2" 2 ABSENT "$work/missing.json" ja "$work/out-missing.json"
 expect "訳す文の組の JSON が壊れている時は、訳文を書かずに exit 2" 2 ABSENT "$work/broken.json" ja "$work/out-broken.json"
 expect "組が空の時は、空の訳文を書いて exit 1" 1 '{}' "$work/empty.json" ja "$work/out-empty.json"
+expect "訳文の JSON を書けない出力先の時は exit 2" 2 ABSENT "$work/empty.json" ja "$work/no-such-directory/out.json"
 
 if [ "${POPPO_TEST_TRANSLATION:-}" = "1" ]; then
   # la (ラテン語): Translation が対応していない言語 (2027-01-01 に macOS 27.0 で、コンパイルした実行ファイルから、言語の組の状態が「対応していない」と返った)
@@ -75,7 +76,7 @@ if [ "${POPPO_TEST_TRANSLATION:-}" = "1" ]; then
 
   echo '[{"source": "la", "texts": ["Gallia est omnis divisa in partes tres."]}, {"source": "en", "texts": ["Please bring the printed tickets with you."]}]' > "$work/mixed.json"
   expect "訳せない組を飛ばして、訳せた組があれば exit 0" 0 ANY "$work/mixed.json" ja "$work/out-mixed.json"
-  expect_true "訳せた組の原文だけが、訳文の JSON のキーになる" python3 -c '
+  expect_true "訳せた組の原文だけが、訳文の JSON のキーになる" python3 -I -c '
 import json, sys
 translations = json.load(open(sys.argv[1]))
 text = "Please bring the printed tickets with you."
