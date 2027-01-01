@@ -92,16 +92,18 @@ nonisolated let detectedLanguageMinimumConfidence = 0.8
 /// 語が 19 の時まであり、20 と 21 の時は無かった。確かめる時間は語の数とともに延びる (20 語の文で約 25 ミリ秒)
 nonisolated let singleWordLanguageDetectionWordLimit = 20
 
-/// 文 (text) が language と判定されたのが、1 つの語だけによるものか (空白で区切った語のどれか 1 つを除くと、ほかの言語と判定されるか、判定できなくなる)。
+/// 文 (text) が language と判定されたのが、1 つの語だけによるものか (空白で区切った語のうち、ASCII でない文字を含むどれか 1 つを除くと、ほかの言語と判定されるか、判定できなくなる)。
 /// 文字の読み取りが崩れた行は、崩れた 1 語の記号やアクセントのある字だけで、別の言語とはっきり判定されることがある
 /// (入力欄の「# release-notes へ送信」を読み違えた "# release-notes ^¿lE" は、スペイン語の確からしさが 0.956。https://github.com/bannzai/poppo/issues/307 )。
+/// ASCII の文字だけの語は除かない: 英語の発言でも、ふつうの 1 語を除くと判定が変わることがある
+/// ("Hi all, I just shipped a tiny film editor." がそうで、当てにできない文に入れると、名前や URL の行と混ざった組の言語を決められない)。
 /// 除くのは、文の半分より短い語だけ: 語を空白で区切らない言語 (中国語など) の文は、文のほとんどが 1 つの語になり、除くと発言が残らない。
 /// 語の数が singleWordLanguageDetectionWordLimit 以上の文は false
 nonisolated func isLanguageDetectedFromSingleWord(text: String, language: Locale.Language) -> Bool {
     let words = text.split(whereSeparator: \.isWhitespace)
     return words.count < singleWordLanguageDetectionWordLimit
         && words.indices.contains { wordIndex in
-            words[wordIndex].count * 2 < text.count
+            words[wordIndex].contains { !$0.isASCII } && words[wordIndex].count * 2 < text.count
                 && NLLanguageRecognizer.dominantLanguage(for: (words[..<wordIndex] + words[(wordIndex + 1)...]).joined(separator: " "))
                     .map { Locale.Language(identifier: $0.rawValue) } != language
         }

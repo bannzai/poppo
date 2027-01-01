@@ -153,7 +153,7 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
 }
 
 /// 読み違えた 1 語だけで別の言語とはっきり判定される行 (Mac の上で測った確からしさは、どれも 0.84 以上) は、判定を当てにできない文として nil を返すこと。
-/// どの 1 語を除いても同じ言語と判定される発言と、語を空白で区切らない言語の発言 (相手の名前が後ろに付いた中国語) は、その言語を返すこと。空の文は nil を返すこと
+/// どの 1 語を除いても同じ言語と判定される発言と、ASCII の文字だけの 1 語を除くと判定が変わる英語の発言と、語を空白で区切らない言語の発言 (相手の名前が後ろに付いた中国語) は、その言語を返すこと。空の文は nil を返すこと
 @Test func confidentlyDetectedLanguageIgnoresLanguageDetectedFromSingleWord() {
     #expect(confidentlyDetectedLanguage(text: "# release-notes ^¿lE") == nil)
     #expect(confidentlyDetectedLanguage(text: "# release-notes ^ělE") == nil)
@@ -161,6 +161,7 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(confidentlyDetectedLanguage(text: "") == nil)
 
     #expect(confidentlyDetectedLanguage(text: "¿Cuándo empieza la reunión de mañana?")?.languageCode == "es")
+    #expect(confidentlyDetectedLanguage(text: "Hi all, I just shipped a tiny film editor.")?.languageCode == "en")
     #expect(confidentlyDetectedLanguage(text: "Könntest du das prüfen?")?.languageCode == "de")
     #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家准时参加谢谢 @alex")?.languageCode == "zh")
 }
