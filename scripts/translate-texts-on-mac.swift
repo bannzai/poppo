@@ -5,7 +5,8 @@
 // (`swift <このファイル>` でそのまま流すと、Translation が、コンパイルした実行ファイルと違う返り方をする。scripts/render-translation-overlay-with-mac-translation.sh の説明)
 // 訳す言語のデータが Mac に入っていない組 (システム設定 > 一般 > 言語と地域 > 翻訳言語 で入れる) と、Translation が対応していない組は、
 // 標準エラーに理由を書いて飛ばす (本体アプリでは、前者は言語を入れる案内、後者は訳せない言語の扱いになる)。
-// 終わり方: 1 つ以上訳せた時は exit 0、1 つも訳せなかった時 (組が空の時を含む) は exit 1、引数の数が違う・訳す文の組の JSON を読めない・訳文の JSON を書けない時は exit 2
+// 言語のデータが入っている組の翻訳が失敗した時は、訳文の JSON を書かずに終わる (本体アプリは、組の翻訳が思わぬ失敗をした時に画像を作らないため、一部だけ訳した画像を作らない)。
+// 終わり方: 1 つ以上訳せた時は exit 0、1 つも訳せなかった時 (組が空の時を含む) と、入っている組の翻訳が失敗した時は exit 1、引数の数が違う・訳す文の組の JSON を読めない・訳文の JSON を書けない時は exit 2
 import Foundation
 import Translation
 
@@ -40,7 +41,8 @@ do {
                 }
                 print("TRANSLATED \(group.source) -> \(arguments[2]): \(responses.count) 文")
             } catch {
-                FileHandle.standardError.write(Data("SKIP \(group.source) -> \(arguments[2]) (\(group.texts.count) 文): \(error)\n".utf8))
+                FileHandle.standardError.write(Data("FAILED \(group.source) -> \(arguments[2]) (\(group.texts.count) 文): \(error)\n".utf8))
+                exit(1)
             }
         case .supported:
             FileHandle.standardError.write(Data("SKIP \(group.source) -> \(arguments[2]) (\(group.texts.count) 文): 訳す言語のデータが Mac に入っていない\n".utf8))
