@@ -87,11 +87,32 @@ nonisolated let detectedLanguageMinimumLength = 20
 /// 別の言語 (ポーランド語・インドネシア語・ハンガリー語) と判定された。チャンネルの名前の行は 0.45〜0.47
 nonisolated let detectedLanguageMinimumConfidence = 0.8
 
+/// 1 語だけで言語の判定が変わるかを確かめる文の、語の数の上限 (この数以上の文は確かめない)。
+/// 20: Mac の上で測った値 (2027-01-01、macOS 27.0) から。英語の文の後ろに崩れた語 (例: "^ělE") を 1 つ足した 78 組で、ほかの言語と 0.8 以上で判定された文は、
+/// 語が 19 の時まであり、20 と 21 の時は無かった。確かめる時間は語の数とともに延びる (20 語の文で約 25 ミリ秒)
+nonisolated let singleWordLanguageDetectionWordLimit = 20
+
+/// 文 (text) が language と判定されたのが、1 つの語だけによるものか (空白で区切った語のどれか 1 つを除くと、ほかの言語と判定されるか、判定できなくなる)。
+/// 文字の読み取りが崩れた行は、崩れた 1 語の記号やアクセントのある字だけで、別の言語とはっきり判定されることがある
+/// (入力欄の「# release-notes へ送信」を読み違えた "# release-notes ^¿lE" は、スペイン語の確からしさが 0.956。https://github.com/bannzai/poppo/issues/307 )。
+/// 除くのは、文の半分より短い語だけ: 語を空白で区切らない言語 (中国語など) の文は、文のほとんどが 1 つの語になり、除くと発言が残らない。
+/// 語の数が singleWordLanguageDetectionWordLimit 以上の文は false
+nonisolated func isLanguageDetectedFromSingleWord(text: String, language: Locale.Language) -> Bool {
+    let words = text.split(whereSeparator: \.isWhitespace)
+    return words.count < singleWordLanguageDetectionWordLimit
+        && words.indices.contains { wordIndex in
+            words[wordIndex].count * 2 < text.count
+                && NLLanguageRecognizer.dominantLanguage(for: (words[..<wordIndex] + words[(wordIndex + 1)...]).joined(separator: " "))
+                    .map { Locale.Language(identifier: $0.rawValue) } != language
+        }
+}
+
 /// 文 (text) が書かれている言語を返す。判定を当てにできない文 (detectedLanguageMinimumLength より短い・判定の確からしさが
-/// detectedLanguageMinimumConfidence より低い: 名前・日時・URL・記号の多い行など) と、判定できない文は nil
+/// detectedLanguageMinimumConfidence より低い: 名前・日時・URL・記号の多い行など・1 つの語だけで判定が決まっている: isLanguageDetectedFromSingleWord) と、判定できない文は nil
 nonisolated func confidentlyDetectedLanguage(text: String) -> Locale.Language? {
     NLLanguageRecognizer.dominantLanguage(for: text).map { Locale.Language(identifier: $0.rawValue) }.flatMap {
-        text.count >= detectedLanguageMinimumLength && languageConfidence(texts: [text], language: $0) >= detectedLanguageMinimumConfidence ? $0 : nil
+        text.count >= detectedLanguageMinimumLength && languageConfidence(texts: [text], language: $0) >= detectedLanguageMinimumConfidence
+            && !isLanguageDetectedFromSingleWord(text: text, language: $0) ? $0 : nil
     }
 }
 

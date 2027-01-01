@@ -152,6 +152,25 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
             texts: ["Alex Morgan 2026/11/03, 8:04", "# weekly-planning-room", "2:07"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
 }
 
+/// 読み違えた 1 語だけで別の言語とはっきり判定される行 (Mac の上で測った確からしさは、どれも 0.84 以上) は、判定を当てにできない文として nil を返すこと。
+/// どの 1 語を除いても同じ言語と判定される発言と、語を空白で区切らない言語の発言 (相手の名前が後ろに付いた中国語) は、その言語を返すこと。空の文は nil を返すこと
+@Test func confidentlyDetectedLanguageIgnoresLanguageDetectedFromSingleWord() {
+    #expect(confidentlyDetectedLanguage(text: "# release-notes ^¿lE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "# release-notes ^ělE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "Message #release-notes ^¿lE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "") == nil)
+
+    #expect(confidentlyDetectedLanguage(text: "¿Cuándo empieza la reunión de mañana?")?.languageCode == "es")
+    #expect(confidentlyDetectedLanguage(text: "Könntest du das prüfen?")?.languageCode == "de")
+    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家准时参加谢谢 @alex")?.languageCode == "zh")
+}
+
+/// 1 語だけで判定が決まっているかを確かめるのは、語が 19 の文までで、20 の文は確かめずに判定をそのまま使うこと (どちらも、最後の 1 語だけでチェコ語と判定される行)
+@Test func confidentlyDetectedLanguageChecksSingleWordUnderWordLimit() {
+    #expect(confidentlyDetectedLanguage(text: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 release-notes ^ělE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 release-notes ^ělE")?.languageCode == "cs")
+}
+
 /// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと
 @Test func mostWrittenConfidentlyDetectedLanguageDoesNotDependOnOrderOfTexts() {
     let english = "The meeting room on the second floor is booked!!"

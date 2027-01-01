@@ -329,7 +329,7 @@ nonisolated func overlayLanguageKey(language: Locale.Language) -> String {
 }
 
 /// 文 (text) が書かれている言語を、比べるための文字列 (overlayLanguageKey) にして返す。判定できない時と、targetLanguage のほかの言語と判定された文が、
-/// 判定を当てにできない文 (confidentlyDetectedLanguage が nil: 短い文・名前や記号の多い行) の時は nil (その画面の主な外国語の組に入れるため。
+/// 判定を当てにできない文 (confidentlyDetectedLanguage が nil: 短い文・名前や記号の多い行・読み違えた 1 語だけで別の言語と判定された行) の時は nil (その画面の主な外国語の組に入れるため。
 /// 当てにすると、名前の行 1 つが別の言語の組になり、その言語のデータが端末に無いだけで、画面の全体で訳文を重ねた画像を作れなかった。
 /// 実機の画面の画像を、本体アプリと同じ処理に通して見つけた)。targetLanguage と判定された文は、短くても、訳さない文としてそのまま返す
 nonisolated func overlayTextLanguageKey(text: String, targetLanguage: Locale.Language) -> String? {
