@@ -172,6 +172,13 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(confidentlyDetectedLanguage(text: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 release-notes ^ělE")?.languageCode == "cs")
 }
 
+/// 除いて確かめるのは、文の半分より短い語だけで、ちょうど半分の語 (26 文字の文の、13 文字の中国語) は除かずに判定をそのまま使うこと。
+/// 文が 1 文字長いと、同じ語が半分より短くなり、判定を当てにできない文として nil を返すこと (どちらの文も、中国語の語だけで中国語と判定される)
+@Test func confidentlyDetectedLanguageChecksOnlyWordsShorterThanHalfOfText() {
+    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家 release-note")?.languageCode == "zh")
+    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家 release-notes") == nil)
+}
+
 /// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと
 @Test func mostWrittenConfidentlyDetectedLanguageDoesNotDependOnOrderOfTexts() {
     let english = "The meeting room on the second floor is booked!!"
