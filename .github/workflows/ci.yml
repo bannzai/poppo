@@ -91,6 +91,12 @@ jobs:
           xcodebuild -version
           xcrun simctl list devices available
 
+      # Apple の Translation を import するスクリプトのため、macOS の runner で流す (script-tests の job は ubuntu)。
+      # 翻訳を実際に呼ぶ組は流さない (runner は翻訳のデータを持たない。スクリプトのヘッダーの POPPO_TEST_TRANSLATION)。
+      # ビルドより前に置くのは、数十秒で終わり、失敗を早く知るため
+      - name: Mac の翻訳のスクリプトの、引数の検査と読めない入力の終わり方のテスト
+        run: bash scripts/test/test-translate-texts-on-mac.sh
+
       - name: ビルド (make build-ios)
         run: make build-ios
 

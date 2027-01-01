@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 // 環境変数 POPPO_OVERLAY_IMAGE_FILE (画面の画像の絶対パス) がある時だけ動く (xcodebuild には TEST_RUNNER_POPPO_OVERLAY_IMAGE_FILE で渡す)。
 // 訳す先の言語は、環境変数 POPPO_OVERLAY_TARGET_LANGUAGE (例: ja) で受け取る (Mac の翻訳と同じ値を、流すスクリプトが 1 か所で決めて渡す)
 
-/// 訳す文の組 1 つ。source は、本体アプリが判定した原文の言語 (例: "en")、texts は、その言語から訳す文 (訳す先の言語で書かれた文は入らない)
+/// simulator のテストが書き出し、Mac の翻訳のスクリプトが読む、訳す文の組 1 つ
 nonisolated struct OverlayTextsToTranslate: Codable, Equatable {
     /// 本体アプリが判定した原文の言語 (例: "en")
     let source: String

@@ -94,7 +94,10 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(!isWritten(text: "", language: Locale.Language(identifier: "ja")))
 }
 
-/// 訳す文 (英語) から原文の言語を判定して返すこと。判定した言語が訳す先と同じ時と、文が無い時は、訳せないことを表す nil を返すこと
+/// 訳す文の組から原文の言語を判定して返すこと。判定した言語が訳す先と同じ時と、文が無い時は、訳せないことを表す nil を返すこと。
+/// 決める順: 文をつないだ全体の判定がはっきりしている時 (確からしさ 0.8 以上) は、その言語 (短い発言が並ぶ組に、長い別の言語の文が 1 つ混ざっても変わらない)。
+/// はっきりしない時は、判定を当てにできる文の文字の数の合計がいちばん多い言語 (文の数ではない。名前・日時・URL の行は数えない)。
+/// 当てにできる文も無い時は、つないだ全体の判定
 @Test func detectSourceLanguageReturnsLanguageOfTextsUnlessItIsTargetLanguage() {
     #expect(
         detectSourceLanguage(
@@ -133,9 +136,20 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
                 "Bonjour à tous, la réunion est reportée.", "The meeting room on the second floor is booked.",
                 "Please bring the printed tickets with you tomorrow.",
             ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
-    // 当てにできる文が無い組 (短い文だけ) は、つないだ全体から判定する
+    // 文の数と文字の数の合計で、多い言語が分かれる組 (英語は 1 文 88 文字、フランス語は 2 文で 46 文字) は、文字の数の合計が多い英語になる。
+    // この組は、つないだ全体の判定がはっきりしない (Mac の上で測った確からしさ: en=0.50 fr=0.45)
+    #expect(
+        detectSourceLanguage(
+            texts: [
+                "The meeting room on the second floor is booked for tomorrow morning from nine to eleven.", "Bonjour à tous, merci.", "La réunion est reportée.",
+            ], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 短い文だけの組は、つないだ全体の判定がはっきりしていれば (en=0.93)、その言語になる
     #expect(
         detectSourceLanguage(texts: ["See you soon", "Thank you all"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+    // 当てにできる文が無く (名前と日時・チャンネルの名前・時刻の行だけ)、つないだ全体の判定もはっきりしない組 (en=0.51) は、全体の判定を使う (nil にしない)
+    #expect(
+        detectSourceLanguage(
+            texts: ["Alex Morgan 2026/11/03, 8:04", "# weekly-planning-room", "2:07"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
 }
 
 /// 訳した文を、元の並びの中の訳した位置にだけ戻し、訳さなかった位置 (利用者の言語で書かれた文) は元の文のまま返すこと

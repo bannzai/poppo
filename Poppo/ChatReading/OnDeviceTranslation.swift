@@ -90,12 +90,8 @@ nonisolated let detectedLanguageMinimumConfidence = 0.8
 /// 文 (text) が書かれている言語を返す。判定を当てにできない文 (detectedLanguageMinimumLength より短い・判定の確からしさが
 /// detectedLanguageMinimumConfidence より低い: 名前・日時・URL・記号の多い行など) と、判定できない文は nil
 nonisolated func confidentlyDetectedLanguage(text: String) -> Locale.Language? {
-    let recognizer = NLLanguageRecognizer()
-    recognizer.processString(text)
-    return recognizer.dominantLanguage.flatMap { language in
-        // ?? 0: 確からしさの無い言語は、当てにしない
-        text.count >= detectedLanguageMinimumLength && (recognizer.languageHypotheses(withMaximum: 1)[language] ?? 0) >= detectedLanguageMinimumConfidence
-            ? Locale.Language(identifier: language.rawValue) : nil
+    NLLanguageRecognizer.dominantLanguage(for: text).map { Locale.Language(identifier: $0.rawValue) }.flatMap {
+        text.count >= detectedLanguageMinimumLength && languageConfidence(texts: [text], language: $0) >= detectedLanguageMinimumConfidence ? $0 : nil
     }
 }
 
@@ -108,15 +104,12 @@ nonisolated func confidentlyDetectedLanguage(text: String) -> Locale.Language? {
 /// 2027-01-01 に、その画面の画像を本体アプリと同じ処理に通して確かめた)。
 /// 文が無い・言語を判定できない・判定した言語が targetLanguage と同じ (訳す必要が無い) 時は nil を返す
 nonisolated func detectSourceLanguage(texts: [String], targetLanguage: Locale.Language) -> Locale.Language? {
-    let recognizer = NLLanguageRecognizer()
-    recognizer.processString(texts.joined(separator: "\n"))
-    return recognizer.dominantLanguage.flatMap { dominantLanguage -> Locale.Language? in
-        // ?? 0: 確からしさの無い言語は、当てにしない
-        (recognizer.languageHypotheses(withMaximum: 1)[dominantLanguage] ?? 0) >= detectedLanguageMinimumConfidence
-            ? Locale.Language(identifier: dominantLanguage.rawValue)
-            : mostWrittenConfidentlyDetectedLanguage(texts: texts) ?? Locale.Language(identifier: dominantLanguage.rawValue)
-    }
-    .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
+    NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n")).map { Locale.Language(identifier: $0.rawValue) }
+        .flatMap { dominantLanguage -> Locale.Language? in
+            languageConfidence(texts: texts, language: dominantLanguage) >= detectedLanguageMinimumConfidence
+                ? dominantLanguage : mostWrittenConfidentlyDetectedLanguage(texts: texts) ?? dominantLanguage
+        }
+        .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
 }
 
 /// 文の組のうち、判定を当てにできる文 (confidentlyDetectedLanguage) の言語を、その言語の文の文字の数の合計がいちばん多いものに決めて返す。
