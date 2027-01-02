@@ -92,11 +92,11 @@ nonisolated let detectedLanguageMinimumConfidence = 0.8
 /// 語が 19 の時まであり、20 と 21 の時は無かった。確かめる時間は語の数とともに延びる (20 語の文で約 25 ミリ秒)
 nonisolated let singleWordLanguageDetectionWordLimit = 20
 
-/// 文 (text) が language と判定されたのが、1 つの語だけによるものか (空白で区切った語のうち、ASCII でない文字を含み、ラテン文字のほかの文字体系の字を含まないどれか 1 つを除くと、ほかの言語と判定されるか、判定できなくなる)。
+/// 文 (text) が language と判定されたのが、1 つの語だけによるものか (空白で区切った語のうち、ASCII でも、ふつうの文で使う記号 (曲がった引用符・三点リーダー・ダッシュ・中黒と、絵文字や ™ など) でもない文字を含み、ラテン文字のほかの文字体系の字を含まないどれか 1 つを除くと、ほかの言語と判定されるか、判定できなくなる)。
 /// 文字の読み取りが崩れた行は、崩れた 1 語の記号やアクセントのある字だけで、別の言語とはっきり判定されることがある
 /// (入力欄の「# release-notes へ送信」を読み違えた "# release-notes ^¿lE" は、スペイン語の確からしさが 0.956。https://github.com/bannzai/poppo/issues/307 )。
-/// ASCII の文字だけの語は除かない: 英語の発言でも、ふつうの 1 語を除くと判定が変わることがある
-/// ("Hi all, I just shipped a tiny film editor." がそうで、当てにできない文に入れると、名前や URL の行と混ざった組の言語を決められない)。
+/// ASCII の文字とふつうの文で使う記号だけの語は除かない: 英語の発言でも、ふつうの 1 語を除くと判定が変わることがある
+/// ("Hi all, I just shipped a tiny film editor." と "It’s a tiny film editor…" がそうで、当てにできない文に入れると、名前や URL の行と混ざった組の言語を決められない)。
 /// ラテン文字のほかの文字体系の字 (漢字・キリル文字など) を含む語も除かない: 英語の語が混ざった中国語の発言 ("会议改到明天下午三点请大家 release-notes") のように、
 /// 1 つの語だけがその言語で書かれていることがあり、読み違えて出来た語は、測った見本ではラテン文字の字と記号だった。
 /// 語の数が singleWordLanguageDetectionWordLimit 以上の文は false
@@ -104,7 +104,7 @@ nonisolated func isLanguageDetectedFromSingleWord(text: String, language: Locale
     let words = text.split(whereSeparator: \.isWhitespace)
     return words.count < singleWordLanguageDetectionWordLimit
         && words.indices.contains { wordIndex in
-            words[wordIndex].contains { !$0.isASCII } && !words[wordIndex].contains(/[\p{L}--\p{Script=Latin}]/)
+            words[wordIndex].contains(/[^\p{ASCII}\p{S}‘’“”…–—•]/) && !words[wordIndex].contains(/[\p{L}--\p{Script=Latin}]/)
                 && NLLanguageRecognizer.dominantLanguage(for: (words[..<wordIndex] + words[(wordIndex + 1)...]).joined(separator: " "))
                     .map { Locale.Language(identifier: $0.rawValue) } != language
         }

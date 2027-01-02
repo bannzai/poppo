@@ -179,6 +179,16 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(confidentlyDetectedLanguage(text: "Зустріч завтра о 10:00.")?.languageCode == "uk")
 }
 
+/// 曲がった引用符・三点リーダー・中黒・絵文字・™ が付いただけの英語の語は、除くと判定が変わる語でも除かず、英語と返すこと
+/// (Mac の上で測ると、どの文も 0.83 以上の確からしさで英語と判定され、最後の語を除くとほかの言語と判定される)
+@Test(arguments: [
+    "It’s a tiny film editor…", "It’s a tiny film “editor”", "It’s a tiny film editor’s", "Hi all, I just shipped a tiny film •editor.",
+    "Hi all, I just shipped a tiny film editor.❤️", "Hi all, I just shipped a tiny film editor.™",
+])
+func confidentlyDetectedLanguageKeepsEnglishTextsWithTypographicSymbols(text: String) {
+    #expect(confidentlyDetectedLanguage(text: text)?.languageCode == "en")
+}
+
 /// 1 語を除いた残りが数字だけで、言語を判定できなくなる文も、判定を当てにできない文として nil を返すこと (除く前は、最後の 1 語だけでチェコ語と判定される)
 @Test func confidentlyDetectedLanguageIgnoresSingleWordWithNumbers() {
     #expect(confidentlyDetectedLanguage(text: "1234567890 1234567890 ^ělE") == nil)
