@@ -95,7 +95,8 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
 }
 
 /// 訳す文の組から原文の言語を判定して返すこと。判定した言語が訳す先と同じ時と、文が無い時は、訳せないことを表す nil を返すこと。
-/// 決める順: 文をつないだ全体の判定がはっきりしている時 (確からしさ 0.8 以上) は、その言語 (短い発言が並ぶ組に、長い別の言語の文が 1 つ混ざっても変わらない)。
+/// 決める順: 1 つの語だけで判定が決まっている文のほかをつないだ判定がはっきりしている時 (確からしさ 0.8 以上) は、その言語。
+/// 次に、文をつないだ全体の判定がはっきりしている時は、その言語 (短い発言が並ぶ組に、長い別の言語の文が 1 つ混ざっても変わらない)。
 /// はっきりしない時は、判定を当てにできる文の文字の数の合計がいちばん多い言語 (文の数ではない。名前・日時・URL の行は数えない)。
 /// 当てにできる文も無い時は、つないだ全体の判定
 @Test func detectSourceLanguageReturnsLanguageOfTextsUnlessItIsTargetLanguage() {
@@ -150,6 +151,74 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(
         detectSourceLanguage(
             texts: ["Alex Morgan 2026/11/03, 8:04", "# weekly-planning-room", "2:07"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+}
+
+/// 読み違えた 1 語だけで別の言語とはっきり判定される行 (Mac の上で測った確からしさは、どれも 0.84 以上) は、判定を当てにできない文として nil を返すこと。
+/// どの 1 語を除いても同じ言語と判定される発言と、ASCII の文字だけの 1 語を除くと判定が変わる英語の発言と、語を空白で区切らない言語の発言 (相手の名前が後ろに付いた中国語) は、その言語を返すこと。空の文は nil を返すこと
+@Test func confidentlyDetectedLanguageIgnoresLanguageDetectedFromSingleWord() {
+    #expect(confidentlyDetectedLanguage(text: "# release-notes ^¿lE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "# release-notes ^ělE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "Message #release-notes ^¿lE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "") == nil)
+
+    #expect(confidentlyDetectedLanguage(text: "¿Cuándo empieza la reunión de mañana?")?.languageCode == "es")
+    #expect(confidentlyDetectedLanguage(text: "Hi all, I just shipped a tiny film editor.")?.languageCode == "en")
+    #expect(confidentlyDetectedLanguage(text: "Könntest du das prüfen?")?.languageCode == "de")
+    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家准时参加谢谢 @alex")?.languageCode == "zh")
+}
+
+/// 1 語だけで判定が決まっているかを確かめるのは、語が 19 の文までで、20 の文は確かめずに判定をそのまま使うこと (どちらも、最後の 1 語だけでチェコ語と判定される行)
+@Test func confidentlyDetectedLanguageChecksSingleWordUnderWordLimit() {
+    #expect(confidentlyDetectedLanguage(text: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 release-notes ^ělE") == nil)
+    #expect(confidentlyDetectedLanguage(text: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 release-notes ^ělE")?.languageCode == "cs")
+}
+
+/// ラテン文字のほかの文字体系の字を含む語は、除くと判定が変わっても除かずに、判定をそのまま使うこと
+/// (英語の語が混ざった中国語の発言と、読み取りの崩れではない、キリル文字の短い発言)
+@Test func confidentlyDetectedLanguageKeepsTextsWrittenInNonLatinScript() {
+    #expect(confidentlyDetectedLanguage(text: "会议改到明天下午三点请大家 release-notes")?.languageCode == "zh")
+    #expect(confidentlyDetectedLanguage(text: "Зустріч завтра о 10:00.")?.languageCode == "uk")
+}
+
+/// 曲がった引用符・三点リーダー・中黒・絵文字・™ が付いただけの英語の語は、除くと判定が変わる語でも除かず、英語と返すこと
+/// (Mac の上で測ると、どの文も 0.83 以上の確からしさで英語と判定され、最後の語を除くとほかの言語と判定される)
+@Test(arguments: [
+    "It’s a tiny film editor…", "It’s a tiny film “editor”", "It’s a tiny film ‘editor", "It’s a tiny film –editor", "It’s a tiny film —editor",
+    "It’s a tiny film editor’s", "Hi all, I just shipped a tiny film •editor.", "Hi all, I just shipped a tiny film ·editor.",
+    "Hi all, I just shipped a tiny film ・editor.",
+    "Hi all, I just shipped a tiny film editor.❤️", "Hi all, I just shipped a tiny film editor.™",
+])
+func confidentlyDetectedLanguageKeepsEnglishTextsWithTypographicSymbols(text: String) {
+    #expect(confidentlyDetectedLanguage(text: text)?.languageCode == "en")
+}
+
+/// 読み違えた語に「«」だけが付いた行は、判定を当てにできない文として nil を返すこと (「«」は、ふつうの文で使う記号に入れない)
+@Test func confidentlyDetectedLanguageIgnoresMisreadWordWithGuillemet() {
+    #expect(confidentlyDetectedLanguage(text: "# release-notes ^«lE") == nil)
+}
+
+/// 20 文字より短い英語の発言だけの組に、読み違えた入力欄の行が混ざっても、英語と返すこと (全部をつなぐと、スペイン語・チェコ語と判定される)
+@Test(arguments: [["See you soon", "# release-notes ^¿lE"], ["Good morning", "Is it live?", "Yes it is", "# release-notes ^ělE"]])
+func detectSourceLanguageIgnoresMisreadLineAmongShortTexts(texts: [String]) {
+    #expect(detectSourceLanguage(texts: texts, targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+}
+
+/// 1 つの語だけで判定が決まっている文のほかに、言語の決まる文が無い時は、その文も入れて決めること (名前と時刻だけだと、ハンガリー語と判定される)
+@Test func detectSourceLanguageUsesTextDetectedFromSingleWordWhenNoOtherTextDecides() {
+    #expect(detectSourceLanguage(texts: ["Alex Morgan 10:04", "Deploy terminé, merci !"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "fr")
+}
+
+/// 1 語を除いた残りが数字だけで、言語を判定できなくなる文も、判定を当てにできない文として nil を返すこと (除く前は、最後の 1 語だけでチェコ語と判定される)
+@Test func confidentlyDetectedLanguageIgnoresSingleWordWithNumbers() {
+    #expect(confidentlyDetectedLanguage(text: "1234567890 1234567890 ^ělE") == nil)
+}
+
+/// 読み違えた語が行の最初・途中にある時も、行が 1 つの語だけの時 (除くと何も残らない) も、判定を当てにできない文として nil を返すこと
+/// (Mac の上で測ると、どの行も 0.87 以上の確からしさで、上からチェコ語・スペイン語・ドイツ語と判定される。最初の 2 行は、最後の語を除いても判定が変わらない)
+@Test func confidentlyDetectedLanguageIgnoresSingleWordAtAnyPosition() {
+    #expect(confidentlyDetectedLanguage(text: "^ělE # release-notes") == nil)
+    #expect(confidentlyDetectedLanguage(text: "# ^¿lE release-notes") == nil)
+    #expect(confidentlyDetectedLanguage(text: "Geschwindigkeitsbeschränkungen") == nil)
 }
 
 /// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと

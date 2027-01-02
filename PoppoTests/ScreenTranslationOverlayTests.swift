@@ -550,6 +550,36 @@ private func redValue(image: CGImage, column: Int, row: Int) throws -> Int {
     }
 }
 
+/// 入力欄の文字の読み取りが崩れた行 (英語の画面のチャンネル名と、読み違えた 1 語。1 行だけで判定するとスペイン語になる) があっても、その行は英語の発言と同じ組に入り、
+/// 英語のデータだけが端末にある時 (ほかの言語の組には、訳す言語が端末に無いエラーを返す) に、訳文を重ねた画像が出来ること
+@Test func makeScreenTranslationOverlayImageTranslatesEnglishTextsOnScreenWithMisreadInputField() async throws {
+    let english = "The new build fixes the crash in the settings screen."
+    let misreadInputField = "# release-notes ^¿lE"
+    var translatedTextGroups: [[String]] = []
+    await #expect(throws: Never.self) {
+        try await makeScreenTranslationOverlayImage(
+            image: try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20),
+            targetLanguage: Locale.Language(identifier: "ja"),
+            recognizeTextLines: { _ in
+                [
+                    RecognizedTextLine(text: english, boundingBox: CGRect(x: 0.1, y: 0.35, width: 0.8, height: 0.1)),
+                    RecognizedTextLine(text: misreadInputField, boundingBox: CGRect(x: 0.1, y: 0.85, width: 0.5, height: 0.1)),
+                ]
+            },
+            translateTexts: { texts, targetLanguage in
+                translatedTextGroups.append(texts)
+                return try await translateForeignTexts(texts: texts, targetLanguage: targetLanguage) { foreignTexts, sourceLanguage in
+                    guard sourceLanguage.languageCode == "en" else {
+                        throw ChatReadingError.languageNotInstalled(source: sourceLanguage, target: targetLanguage)
+                    }
+                    return foreignTexts.map { "訳: \($0)" }
+                }
+            }
+        ).get()
+    }
+    #expect(translatedTextGroups == [[english, misreadInputField]])
+}
+
 /// 訳文を重ねた画像を作れなかった理由が、起きたことごとに分かれること: 文字が無い・訳す言語が端末に無い・訳せない言語・どの訳文も原文と同じ・ほかの失敗
 @Test func makeScreenTranslationOverlayImageReturnsFailureByCause() async throws {
     let image = try barImage(background: 240, bar: CGRect(x: 40, y: 40, width: 100, height: 10), barLuminance: 20)
