@@ -104,36 +104,52 @@ nonisolated func isLanguageDetectedFromSingleWord(text: String, language: Locale
     let words = text.split(whereSeparator: \.isWhitespace)
     return words.count < singleWordLanguageDetectionWordLimit
         && words.indices.contains { wordIndex in
-            words[wordIndex].contains(/[^\p{ASCII}\p{S}‘’“”…–—•]/) && !words[wordIndex].contains(/[\p{L}--\p{Script=Latin}]/)
-                && NLLanguageRecognizer.dominantLanguage(for: (words[..<wordIndex] + words[(wordIndex + 1)...]).joined(separator: " "))
-                    .map { Locale.Language(identifier: $0.rawValue) } != language
+            words[wordIndex].contains(/[^\p{ASCII}\p{S}‘’“”…–—•·・]/) && !words[wordIndex].contains(/[\p{L}--\p{Script=Latin}]/)
+                && dominantLanguage(text: (words[..<wordIndex] + words[(wordIndex + 1)...]).joined(separator: " ")) != language
         }
 }
 
 /// 文 (text) が書かれている言語を返す。判定を当てにできない文 (detectedLanguageMinimumLength より短い・判定の確からしさが
 /// detectedLanguageMinimumConfidence より低い: 名前・日時・URL・記号の多い行など・1 つの語だけで判定が決まっている: isLanguageDetectedFromSingleWord) と、判定できない文は nil
 nonisolated func confidentlyDetectedLanguage(text: String) -> Locale.Language? {
-    NLLanguageRecognizer.dominantLanguage(for: text).map { Locale.Language(identifier: $0.rawValue) }.flatMap {
+    dominantLanguage(text: text).flatMap {
         text.count >= detectedLanguageMinimumLength && languageConfidence(texts: [text], language: $0) >= detectedLanguageMinimumConfidence
             && !isLanguageDetectedFromSingleWord(text: text, language: $0) ? $0 : nil
     }
 }
 
 /// 訳す文の組が書かれている言語 (原文の言語) を、文から判定して返す。決める順は次のとおり:
-/// 1. 文をつないだ全体の判定の確からしさが detectedLanguageMinimumConfidence 以上なら、その言語 (短い発言が並ぶ組は、1 つずつは当てにできなくても、全体なら決まる)
-/// 2. 判定を当てにできる文 (confidentlyDetectedLanguage) があれば、その文の文字の数の合計がいちばん多い言語
-/// 3. どちらも無ければ、つないだ全体の判定 (確からしさが低くても使う)
-/// 全体の確からしさが低い時に 2 を先に見るのは、名前・日時・URL・アプリの名前の行が混ざった組で、全体の判定が発言の言語と別の言語になることがあったため
+/// 1. 1 つの語だけで判定が決まっている文 (isLanguageDetectedFromSingleWord) のほかをつないだ判定の確からしさが detectedLanguageMinimumConfidence 以上なら、その言語
+///    (短い英語の発言が並ぶ組は、読み違えた "# release-notes ^¿lE" の 1 行が混ざるだけで、全体がスペイン語と判定されるため)
+/// 2. 文をつないだ全体の判定の確からしさが detectedLanguageMinimumConfidence 以上なら、その言語 (短い発言が並ぶ組は、1 つずつは当てにできなくても、全体なら決まる)
+/// 3. 判定を当てにできる文 (confidentlyDetectedLanguage) があれば、その文の文字の数の合計がいちばん多い言語
+/// 4. どれも無ければ、つないだ全体の判定 (確からしさが低くても使う)
+/// 1 で決まらない時に外した文も入れて決めるのは、名前と時刻のほかには、アクセントのある字を含む短い発言 (例: "Deploy terminé, merci !") しか無い組があるため。
+/// 全体の確からしさが低い時に 3 を先に見るのは、名前・日時・URL・アプリの名前の行が混ざった組で、全体の判定が発言の言語と別の言語になることがあったため
 /// (実機の Discord の画面で、英語の発言 1 つと、名前・URL・リンクの題の行の組が、ノルウェー語と判定され、Translation が対応していないため訳せなかった。
 /// 2027-01-01 に、その画面の画像を本体アプリと同じ処理に通して確かめた)。
 /// 文が無い・言語を判定できない・判定した言語が targetLanguage と同じ (訳す必要が無い) 時は nil を返す
 nonisolated func detectSourceLanguage(texts: [String], targetLanguage: Locale.Language) -> Locale.Language? {
-    NLLanguageRecognizer.dominantLanguage(for: texts.joined(separator: "\n")).map { Locale.Language(identifier: $0.rawValue) }
-        .flatMap { dominantLanguage -> Locale.Language? in
-            languageConfidence(texts: texts, language: dominantLanguage) >= detectedLanguageMinimumConfidence
-                ? dominantLanguage : mostWrittenConfidentlyDetectedLanguage(texts: texts) ?? dominantLanguage
-        }
+    (confidentlyDetectedLanguageOfJoinedTexts(
+        texts: texts.filter { text in
+            // false: 言語を判定できない文 (数字・記号だけの行) は、1 つの語だけで判定が決まった文ではないため、外さない
+            !(dominantLanguage(text: text).map { isLanguageDetectedFromSingleWord(text: text, language: $0) } ?? false)
+        })
+        ?? confidentlyDetectedLanguageOfJoinedTexts(texts: texts)
+        ?? mostWrittenConfidentlyDetectedLanguage(texts: texts)
+        ?? dominantLanguage(text: texts.joined(separator: "\n")))
         .flatMap { $0.languageCode == targetLanguage.languageCode ? nil : $0 }
+}
+
+/// 文 (text) の言語の判定でいちばん確からしい言語を、確からしさに関わらず返す。判定できない文は nil
+nonisolated func dominantLanguage(text: String) -> Locale.Language? {
+    NLLanguageRecognizer.dominantLanguage(for: text).map { Locale.Language(identifier: $0.rawValue) }
+}
+
+/// 文の組 (texts) をつないだ全体の言語を返す。判定できない時と、確からしさが detectedLanguageMinimumConfidence より低い時は nil
+nonisolated func confidentlyDetectedLanguageOfJoinedTexts(texts: [String]) -> Locale.Language? {
+    dominantLanguage(text: texts.joined(separator: "\n"))
+        .flatMap { languageConfidence(texts: texts, language: $0) >= detectedLanguageMinimumConfidence ? $0 : nil }
 }
 
 /// 文の組のうち、判定を当てにできる文 (confidentlyDetectedLanguage) の言語を、その言語の文の文字の数の合計がいちばん多いものに決めて返す。

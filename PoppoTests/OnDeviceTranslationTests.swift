@@ -182,11 +182,29 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
 /// 曲がった引用符・三点リーダー・中黒・絵文字・™ が付いただけの英語の語は、除くと判定が変わる語でも除かず、英語と返すこと
 /// (Mac の上で測ると、どの文も 0.83 以上の確からしさで英語と判定され、最後の語を除くとほかの言語と判定される)
 @Test(arguments: [
-    "It’s a tiny film editor…", "It’s a tiny film “editor”", "It’s a tiny film editor’s", "Hi all, I just shipped a tiny film •editor.",
+    "It’s a tiny film editor…", "It’s a tiny film “editor”", "It’s a tiny film ‘editor", "It’s a tiny film –editor", "It’s a tiny film —editor",
+    "It’s a tiny film editor’s", "Hi all, I just shipped a tiny film •editor.", "Hi all, I just shipped a tiny film ·editor.",
+    "Hi all, I just shipped a tiny film ・editor.",
     "Hi all, I just shipped a tiny film editor.❤️", "Hi all, I just shipped a tiny film editor.™",
 ])
 func confidentlyDetectedLanguageKeepsEnglishTextsWithTypographicSymbols(text: String) {
     #expect(confidentlyDetectedLanguage(text: text)?.languageCode == "en")
+}
+
+/// 読み違えた語に「«」だけが付いた行は、判定を当てにできない文として nil を返すこと (「«」は、ふつうの文で使う記号に入れない)
+@Test func confidentlyDetectedLanguageIgnoresMisreadWordWithGuillemet() {
+    #expect(confidentlyDetectedLanguage(text: "# release-notes ^«lE") == nil)
+}
+
+/// 20 文字より短い英語の発言だけの組に、読み違えた入力欄の行が混ざっても、英語と返すこと (全部をつなぐと、スペイン語・チェコ語と判定される)
+@Test(arguments: [["See you soon", "# release-notes ^¿lE"], ["Good morning", "Is it live?", "Yes it is", "# release-notes ^ělE"]])
+func detectSourceLanguageIgnoresMisreadLineAmongShortTexts(texts: [String]) {
+    #expect(detectSourceLanguage(texts: texts, targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "en")
+}
+
+/// 1 つの語だけで判定が決まっている文のほかに、言語の決まる文が無い時は、その文も入れて決めること (名前と時刻だけだと、ハンガリー語と判定される)
+@Test func detectSourceLanguageUsesTextDetectedFromSingleWordWhenNoOtherTextDecides() {
+    #expect(detectSourceLanguage(texts: ["Alex Morgan 10:04", "Deploy terminé, merci !"], targetLanguage: Locale.Language(identifier: "ja"))?.languageCode == "fr")
 }
 
 /// 1 語を除いた残りが数字だけで、言語を判定できなくなる文も、判定を当てにできない文として nil を返すこと (除く前は、最後の 1 語だけでチェコ語と判定される)
