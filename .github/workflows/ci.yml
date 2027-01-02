@@ -1,13 +1,14 @@
 name: ci
 
 # build-and-test は macOS の runner を 5 分以上使うため、PR の push では動かさない (ubuntu の job は PR の push で動く)。
-# 次の行の印がある workflow は、auto-merge-pr.sh がマージの前に PR の head で起動して成功を確かめる。手で起動する時: gh workflow run ci.yml --ref <ブランチ>
+# PR の作業ブランチでは手で起動しない。build-and-test がいつ流れるかと、手で起動してよい例外は、AGENTS.md の「検証方法」の表の「ビルドとユニットテスト」の行に書いてある。
+# 次の行は、マージの検査 (auto-merge-pr.sh) が読む印
 # dispatch-before-merge: paths-ignore=\.md$|^docs/|^documents/|^server/|^\.claude/
 on:
   pull_request:
   push:
     branches: [main]
-  # PR を作る前のブランチでも、開発マシンでビルドせずに同じ検査を流せるようにする
+  # マージの検査 (auto-merge-pr.sh) の起動と、AGENTS.md の「検証方法」が指す例外の時の起動に使う
   workflow_dispatch:
 
 permissions:
@@ -105,7 +106,7 @@ jobs:
         run: make build-ios-device
 
       # TestFlight への配布 (.github/workflows/ios-deploy.yml) は Release 構成でアーカイブする。配布は手動でだけ起動するため、
-      # Release 構成でだけ出るコンパイルエラーをマージの前の手動起動で見つける
+      # Release 構成でだけ出るコンパイルエラーを、配布の workflow を起動しなくても見つけられるようにする
       - name: 配布と同じ Release 構成での、実機向けの SDK でのビルド (make build-ios-device CONFIGURATION=Release)
         run: make build-ios-device CONFIGURATION=Release
 
