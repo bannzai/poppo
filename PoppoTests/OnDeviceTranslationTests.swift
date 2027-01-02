@@ -184,6 +184,14 @@ private func translationResponse(clientIdentifier: String?, targetText: String) 
     #expect(confidentlyDetectedLanguage(text: "1234567890 1234567890 ^ělE") == nil)
 }
 
+/// 読み違えた語が行の最初・途中にある時も、行が 1 つの語だけの時 (除くと何も残らない) も、判定を当てにできない文として nil を返すこと
+/// (Mac の上で測ると、どの行も 0.87 以上の確からしさで、上からチェコ語・スペイン語・ドイツ語と判定される。最初の 2 行は、最後の語を除いても判定が変わらない)
+@Test func confidentlyDetectedLanguageIgnoresSingleWordAtAnyPosition() {
+    #expect(confidentlyDetectedLanguage(text: "^ělE # release-notes") == nil)
+    #expect(confidentlyDetectedLanguage(text: "# ^¿lE release-notes") == nil)
+    #expect(confidentlyDetectedLanguage(text: "Geschwindigkeitsbeschränkungen") == nil)
+}
+
 /// 当てにできる文の文字の数の合計が同じ 2 つの言語がある時は、文の並びに関わらず、同じ言語 (識別子の辞書の順で先の英語) を返すこと。当てにできる文が無い時は nil を返すこと
 @Test func mostWrittenConfidentlyDetectedLanguageDoesNotDependOnOrderOfTexts() {
     let english = "The meeting room on the second floor is booked!!"
