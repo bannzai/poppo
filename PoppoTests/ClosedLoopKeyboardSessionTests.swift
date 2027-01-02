@@ -373,7 +373,7 @@ private nonisolated let closedLoopTranslationRequestModes: [ClosedLoopTranslatio
 /// (全員の発言が左に並ぶ明るい画面で、すべての段で押す。返信案を入れて送る場面だけ、Poppo のキーボードが出きった段で押す) だけを返す:
 /// 画面を描いて文字を読むため、GitHub Actions の runner (仮想マシン) では 1 つの組に 40〜80 秒かかる (2026-12-10 の実測で、場面ごとに 2 つの組・18 の組に
 /// 834 秒かかり、`make test` が job の制限時間の 45 分を超えた。https://github.com/bannzai/poppo/actions/runs/48586393027 )。
-/// マージの前に毎回流す `make test` では、直した不具合が戻っていないことだけを 3 つの組で見る。
+/// CI の `build-and-test` が流す `make test` では、直した不具合が戻っていないことだけを 3 つの組で見る。
 /// 読み取り・キーボードの表示・翻訳の頼みの扱いを変えた時は、仮想マシンでない Mac の simulator ですべての組を流す
 /// (合図の届き方で組を分けていた時の 81 の組に 1550 秒。今の 48 の組では測っていない)
 private nonisolated func closedLoopSessionCases(kinds: [ClosedLoopSessionKind]) -> [ClosedLoopSessionCase] {
